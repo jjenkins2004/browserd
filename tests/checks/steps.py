@@ -557,6 +557,9 @@ def views(workdir):
     check("a value's own blank line and ## line do not end the snapshot, in the view or the saved file",
           'uid=1_5 StaticText "Last"' in text and open(path, encoding="utf-8").read() == odd + "\n", text)
     check("a verbose snapshot's InlineTextBox copies of the text above them are left out", "InlineTextBox" not in text, text)
+    steps.view('## Latest page snapshot\nuid=1_0 RootWebArea "Cut \ud83d"', keep)
+    check("a snapshot holding a lone surrogate, as a page's text cut inside an emoji holds, is saved with it escaped",
+          open(path, encoding="utf-8").read() == 'uid=1_0 RootWebArea "Cut \\ud83d"\n')
     marked = ('uid=1_0 RootWebArea "M"\n  uid=1_1 combobox "Country" expandable haspopup="menu" value="Canada" '
               '[selected in the DevTools Elements panel]\n    uid=1_2 option "Canada" selectable selected value="Canada"')
     text, _ = steps.view("## Latest page snapshot\n" + marked, keep)
@@ -606,6 +609,11 @@ def views(workdir):
     check("a step's reply longer than REPLY_MOST is cut, and the whole of it saved",
           found is not None and os.path.dirname(found.group(1)) == workdir
           and open(found.group(1), encoding="utf-8").read() == long + "\n", report[-200:])
+    report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": long + " cut \ud83d"}], False)]), 3,
+                               [{"tool": "evaluate_script"}], recorded(workdir))["content"])
+    found = re.search(r"the whole reply is saved to (\S+)\)$", report)
+    check("and a long reply holding a lone surrogate is saved with it escaped",
+          found is not None and open(found.group(1), encoding="utf-8").read() == long + " cut \\ud83d\n", report[-200:])
     lines = "\n".join("line %05d %s" % (n, "y" * 80) for n in range(1000))
     report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": lines}], False)]), 3, [{"tool": "evaluate_script"}],
                                recorded(workdir))["content"])

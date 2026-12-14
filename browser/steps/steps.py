@@ -564,9 +564,7 @@ def view(text, save, under=None, full=False, find=None, after=None):
         return text, False
     start, end = span
     before, whole, tail = lines[:start - 1], lines[start:end], lines[end:]
-    path = save(".txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write("\n".join(whole) + "\n")
+    path = _saved("\n".join(whole), save)
     nodes, loose = _tree(whole)
     root = nodes[0]["uid"] if nodes else None
     scope = ""
@@ -725,14 +723,21 @@ def _short_navigations(text, last):
     return NAVIGATED.sub(cut, head) + snapshot + rest, last
 
 
+def _saved(text, save):
+    """The path of a new .txt file from save holding text and a final newline. A lone surrogate, as a page's text cut
+    inside an emoji holds, goes in as its escape: it can't be UTF-8."""
+    path = save(".txt")
+    with open(path, "w", encoding="utf-8", errors="backslashreplace", newline="\n") as handle:
+        handle.write(text + "\n")
+    return path
+
+
 def _capped(text, save):
     """text, or its whole lines within REPLY_MOST characters once the whole of it is saved to a new file from save, as
     record.Call.save gives."""
     if len(text) <= REPLY_MOST:
         return text
-    path = save(".txt")
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text + "\n")
+    path = _saved(text, save)
     cut = text.rfind("\n", REPLY_MOST // 2, REPLY_MOST)  # a long one-line JSON result is cut mid-line, not dropped
     cut = cut if cut > 0 else REPLY_MOST
     return "%s\n--- (%d characters more; the whole reply is saved to %s)" % (text[:cut], len(text) - cut, path)
