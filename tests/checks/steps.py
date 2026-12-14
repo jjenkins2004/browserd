@@ -41,6 +41,28 @@ SCHEMAS = {  # the queue's tools as chrome-devtools-mcp describes them, cut to w
 }
 
 
+class Unready(FakeDevtools):
+    """FakeDevtools whose steps.NOT_INTERACTIVE_JS answers found."""
+
+    def __init__(self, answers, found):
+        super().__init__(answers)
+        self.found = found
+
+    def text(self, tool, arguments, wait=None):
+        if arguments.get("function") != steps.NOT_INTERACTIVE_JS:
+            return super().text(tool, arguments, wait)
+        self.calls.append((tool, arguments))
+        return "Script ran on page and returned:\n```json\n%s\n```" % json.dumps(self.found)
+
+
+class Lost(FakeDevtools):
+    """FakeDevtools whose page chrome-devtools-mcp has lost by its first snapshot."""
+
+    def text(self, tool, arguments, wait=None):
+        self.calls.append((tool, arguments))
+        raise cdp.CdpError("Error: No page found")
+
+
 class Blocked:
     """A page where every call finds a dialog open that the call itself raised."""
 
@@ -290,6 +312,59 @@ def queue_offline():
         fake = FakeDevtools([([{"type": "text", "text": "Error: A dialog is open (alert: Heads up.).\n" + dialog}], True)])
         report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}], called)["content"])
         check("a step refused because a dialog was already open still fails", "--- 1 click FAILED" in report, report)
+        lost = ("Note: the browser was restarted or reconnected since the last call. Page ids have changed. Call "
+                "list_pages to see open pages.\nError: No page found")
+        report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": lost}], True)]), 7,
+                                   [{"tool": "click", "uid": "1_1"}], called)["content"])
+        check("a step whose page chrome-devtools-mcp lost says what the next queue does, never to call list_pages, "
+              "and only once", "--- 1 click FAILED" in report and report.count(steps.LOST_PAGE) == 1
+              and "list_pages" not in report, report)
+        report = text_of(steps.run(Lost([]), 7, [{"tool": "move_at", "x": 1, "y": 1}], called)["content"])
+        check("and so does a queue whose page only the snapshot after a failed step finds lost",
+              "--- the page now: no snapshot (%s)" % steps.LOST_PAGE in report, report)
+        own = "Error: No page found for /jobs/123"
+        report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": own}], True)]), 7,
+                                   [{"tool": "evaluate_script", "function": "() => go()"}], called)["content"])
+        check("but a page's own error that begins the same way is left as it is",
+              own in report and steps.LOST_PAGE not in report, report)
+        unready = ("Error: Failed to interact with the element with uid 4_19. The element did not become interactive "
+                   "within the configured timeout.")
+        for label, found, step, said in (
+                ("a click on a hidden input whose label shows gets the pointer steps that press the label",
+                 {"kind": "hidden", "at": [412, 388], "words": "Yes"}, {"tool": "click", "uid": "4_19"},
+                 "uid 4_19 is hidden (it has no size, or its style hides it), and chrome-devtools-mcp acts only on an "
+                 "element that shows; its label is now at 412,388 in the viewport (CSS pixels), so press it with "
+                 '[{"tool": "move_at", "x": 412, "y": 388}, {"tool": "click_down", "on": "Yes"}, '
+                 '{"tool": "click_up"}]'),
+                ("a hover gets the move_at that hovers the label",
+                 {"kind": "clipped", "at": [10, 20], "words": "Remote"}, {"tool": "hover", "uid": "4_19"},
+                 'its label is now at 10,20 in the viewport (CSS pixels), so hover it with '
+                 '{"tool": "move_at", "x": 10, "y": 20}'),
+                ("a double click gets only where the label is",
+                 {"kind": "hidden", "at": [10, 20], "words": "Name"},
+                 {"tool": "click", "uid": "4_19", "dblClick": True},
+                 "its label is now at 10,20 in the viewport (CSS pixels)\n"),
+                ("a hover on one with no label that shows is told to hover, not press", {"kind": "hidden"},
+                 {"tool": "hover", "uid": "4_19"}, ": hover what the page shows in its place"),
+                ("a fill on an element fill takes nothing in is told what to do instead",
+                 {"kind": "ready", "fills": False},
+                 {"tool": "fill", "uid": "4_19", "value": "Yes"}, "uid 4_19 is not a text box, select, checkbox or "
+                 "radio, so chrome-devtools-mcp's fill cannot fill it; click it to open it, or use pick"),
+                ("a click on a tab Chrome drew no frame of says so", {"kind": "undrawn"},
+                 {"tool": "click", "uid": "4_19"}, "Chrome drew no frame of this tab in 3s, so browserd could not look "
+                 "at uid 4_19"),
+                ("one with no label that shows is said to show nowhere", {"kind": "clipped"},
+                 {"tool": "click", "uid": "4_19"}, "uid 4_19 shows nowhere, even scrolled into view (a box around it "
+                 "hides it, or it sits off the page), and chrome-devtools-mcp acts only on an element that shows: "
+                 "press what the page shows in its place, with the pointer steps on a screenshot"),
+                ("a disabled control is said to be one", {"kind": "disabled"}, {"tool": "click", "uid": "4_19"},
+                 "uid 4_19 is disabled: do first what enables it")):
+            fake = Unready([([{"type": "text", "text": unready}], True)], found)
+            report = text_of(steps.run(fake, 7, [step], called)["content"])
+            looked = [arguments["args"] for _, arguments in fake.calls
+                      if arguments.get("function") == steps.NOT_INTERACTIVE_JS]
+            check("an element that never became interactive is looked at, and why said: " + label,
+                  said in report and looked == [["4_19"]], report)
         blocked = Blocked()
         report = text_of(steps.run(blocked, 7, [{"tool": "expect", "uid": "1_1", "value": "x"}], called)["content"])
         check("a checked step a dialog stopped still fails, since its read-back never ran", "--- 1 expect FAILED" in report, report)
@@ -653,6 +728,20 @@ class Page:
         return "## Latest page snapshot\n" + self.page(self.taken)
 
 
+class Swapping(Page):
+    """A Page whose snapshot number swap fails with error."""
+
+    def __init__(self, page, swap, error):
+        super().__init__(page)
+        self.swap, self.error = swap, error
+
+    def text(self, tool, arguments, wait=None):
+        if self.taken + 1 == self.swap:
+            self.taken += 1
+            raise cdp.CdpError(self.error)
+        return super().text(tool, arguments, wait)
+
+
 def waits():
     """checked.wait's snapshot conditions over pages whose text goes, stays, or always changes, on a Clock."""
     clock = Clock()
@@ -679,6 +768,14 @@ def waits():
               not failed and "not changed for 500ms" in said and clock.monotonic() - began >= 0.5, said)
         said, failed = checked.run(Page(lambda n: 'uid=1_0 RootWebArea "Tick %d"' % n), 1, {"tool": "wait", "still": 500, "timeout": 1500})
         check("a wait for a page that keeps changing fails at its timeout", failed and "did not stay unchanged" in said, said)
+        swapped = "Protocol error (DOM.resolveNode): Node with given id does not belong to the document"
+        said, failed = checked.run(Swapping(lambda n: root, 2, swapped), 1,
+                                   {"tool": "wait", "still": 500, "timeout": 3000})
+        check("a wait goes on past a snapshot the page changed under midway", not failed and "not changed" in said,
+              said)
+        said, failed = checked.run(Swapping(lambda n: root, 2, "Error: No page found"), 1,
+                                   {"tool": "wait", "still": 500, "timeout": 3000})
+        check("but fails at a snapshot that failed another way", failed and "No page found" in said, said)
     finally:
         checked.time = saved
 

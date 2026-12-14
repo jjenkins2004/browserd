@@ -136,7 +136,7 @@ def tab_tools(state, tabs, workers, queue=None):
         try:
             result = queue(session, {"session": session.id, "tab": tab, "steps": arguments["steps"]}, began)
         except (mcp.ToolError, cdp.CdpError, OSError) as exc:
-            return {"content": [{"type": "text", "text": "%s\nthe tab is open, but its steps did not run: %s"
+            return {"content": [{"type": "text", "text": "%s\nthe tab is open, but its steps failed: %s"
                                  % (line, exc)}], "isError": True}
         first = result["content"][0]
         return dict(result, content=[dict(first, text=line + "\n" + first["text"])] + result["content"][1:])
@@ -455,7 +455,7 @@ def queue_steps(state, tabs, workers, allowed, runs, calls=CALLS):
                         # The result is not an error, so the server's line for the call says ok; this one says it
                         # stopped.
                         mcp.log("queue on tab %s stopped %s" % (tab, report.splitlines()[0][len(steps.STOPPED):]))
-                        if "No page found" in report:
+                        if steps.LOST_PAGE in report:
                             # It renumbered its pages after reconnecting; the next queue pairs a new process and notes
                             # the restart.
                             devtools.close()

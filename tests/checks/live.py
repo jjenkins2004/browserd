@@ -237,6 +237,13 @@ window.addEventListener('beforeinput', (e) => {
 </script>"""
 
 
+# A radio drawn by its label, its own input sized to nothing, and text in a box sized to nothing: chrome-devtools-mcp's
+# click acts on neither.
+UNREADY = ("<title>unready</title><label style='display:inline-block;padding:8px'><input type=radio id=r "
+           "style='appearance:none;position:absolute;width:0;height:0;margin:0'>Yes, I am</label><div "
+           "style='width:0;height:0;overflow:hidden'><span>Tucked away</span></div>")
+
+
 # A dropdown like WIDGETS' further down the page, its top just above the window's bottom edge, under a bar pinned there.
 # The bar counts the clicks it takes.
 PINNED = r"""<title>pinned bar</title>
@@ -888,6 +895,20 @@ def pointer_live(served, open_tab):
                            {"tool": "click_up"})
     check("but a wordless image in a labelled button the tree leaves out is named by that label",
           not is_error and 'on text "Segment"' in text, text)
+
+    unready = open_tab(UNREADY)
+    seen, _ = queue(unready, {"tool": "take_snapshot"})
+    text, _ = queue(unready, {"tool": "click", "uid": uid(seen, "radio", "Yes, I am")})
+    press = re.search(r"so press it with (\[.*\])$", text, re.M)
+    check("a click on a radio its label draws, which chrome-devtools-mcp never finds ready, says it is hidden and "
+          "gives the pointer steps that press the label", "did not become interactive" in text and press is not None
+          and "uid %s is hidden" % uid(seen, "radio", "Yes, I am") in text, text)
+    text, is_error = queue(unready, *json.loads(press.group(1)) if press else [],
+                           {"tool": "evaluate_script", "function": "() => r.checked"})
+    check("and those steps, run as given, check the radio", not is_error and returned(text) is True, text)
+    text, _ = queue(unready, {"tool": "click", "uid": uid(seen, "StaticText", "Tucked away")})
+    check("a click on text a box sized to nothing hides says it shows nowhere", "shows nowhere, even scrolled into "
+          "view" in text, text)
 
 
 def remove_strays(*prefixes):

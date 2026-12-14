@@ -72,8 +72,10 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 - **A step that begins a download says where it went**, since chrome-devtools-mcp's reply never does (an agent told
   nothing failed WebGames' combination lock hunting for the file): `run` waits up to `DOWNLOAD_WAIT` after each step
   while a download the tab's `downloads.Watcher` heard is still in progress (`../chrome/`).
+- **chrome-devtools-mcp's words are replaced where they mislead.** `run` gives `LOST_PAGE` for its "No page found",
+  and adds why to a click, fill or hover whose element "did not become interactive" (`_not_interactive`).
 - **Text agents read repeats some of these numbers and lines.** `../tools.py`'s `QUEUE_HELP` and `STEPS_HELP` say
   10,000 characters (`VIEW_MOST`), 300 characters (`URL_MOST`), 5s (`dialogs.LATE`, `NAME_WAIT`), 1s (`NAME_STILL`)
   and 100 characters (where chrome-devtools-mcp's `fill` sets a value by script), and describe the report's lines;
-  `../../tests/checks/steps.py` matches those lines word for word, and `queue_steps` acts on chrome-devtools-mcp's "No
-  page found". Change them together.
+  `../../tests/checks/steps.py` matches those lines word for word, and `queue_steps` acts on `LOST_PAGE`. Change them
+  together.

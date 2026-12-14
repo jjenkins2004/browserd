@@ -21,6 +21,8 @@ SETTLE = 2.0
 APPEAR_WAIT = 3.0  # seconds a wait's gone gives its text to show, since a page can start its work after the step before
 WAIT_TIMEOUT = 30000  # ms a wait step gives its condition by default
 WAIT_MOST = 45000  # ms, the longest a step may wait (a wait's or chrome-devtools-mcp tool's timeout, pick's wait)
+# How take_snapshot fails when a node or frame it is reading leaves the page midway, as when the page swaps its content.
+SWAPPED = re.compile(r"Node with given id does not belong to the document|Cannot find context with specified id")
 SHOWN_OPTIONS = 12
 # How each date or time input type takes its value, in words for fill's refusal; FILL_JS asks Chrome's own parser
 # whether it takes one.
@@ -646,10 +648,17 @@ def wait(devtools, page_id, step):
 
 
 def snapshots(devtools, page_id, seconds):
-    """(seconds since the start, snapshot text), one snapshot after another, until `seconds` have passed."""
+    """(seconds since the start, snapshot text), one snapshot after another, until `seconds` have passed. A snapshot
+    the page changed under midway (SWAPPED) is skipped: the next one reads the page after the change."""
     began = time.monotonic()
     while True:
-        snapshot = devtools.text("take_snapshot", {"pageId": page_id})
+        try:
+            snapshot = devtools.text("take_snapshot", {"pageId": page_id})
+        except cdp.CdpError as exc:
+            if not SWAPPED.search(str(exc)) or time.monotonic() - began > seconds:
+                raise
+            time.sleep(POLL)
+            continue
         took = time.monotonic() - began
         yield took, snapshot
         if took > seconds:

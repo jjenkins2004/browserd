@@ -14,6 +14,7 @@ from .. import system
 from ..chrome import cdp
 from . import checked, dialogs, hit, pointer, screenshot
 from ..tabs.devtools import ROOTS_SPELLED, may_touch
+from ..tabs.worker import returned
 
 # Left out: the page tools, since the tab tools own tabs; and lighthouse_audit and take_heapsnapshot, which profile a
 # page a queue only reads and drives.
@@ -25,6 +26,55 @@ RESTARTED = ("note: this tab's chrome-devtools-mcp had stopped and was started a
 # its log.
 STOPPED_STEP = ("the tab's chrome-devtools-mcp was stopped with it; the next queue starts it again, and element uids "
                 "from before are gone")
+# What a step reports in place of chrome-devtools-mcp's "No page found" and, after a reconnect, its note to call
+# list_pages, a tool a queue refuses. queue_steps stops the process when a report holds it.
+LOST_PAGE = ("chrome-devtools-mcp lost track of this tab, as it does when it reconnects to Chrome or the tab closes: "
+             "the next queue starts a new chrome-devtools-mcp for the tab (element uids from before are gone), or says "
+             "the tab is closed")
+NO_PAGE = re.compile(r"^Error: No page found$", re.M)  # chrome-devtools-mcp's own error line, not a page's text
+UNDRAWN_WAIT = 3  # seconds NOT_INTERACTIVE_JS waits for a drawn frame
+# How chrome-devtools-mcp's click, fill and hover fail, whatever kept the element from being ready; _not_interactive
+# says what.
+NOT_INTERACTIVE = re.compile(r"Failed to interact with the element with uid (\S+)\. The element did not become "
+                             r"interactive")
+# What Puppeteer's locator waits for before it acts: no disabled attribute on a native form control, a size and a
+# visibility that shows, some of it inside the window once scrolled into view, and the same box two frames running;
+# and for a fill, an element its fill takes. chrome-devtools-mcp gives a StaticText uid as the element holding it. A
+# label that shows, of an element that does not, is scrolled into view and its middle given, for the pointer steps,
+# unless it is in a frame, whose coordinates are not the viewport's. Both waits need a frame drawn, so a tab Chrome
+# does not draw answers undrawn after UNDRAWN_WAIT.
+NOT_INTERACTIVE_JS = """(el) => Promise.race([(async () => {
+  const scroll = (node) => node.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'});
+  const byLabel = (kind) => {
+    const label = (el.labels && el.labels[0]) || el.closest('label');
+    const shows = label && label.getBoundingClientRect();
+    if (!shows || !shows.width || !shows.height || window !== window.top) return {kind};
+    scroll(label);
+    const at = label.getBoundingClientRect();
+    return {kind, at: [Math.round(at.x + at.width / 2), Math.round(at.y + at.height / 2)],
+            words: label.innerText.trim().split(/\\s+/).slice(0, 6).join(' ')};
+  };
+  const native = ['BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'OPTION', 'OPTGROUP'].includes(el.nodeName);
+  if (native && el.hasAttribute('disabled')) return {kind: 'disabled'};
+  const box = el.getBoundingClientRect();
+  if (!box.width || !box.height || ['hidden', 'collapse'].includes(getComputedStyle(el).visibility)) {
+    return byLabel('hidden');
+  }
+  scroll(el);
+  const ratio = await new Promise((done) => {
+    const watch = new IntersectionObserver((seen) => { watch.disconnect(); done(seen[0].intersectionRatio); });
+    watch.observe(el);
+  });
+  if (!ratio) return byLabel('clipped');
+  const frame = () => new Promise((done) => requestAnimationFrame(done));
+  await frame();
+  const before = el.getBoundingClientRect();
+  await frame();
+  const after = el.getBoundingClientRect();
+  const fills = ['INPUT', 'SELECT', 'TEXTAREA'].includes(el.nodeName) || el.isContentEditable
+    || ['checkbox', 'radio', 'switch'].includes(el.getAttribute('role'));
+  return {kind: ['x', 'y', 'width', 'height'].some((side) => before[side] !== after[side]) ? 'moving' : 'ready', fills};
+})(), new Promise((done) => setTimeout(() => done({kind: 'undrawn'}), %d))])""" % (UNDRAWN_WAIT * 1000)
 # Seconds between steps, so the page can react to one step before the next; none between two fills, since
 # chrome-devtools-mcp's fill waits for the page to settle.
 GAP = 0.1
@@ -758,6 +808,11 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
                              "answer it with a handle_dialog step, and put one right after such a step to skip this 5s)")
                 if failed and step["tool"] == "wait_for" and WAIT_FOR_TIMEOUT.search(text):
                     text += WAIT_FOR_MISSED
+                if failed and NO_PAGE.search(text):
+                    text = LOST_PAGE
+                unready = NOT_INTERACTIVE.search(text) if failed else None
+                if unready:
+                    text += "\n" + _not_interactive(devtools, page_id, step, unready.group(1))
                 view_options = {key: step[key] for key in VIEW_OPTIONS
                                 if key in step and step["tool"] == "take_snapshot"}
                 text, missing = view(text, path("step%d-snapshot.txt" % number), **view_options)
@@ -772,8 +827,9 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
                 images.extend(item for item in content if item.get("type") == "image")
                 if failed:
                     report.insert(0, _stopped(steps, number, "at step %d (%s %s)" % (number, step["tool"], outcome)))
-                    # A stopped step's chrome-devtools-mcp is gone, so it can take no snapshot of the page now.
-                    if not stopped:
+                    # A stopped step's chrome-devtools-mcp is gone, and one that lost the page finds none, so neither
+                    # can take a snapshot of the page now.
+                    if not stopped and text != LOST_PAGE:
                         report.append(_after_stop(devtools, page_id, path))
                     if text.startswith(pointer.REFUSED):
                         shot, _ = screenshot.viewport({"tool": "take_screenshot", "filePath": path("page-now.jpeg"),
@@ -1061,6 +1117,49 @@ def _stopped(steps, done, why):
     return "%s%s; not run: %s" % (STOPPED, why, ", ".join(left) or "nothing, this was the last step")
 
 
+def _not_interactive(devtools, page_id, step, uid):
+    """Why the element behind uid was never ready for chrome-devtools-mcp to act on (NOT_INTERACTIVE_JS), and for a
+    click or hover on one that does not show but whose label does, the pointer steps that press or hover the label."""
+    try:
+        answer = devtools.text("evaluate_script", {"pageId": page_id, "function": NOT_INTERACTIVE_JS, "args": [uid],
+                                                   "dialogAction": "", "waitForStableDom": False})
+    except cdp.CdpError as exc:
+        answer = str(exc)
+    found = returned(answer)
+    if not isinstance(found, dict):
+        return "(browserd could not look at uid %s to say why: %s)" % (uid, answer.strip()[:200])
+    kind = found["kind"]
+    if kind == "disabled":
+        return "uid %s is disabled: do first what enables it" % uid
+    if kind == "moving":
+        return ("uid %s kept moving on the page, and chrome-devtools-mcp acts only on an element that holds still: let "
+                "it stop with a wait step's still, then run the step again" % uid)
+    if kind == "undrawn":
+        return ("Chrome drew no frame of this tab in %ds, so browserd could not look at uid %s, and "
+                "chrome-devtools-mcp, which waits on frames too, could not act on it: run the step again"
+                % (UNDRAWN_WAIT, uid))
+    if kind == "ready" and step["tool"] in ("fill", "fill_form") and not found["fills"]:
+        return ("uid %s is not a text box, select, checkbox or radio, so chrome-devtools-mcp's fill cannot fill it; "
+                "click it to open it, or use pick for a dropdown you type into" % uid)
+    if kind == "ready":
+        return "uid %s shows, is enabled and holds still now, so run the step again" % uid
+    said = "uid %s %s, and chrome-devtools-mcp acts only on an element that shows" % (uid, {
+        "hidden": "is hidden (it has no size, or its style hides it)",
+        "clipped": "shows nowhere, even scrolled into view (a box around it hides it, or it sits off the page)"}[kind])
+    if "at" not in found:
+        return said + ": %s what the page shows in its place, with the pointer steps on a screenshot" % (
+            "hover" if step["tool"] == "hover" else "press")
+    x, y = found["at"]
+    said += "; its label is now at %d,%d in the viewport (CSS pixels)" % (x, y)
+    moved = {"tool": "move_at", "x": x, "y": y}
+    if step["tool"] == "hover":
+        return "%s, so hover it with %s" % (said, json.dumps(moved))
+    if step["tool"] == "click" and not step.get("dblClick"):
+        return "%s, so press it with %s" % (said, json.dumps(
+            [moved, {"tool": "click_down", "on": found["words"]}, {"tool": "click_up"}], ensure_ascii=False))
+    return said
+
+
 def _after_stop(devtools, page_id, path):
     """The report's line once a queue stops: where the page now is saved whole, not a view of it; run adds a screenshot
     at SHOT_SCALE after a refused press. Against a view of up to 9,000 characters, the line saved $0.03 to $0.06 a stop,
@@ -1069,6 +1168,6 @@ def _after_stop(devtools, page_id, path):
     try:
         view(devtools.text("take_snapshot", {"pageId": page_id}), path("page-now-snapshot.txt"))
     except cdp.CdpError as exc:
-        return "--- the page now: no snapshot (%s)" % exc
+        return "--- the page now: no snapshot (%s)" % (LOST_PAGE if NO_PAGE.search(str(exc)) else exc)
     return ("--- the page now is saved whole to %s; a take_snapshot or take_screenshot step shows it"
             % path("page-now-snapshot.txt"))

@@ -103,7 +103,13 @@ class Worker:
         nonce = secrets.token_hex(8)
         browser = self.connect()
         try:
-            url = browser.call("Target.getTargetInfo", targetId=self.target_id)["targetInfo"].get("url", "")
+            try:
+                url = browser.call("Target.getTargetInfo", targetId=self.target_id)["targetInfo"].get("url", "")
+            except cdp.CdpError as exc:
+                if "No target with given id" not in str(exc):
+                    raise
+                # Closed since Tabs.target found it a moment before.
+                raise cdp.CdpError("tab %s's page is gone from Chrome; tab_open opens a new tab" % self.tab) from exc
             session = browser.call("Target.attachToTarget", targetId=self.target_id, flatten=True)["sessionId"]
             browser.call("Runtime.evaluate", session=session, expression="window[%s] = %s" % (MARK, json.dumps(nonce)))
             try:

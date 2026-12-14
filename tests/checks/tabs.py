@@ -271,6 +271,15 @@ class Marks:
         pass
 
 
+class Gone(Marks):
+    """A connection to a profile's Chrome that no longer has the tab's page."""
+
+    def call(self, method, session=None, **params):
+        if method == "Target.getTargetInfo":
+            raise cdp.CdpError("Target.getTargetInfo: No target with given id found")
+        return super().call(method, session, **params)
+
+
 class Listing:
     """A tab's process whose list_pages answers listing, and whose page 2 is the tab Marks marks."""
 
@@ -305,6 +314,9 @@ def pairing_offline():
           listing.asked == ["list_pages", "evaluate_script"]
           and "Open %s again with tab_open first, then close this tab with tab_close" % url in said
           and marks.marker is None, said)
+    said = refusal(lambda: Worker("k3f9", "T1", STAND_IN, tempfile.gettempdir(), lambda: Gone(url))._pair(listing))
+    check("a tab whose page Chrome no longer has is said to be gone, with what to do, not in DevTools' words",
+          said == "tab k3f9's page is gone from Chrome; tab_open opens a new tab", said)
 
 
 class Process:
@@ -380,7 +392,7 @@ def queue_tools_offline():
                               steps=[{"tool": "new_page", "url": "about:blank"}])
         b = text.split()[0] if text else ""
         check("tab_open whose steps are refused still opens the tab and names it, with why they did not run",
-              is_error and text.startswith(b + "  Loaded  https://example.com/b\nthe tab is open, but its steps did not run")
+              is_error and text.startswith(b + "  Loaded  https://example.com/b\nthe tab is open, but its steps failed")
               and "new_page" in text and b in call(httpd, "tab_list", session=session)[0], text)
 
         Process.wait, spans = 0.2, {}
