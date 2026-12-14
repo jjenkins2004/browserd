@@ -21,6 +21,10 @@ PAGE_TOOLS = {"new_page", "close_page", "select_page", "list_pages"}
 LEFT_OUT = PAGE_TOOLS | {"lighthouse_audit", "take_heapsnapshot"}
 RESTARTED = ("note: this tab's chrome-devtools-mcp had stopped and was started again, so element uids from before "
              "are gone; take a new snapshot")
+# What a step queue_cancel stopped reports in place of its own text, which says chrome-devtools-mcp exited and names
+# its log.
+STOPPED_STEP = ("the tab's chrome-devtools-mcp was stopped with it; the next queue starts it again, and element uids "
+                "from before are gone")
 # Seconds between steps, so the page can react to one step before the next; none between two fills, since
 # chrome-devtools-mcp's fill waits for the page to settle.
 GAP = 0.1
@@ -709,7 +713,7 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
             reports none.
         progress (runs.Run | None): the run these steps are, told the report so far as each step begins (begin), so
             another thread can read it, and when each step returns (returned). No step begins once its cancelled is
-            set, and a step that fails once its stopped is set is marked as stopped by queue_cancel. The report
+            set, and a step that fails once its stopped is set is reported as stopped by queue_cancel. The report
             returned begins with what begin was last given, but for a STOPPED line put first: runs.Run._end gives the
             agent only the text past it. None when no run holds them, as in the checks.
     """
@@ -726,7 +730,8 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
                     if progress.cancelled.is_set():
                         report.insert(0, _stopped(steps, number - 1, "before step %d: queue_cancel stopped the run"
                                                   % number))
-                        report.append(_after_stop(devtools, page_id, path))
+                        if not progress.stopped:  # stopped under a step that then returned all the same
+                            report.append(_after_stop(devtools, page_id, path))
                         break
                     progress.begin(number, report, images)
                 began = time.monotonic()
@@ -757,15 +762,19 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
                                 if key in step and step["tool"] == "take_snapshot"}
                 text, missing = view(text, path("step%d-snapshot.txt" % number), **view_options)
                 failed = failed or missing
-                report.append("--- %d %s %s %.1fs" % (number, step["tool"], "FAILED" if failed else "ok", took))
+                stopped = failed and progress is not None and progress.stopped
+                if stopped and step["tool"] not in pointer.STEPS and not screenshot.taken(step):
+                    text = STOPPED_STEP  # pointer and viewport-screenshot steps never reach chrome-devtools-mcp
+                outcome = "stopped by queue_cancel" if stopped else "FAILED" if failed else "ok"
+                report.append("--- %d %s %s %.1fs" % (number, step["tool"], outcome, took))
                 report.append(_capped(text, path("step%d-reply.txt" % number)))
                 report.extend(_downloaded(download) for download in got)
                 images.extend(item for item in content if item.get("type") == "image")
                 if failed:
-                    stopped = progress is not None and progress.stopped
-                    report.insert(0, _stopped(steps, number, "at step %d (%s %s)" % (
-                        number, step["tool"], "stopped by queue_cancel" if stopped else "FAILED")))
-                    report.append(_after_stop(devtools, page_id, path))
+                    report.insert(0, _stopped(steps, number, "at step %d (%s %s)" % (number, step["tool"], outcome)))
+                    # A stopped step's chrome-devtools-mcp is gone, so it can take no snapshot of the page now.
+                    if not stopped:
+                        report.append(_after_stop(devtools, page_id, path))
                     if text.startswith(pointer.REFUSED):
                         shot, _ = screenshot.viewport({"tool": "take_screenshot", "filePath": path("page-now.jpeg"),
                                                        "scale": SHOT_SCALE}, target, connect)

@@ -1764,6 +1764,26 @@ def limits_offline():
               report.startswith("--- stopped before step 2: queue_cancel stopped the run; not run: 2 click, 3 click")
               and progress.begun == [1] and [tool for tool, _ in fake.calls] == ["click", "take_snapshot"], report)
 
+        progress = Cancelled()
+        progress.stopped = True  # as queue_cancel sets it, then stops chrome-devtools-mcp under the step running
+        exited = cdp.CdpError("chrome-devtools-mcp exited during tools/call; see /logs/devtools-t.log")
+        fake = FakeDevtools([exited])
+        report = text_of(steps.run(fake, 7, [{"tool": "evaluate_script", "function": "() => 1"},
+                                             {"tool": "click", "uid": "1_1"}], called, progress=progress)["content"])
+        check("a step queue_cancel stopped is reported as stopped, with what that means for the tab in place of its "
+              "own text, and no page now to read",
+              report.startswith("--- stopped at step 1 (evaluate_script stopped by queue_cancel); not run: 2 click")
+              and "--- 1 evaluate_script stopped by queue_cancel " in report and steps.STOPPED_STEP in report
+              and ".log" not in report and "the page now" not in report
+              and [tool for tool, _ in fake.calls] == ["evaluate_script"], report)
+        progress = Cancelled()
+        progress.stopped = True
+        report = text_of(steps.run(FakeDevtools([]), 7, [{"tool": "move_at", "x": 1, "y": 1}], called,
+                                   progress=progress)["content"])
+        check("but a pointer step, which never reaches chrome-devtools-mcp, keeps its own text",
+              "--- 1 move_at stopped by queue_cancel " in report and "no input was sent" in report
+              and steps.STOPPED_STEP not in report, report)
+
         class Call:
             number = "001"
 

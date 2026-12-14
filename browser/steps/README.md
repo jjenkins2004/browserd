@@ -24,8 +24,9 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 - **A queue** is `load` (the steps, or a file of them) → `check` (every step, before any runs) → `place_screenshots`
   → `run`, which hands each step to `_step` and passes its reply through `view` and `_capped`, one report section per
   step. A queue stops at the first failed step, or before a step once its run is cancelled; its report then names
-  the steps not run and ends with where the page now is saved, and after a refused press a screenshot of it
-  (`_after_stop` says why). `run`'s docstring says how a stopped queue is marked.
+  the steps not run and ends with where the page now is saved, unless queue_cancel stopped the step's
+  chrome-devtools-mcp, and after a refused press a screenshot of the page (`_after_stop` says why). `run`'s docstring
+  says how a stopped queue is marked.
 - **browserd's own steps.** `checked.py` and `pointer.py` each give `STEPS`, `KEYS` (the arguments each step takes),
   `problem` (what `check` refuses), `describe` (their lines of the `steps` argument's description) and `run`; `check`
   and `_step` look a step up in `STEPS`. A new step needs all five.

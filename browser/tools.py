@@ -310,10 +310,10 @@ is saved in. take_snapshot also takes under, a uid, for only that element and wh
 options); find, a regex, for only the lines it matches; and full: true, for its lines as chrome-devtools-mcp wrote
 them.
 
-The report has one section per step, "--- <n> <tool> ok|FAILED <seconds>s". A failure stops the queue: the report says
-so first, names the steps not run, and ends with the page now. A step's reply over %d characters is cut and
-saved whole in the tab's record folder, %s, which keeps every call and screenshot. A screenshot of
-the viewport also comes back to you as an image. A step's file paths (filePath, filePaths) must be absolute and inside
+The report has one section per step, "--- <n> <tool> ok|FAILED|stopped by queue_cancel <seconds>s". A failure stops
+the queue: the report says so first, names the steps not run, and ends with the page now. A step's reply over %d
+characters is cut and saved whole in the tab's record folder, %s, which keeps every call and screenshot. A viewport
+screenshot also comes back to you as an image. A step's file paths (filePath, filePaths) must be absolute and inside
 %s. A queue still running after %gs answers with a run id for queue_wait.
 """
 

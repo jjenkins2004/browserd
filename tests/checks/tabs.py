@@ -462,9 +462,10 @@ def queue_tools_offline():
                 answers.append(call(httpd, "queue_wait", session=session, run=run_id)[0])
         finally:
             runs.STOP_WAIT = saved_stop
-        check("queue_cancel begins no further step, and answers with the rest of the report, which says so first",
-              answers[-1].startswith("--- stopped before step 2: queue_cancel stopped the run; not run: 2 click"),
-              "\n".join(answers))
+        check("queue_cancel begins no further step, and answers with the rest of the report, which says so first, "
+              "with no page now to read once it stopped the tab's chrome-devtools-mcp",
+              answers[-1].startswith("--- stopped before step 2: queue_cancel stopped the run; not run: 2 click")
+              and "the page now" not in answers[-1], "\n".join(answers))
         check("and stops the tab's chrome-devtools-mcp when the step running outlasts STOP_WAIT",
               stopping is not None and not stopping.alive())
         runs.ANSWER_WAIT, Process.wait = saved_answer, 0.0
