@@ -161,12 +161,13 @@ def tabs_offline():
 
 
 def session_tools_offline():
-    """session_start, and the tab tools' session argument, over HTTP against a stand-in Chrome."""
+    """session_start, the tab tools' session argument, and each call's line in its session's log, over HTTP against a
+    stand-in Chrome."""
     workdir = tempfile.mkdtemp(prefix="browser-sessions-")
     state = stand_in_state(workdir)
     state.add_profile(Profile("Jobs", "/nowhere/Chrome-Jobs", 9224))
     chrome = FakeChrome()
-    httpd = serving(tab_tools(state, Tabs(state, chrome.connect), Workers(workdir)))
+    httpd = serving(tab_tools(state, Tabs(state, chrome.connect), Workers(workdir), home=workdir))
     saved_bring, system.bring = system.bring, lambda pid: True
     try:
         text, is_error = call(httpd, "session_start", profile="school", label="  Apply to Acme  ")
@@ -197,6 +198,13 @@ def session_tools_offline():
         check("another session's list does not show it", not is_error and opened not in text and "no open tabs" in text, text)
         text, is_error = call(httpd, "tab_close", session=other, tabs=[opened])
         check("another session cannot close it", is_error and "no tab of this session" in text, text)
+        lines = logged(workdir, state.session(other))
+        check("each call in a session is a line of its log: what it was given, and what came back or the error raised",
+              [(line["event"], line["tool"]) for line in lines] == [
+                  ("call", "session_start"), ("call", "tab_list"), ("call", "tab_close")]
+              and lines[1]["answer"] == "session %s has no open tabs" % other and "answer" not in lines[2]
+              and lines[2]["arguments"] == {"session": other, "tabs": [opened]}
+              and lines[2]["error"] == text and lines[2]["took"] >= 0, repr(lines))
         text, is_error = call(httpd, "tab_needs_input", session=session, tab=opened, note="  sign in to Workday  ")
         marked = state.needs_input().get(opened)
         check("tab_needs_input marks a tab of the session with its note, trimmed, and says how to clear it",
@@ -364,7 +372,7 @@ def queue_tools_offline():
     allowed = {"take_snapshot": {},
                "click": {"inputSchema": {"required": ["uid"], "properties": {"uid": {"type": "string"}}}}}
     registry = Runs()
-    httpd = serving(tab_tools(state, tabs, workers, queue_steps(state, tabs, workers, allowed, registry, root))
+    httpd = serving(tab_tools(state, tabs, workers, queue_steps(state, tabs, workers, allowed, registry, root), root)
                     + [queue_tool(state, tabs, workers, allowed, registry, root)] + run_tools(state, registry))
     saved, saved_answer = (worker.Devtools, Worker._pair), runs.ANSWER_WAIT
     worker.Devtools, Worker._pair = Process, lambda self, devtools: 1
@@ -378,12 +386,14 @@ def queue_tools_offline():
               not is_error and text.startswith(a + "  Loaded  https://example.com/a\n--- 1 take_snapshot ok")
               and 'textbox "Name"' in text, text)
         lines = logged(root, mine)
-        snapshot = lines[1].get("files", [""])[0] if len(lines) == 3 else ""
-        check("and records them in the session's log as that tab's first queue call, the whole snapshot saved in the "
-              "session's outputs folder",
-              [(line["event"], line.get("tool"), line["call"]) for line in lines] == [
-                  ("asked", "queue", 1), ("step", "take_snapshot", 1), ("answered", None, 1)]
-              and all(line["tab"] == a for line in lines)
+        snapshot = lines[2].get("files", [""])[0] if len(lines) == 5 else ""
+        check("and records them in the session's log as that tab's first queue call, between session_start's line and "
+              "tab_open's, the whole snapshot saved in the session's outputs folder",
+              [(line["event"], line.get("tool")) for line in lines] == [
+                  ("call", "session_start"), ("asked", "queue"), ("step", "take_snapshot"), ("answered", None),
+                  ("call", "tab_open")]
+              and all(line.get("tab") == a and line["call"] == 1 for line in lines[1:4])
+              and lines[4]["arguments"]["url"] == "https://example.com/a" and lines[4]["answer"] == text
               and os.path.dirname(snapshot) == record.paths(root, mine)[1]
               and 'textbox "Name"' in open(snapshot, encoding="utf-8").read(), repr(lines))
         process = workers.get(a, tabs.target(mine, a), STAND_IN)._devtools
@@ -400,6 +410,12 @@ def queue_tools_offline():
         check("tab_open whose steps are refused still opens the tab and names it, with why they did not run",
               is_error and text.startswith(b + "  Loaded  https://example.com/b\nthe tab is open, but its steps failed")
               and "new_page" in text and b in call(httpd, "tab_list", session=session)[0], text)
+        sent = [{"tool": "click", "uid": "uid=1_1"}]
+        text, is_error = call(httpd, "tab_open", session=session, url="https://example.com/c", steps=sent)
+        opened = logged(root, mine)[-1]
+        check("a tab_open's line holds its steps as sent, which the queue rewrites as it loads them",
+              opened["tool"] == "tab_open" and opened["arguments"]["steps"] == sent, repr(opened))
+        call(httpd, "tab_close", session=session, tabs=[text.split()[0]] if text else [])
 
         Process.wait, spans = 0.2, {}
 

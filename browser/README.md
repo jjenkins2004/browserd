@@ -7,7 +7,7 @@ The browser MCP server: it starts and owns one Chrome per profile and serves too
 relays an agent's MCP over stdio to that port, starting the server when nothing listens. An agent calls
 `session_start {profile, label}` first and passes the session id it gets to every other tool but `profile_new` and
 `profile_delete`. `tab_open`, `tab_list`, `tab_close` and `tab_needs_input` work on the session's own tabs by short tab
-ids; `queue` runs a list of steps on one tab. Each session's queue calls are lines of its log,
+ids; `queue` runs a list of steps on one tab. Each session's calls are lines of its log,
 `logs/<profile>/<session>-<label>.jsonl` in the records folder, and the files saved for its agent are in
 `outputs/<profile>/<session>-<label>/` (`records/record.py`); a queue still running after 50s answers with a run
 id, which `queue_wait` and `queue_cancel` take. The browserd page (the dashboard the command prints), on `ports.PAGE`

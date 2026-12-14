@@ -122,8 +122,8 @@ class Server(Exclusive):
             log(traceback.format_exc().rstrip())
             result = {"content": _content("internal error in %s: %s" % (tool["name"], traceback.format_exc(limit=1).strip())),
                       "isError": True}
-        # One line, since calls run at once. Only a queue naming a tab of its own session keeps a record, so a refused
-        # call's line also holds what it was given.
+        # One line, since calls run at once. A call refused before its session's log records it, as one with no open
+        # session is, has only this line, so a refused call's line also holds what it was given.
         log("%s %s %.1fs" % (tool["name"], "failed" if result.get("isError") else "ok", time.monotonic() - began)
             + ("" if refused is None else "; refused: %s; given %s" % (refused, json.dumps(arguments, ensure_ascii=False))))
         return result

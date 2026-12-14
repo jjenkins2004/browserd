@@ -2,6 +2,7 @@
 profile_delete. server.py serves them; README.md, "Core Abstractions & Shared Pieces", has the path a call takes.
 """
 
+import copy
 import os
 import sqlite3
 import time
@@ -77,6 +78,23 @@ def _in_session(state, run):
     return wrapped
 
 
+def _logged(home, name, run):
+    """A tool body run(session, arguments) whose every call is a call line of the session's log (record.called)."""
+    def wrapped(session, arguments):
+        # A copy, as sent: steps.load rewrites tab_open's steps in place.
+        began, given, outcome = time.monotonic(), copy.deepcopy(arguments), {}
+        try:
+            result = run(session, arguments)
+            outcome["answer"] = result if isinstance(result, str) else result["content"][0]["text"]
+            return result
+        except Exception as exc:
+            outcome["error"] = str(exc)
+            raise
+        finally:
+            record.called(record.paths(home, session)[0], name, given, time.monotonic() - began, **outcome)
+    return wrapped
+
+
 SESSION_HELP = """Start a browserd session: call it once, before any other browserd tool, with the profile your
 instructions name (if they name none, ask the user which) and a label of a few words saying what you are doing,
 like "apply acme backend". It returns the session id every other browserd tool takes as session.
@@ -92,8 +110,9 @@ paused and its element uids are gone; any call with its id resumes it. A closed 
 again."""
 
 
-def tab_tools(state, tabs, workers, queue=None):
-    """The session_start, tab_open, tab_list, tab_close and tab_needs_input tools.
+def tab_tools(state, tabs, workers, queue=None, home=paths.RUN):
+    """The session_start, tab_open, tab_list, tab_close and tab_needs_input tools; each call to them in a session is a
+    line of its log.
 
     Args:
         state (State): the profiles, sessions and tabs.
@@ -101,6 +120,7 @@ def tab_tools(state, tabs, workers, queue=None):
         workers (Workers): each tab's Worker, dropped when its tab is closed.
         queue (callable | None): the queue's body, from queue_steps, which runs tab_open's steps on the new tab;
             without it, tab_open lists no steps argument and ignores one given.
+        home (str): the records folder, which holds the logs; the checks pass one of their own.
     """
     def session_start(arguments):
         name, label = _text(arguments, "profile"), arguments.get("label")
@@ -123,8 +143,11 @@ def tab_tools(state, tabs, workers, queue=None):
             except sqlite3.IntegrityError:
                 continue  # that id was taken; ids are never reused
         mcp.log("session %s started on %s: %s" % (session.id, profile.name, session.label))
-        return ("session %s, on the %s profile. Pass session %s to every other browserd tool; tab_open opens this "
+        said = ("session %s, on the %s profile. Pass session %s to every other browserd tool; tab_open opens this "
                 "session's first tab." % (session.id, profile.name, session.id))
+        # The session's first line; a refused session_start has no session, so only the server's log has it.
+        record.called(record.paths(home, session)[0], "session_start", arguments, time.time() - now, answer=said)
+        return said
 
     def tab_open(session, arguments):
         began = time.monotonic()
@@ -212,7 +235,7 @@ def tab_tools(state, tabs, workers, queue=None):
                              "profile": {"type": "string", "description": "the profile your instructions name"},
                              "label": {"type": "string",
                                        "description": "a few words saying what this session is for"}}}},
-        {"name": "tab_open", "run": _refusing(_in_session(state, tab_open)),
+        {"name": "tab_open", "run": _refusing(_in_session(state, _logged(home, "tab_open", tab_open))),
          "description": "Open a URL in a new background tab of your session's profile's Chrome, starting that Chrome "
                         "first if it is not running; wait for the tab to load (up to about 30s), and return its tab "
                         "id, title and URL; a page still loading is returned as it is. The user's focus does not move."
@@ -220,12 +243,12 @@ def tab_tools(state, tabs, workers, queue=None):
                            if queue else ""),
          "inputSchema": {"type": "object", "required": ["session", "url"], "additionalProperties": False,
                          "properties": opening}},
-        {"name": "tab_list", "run": _refusing(_in_session(state, tab_list)),
+        {"name": "tab_list", "run": _refusing(_in_session(state, _logged(home, "tab_list", tab_list))),
          "description": "Every open tab of your session as: tab id, title, URL. A tab one of its pages opened (a "
                         "popup, a target=_blank link) is your session's too, and gets its id here.",
          "inputSchema": {"type": "object", "required": ["session"], "additionalProperties": False,
                          "properties": {"session": session_argument}}},
-        {"name": "tab_close", "run": _refusing(_in_session(state, tab_close)),
+        {"name": "tab_close", "run": _refusing(_in_session(state, _logged(home, "tab_close", tab_close))),
          "description": "Close tabs of your session by their tab ids, every one you name in this one call: to close "
                         "several, list them all in one tab_close, never one call per tab.",
          "inputSchema": {"type": "object", "required": ["session", "tabs"], "additionalProperties": False,
@@ -233,7 +256,8 @@ def tab_tools(state, tabs, workers, queue=None):
                                         "tabs": {"type": "array", "items": {"type": "string"}, "minItems": 1,
                                                  "description": "tab ids from tab_open or tab_list, like "
                                                                 "[\"k3f9\", \"m2x7\"]"}}}},
-        {"name": "tab_needs_input", "run": _refusing(_in_session(state, tab_needs_input)),
+        {"name": "tab_needs_input",
+         "run": _refusing(_in_session(state, _logged(home, "tab_needs_input", tab_needs_input))),
          "description": "Mark a tab of your session as needing the user's input, with a note saying what they must "
                         "do in it (sign in, solve a captcha, check a form); the browserd page shows it to them. It "
                         "does not wait for them. Once you are told it is done, call it with resolved: true "

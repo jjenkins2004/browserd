@@ -5,7 +5,9 @@ Every line starts with at, when it was written, in seconds since the epoch. A qu
 is a Call, numbered on its tab (state.State.next_call); each of its lines carries its tab and call number, and its
 event: asked, what it was given, as sent; loaded, the steps its file held; step, one per step that ran; answered, what
 came back, or the error raised; ran, the whole report of a run that ended after the call had answered without it. A
-line lists in files the files the call saved since its line before.
+line lists in files the files the call saved since its line before. Every other tool's call in a session is one line,
+event call, written by called: the tool, its arguments, took, how many seconds it took, and answer, the text that came
+back, or error, the error raised. A tab_open given steps logs them first as a queue call on its new tab.
 """
 
 import json
@@ -39,6 +41,11 @@ def write(log, entry):
         # A lone surrogate, as a page's text cut inside an emoji holds, goes in as its JSON escape: it can't be UTF-8.
         with open(log, "a", encoding="utf-8", errors="backslashreplace", newline="\n") as handle:
             handle.write(line + "\n")
+
+
+def called(log, tool, arguments, took, **outcome):
+    """Write the call line of a call no Call records."""
+    write(log, dict({"event": "call", "tool": tool, "arguments": arguments, "took": round(took, 3)}, **outcome))
 
 
 class Call:

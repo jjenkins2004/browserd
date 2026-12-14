@@ -553,8 +553,8 @@ def queue_live(profile, state):
     folder = live_folder(profile, os.path.join(workdir, "downloads"))
     tabs, workers = Tabs(state, cdp.Browser), Workers(workdir, downloads_of=lambda profile: folder)
     root = os.path.join(workdir, "records")
-    httpd = serving(tab_tools(state, tabs, workers) + [queue_tool(state, tabs, workers, allowed, Runs(), root)],
-                    server.NAME)
+    httpd = serving(tab_tools(state, tabs, workers, home=root)
+                    + [queue_tool(state, tabs, workers, allowed, Runs(), root)], server.NAME)
     try:
         served = Queuing(profile, state, httpd, tabs, workers, folder, root)
         parallel(*(served.block(run) for run in (forms_live, pointer_live, checked_live, confirm_live, names_live,
