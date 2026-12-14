@@ -9,7 +9,7 @@ from .tabs import LETTERS
 
 ID_LENGTH = 6  # longer than a tab id, so the two are never mistaken for each other
 LABEL_MOST = 60
-PAUSE_AFTER = 30 * 60  # seconds without a call before a session counts as paused
+PAUSE_AFTER = 30 * 60  # seconds without a call, or a step of its runs beginning, before a session counts as paused
 NOT_AN_ID = "%r is not a session id (six characters, like k3f9x2); session_start gives one"
 
 

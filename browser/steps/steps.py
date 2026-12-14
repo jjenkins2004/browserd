@@ -27,14 +27,13 @@ GAP = 0.1
 # ms a navigate_page that names no timeout gets, longer than a selected page's own (worker.py's select_page): a
 # navigation that runs out its timeout still reports ok, on a page half loaded.
 NAVIGATE_TIMEOUT = 30000
-QUEUE_MOST = 50.0  # seconds a queue starts steps for; README.md, "Agent Gotchas & Invariants", says why
+# Seconds a chrome-devtools-mcp step may run before its process is stopped. A script fails sooner, at puppeteer's own
+# protocolTimeout (180s by default), so this is for a step chrome-devtools-mcp never answers.
+STEP_MOST = 600.0
 DOWNLOAD_WAIT = 5.0  # seconds a step waits for a download it began to end; README.md, "Agent Gotchas & Invariants"
 REPLY_MOST = 40000  # characters of one step's reply a report holds; the whole reply is saved when longer
 STOPPED = "--- stopped "  # how a stopped queue's report begins
 SHOT_SCALE = 0.5  # the screenshot a refused press's stop ends with; _after_stop says why
-# Seconds into a queue after which a stop takes no screenshot: a capture the page does not answer can take 25s, and
-# Claude Code drops a reply after about 60s.
-SHOT_BEFORE = 30.0
 WORD_RUN_LEAST = 3  # one-word lines a run needs before a view joins it; two neighbours are often two labels
 # Seconds a step given name, not uid, waits for a control that name fits well to show (_named): the step before it
 # may have just opened the menu or dialog it is in.
@@ -337,8 +336,7 @@ def _arguments_problem(step, tool):
     if missing:
         return "%s needs %s" % (name, ", ".join("uid or name" if key == "uid" and named else key for key in missing))
     if isinstance(given.get("timeout"), (int, float)) and given["timeout"] > checked.WAIT_MOST:
-        return "%s's timeout must be milliseconds, up to %d, since a queue starts no step after %gs" % (
-            name, checked.WAIT_MOST, QUEUE_MOST)
+        return "%s's timeout must be milliseconds, up to %d" % (name, checked.WAIT_MOST)
     for key, value in list(given.items()):
         if isinstance(value, str) and properties[key].get("type") == "array" \
                 and properties[key].get("items", {}).get("type") == "string":
@@ -689,11 +687,11 @@ def _text(content):
     return "\n".join(item.get("text", "") for item in content if item.get("type") == "text").strip()
 
 
-def run(devtools, page_id, steps, path, restarted=False, target=None, connect=None, began=None, watcher=None):
+def run(devtools, page_id, steps, path, restarted=False, target=None, connect=None, watcher=None, progress=None):
     """Run the steps in order and return an MCP result: one text report, then any images the steps returned and,
-    after a refused press within SHOT_BEFORE of the queue's start, a screenshot of the page now.
+    after a refused press, a screenshot of the page now.
 
-    A queue stops at a failed step, or before a step once it has run QUEUE_MOST. The report's first line then starts
+    A queue stops at a failed step, or before a step once its run is cancelled. The report's first line then starts
     with STOPPED, so the agent cannot mistake a stopped queue for a finished one. The result is not an error;
     README.md, "Agent Gotchas & Invariants", says why.
 
@@ -707,35 +705,40 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
             the moment it opens, the pointer steps, a paste's key press and a screenshot of the viewport; None leaves
             every dialog to chrome-devtools-mcp and fails every pointer step, paste and screenshot of the viewport.
         connect (callable | None): opens a proven connection to the tab's Chrome; given with target.
-        began (float | None): time.monotonic() when the call began, if before this, so QUEUE_MOST counts from then:
-            tab_open's steps count the time it took to open the tab.
         watcher (Watcher | None): the tab's downloads.Watcher, so each step's report says what it downloaded; None
             reports none.
+        progress (runs.Run | None): the run these steps are, told the report so far as each step begins (begin), so
+            another thread can read it, and when each step returns (returned). No step begins once its cancelled is
+            set, and a step that fails once its stopped is set is marked as stopped by queue_cancel. The report
+            returned begins with what begin was last given, but for a STOPPED line put first: runs.Run._end gives the
+            agent only the text past it. None when no run holds them, as in the checks.
     """
     report, images = [], []
     if restarted:
         report.append(RESTARTED)
-    started, answerer, navigated = began or time.monotonic(), None, None
+    answerer, navigated = None, None
     fills = _Fills(devtools, page_id, steps)
     # Keeps the tab drawn while its queue runs; README.md, "Agent Gotchas & Invariants", says why.
     with screenshot.drawing(target, connect):
         try:
             for number, step in enumerate(steps, 1):
-                left = QUEUE_MOST - (time.monotonic() - started)
-                if left <= 0:
-                    report.insert(0, _stopped(steps, number - 1, "before step %d: the queue has run %.0fs, and Claude "
-                                              "Code drops a reply after about 60s; run the rest in a new queue"
-                                              % (number, QUEUE_MOST - left)))
-                    report.append(_after_stop(devtools, page_id, path))
-                    break
+                if progress is not None:
+                    if progress.cancelled.is_set():
+                        report.insert(0, _stopped(steps, number - 1, "before step %d: queue_cancel stopped the run"
+                                                  % number))
+                        report.append(_after_stop(devtools, page_id, path))
+                        break
+                    progress.begin(number, report, images)
                 began = time.monotonic()
                 following = steps[number] if number < len(steps) else None
                 if target and following and following["tool"] == "handle_dialog" and step["tool"] not in OWN_DIALOGS:
                     answerer = dialogs.Answerer(target, following, connect)
                     answerer.start_listening()
-                content, failed = _step(devtools, page_id, step, left, answerer, target, connect,
+                content, failed = _step(devtools, page_id, step, answerer, target, connect,
                                         fills.read(number) if step["tool"] == "fill" else None)
-                got = watcher.take(min(DOWNLOAD_WAIT, QUEUE_MOST - (time.monotonic() - started))) if watcher else []
+                if progress is not None:
+                    progress.returned(number)
+                got = watcher.take(DOWNLOAD_WAIT) if watcher else []
                 if step["tool"] == "handle_dialog":
                     answerer = None
                 took = time.monotonic() - began
@@ -759,9 +762,11 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
                 report.extend(_downloaded(download) for download in got)
                 images.extend(item for item in content if item.get("type") == "image")
                 if failed:
-                    report.insert(0, _stopped(steps, number, "at step %d (%s FAILED)" % (number, step["tool"])))
+                    stopped = progress is not None and progress.stopped
+                    report.insert(0, _stopped(steps, number, "at step %d (%s %s)" % (
+                        number, step["tool"], "stopped by queue_cancel" if stopped else "FAILED")))
                     report.append(_after_stop(devtools, page_id, path))
-                    if text.startswith(pointer.REFUSED) and time.monotonic() - started < SHOT_BEFORE:
+                    if text.startswith(pointer.REFUSED):
                         shot, _ = screenshot.viewport({"tool": "take_screenshot", "filePath": path("page-now.jpeg"),
                                                        "scale": SHOT_SCALE}, target, connect)
                         report.append(_text(shot))
@@ -790,31 +795,29 @@ def _downloaded(download):
     return "--- %s is still downloading; a later step on this tab says where it went" % download["name"]
 
 
-def _step(devtools, page_id, step, left, answerer, target, connect, read=None):
+def _step(devtools, page_id, step, answerer, target, connect, read=None):
     """(content, failed) for one step: a checked step, a pointer step, a screenshot of the viewport, a dialog the
     answerer answered, a refused fill, a type_text with tabs (_tabbed), or the tool's own; a step given name runs on
     the uid _named finds, its line first. read is a fill's read taken earlier, by _Fills."""
     if "name" in step:
-        began = time.monotonic()
         try:
-            said, uid = _named(devtools, page_id, step["name"], min(NAME_WAIT, left), step["tool"] != "hover")
+            said, uid = _named(devtools, page_id, step["name"], NAME_WAIT, step["tool"] != "hover")
         except cdp.CdpError as exc:
             return [{"type": "text", "text": str(exc)}], True
         if uid is None:
             return [{"type": "text", "text": said}], True
         found = dict({key: value for key, value in step.items() if key != "name"}, uid=uid)
-        content, failed = _step(devtools, page_id, found, left - (time.monotonic() - began), answerer, target, connect,
-                                read)
+        content, failed = _step(devtools, page_id, found, answerer, target, connect, read)
         return [{"type": "text", "text": said}] + content, failed
     if step["tool"] in checked.STEPS:
-        text, failed = checked.run(devtools, page_id, step, left, target, connect)
+        text, failed = checked.run(devtools, page_id, step, target, connect)
         return [{"type": "text", "text": text}], failed
     if step["tool"] in pointer.STEPS:
         return pointer.run(step, target, connect)
     if screenshot.taken(step):
         return screenshot.viewport(step, target, connect)
     if step["tool"] == "handle_dialog" and answerer is not None:
-        answered = answerer.answered(min(dialogs.LATE, left))
+        answered = answerer.answered(dialogs.LATE)
         if answered is not None:
             return [{"type": "text", "text": answered}], False
     if step["tool"] in ("fill", "fill_form"):
@@ -822,31 +825,25 @@ def _step(devtools, page_id, step, left, answerer, target, connect, read=None):
         if refused:
             return [{"type": "text", "text": refused}], True
     if step["tool"] == "type_text" and "\t" in step["text"]:
-        return _tabbed(devtools, page_id, step, left)
+        return _tabbed(devtools, page_id, step)
     arguments = {key: value for key, value in step.items()
                  if key != "tool" and not (step["tool"] == "take_snapshot" and key in VIEW_OPTIONS)}
     arguments["pageId"] = page_id
     if step["tool"] == "navigate_page":
         arguments.setdefault("timeout", NAVIGATE_TIMEOUT)
-    if isinstance(arguments.get("timeout"), (int, float)) and arguments["timeout"] > left * 1000:
-        arguments["timeout"] = max(1, int(left * 1000))  # a chrome-devtools-mcp wait, cut as checked.run cuts its own
     try:
-        return devtools.call(step["tool"], arguments)
+        return devtools.call(step["tool"], arguments, STEP_MOST)
     except cdp.CdpError as exc:
         return [{"type": "text", "text": str(exc)}], True
 
 
-def _tabbed(devtools, page_id, step, left):
+def _tabbed(devtools, page_id, step):
     """(content, failed) for a type_text whose text holds tabs, each pressed as the Tab key: chrome-devtools-mcp
     presses a key only for a character puppeteer's keyboard layout names, "\\n" (Enter) but not "\\t", which it inserts
     as text, moving no focus. Each part between tabs is typed by a type_text of its own whose submitKey is Tab, so the
-    Tab follows the part's keys at once; the last part gets the step's own submitKey. No part starts once left seconds
-    have passed."""
-    parts, said, began = step["text"].split("\t"), [], time.monotonic()
+    Tab follows the part's keys at once; the last part gets the step's own submitKey."""
+    parts, said = step["text"].split("\t"), []
     for at, part in enumerate(parts):
-        if time.monotonic() - began >= left:
-            why = "the queue has run %gs; type the rest in a new queue" % QUEUE_MOST
-            break
         arguments = dict({key: value for key, value in step.items() if key != "tool"}, pageId=page_id, text=part)
         if at < len(parts) - 1:
             arguments["submitKey"] = "Tab"

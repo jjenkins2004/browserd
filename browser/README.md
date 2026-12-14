@@ -8,9 +8,10 @@ relays an agent's MCP over stdio to that port, starting the server when nothing 
 `session_start {profile, label}` first and passes the session id it gets to every other tool but `profile_new` and
 `profile_delete`. `tab_open`, `tab_list`, `tab_close` and `tab_needs_input` work on the session's own tabs by short tab
 ids; `queue` runs a list of steps on one tab, and records each call in that tab's record folder,
-`calls/<profile>/<session>-<label>/<tab>/` in the records folder. The browserd page (the dashboard the command
-prints), on `ports.PAGE` (9231), shows every profile's sessions and tabs, and makes and deletes profiles. Python's
-standard library, plus Node for chrome-devtools-mcp (pinned in `../package.json`; `npm ci`).
+`calls/<profile>/<session>-<label>/<tab>/` in the records folder; a queue still running after 50s answers with a run
+id, which `queue_wait` and `queue_cancel` take. The browserd page (the dashboard the command prints), on `ports.PAGE`
+(9231), shows every profile's sessions and tabs, and makes and deletes profiles. Python's standard library, plus Node
+for chrome-devtools-mcp (pinned in `../package.json`; `npm ci`).
 
 ## Directory Layout
 
@@ -27,7 +28,7 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
       chrome/        each profile's Chrome; its own README
       records/
         state.py     state.db: the profiles, the sessions, the tabs and their needs_input marks
-        record.py    one queue call's numbered files in its record folder
+        record.py    one queue, queue_wait or queue_cancel call's numbered files in its record folder
       tabs/          sessions, tab ids, and each tab's chrome-devtools-mcp; its own README
       steps/         the queue's steps; its own README
       dashboard/
@@ -47,8 +48,9 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
   `_refusing`, and every tool that takes a session in `_in_session` too; their docstrings say why.
 - **A queue call** checks its tab id and that the tab is the session's, opens a `record.Call` in the tab's record
   folder, loads and checks its steps (`steps/`), proves the tab still open (`Tabs.target`), and runs the steps on the
-  tab's `Worker` (`tabs/`) with `steps.run`; `queue_steps`' comments say what is recorded when. `tab_open` given steps
-  runs them the same way on its new tab.
+  tab's `Worker` (`tabs/`) with `steps.run`, on a thread of their own (`steps/runs.py`), or is refused while a run is
+  going on that tab (`Runs.start`); `queue_steps`' comments, and `steps/runs.py`'s `Run`, say what is recorded when.
+  `tab_open` given steps runs them the same way on its new tab.
 - **`state.State`** is state.db's one SQLite connection, shared by the server's threads; a `Profile` is a profile's
   row (`chrome/profiles.py` makes and deletes one), a `Session` one agent's task on one profile (`tabs/sessions.py` has
   its rules), a `Tab` one page of a profile's Chrome (`tabs/tabs.py` gives out its ids).
@@ -62,12 +64,12 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
 - **`browserd uninstall`**: `service.uninstall` and `installs.py` say what it removes and keeps.
 - **Server lifecycle**: `server.serve` starts the server in the order its comments explain; both ports are bound
   exclusively (`mcp.Exclusive`), so a second server fails before it writes server.pid. A session counts as paused after
-  `sessions.PAUSE_AFTER` without a call, and another thread, every `server.PAUSE_POLL`, stops its tabs'
-  chrome-devtools-mcp processes. No Chrome starts with the server, and one quitting leaves it up. A stop (`browserd
-  stop`, Ctrl+C, and on a Mac SIGTERM) stops every tab's process, quits every running Chrome (`Chromes.quit_all`) and
-  closes every open session and tab. A restart alone (`browserd restart`) stops only the tabs' processes: every Chrome
-  keeps running and every session stays open for the next server, whose listings find the same tabs under the same
-  ids. A server killed outright leaves the same.
+  `sessions.PAUSE_AFTER` without a call or a step of its runs beginning, and another thread, every `server.PAUSE_POLL`,
+  stops its tabs' chrome-devtools-mcp processes. No Chrome starts with the server, and one quitting leaves it up. A
+  stop (`browserd stop`, Ctrl+C, and on a Mac SIGTERM) stops every tab's process, quits every running Chrome
+  (`Chromes.quit_all`) and closes every open session and tab. A restart alone (`browserd restart`) stops only the tabs'
+  processes: every Chrome keeps running and every session stays open for the next server, whose listings find the same
+  tabs under the same ids. A server killed outright leaves the same.
 
 ## Agent Gotchas & Invariants (⚠️)
 

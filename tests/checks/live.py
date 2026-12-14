@@ -21,6 +21,7 @@ import zlib
 from browser import server, system
 from browser.chrome import cdp, chromes, downloads, opens
 from browser.steps import checked, pointer, screenshot, steps
+from browser.steps.runs import Runs
 from browser.tabs import devtools, sessions
 from browser.tabs import devtools as devtools_module  # queue_live names its own chrome-devtools-mcp devtools
 from browser.tabs.devtools import Devtools, PACKAGE
@@ -508,7 +509,7 @@ def queue_live(profile, state):
     folder = live_folder(profile, os.path.join(workdir, "downloads"))
     tabs, workers = Tabs(state, cdp.Browser), Workers(workdir, downloads_of=lambda profile: folder)
     root = os.path.join(workdir, "calls")
-    httpd = serving(tab_tools(state, tabs, workers) + [queue_tool(state, tabs, workers, allowed, root)],
+    httpd = serving(tab_tools(state, tabs, workers) + [queue_tool(state, tabs, workers, allowed, Runs(), root)],
                     server.NAME)
     try:
         served = Queuing(profile, state, httpd, tabs, workers, folder, root)

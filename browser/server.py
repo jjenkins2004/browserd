@@ -22,7 +22,8 @@ from .tabs.devtools import Devtools
 from .records.state import State
 from .tabs.tabs import Tabs
 from .tabs.worker import Workers
-from .tools import profile_tools, queue_steps, queue_tool, tab_tools
+from .steps.runs import Runs
+from .tools import profile_tools, queue_steps, queue_tool, run_tools, tab_tools
 
 HOST = ports.HOST
 PORT = ports.MCP
@@ -67,9 +68,10 @@ def serve():
     os.makedirs(RUN, exist_ok=True)
     state, chromes = State(STATE_FILE), Chromes(DOWNLOADS)
     tabs, workers = Tabs(state, cdp.Browser, chromes.ensure), Workers(RUN, downloads_of=chromes.downloads)
-    allowed = _allowed_tools()
-    tools = tab_tools(state, tabs, workers, queue_steps(state, tabs, workers, allowed)) + [
-        queue_tool(state, tabs, workers, allowed)] + profile_tools(state, chromes, tabs, workers, (PORT, page.PORT))
+    allowed, runs = _allowed_tools(), Runs()
+    tools = tab_tools(state, tabs, workers, queue_steps(state, tabs, workers, allowed, runs)) + [
+        queue_tool(state, tabs, workers, allowed, runs)] + run_tools(state, runs) + profile_tools(
+        state, chromes, tabs, workers, (PORT, page.PORT))
     # A port another program holds fails the start here, before the pid file is written.
     server = mcp.Server(HOST, PORT, tools, NAME)
     page_server = page.Page(HOST, page.PORT, state, (PORT, page.PORT), chromes, tabs, workers)

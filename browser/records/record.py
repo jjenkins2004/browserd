@@ -9,6 +9,7 @@ import re
 import threading
 
 NUMBERED = re.compile(r"(\d+)-", re.ASCII)
+RAN = "run.txt"  # a run's whole report, written by Call.ran
 _numbering = threading.Lock()
 
 
@@ -22,9 +23,11 @@ class Call:
         """
         os.makedirs(folder, exist_ok=True)
         self._tool = tool
+        self.folder = folder
         with _numbering:
             taken = [int(found.group(1)) for found in map(NUMBERED.match, os.listdir(folder)) if found]
-            self._prefix = os.path.join(folder, "%03d-" % (max(taken, default=0) + 1))
+            self.number = "%03d" % (max(taken, default=0) + 1)
+            self._prefix = os.path.join(folder, self.number + "-")
             # Made while the lock is held, so the next call counts this number as taken.
             open(self.path(tool + ".json"), "x").close()
 
@@ -40,5 +43,13 @@ class Call:
 
     def answered(self, text):
         """Write what came back, as <n>-<tool>.txt."""
-        with open(self.path(self._tool + ".txt"), "w", encoding="utf-8", newline="\n") as handle:
+        self._write(self._tool + ".txt", text)
+
+    def ran(self, text):
+        """Write a queue's whole report as <n>-run.txt, for a run that ended after the call had answered without it
+        (../steps/runs.py)."""
+        self._write(RAN, text)
+
+    def _write(self, name, text):
+        with open(self.path(name), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text.rstrip("\n") + "\n")

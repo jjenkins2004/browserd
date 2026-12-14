@@ -17,7 +17,9 @@ from browser.chrome.profiles import Profile
 from browser.records.state import Tab
 from browser.tabs.tabs import LETTERS, Tabs
 from browser.tabs.worker import Worker, Workers
-from browser.tools import queue_steps, queue_tool, tab_tools
+from browser.steps import runs
+from browser.steps.runs import Runs
+from browser.tools import queue_steps, queue_tool, run_tools, tab_tools
 from harness import (FakeChrome, FakeConnection, STAND_IN, call, check, open_session, refusal, rpc, serving,
                      stand_in_state)
 
@@ -334,8 +336,9 @@ class Process:
 
 def queue_tools_offline():
     """tab_open's steps, a School tab's process and another profile's both started with no_runtime_enable, queues on
-    two tabs at once, a tab's process started again once it died, and the tab tools stopping a closed tab's process:
-    over HTTP against a stand-in Chrome, each tab's process a Process that pairs at once."""
+    two tabs at once, a tab's process started again once it died, a queue still running when it must answer and
+    queue_wait and queue_cancel on it, and the tab tools stopping a closed tab's process: over HTTP against a stand-in
+    Chrome, each tab's process a Process that pairs at once."""
     workdir = tempfile.mkdtemp(prefix="browser-queue-tools-")
     state = stand_in_state(workdir)
     chrome, root = FakeChrome(), os.path.join(workdir, "calls")
@@ -347,9 +350,10 @@ def queue_tools_offline():
     workers = Workers(workdir, unreachable)
     allowed = {"take_snapshot": {},
                "click": {"inputSchema": {"required": ["uid"], "properties": {"uid": {"type": "string"}}}}}
-    httpd = serving(tab_tools(state, tabs, workers, queue_steps(state, tabs, workers, allowed, root))
-                    + [queue_tool(state, tabs, workers, allowed, root)])
-    saved = worker.Devtools, Worker._pair
+    registry = Runs()
+    httpd = serving(tab_tools(state, tabs, workers, queue_steps(state, tabs, workers, allowed, registry, root))
+                    + [queue_tool(state, tabs, workers, allowed, registry, root)] + run_tools(state, registry))
+    saved, saved_answer = (worker.Devtools, Worker._pair), runs.ANSWER_WAIT
     worker.Devtools, Worker._pair = Process, lambda self, devtools: 1
     try:
         session = call(httpd, "session_start", profile="School", label="queue tools")[0].split()[1].rstrip(",")
@@ -409,6 +413,65 @@ def queue_tools_offline():
               not is_error and again is not first and again.alive(), text)
         check("and the report says its old uids are gone", text.startswith("note:"), text[:120])
 
+        runs.ANSWER_WAIT, Process.wait = 0.3, 0.2
+        clicks = [{"tool": "click", "uid": "1_%d" % at} for at in (1, 2, 3)]
+        text, is_error = call(httpd, "queue", session=session, tab=a, steps=clicks)
+        found = re.search(r"^%srun (\S+): step \d \(click\) has run \d+s; not run yet: " % re.escape(runs.RUNNING),
+                          text)
+        run_id = found.group(1) if found else ""
+        check("a queue whose steps still run when it must answer says so first: its run id, the step running and the "
+              "steps not run yet, then the steps so far, then how to wait or cancel",
+              not is_error and run_id.startswith(a + "-")
+              and text.endswith("queue_wait with run %s waits for it, up to 0.3s a call; queue_cancel stops it; a queue "
+                                "on tab %s is refused until it ends" % (run_id, a)), text)
+        refused, is_error = call(httpd, "queue", session=session, tab=a, steps=[{"tool": "take_snapshot"}])
+        check("a queue on that tab is refused while the run goes on, naming it",
+              is_error and "tab %s is still running %s" % (a, run_id) in refused, refused)
+        answers = [text]
+        while answers[-1].startswith(runs.RUNNING) and len(answers) < 20:
+            answers.append(call(httpd, "queue_wait", session=session, run=run_id)[0])
+        whole = "\n".join(answers)
+        check("queue_wait gives what the steps did since the last answer, until it gives the run's end",
+              answers[-1].startswith("--- run %s has ended" % run_id)
+              and all(whole.count("--- %d click ok" % at) == 1 for at in (1, 2, 3)), whole)
+        folder = os.path.join(home, a)
+        number = run_id.split("-")[1]
+        with open(os.path.join(folder, number + "-run.txt")) as handle:
+            ran = handle.read()
+        check("a run that ended after its queue answered writes its whole report to that queue's record, and each "
+              "queue_wait call is recorded",
+              all("--- %d click ok" % at in ran for at in (1, 2, 3))
+              and any(name.endswith("-queue_wait.json") for name in os.listdir(folder)), ran)
+        text, is_error = call(httpd, "queue_wait", session=session, run=run_id)
+        check("queue_wait on a run whose end was given says so, naming the record",
+              not is_error and "has ended, and an earlier answer gave its report" in text
+              and number + "-run.txt" in text, text)
+        text, is_error = call(httpd, "queue_wait", session=session, run=a + "-999")
+        check("queue_wait refuses an id no queue of the session gave", is_error and "your session has no run" in text,
+              text)
+
+        # Step 1 still runs when the queue answers and when the cancel comes, and outlasts STOP_WAIT.
+        saved_stop, runs.STOP_WAIT, Process.wait = runs.STOP_WAIT, 0.05, 0.6
+        try:
+            text, _ = call(httpd, "queue", session=session, tab=a, steps=clicks[:2])
+            found = re.search(r"run (\S+): ", text)
+            run_id = found.group(1) if found else ""
+            stopping = workers.get(a, tabs.target(mine, a), STAND_IN)._devtools
+            answers = [call(httpd, "queue_cancel", session=session, run=run_id)[0]]
+            while answers[-1].startswith(runs.RUNNING) and len(answers) < 20:
+                answers.append(call(httpd, "queue_wait", session=session, run=run_id)[0])
+        finally:
+            runs.STOP_WAIT = saved_stop
+        check("queue_cancel begins no further step, and answers with the rest of the report, which says so first",
+              answers[-1].startswith("--- stopped before step 2: queue_cancel stopped the run; not run: 2 click"),
+              "\n".join(answers))
+        check("and stops the tab's chrome-devtools-mcp when the step running outlasts STOP_WAIT",
+              stopping is not None and not stopping.alive())
+        runs.ANSWER_WAIT, Process.wait = saved_answer, 0.0
+        text, is_error = call(httpd, "queue", session=session, tab=a, steps=[{"tool": "take_snapshot"}])
+        check("so the tab's next queue runs, saying its uids are gone", not is_error and text.startswith("note:"),
+              text[:120])
+
         process = workers.get(b, tabs.target(mine, b), STAND_IN)._devtools
         chrome.targets.remove(chrome.find(tabs.target(mine, b)))
         call(httpd, "tab_list", session=session)
@@ -418,7 +481,7 @@ def queue_tools_offline():
         check("closing a tab stops its chrome-devtools-mcp", not again.alive())
     finally:
         worker.Devtools, Worker._pair = saved
-        Process.wait = 0.0
+        runs.ANSWER_WAIT, Process.wait = saved_answer, 0.0
         httpd.shutdown()
         httpd.server_close()
         workers.stop_all()

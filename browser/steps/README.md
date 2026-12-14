@@ -2,15 +2,16 @@
 
 ## Module TL;DR
 
-What a `queue` call runs: its steps, and the report they make. A step is one of chrome-devtools-mcp's tools, sent to the
-tab's process (`../tabs/`), or one of browserd's own: the checked steps (`pick`, `expect`, `type`, `paste`, `wait`), the
-pointer steps (`move_at`, `click_down`, `click_up`), and a `take_screenshot` of the viewport. `../README.md`'s Gotchas
-bind this folder too: read it first.
+What a `queue` call runs: its steps, on a thread of their own, and the report they make. A step is one of
+chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of browserd's own: the checked steps
+(`pick`, `expect`, `type`, `paste`, `wait`), the pointer steps (`move_at`, `click_down`, `click_up`), and a
+`take_screenshot` of the viewport. `../README.md`'s Gotchas bind this folder too: read it first.
 
 ## Directory Layout
 
     steps/
       steps.py       a queue: load, check, place_screenshots, run; view, a snapshot cut to what an agent reads
+      runs.py        Run, a queue's steps on a thread of their own, and Runs, by id, for queue_wait and queue_cancel
       checked.py     the checked steps; fill_refused and read_fills, which judge a fill before it runs
       pointer.py     move_at, click_down, click_up: mouse input over browserd's own connection
       hit.py         what a press lands on, and whether it carries the words the step's on names; fit, which a step's
@@ -22,9 +23,9 @@ bind this folder too: read it first.
 
 - **A queue** is `load` (the steps, or a file of them) → `check` (every step, before any runs) → `place_screenshots`
   → `run`, which hands each step to `_step` and passes its reply through `view` and `_capped`, one report section per
-  step. A queue stops at the first failed step, or before a step once it has run `QUEUE_MOST`; its report then names
-  the steps not run and ends with where the page now is saved, and after a refused press within `SHOT_BEFORE` a
-  screenshot of it (`_after_stop` says why). `run`'s docstring says how a stopped queue is marked.
+  step. A queue stops at the first failed step, or before a step once its run is cancelled; its report then names
+  the steps not run and ends with where the page now is saved, and after a refused press a screenshot of it
+  (`_after_stop` says why). `run`'s docstring says how a stopped queue is marked.
 - **browserd's own steps.** `checked.py` and `pointer.py` each give `STEPS`, `KEYS` (the arguments each step takes),
   `problem` (what `check` refuses), `describe` (their lines of the `steps` argument's description) and `run`; `check`
   and `_step` look a step up in `STEPS`. A new step needs all five.
@@ -38,8 +39,10 @@ bind this folder too: read it first.
 - **A step is `{"tool": name, ...arguments}`, never with `pageId`**: the tab argument chooses the page. `check` refuses
   the whole queue for any step that could only fail, so a typo at step 40 does not run steps 1 to 39 first.
 - **Claude Code drops a tool's reply after about 60s** (measured: a 55s queue came back, a 65s one did not, though the
-  server ran it to the end). So a queue starts no step after `QUEUE_MOST` (50s); a step's `timeout`, and a `wait`'s or
-  `pick`'s wait, is cut to the time left; and a timeout over `checked.WAIT_MOST` is refused.
+  server ran it to the end). So a queue's steps run as a `runs.Run`, and a call answers within `runs.ANSWER_WAIT`
+  (50s): with the whole report if the run ended, else with its id and its report so far, which `queue_wait` and
+  `queue_cancel` carry on from. A timeout over `checked.WAIT_MOST` is refused, and a chrome-devtools-mcp step still
+  unanswered after `STEP_MOST` has its process stopped.
 - **Claude Code drops an error result's images, and cuts one over about 10,000 characters out of its middle** (seen in
   a trace; a success of 17,593 came whole). So a stopped queue is not an error result; only a call refused before its
   steps run is one.

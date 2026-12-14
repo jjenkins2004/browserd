@@ -12,6 +12,7 @@ from browser import system
 from browser.records import record
 from browser.tabs import devtools, sessions
 from browser.records.state import Session, Tab
+from browser.steps.runs import Runs
 from browser.tabs.tabs import Tabs
 from browser.tabs.worker import Workers
 from browser.tools import queue_tool
@@ -70,7 +71,7 @@ def recording_offline():
     state.add_tab(Tab("zzzz", "School", "T404", session.id, time.time(), None))  # its page is gone from Chrome
     state.add_tab(Tab("yyyy", "School", "T405", other.id, time.time(), None))
     tabs, workers = Tabs(state, FakeChrome().connect), Workers(root)
-    tools = [queue_tool(state, tabs, workers, {"take_snapshot": {}, "take_screenshot": {}}, root)]
+    tools = [queue_tool(state, tabs, workers, {"take_snapshot": {}, "take_screenshot": {}}, Runs(), root)]
     httpd = serving(tools)
     try:
         described = tools[0]["inputSchema"]["properties"]["steps"]["description"]

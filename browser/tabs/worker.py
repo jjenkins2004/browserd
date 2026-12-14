@@ -28,7 +28,8 @@ def returned(text):
 
 
 class Worker:
-    """One tab's chrome-devtools-mcp and page id. Hold `lock` for anything that uses them."""
+    """One tab's chrome-devtools-mcp and page id. Hold `lock` for anything that uses them, but for queue_cancel's
+    `pause`, which stops the process under the run that holds it."""
 
     def __init__(self, tab, target_id, profile, log_dir, connect=None, carried=False, downloads_of=None):
         """
@@ -60,8 +61,8 @@ class Worker:
         """(Devtools, page id, restarted): the running process, starting and pairing one when there is none.
 
         restarted is True when uids this tab was given may be gone: an earlier process for it ended (it died, its
-        session was paused, or it was closed after "No page found"), or the tab is carried over from an earlier server,
-        whose processes stopped with it.
+        session was paused, queue_cancel stopped it, or it was closed after "No page found"), or the tab is carried over
+        from an earlier server, whose processes stopped with it.
         """
         if self._devtools is not None and self._devtools.alive():
             self._listen()
@@ -143,8 +144,8 @@ class Worker:
             self._devtools = None
 
     def pause(self):
-        """Stop the process to free its memory, and return whether one was running. The ended process stays, so ensure
-        reports the uids gone."""
+        """Stop the process, to free its memory or to fail the step it runs (queue_cancel), and return whether one was
+        running. The ended process stays, so ensure reports the uids gone."""
         watcher, self.watcher = self.watcher, None  # stop_all may stop it too as the server stops
         if watcher is not None:
             watcher.stop()

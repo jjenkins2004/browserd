@@ -8,13 +8,14 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import time
 from unittest import mock
 
 from browser import system
 from browser.chrome import cdp
 from browser.dashboard import page
-from browser.steps import checked, dialogs, hit, pointer, screenshot, steps
+from browser.steps import checked, dialogs, hit, pointer, runs, screenshot, steps
 from browser.tabs import devtools
 from browser.tabs.worker import Workers
 from harness import Clock, FakeDevtools, STAND_IN, check, failed, refusal, text_of, uid
@@ -327,19 +328,6 @@ def queue_offline():
               report.startswith(steps.STOPPED) and "--- 1 type_text FAILED" in report and "Error: no page\n(typed the "
               "first 1 of the text's 3 parts between tabs, each followed by Tab; the next failed)" in report
               and [tool for tool, _ in fake.calls] == ["type_text", "type_text", "take_snapshot"], report)
-        clock = Clock()
-
-        class Slow(FakeDevtools):
-            def call(self, tool, arguments, wait=None):
-                clock.sleep(20)
-                return super().call(tool, arguments, wait)
-
-        fake = Slow([typed("x + Tab")] * 4)
-        with mock.patch.object(steps, "time", clock):
-            report = text_of(steps.run(fake, 7, [{"tool": "type_text", "text": "a\tb\tc\td\te"}], called)["content"])
-        check("and no part starts once the queue has run QUEUE_MOST, the step failing with how many went in",
-              [tool for tool, _ in fake.calls].count("type_text") == 3 and "(typed the first 3 of the text's 5 parts "
-              "between tabs, each followed by Tab; the queue has run %gs" % steps.QUEUE_MOST in report, report)
 
         report = text_of(steps.run(FakeDevtools([]), 7, [{"tool": "paste", "text": "x"}], called)["content"])
         check("a paste in a queue not given the tab's target fails before it presses a key",
@@ -691,11 +679,6 @@ def waits():
               not failed and "not changed for 500ms" in said and clock.monotonic() - began >= 0.5, said)
         said, failed = checked.run(Page(lambda n: 'uid=1_0 RootWebArea "Tick %d"' % n), 1, {"tool": "wait", "still": 500, "timeout": 1500})
         check("a wait for a page that keeps changing fails at its timeout", failed and "did not stay unchanged" in said, said)
-        began = clock.monotonic()
-        said, failed = checked.run(Page(lambda n: 'uid=1_0 RootWebArea "Tick %d"' % n), 1,
-                                   {"tool": "wait", "still": 500, "timeout": 20000}, left=1.0)
-        check("a wait longer than the queue has left is cut to it, and says so when it fails",
-              failed and "its timeout was cut to the 1.0s the queue had left" in said and clock.monotonic() - began < 5, said)
     finally:
         checked.time = saved
 
@@ -1754,26 +1737,52 @@ def names_offline():
 
 @mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
 def limits_offline():
-    """What a queue refuses or stops for: its time, a fill that would do harm, a chrome-devtools-mcp timeout too long."""
+    """What a queue refuses or stops for: its run cancelled, a fill that would do harm, a chrome-devtools-mcp timeout too
+    long."""
     workdir = tempfile.mkdtemp(prefix="browser-limits-")
-    saved = steps.QUEUE_MOST
     try:
         called = lambda name: os.path.join(workdir, "001-" + name)
 
-        class Slow(FakeDevtools):
-            def call(self, tool, arguments, wait=None):
-                time.sleep(0.03)
-                return super().call(tool, arguments, wait)
+        class Cancelled:
+            """A run that queue_cancel cancels while its first step runs."""
 
-        steps.QUEUE_MOST = 0.02
-        fake = Slow([([{"type": "text", "text": "Successfully clicked on the element"}], False)] * 3)
-        result = steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "click", "uid": "1_2"},
-                                     {"tool": "click", "uid": "1_3"}], called)
-        report = text_of(result["content"])
-        check("a queue past QUEUE_MOST starts no more steps, and says so first, naming them",
-              report.startswith("--- stopped before step 2") and "; not run: 2 click, 3 click" in report
-              and [tool for tool, _ in fake.calls] == ["click", "take_snapshot"], report)
-        steps.QUEUE_MOST = saved
+            def __init__(self):
+                self.cancelled, self.begun, self.stopped = threading.Event(), [], False
+
+            def begin(self, number, report, images):
+                self.begun.append(number)
+                self.cancelled.set()
+
+            def returned(self, number):
+                pass
+
+        progress = Cancelled()
+        fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False)] * 3)
+        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "click", "uid": "1_2"},
+                                             {"tool": "click", "uid": "1_3"}], called, progress=progress)["content"])
+        check("a queue whose run is cancelled begins no further step, and says so first, naming the steps not run",
+              report.startswith("--- stopped before step 2: queue_cancel stopped the run; not run: 2 click, 3 click")
+              and progress.begun == [1] and [tool for tool, _ in fake.calls] == ["click", "take_snapshot"], report)
+
+        class Call:
+            number = "001"
+
+        def work(run):
+            run.begin(1, [], [])
+            run.returned(1)
+            time.sleep(0.3)  # still reporting step 1, as the snapshot of the page after a stop is
+            return {"content": [{"type": "text", "text": "--- 1 click ok"}]}
+
+        stopped, saved_stop, runs.STOP_WAIT = [], runs.STOP_WAIT, 0.05
+        try:
+            run = runs.Run("s", "t", [{"tool": "click"}], Call(), work, lambda: None, lambda: stopped.append(1))
+            run.start()
+            time.sleep(0.05)
+            run.cancel()
+        finally:
+            runs.STOP_WAIT = saved_stop
+        check("queue_cancel leaves the tab's chrome-devtools-mcp running when the step running has returned, however "
+              "long its report takes", not stopped)
 
         for label, found, value, words in (
                 ("a disabled box", {"kind": "box", "disabled": True}, "x", "is disabled"),
@@ -1803,12 +1812,18 @@ def limits_offline():
         check("fill refuses a select's option with spacing its label lacks, which chrome-devtools-mcp would not match",
               checked._unfillable({"kind": "select", "options": ["United States"]}, "1_4", " United  States ") is not None)
         said = refusal(lambda: steps.check([{"tool": "wait_for", "text": "x", "timeout": 60000}], SCHEMAS), steps.StepError)
-        check("a chrome-devtools-mcp timeout longer than a queue can report within is refused",
+        check("a chrome-devtools-mcp timeout over checked.WAIT_MOST is refused",
               "timeout must be milliseconds, up to %d" % checked.WAIT_MOST in said, said)
-        fake = FakeDevtools([([{"type": "text", "text": "Found"}], False)])
+
+        class Waited(FakeDevtools):
+            def call(self, tool, arguments, wait=None):
+                self.waited = wait
+                return super().call(tool, arguments, wait)
+
+        fake = Waited([([{"type": "text", "text": "Found"}], False)])
         steps.run(fake, 7, [{"tool": "wait_for", "text": ["x"], "timeout": 40000}], called)
-        check("a chrome-devtools-mcp timeout is cut to the time the queue has left",
-              fake.calls[0][1]["timeout"] <= steps.QUEUE_MOST * 1000, repr(fake.calls[0]))
+        check("a chrome-devtools-mcp step keeps its own timeout, and is waited on up to STEP_MOST",
+              fake.calls[0][1]["timeout"] == 40000 and fake.waited == steps.STEP_MOST, repr(fake.calls[0]))
         fake = FakeDevtools([([{"type": "text", "text": "Successfully navigated"}], False)] * 2)
         steps.run(fake, 7, [{"tool": "navigate_page", "url": "https://example.com/"},
                             {"tool": "navigate_page", "type": "reload", "timeout": 5000}], called)
@@ -1831,5 +1846,4 @@ def limits_offline():
         check("a dialog answered for a step that then failed is still reported",
               "was accepted as it opened, though its handle_dialog step did not run" in report, report)
     finally:
-        steps.QUEUE_MOST = saved
         shutil.rmtree(workdir, ignore_errors=True)

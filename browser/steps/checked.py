@@ -703,31 +703,18 @@ def describe():
     ])
 
 
-def run(devtools, page_id, step, left=None, target=None, connect=None):
+def run(devtools, page_id, step, target=None, connect=None):
     """(report text, failed) for one checked step. A tool error inside it fails the step with that error.
 
     Args:
         devtools (Devtools): the tab's process.
         page_id (int): the tab's page id in it.
         step (dict): a checked step that problem has passed.
-        left (float | None): seconds the queue has left; a wait's timeout or a pick's wait longer than that is cut to it.
         target (str | None): the tab's target id, which a paste sends its key press to.
         connect (callable | None): opens a proven connection to the tab's Chrome, for a paste's key press.
     """
-    asked, cut = _waits(step), None
-    if left is not None and asked is not None and asked > left:
-        cut = left
-        step = dict(step, timeout=cut * 1000) if step["tool"] == "wait" else dict(step, wait=cut)
     try:
         extra = (target, connect) if step["tool"] == "paste" else ()  # only paste reaches the tab past chrome-devtools-mcp
         return STEPS[step["tool"]](devtools, page_id, step, *extra), False
     except (CheckFailed, cdp.CdpError) as exc:
-        return "%s%s" % (exc, "" if cut is None else "; its %s was cut to the %.1fs the queue had left, so give it a "
-                         "queue of its own" % ("timeout" if step["tool"] == "wait" else "wait", cut)), True
-
-
-def _waits(step):
-    """The seconds a wait or pick step may wait, or None for a step that never waits long."""
-    if step["tool"] == "wait":
-        return step.get("timeout", WAIT_TIMEOUT) / 1000
-    return step.get("wait", PICK_WAIT) if step["tool"] == "pick" else None
+        return str(exc), True
