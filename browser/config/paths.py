@@ -1,4 +1,4 @@
-"""Where browserd's code is, and where it keeps its records: the state, the log, the pid file and the record folders.
+"""Where browserd's code is, and where it keeps its records: the state, the logs, the pid file and the record folders.
 
 A git checkout keeps its records in .run beside the code. An installed copy (Homebrew, install.sh or
 install.ps1) keeps them in the user's own folder, system.DATA, since a new version replaces the code's folder and
@@ -22,6 +22,7 @@ def _run():
 
 
 RUN = _run()
+LOGS = os.path.join(RUN, "logs")  # what browserd writes as it runs: server.py's LOG_FILE and DEVTOOLS_LOGS
 
 
 def version():

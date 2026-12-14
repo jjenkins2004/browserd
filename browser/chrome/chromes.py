@@ -175,7 +175,8 @@ class Chromes:
             if cdp.owner(profile.folder) is not None:
                 quit_chrome(profile)
                 if cdp.owner(profile.folder) is not None:
-                    raise cdp.CdpError("the %s Chrome is still running; see server.log in %s" % (profile.name, paths.RUN))
+                    raise cdp.CdpError("the %s Chrome is still running; see server.log in %s"
+                                       % (profile.name, paths.LOGS))
 
     def _keep_watching(self, profile):
         with self._lock:

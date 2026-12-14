@@ -54,8 +54,9 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
 - **`state.State`** is state.db's one SQLite connection, shared by the server's threads; a `Profile` is a profile's
   row (`chrome/profiles.py` makes and deletes one), a `Session` one agent's task on one profile (`tabs/sessions.py` has
   its rules), a `Tab` one page of a profile's Chrome (`tabs/tabs.py` gives out its ids).
-- **The records folder** is `paths.RUN`: `config/paths.py` says where, and `../README.md`'s Use what it holds. Record
-  folders and devtools logs are never removed.
+- **The records folder** is `paths.RUN`: `config/paths.py` says where, and `../README.md`'s Use what it holds. Its
+  `logs/` holds server.log and each tab's chrome-devtools-mcp log (`devtools/<tab>.log`). Record folders and logs are
+  never removed, nor the logs older servers left at its top.
 - **The ports** change only through `browserd setup` (`service.setup`). browserd never edits an agent's settings. An
   agent registered with `service.CONNECT` runs `browserd mcp` (`cli/relay.py`), which reads the port for every message,
   so only an agent connected over HTTP needs the new port.

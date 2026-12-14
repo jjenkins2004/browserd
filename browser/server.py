@@ -33,7 +33,9 @@ ROOT = paths.ROOT
 RUN = paths.RUN
 DOWNLOADS = os.path.join(RUN, "downloads")  # each profile's downloads folder, downloads/<profile>
 PID_FILE = os.path.join(RUN, "server.pid")
-LOG_FILE = os.path.join(RUN, "server.log")
+LOG_FILE = os.path.join(paths.LOGS, "server.log")
+# What each chrome-devtools-mcp writes to stderr: <tab>.log, and tools.log for the one that lists the tools.
+DEVTOOLS_LOGS = os.path.join(paths.LOGS, "devtools")
 STATE_FILE = os.path.join(RUN, "state.db")
 PAUSE_POLL = 60.0  # seconds between looks for sessions newly paused
 
@@ -56,8 +58,8 @@ def _remove_pid():
 
 def _allowed_tools():
     """The tools a queue's steps may name, asked of chrome-devtools-mcp itself, which needs no browser to list them."""
-    os.makedirs(RUN, exist_ok=True)
-    devtools = Devtools(os.path.join(RUN, "devtools-tools.log"))
+    os.makedirs(DEVTOOLS_LOGS, exist_ok=True)
+    devtools = Devtools(os.path.join(DEVTOOLS_LOGS, "tools.log"))
     try:
         return steps.chrome_tools(devtools)
     finally:
@@ -65,9 +67,9 @@ def _allowed_tools():
 
 
 def serve():
-    os.makedirs(RUN, exist_ok=True)
+    os.makedirs(DEVTOOLS_LOGS, exist_ok=True)
     state, chromes = State(STATE_FILE), Chromes(DOWNLOADS)
-    tabs, workers = Tabs(state, cdp.Browser, chromes.ensure), Workers(RUN, downloads_of=chromes.downloads)
+    tabs, workers = Tabs(state, cdp.Browser, chromes.ensure), Workers(DEVTOOLS_LOGS, downloads_of=chromes.downloads)
     allowed, runs = _allowed_tools(), Runs()
     tools = tab_tools(state, tabs, workers, queue_steps(state, tabs, workers, allowed, runs)) + [
         queue_tool(state, tabs, workers, allowed, runs)] + run_tools(state, runs) + profile_tools(

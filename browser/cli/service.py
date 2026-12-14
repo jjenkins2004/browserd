@@ -117,6 +117,7 @@ def _start():
     offset = os.path.getsize(server.LOG_FILE) if os.path.exists(server.LOG_FILE) else 0
     # UTF-8 whatever the OS's own code page: the log holds page titles, URLs and what was typed.
     env = dict(os.environ, PYTHONPATH=server.ROOT, BROWSERD_HOME=server.RUN, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
+    os.makedirs(os.path.dirname(server.LOG_FILE), exist_ok=True)
     with open(server.LOG_FILE, "a") as log:
         child = system.spawn_detached(
             [sys.executable, "-m", "browser.server"], cwd=server.ROOT, env=env,

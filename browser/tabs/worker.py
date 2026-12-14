@@ -37,7 +37,7 @@ class Worker:
             tab (str): the tab id, used in messages and the log name.
             target_id (str): the DevTools target id behind the tab id.
             profile (Profile): whose Chrome holds the tab.
-            log_dir (str): where devtools-<tab>.log goes.
+            log_dir (str): where <tab>.log, its chrome-devtools-mcp's stderr, goes.
             connect (callable | None): opens a proven connection to that Chrome; a cdp.Browser unless a check passes a
                 stand-in.
             carried (bool): the tab is older than this server, so an earlier server's process may have given out uids
@@ -72,7 +72,7 @@ class Worker:
         restarted = self._devtools is not None or self._carried
         # Bot checks refused form submits and stopped logins at a reCAPTCHA page while the processes sent pages
         # Runtime.enable.
-        devtools = Devtools(os.path.join(self._log_dir, "devtools-%s.log" % self.tab), self.profile.endpoint,
+        devtools = Devtools(os.path.join(self._log_dir, "%s.log" % self.tab), self.profile.endpoint,
                             no_runtime_enable=True)
         try:
             self.page_id = self._pair(devtools)
@@ -168,7 +168,7 @@ class Workers:
     def __init__(self, log_dir, connect=None, downloads_of=None):
         """
         Args:
-            log_dir (str): where each Worker's devtools-<tab>.log goes.
+            log_dir (str): where each Worker's <tab>.log goes.
             connect (callable | None): passed to each Worker.
             downloads_of (callable | None): passed to each Worker.
         """
