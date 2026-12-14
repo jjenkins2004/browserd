@@ -126,8 +126,8 @@ def records_offline():
 
 
 def recording_offline():
-    """A queue's lines in its session's log, against a stand-in Chrome: what is refused before anything is written, and
-    what is recorded as sent and as loaded; and the queue's description."""
+    """A queue's lines in its session's log, against a stand-in Chrome: a queue refused for its tab, and what is
+    recorded as sent and as loaded; and the queue's description."""
     root = tempfile.mkdtemp(prefix="browser-records-")
     workdir = tempfile.mkdtemp(prefix="browser-state-")
     state = stand_in_state(workdir)
@@ -147,18 +147,23 @@ def recording_offline():
               devtools.DESKTOP not in tools[0]["description"] or system.NAME == "macOS", repr(whole))
         check("and the steps argument's description holds the step catalog",
               "\n  pick(" in described and "\n  take_snapshot(" in described, described[-300:])
-        text, is_error = call(httpd, "queue", session=session.id, tab="zzzz/..", steps=[{"tool": "take_snapshot"}])
-        check("a tab that is not shaped like a tab id is refused before anything is written",
-              is_error and "is not a tab id" in text and os.listdir(root) == [], text)
-        text, is_error = call(httpd, "queue", session=session.id, tab="yyyy", steps=[{"tool": "take_snapshot"}])
-        check("another session's tab is refused before anything is written",
-              is_error and "no tab of this session" in text and os.listdir(root) == [], text)
+        said = [call(httpd, "queue", session=session.id, steps=[{"tool": "take_snapshot"}], **given)
+                for given in ({"tab": "zzzz/.."}, {"tab": "yyyy"}, {})]
+        lines = [(line["event"], line["arguments"].get("tab"), line["error"], "call" in line)
+                 for line in logged(root, session)]
+        check("a queue refused for its tab, one not shaped like a tab id, another session's or none, is a call line of "
+              "its session's log, numbered on no tab, and writes nothing else",
+              all(is_error for _, is_error in said) and "is not a tab id" in said[0][0]
+              and "no tab of this session" in said[1][0] and "tab is required" in said[2][0]
+              and lines == [("call", "zzzz/..", said[0][0], False), ("call", "yyyy", said[1][0], False),
+                            ("call", None, said[2][0], False)]
+              and os.listdir(root) == ["logs"] and logged(root, other) == [], repr(lines))
         text, is_error = call(httpd, "queue", session=session.id, tab="zzzz", workspace=root, steps=[{"tool": "take_snapshot"}])
         check("a queue given a workspace is refused, naming it and asking for a /mcp reconnect",
               is_error and "workspace" in text and "reconnect browserd with /mcp" in text, text)
         refusal, is_error = call(httpd, "queue", session=session.id, tab="zzzz", steps=[{"tool": "new_page"}])
         lines = [(line["call"], line["event"], line.get("arguments"), line.get("text"))
-                 for line in logged(root, session)]
+                 for line in logged(root, session)[3:]]
         check("a queue refused for its arguments or its steps is recorded as sent, with the refusal as what came back, "
               "each call numbered on its tab",
               is_error and lines == [
@@ -173,7 +178,7 @@ def recording_offline():
         with open(os.path.join(outputs, "steps.json"), "w") as handle:
             json.dump([{"tool": "take_snapshot"}, {"tool": "take_screenshot"}], handle)
         text, is_error = call(httpd, "queue", session=session.id, tab="zzzz", file="steps.json")
-        lines = logged(root, session)[4:]
+        lines = logged(root, session)[7:]
         check("a file named by a relative path is read from the session's outputs folder, and its steps recorded as "
               "loaded; a queue that cannot reach its tab is still recorded, with the error as what came back",
               is_error and [(line["call"], line["event"]) for line in lines] == [
@@ -183,7 +188,7 @@ def recording_offline():
         with open(os.path.join(outputs, "bad.json"), "w") as handle:
             json.dump([{"tool": "new_page"}], handle)
         text, is_error = call(httpd, "queue", session=session.id, tab="zzzz", file="bad.json")
-        lines = logged(root, session)[7:]
+        lines = logged(root, session)[10:]
         check("a queue whose file holds a refused step records the file's steps with it",
               is_error and [(line["event"], line.get("steps")) for line in lines] == [
                   ("asked", None), ("loaded", [{"tool": "new_page"}]), ("answered", None)], repr(lines))

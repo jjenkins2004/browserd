@@ -5,9 +5,10 @@ Every line starts with at, when it was written, in seconds since the epoch. A qu
 is a Call, numbered on its tab (state.State.next_call); each of its lines carries its tab and call number, and its
 event: asked, what it was given, as sent; loaded, the steps its file held; step, one per step that ran; answered, what
 came back, or the error raised; ran, the whole report of a run that ended after the call had answered without it. A
-line lists in files the files the call saved since its line before. Every other tool's call in a session is one line,
-event call, written by called: the tool, its arguments, took, how many seconds it took, and answer, the text that came
-back, or error, the error raised. A tab_open given steps logs them first as a queue call on its new tab.
+line lists in files the files the call saved since its line before. Every other tool's call in a session, and a queue,
+queue_wait or queue_cancel refused before it has a tab, is one line, event call, written by called: the tool, its
+arguments, took, how many seconds it took, and answer, the text that came back, or error, the error raised. A tab_open
+given steps logs them first as a queue call on its new tab.
 """
 
 import json

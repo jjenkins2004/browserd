@@ -438,12 +438,17 @@ def queue_steps(state, tabs, workers, allowed, runs, home=paths.RUN):
     """
     def queue(session, arguments, began=None):
         began = began or time.monotonic()
-        tab = _text(arguments, "tab")
-        if not is_id(tab):
-            raise mcp.ToolError(NOT_AN_ID % tab)
-        row = state.tab(tab)
-        if row is None or row.session != session.id:
-            raise mcp.ToolError(NOT_YOURS % tab)  # before recording, so the log holds no call on another session's tab
+        try:
+            tab = _text(arguments, "tab")
+            if not is_id(tab):
+                raise mcp.ToolError(NOT_AN_ID % tab)
+            row = state.tab(tab)
+            if row is None or row.session != session.id:
+                raise mcp.ToolError(NOT_YOURS % tab)
+        except mcp.ToolError as exc:
+            # No tab of this session to number the call on, so it is a call line, never a call on another session's tab.
+            record.called(record.paths(home, session)[0], "queue", arguments, time.monotonic() - began, error=str(exc))
+            raise
         call = record.Call(*record.paths(home, session), tab, state.next_call(tab), "queue")
         call.asked(arguments)  # as sent, so a queue refused for its other arguments or its steps is recorded too
 
@@ -492,30 +497,38 @@ def queue_steps(state, tabs, workers, allowed, runs, home=paths.RUN):
     return queue
 
 
-def run_tools(state, runs):
+def run_tools(state, runs, home=paths.RUN):
     """The queue_wait and queue_cancel tools, on the runs a queue answered were still running; each call is recorded in
-    the session's log as a call on its run's tab.
+    the session's log as a call on its run's tab, or, refused for its run, as a call line.
 
     Args:
         state (State): the sessions.
         runs (Runs): the runs, by id.
+        home (str): the records folder, which holds the logs; the checks pass one of their own.
     """
-    def reached(session, arguments):
-        given = _text(arguments, "run")
-        run = runs.get(given)
-        if run is None or run.session != session.id:
-            raise mcp.ToolError("your session has no run %s: a queue gives a run's id when its steps are still running "
-                                "after %gs, and browserd forgets its runs when it restarts" % (given, ANSWER_WAIT))
+    def reached(session, arguments, tool, began):
+        try:
+            given = _text(arguments, "run")
+            run = runs.get(given)
+            if run is None or run.session != session.id:
+                raise mcp.ToolError("your session has no run %s: a queue gives a run's id when its steps are still "
+                                    "running after %gs, and browserd forgets its runs when it restarts"
+                                    % (given, ANSWER_WAIT))
+        except mcp.ToolError as exc:
+            record.called(record.paths(home, session)[0], tool, arguments, time.monotonic() - began, error=str(exc))
+            raise
         return run
 
     def queue_wait(session, arguments):
-        began, run = time.monotonic(), reached(session, arguments)
+        began = time.monotonic()
+        run = reached(session, arguments, "queue_wait", began)
         call = record.Call(run.call.log, run.call.outputs, run.tab, state.next_call(run.tab), "queue_wait")
         call.asked(arguments)
         return _recorded(call, lambda: runs.answer(run, began))
 
     def queue_cancel(session, arguments):
-        began, run = time.monotonic(), reached(session, arguments)
+        began = time.monotonic()
+        run = reached(session, arguments, "queue_cancel", began)
         call = record.Call(run.call.log, run.call.outputs, run.tab, state.next_call(run.tab), "queue_cancel")
         call.asked(arguments)
 

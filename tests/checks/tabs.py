@@ -358,8 +358,8 @@ class Process:
 def queue_tools_offline():
     """tab_open's steps, a School tab's process and another profile's both started with no_runtime_enable, queues on
     two tabs at once, a tab's process started again once it died, a queue still running when it must answer and
-    queue_wait and queue_cancel on it, and the tab tools stopping a closed tab's process: over HTTP against a stand-in
-    Chrome, each tab's process a Process that pairs at once."""
+    queue_wait and queue_cancel on it or on a run there is not, and the tab tools stopping a closed tab's process: over
+    HTTP against a stand-in Chrome, each tab's process a Process that pairs at once."""
     workdir = tempfile.mkdtemp(prefix="browser-queue-tools-")
     state = stand_in_state(workdir)
     chrome, root = FakeChrome(), os.path.join(workdir, "records")
@@ -373,7 +373,7 @@ def queue_tools_offline():
                "click": {"inputSchema": {"required": ["uid"], "properties": {"uid": {"type": "string"}}}}}
     registry = Runs()
     httpd = serving(tab_tools(state, tabs, workers, queue_steps(state, tabs, workers, allowed, registry, root), root)
-                    + [queue_tool(state, tabs, workers, allowed, registry, root)] + run_tools(state, registry))
+                    + [queue_tool(state, tabs, workers, allowed, registry, root)] + run_tools(state, registry, root))
     saved, saved_answer = (worker.Devtools, Worker._pair), runs.ANSWER_WAIT
     worker.Devtools, Worker._pair = Process, lambda self, devtools: 1
     try:
@@ -483,6 +483,13 @@ def queue_tools_offline():
         text, is_error = call(httpd, "queue_wait", session=session, run=a + "-999")
         check("queue_wait refuses an id no queue of the session gave", is_error and "your session has no run" in text,
               text)
+        cancelled, is_error = call(httpd, "queue_cancel", session=session, run=a + "-999")
+        lines = logged(root, state.session(session))[-2:]
+        check("queue_wait and queue_cancel refused for their run are each a call line of the session's log, with what "
+              "they were given and why",
+              is_error and [(line["event"], line["tool"], line["arguments"], line["error"]) for line in lines] == [
+                  ("call", "queue_wait", {"session": session, "run": a + "-999"}, text),
+                  ("call", "queue_cancel", {"session": session, "run": a + "-999"}, cancelled)], repr(lines))
 
         # Step 1 still runs when the queue answers and when the cancel comes, and outlasts STOP_WAIT.
         saved_stop, runs.STOP_WAIT, Process.wait = runs.STOP_WAIT, 0.05, 0.6
