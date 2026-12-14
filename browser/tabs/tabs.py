@@ -7,10 +7,10 @@ import time
 
 from .. import system
 from ..chrome import cdp, opens
+from ..records.record import LETTERS
 from ..records.state import Tab
 from ..protocol.ws import WebSocketError
 
-LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"
 LOAD_WAIT = 10.0
 NOT_AN_ID = "%r is not a tab id (four characters, like k3f9); tab_open and tab_list give tab ids"
 NOT_YOURS = "no tab of this session has the id %r; tab_list gives this session's tabs"
@@ -80,7 +80,7 @@ class Tabs:
                 self._state.add_tab(tab)
                 return tab
             except sqlite3.IntegrityError:
-                continue  # the id was taken once; ids are never reused, so neither are record folders
+                continue  # the id was taken once; ids are never reused, so neither are run ids
 
     def _sync(self, profile, own, asked):
         """Every open tab of the profile by target, once each tab whose page is gone is marked closed and each page

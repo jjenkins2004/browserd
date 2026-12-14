@@ -6,15 +6,16 @@
     python3 experiments/long-tasks/record.py --encode <out folder> [--fps 1] [--speed 30]
 
 The first two follow a browserd session: the first one of that label (of any, given "") started after the recorder, or
-the one the transcript's session_start opened; each 1/fps seconds it captures the session's tab whose record folder
-changed last. --cdp follows any Chrome, browserd's or not: it captures its visible tab, leaving out the tabs --ignore
-names (the DevTools target ids of tabs open before the run). Either way the capture goes
+the one the transcript's session_start opened; each 1/fps seconds it captures the tab of the session's last queue
+call, as its log says. --cdp follows any Chrome, browserd's or not: it captures its visible tab, leaving out the tabs
+--ignore names (the DevTools target ids of tabs open before the run). Either way the capture goes
 through the Chrome's DevTools port, whether the tab is in front or not, into <out>/frames/ with a line in
 <out>/frames.tsv (frame, Unix time, tab). SIGTERM or Ctrl-C stops it and writes <out>/video.mp4, playing at
 fps * speed frames a second; --encode writes it again from the frames, at a new speed.
 """
 import argparse
 import base64
+import json
 import os
 import re
 import signal
@@ -27,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from browser.chrome import cdp  # noqa: E402
 from browser.chrome.profiles import Profile  # noqa: E402
 from browser.config import paths  # noqa: E402
-from browser.tabs import sessions  # noqa: E402
+from browser.records.record import paths as session_paths  # noqa: E402
 from browser.records.state import State  # noqa: E402
 
 WIDTH = 1920  # the video's width; a frame of another shape than the first is fitted inside and padded
@@ -61,22 +62,25 @@ def transcript_session(state, transcript):
         time.sleep(1)
 
 
-def working_tab(folder):
-    """The tab id whose record folder changed last (a queue adds files to it), or None before the first queue."""
-    tabs = [entry for entry in os.scandir(folder) if entry.is_dir()] if os.path.isdir(folder) else []
-    return max(tabs, key=lambda entry: entry.stat().st_mtime).name if tabs else None
-
-
 class SessionTab:
-    """The browserd session's working tab, as (DevTools target, tab id)."""
+    """The browserd session's working tab, as (DevTools target, tab id): the tab of the last queue call in its log, or
+    None before the first."""
 
     def __init__(self, state, session):
-        self.state, self.folder = state, os.path.join(paths.RUN, "calls", session.profile, sessions.folder(session))
+        self.state, self.log = state, session_paths(paths.RUN, session)[0]
+        self.read, self.tab = 0, None  # how many bytes of the log are read, and the tab of the last call in them
 
     def __call__(self, browser, attached):
-        tab = working_tab(self.folder)
-        row = self.state.tab(tab) if tab else None
-        return (row.target, tab) if row and row.target else (None, tab)
+        if os.path.exists(self.log):
+            with open(self.log, "rb") as handle:
+                handle.seek(self.read)
+                for line in handle:
+                    if not line.endswith(b"\n"):
+                        break  # still being written: read whole next time
+                    self.read += len(line)
+                    self.tab = json.loads(line).get("tab", self.tab)
+        row = self.state.tab(self.tab) if self.tab else None
+        return (row.target, self.tab) if row and row.target else (None, self.tab)
 
 
 class VisibleTab:

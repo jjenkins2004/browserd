@@ -11,7 +11,7 @@ time. `../README.md`'s Gotchas bind this folder too: read it first.
 ## Directory Layout
 
     tabs/
-      sessions.py  session ids, labels, record folder names, when a session is paused
+      sessions.py  session ids, labels, when a session is paused
       tabs.py      Tabs: tab ids in state.db; open, list, show, close, hand over
       worker.py    Worker: one tab's process, paired with its page; Workers, one per tab id
       devtools.py  Devtools: an MCP client for one chrome-devtools-mcp over stdio; FILE_ROOTS

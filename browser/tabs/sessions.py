@@ -1,9 +1,7 @@
-"""Sessions: one agent's task on one profile. What an id and a label may be, the record folder they name, and when a
-session counts as paused.
+"""Sessions: one agent's task on one profile. What an id and a label may be, and when a session counts as paused.
 """
 
 import random
-import re
 
 from .tabs import LETTERS
 
@@ -28,17 +26,6 @@ def label_problem(label):
     if len(label.strip()) > LABEL_MOST:
         return "a label is at most %d characters: a few words, not a sentence" % LABEL_MOST
     return None
-
-
-def folder(session):
-    """The name of a session's record folder: its id, then its label as lowercase words joined by dashes, cut to 40
-    characters, or "session" when the label has no words.
-
-    Args:
-        session (Session): whose folder.
-    """
-    words = re.sub(r"[^a-z0-9]+", "-", session.label.lower()).strip("-")[:40].strip("-")
-    return "%s-%s" % (session.id, words or "session")
 
 
 def paused(session, now):

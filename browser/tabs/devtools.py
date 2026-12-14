@@ -20,7 +20,7 @@ ROOT = paths.ROOT
 DESKTOP = system.DESKTOP
 PACKAGE = os.path.join(ROOT, "node_modules", "chrome-devtools-mcp", "build", "src", "bin", "chrome-devtools-mcp.js")
 # The file tools (upload, screenshots to a path) may only touch these and the temporary folder, which chrome-devtools-mcp
-# always adds. paths.RUN holds the record folders a queue saves screenshots in: inside ROOT in a checkout, the user's
+# always adds. paths.RUN holds the outputs folders a queue saves screenshots in: inside ROOT in a checkout, the user's
 # own folder in an installed copy.
 _OWN = [ROOT] + ([] if os.path.normcase(paths.RUN).startswith(os.path.normcase(ROOT) + os.sep) else [paths.RUN])
 FILE_ROOTS = [DESKTOP, *_OWN, *system.EXTRA_ROOTS]

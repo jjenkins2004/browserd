@@ -7,8 +7,9 @@ The browser MCP server: it starts and owns one Chrome per profile and serves too
 relays an agent's MCP over stdio to that port, starting the server when nothing listens. An agent calls
 `session_start {profile, label}` first and passes the session id it gets to every other tool but `profile_new` and
 `profile_delete`. `tab_open`, `tab_list`, `tab_close` and `tab_needs_input` work on the session's own tabs by short tab
-ids; `queue` runs a list of steps on one tab, and records each call in that tab's record folder,
-`calls/<profile>/<session>-<label>/<tab>/` in the records folder; a queue still running after 50s answers with a run
+ids; `queue` runs a list of steps on one tab. Each session's queue calls are lines of its log,
+`logs/<profile>/<session>-<label>.jsonl` in the records folder, and the files saved for its agent are in
+`outputs/<profile>/<session>-<label>/` (`records/record.py`); a queue still running after 50s answers with a run
 id, which `queue_wait` and `queue_cancel` take. The browserd page (the dashboard the command prints), on `ports.PAGE`
 (9231), shows every profile's sessions and tabs, and makes and deletes profiles. Python's standard library, plus Node
 for chrome-devtools-mcp (pinned in `../package.json`; `npm ci`).
@@ -27,8 +28,8 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
                      server's log
       chrome/        each profile's Chrome; its own README
       records/
-        state.py     state.db: the profiles, the sessions, the tabs and their needs_input marks
-        record.py    one queue, queue_wait or queue_cancel call's numbered files in its record folder
+        state.py     state.db: the profiles, the sessions, the tabs, their needs_input marks and call counts
+        record.py    a session's log, JSON lines for each call and step, and the files it saves for its agent
       tabs/          sessions, tab ids, and each tab's chrome-devtools-mcp; its own README
       steps/         the queue's steps; its own README
       dashboard/
@@ -46,17 +47,19 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
 
 - **A tool** is a dict that `mcp.Server` serves (its `__init__` gives the shape). tools.py wraps every tool in
   `_refusing`, and every tool that takes a session in `_in_session` too; their docstrings say why.
-- **A queue call** checks its tab id and that the tab is the session's, opens a `record.Call` in the tab's record
-  folder, loads and checks its steps (`steps/`), proves the tab still open (`Tabs.target`), and runs the steps on the
-  tab's `Worker` (`tabs/`) with `steps.run`, on a thread of their own (`steps/runs.py`), or is refused while a run is
-  going on that tab (`Runs.start`); `queue_steps`' comments, and `steps/runs.py`'s `Run`, say what is recorded when.
+- **A queue call** checks its tab id and that the tab is the session's, opens a `record.Call` numbered on its tab
+  (`State.next_call`), loads and checks its steps (`steps/`), proves the tab still open (`Tabs.target`), and runs the
+  steps on the tab's `Worker` (`tabs/`) with `steps.run`, on a thread of their own (`steps/runs.py`), or is refused
+  while a run is going on that tab (`Runs.start`); `queue_steps`' comments, and `steps/runs.py`'s `Run`, say what is
+  recorded when.
   `tab_open` given steps runs them the same way on its new tab.
 - **`state.State`** is state.db's one SQLite connection, shared by the server's threads; a `Profile` is a profile's
   row (`chrome/profiles.py` makes and deletes one), a `Session` one agent's task on one profile (`tabs/sessions.py` has
   its rules), a `Tab` one page of a profile's Chrome (`tabs/tabs.py` gives out its ids).
 - **The records folder** is `paths.RUN`: `config/paths.py` says where, and `../README.md`'s Use what it holds. Its
-  `logs/` holds server.log and each tab's chrome-devtools-mcp log (`devtools/<tab>.log`). Record folders and logs are
-  never removed, nor the logs older servers left at its top.
+  `logs/` holds server.log, each tab's chrome-devtools-mcp log (`devtools/<tab>.log`) and each session's log; its
+  `outputs/` the files saved for agents. Neither is ever removed, nor the `calls/` folders and logs older servers left
+  at its top.
 - **The ports** change only through `browserd setup` (`service.setup`). browserd never edits an agent's settings. An
   agent registered with `service.CONNECT` runs `browserd mcp` (`cli/relay.py`), which reads the port for every message,
   so only an agent connected over HTTP needs the new port.
@@ -99,5 +102,5 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
   listing the tools. A turn already running, a subagent's included, keeps the old list. A Claude Code session that
   connected to a browserd from before `listChanged` never hears it, and needs `/mcp` to reconnect; the queue's refusal
   of an argument it does not take says so.
-- **No tool types a password safely.** Every step's arguments are recorded in the tab's record folder, and a refused
+- **No tool types a password safely.** Every step's arguments are recorded in the session's log, and a refused
   call's in server.log too.

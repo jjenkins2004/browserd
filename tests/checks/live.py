@@ -20,9 +20,10 @@ import zlib
 
 from browser import server, system
 from browser.chrome import cdp, chromes, downloads, opens
+from browser.records import record
 from browser.steps import checked, pointer, screenshot, steps
 from browser.steps.runs import Runs
-from browser.tabs import devtools, sessions
+from browser.tabs import devtools
 from browser.tabs import devtools as devtools_module  # queue_live names its own chrome-devtools-mcp devtools
 from browser.tabs.devtools import Devtools, PACKAGE
 from browser.tabs.tabs import Tabs
@@ -30,8 +31,8 @@ from browser.tabs.worker import PAGE_LINE, Workers, returned
 from browser.tools import queue_tool, tab_tools
 from browser.protocol.ws import WebSocketError
 import popups
-from harness import (SERVE_POLL, call, check, open_session, parallel, refusal, rpc, serving, skipped, text_of, timing,
-                     uid)
+from harness import (SERVE_POLL, call, check, logged, open_session, parallel, refusal, rpc, serving, skipped, text_of,
+                     timing, uid)
 
 
 # Seconds more a live step may take on Windows, where Chrome draws a background tab about once a second, and a
@@ -551,7 +552,7 @@ def queue_live(profile, state):
     poll, downloads.POLL = downloads.POLL, EVENT_WAIT
     folder = live_folder(profile, os.path.join(workdir, "downloads"))
     tabs, workers = Tabs(state, cdp.Browser), Workers(workdir, downloads_of=lambda profile: folder)
-    root = os.path.join(workdir, "calls")
+    root = os.path.join(workdir, "records")
     httpd = serving(tab_tools(state, tabs, workers) + [queue_tool(state, tabs, workers, allowed, Runs(), root)],
                     server.NAME)
     try:
@@ -559,15 +560,12 @@ def queue_live(profile, state):
         parallel(*(served.block(run) for run in (forms_live, pointer_live, checked_live, confirm_live, names_live,
                                                  keys_live)))
 
-        numbered, total = True, 0
-        for tab in os.listdir(served.home):
-            names = os.listdir(os.path.join(served.home, tab))
-            calls = [name[:-len(".json")] for name in names if name.endswith(".json")]
-            numbered = numbered and len({name.split("-")[0] for name in calls}) == len(calls)
-            numbered = numbered and all(name + ".txt" in names for name in calls)
-            total += len(calls)
-        check("every call is recorded in its tab's record folder, with its own number and both its files",
-              numbered and total > 20 and set(os.listdir(served.home)) >= set(served.every), repr(os.listdir(served.home)))
+        lines = logged(root, served.mine)
+        asked = [(line["tab"], line["call"]) for line in lines if line["event"] == "asked"]
+        answered = {(line["tab"], line["call"]) for line in lines if line["event"] == "answered"}
+        check("every call is recorded in the session's log, numbered on its tab, asked and answered",
+              len(asked) > 20 and len(set(asked)) == len(asked) and set(asked) == answered
+              and {tab for tab, _ in asked} >= set(served.every), repr(asked[-10:]))
     finally:
         workers.stop_all()
         folder.stop()
@@ -640,13 +638,13 @@ def runtime_live(profile, state):
 
 class Queuing:
     """queue_live's server, which its blocks share, and what they read besides its replies: the profile, its Tabs and
-    Workers, the downloads Folder, the session and its record folder."""
+    Workers, the downloads Folder, the session and its outputs folder."""
 
     def __init__(self, profile, state, httpd, tabs, workers, folder, root):
         self.profile, self.httpd, self.tabs, self.workers, self.folder = profile, httpd, tabs, workers, folder
         self.session = call(httpd, "session_start", profile=profile.name, label="queue live")[0].split()[1].rstrip(",")
         self.mine = state.session(self.session)
-        self.home = os.path.join(root, profile.name, sessions.folder(self.mine))
+        self.outputs = record.paths(root, self.mine)[1]
         self.every = []  # every tab a block opened, for the record check after them
 
     def queue(self, tab, *given):
@@ -684,7 +682,7 @@ class Queuing:
 def forms_live(served, open_tab):
     """Tabs a and b on the same form page, their first queues at once: pairing, a full-page screenshot, downloads, a
     field in a cross-origin frame, a date field, and a click on a disabled button."""
-    queue, tabs, mine, home, profile = served.queue, served.tabs, served.mine, served.home, served.profile
+    queue, tabs, mine, outputs, profile = served.queue, served.tabs, served.mine, served.outputs, served.profile
     name = "browserd-check-%d.txt" % os.getpid()
     same = FORM % (name, urllib.parse.quote("<label for=x>Inside</label><input id=x>"))
     a, b = open_tab(same), open_tab(same)  # the same URL, so pairing has to tell them apart
@@ -705,8 +703,8 @@ def forms_live(served, open_tab):
     (snap_b, _), filled_b = reports["B"]
     check("a queue's first step reaches its tab through a new chrome-devtools-mcp", not error_a and "textbox \"Name\"" in snap_a, snap_a)
     saved = re.search(r"\(view; saved whole to (\S+)\)$", snap_a, re.M)
-    check("its snapshot is a view, the whole one saved in the tab's record folder",
-          saved is not None and os.path.dirname(saved.group(1)) == os.path.join(home, a)
+    check("its snapshot is a view, the whole one saved in the session's outputs folder",
+          saved is not None and os.path.dirname(saved.group(1)) == outputs
           and "RootWebArea" in open(saved.group(1), encoding="utf-8").read(), snap_a)
     check("two queues on two tabs at once both succeed", not filled_a[1] and not filled_b[1], repr((filled_a, filled_b)))
     read = "JSON.stringify([document.getElementById('n').value, document.getElementById('e').value])"
@@ -750,8 +748,8 @@ def forms_live(served, open_tab):
     text = text_of(content)
     saved = re.search(r"Saved screenshot to (.+)\.$", text, re.M)
     where = saved.group(1) if saved else ""
-    check("a take_screenshot is saved in the tab's record folder",
-          os.path.realpath(os.path.dirname(where)) == os.path.realpath(os.path.join(home, form)) and os.path.getsize(where) > 0, text)
+    check("a take_screenshot is saved in the session's outputs folder",
+          os.path.realpath(os.path.dirname(where)) == os.path.realpath(outputs) and os.path.getsize(where) > 0, text)
     check("and not sent back as an image", all(item.get("type") == "text" for item in content), repr([i.get("type") for i in content]))
 
     with popups.allowing():

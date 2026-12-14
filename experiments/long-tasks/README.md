@@ -60,10 +60,11 @@ same logged-in Chrome, to compare them; the comparison and the calibration runs 
   browserd from `--mcp-config` alone, its tools allowed up front. The login is the user's own, so nothing is set up
   first. The session label `record.py` waits for is read from the prompt's "with the label" line; with none (trip,
   parks), it follows the profile's first session started after it.
-- **The working tab** is the one whose record folder (`.run/calls/<profile>/<session>-<label>/<tab>/`) changed last:
-  each queue writes there. `record.py` finds the session by its label in `state.db` (or, with `--transcript`, by the id
-  session_start returned in a stream-json transcript), reads the tab's DevTools target from its row in `state.db` and
-  captures it on a connection of its own, so browserd never knows and the tab need not be in front. For a Chrome
+- **The working tab** is the tab of the last queue call in the session's log
+  (`.run/logs/<profile>/<session>-<label>.jsonl`). `record.py` finds the session by its label in `state.db` (or, with
+  `--transcript`, by the id session_start returned in a stream-json transcript), reads the tab's DevTools target from
+  its row in `state.db` and captures it on a connection of its own, so browserd never knows and the tab need not be in
+  front. For a Chrome
   browserd does not drive, `--cdp <port> --folder <dir>` captures its visible tab instead (of several windows', the one
   whose URL changed last).
 - **capex's grade** is `grade.py capex <deck URL> <sheet URL>`: the deck's `.pptx` export and the Sheet's `.xlsx`,

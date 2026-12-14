@@ -19,7 +19,6 @@ from .records.state import Session
 from .tabs.tabs import NOT_AN_ID, NOT_YOURS, is_id
 from .protocol.ws import WebSocketError
 
-CALLS = os.path.join(paths.RUN, "calls")
 NOTE_MOST = 200  # characters in a tab_needs_input note: a sentence
 
 
@@ -312,7 +311,7 @@ them.
 
 The report has one section per step, "--- <n> <tool> ok|FAILED|stopped by queue_cancel <seconds>s". A failure stops
 the queue: the report says so first, names the steps not run, and ends with the page now. A step's reply over %d
-characters is cut and saved whole in the tab's record folder, %s, which keeps every call and screenshot. A viewport
+characters is cut and saved whole in your session's outputs folder, %s, with every screenshot. A viewport
 screenshot also comes back to you as an image. A step's file paths (filePath, filePaths) must be absolute and inside
 %s. A queue still running after %gs answers with a run id for queue_wait.
 """
@@ -399,9 +398,9 @@ def _recorded(call, run):
     return result
 
 
-def queue_steps(state, tabs, workers, allowed, runs, calls=CALLS):
+def queue_steps(state, tabs, workers, allowed, runs, home=paths.RUN):
     """The queue's body, queue(session, arguments, began=None): run a list of steps on a session's tab through that
-    tab's own process, as a runs.Run, and record the call in the tab's record folder. It answers once the run ends or
+    tab's own process, as a runs.Run, and record the call in the session's log. It answers once the run ends or
     runs.ANSWER_WAIT after began (time.monotonic() when the call began, if before this: tab_open's steps count the time
     it took to open the tab), whichever is first.
 
@@ -411,19 +410,17 @@ def queue_steps(state, tabs, workers, allowed, runs, calls=CALLS):
         workers (Workers): each tab's Worker, made on the tab's first use.
         allowed (dict): the chrome-devtools-mcp tools a step may name, from steps.chrome_tools.
         runs (Runs): every run an answer said was still running, which queue_wait and queue_cancel reach.
-        calls (str): holds each tab's record folder, <calls>/<profile>/<session>-<label>/<tab>/; the checks pass one
-            of their own.
+        home (str): the records folder, which holds the logs and outputs; the checks pass one of their own.
     """
     def queue(session, arguments, began=None):
         began = began or time.monotonic()
         tab = _text(arguments, "tab")
-        if not is_id(tab):  # it names a folder, so "../x" must not reach os.path.join
+        if not is_id(tab):
             raise mcp.ToolError(NOT_AN_ID % tab)
         row = state.tab(tab)
         if row is None or row.session != session.id:
-            raise mcp.ToolError(NOT_YOURS % tab)  # before recording, so no record folder is made for a tab not this session's
-        folder = os.path.join(calls, session.profile, sessions.folder(session), tab)
-        call = record.Call(folder, "queue")
+            raise mcp.ToolError(NOT_YOURS % tab)  # before recording, so the log holds no call on another session's tab
+        call = record.Call(*record.paths(home, session), tab, state.next_call(tab), "queue")
         call.asked(arguments)  # as sent, so a queue refused for its other arguments or its steps is recorded too
 
         def run():
@@ -434,21 +431,18 @@ def queue_steps(state, tabs, workers, allowed, runs, calls=CALLS):
                                     "turn; if it still shows them, ask the user to reconnect browserd with /mcp"
                                     % ", ".join(sorted(unknown)))
             try:
-                planned = steps.load(arguments, folder)
+                planned = steps.load(arguments, call.outputs)
                 if "file" in arguments:
-                    call.asked(dict(arguments, steps=planned))  # the file's steps, which the agent may rewrite
+                    call.loaded(planned)  # the file's steps, which the agent may rewrite
                 steps.check(planned, allowed)
             except steps.StepError as exc:
                 raise mcp.ToolError(str(exc))
-            planned = steps.place_screenshots(planned, call.path)
-            # Once checked, what was asked is rewritten as the steps it runs, screenshots' filePaths placed.
-            call.asked({"session": session.id, "tab": tab, "steps": planned})
             worker = _worker(state, tabs, workers, session, tab)
 
             def work(progress):
                 with worker.lock:
                     devtools, page_id, restarted = worker.ensure()
-                    result = steps.run(devtools, page_id, planned, call.path, restarted, worker.target_id,
+                    result = steps.run(devtools, page_id, planned, call, restarted, worker.target_id,
                                        worker.connect, worker.watcher, progress)
                     report = result["content"][0]["text"]
                     if report.startswith(steps.STOPPED):
@@ -476,7 +470,7 @@ def queue_steps(state, tabs, workers, allowed, runs, calls=CALLS):
 
 def run_tools(state, runs):
     """The queue_wait and queue_cancel tools, on the runs a queue answered were still running; each call is recorded in
-    its run's tab's record folder.
+    the session's log as a call on its run's tab.
 
     Args:
         state (State): the sessions.
@@ -492,13 +486,13 @@ def run_tools(state, runs):
 
     def queue_wait(session, arguments):
         began, run = time.monotonic(), reached(session, arguments)
-        call = record.Call(run.call.folder, "queue_wait")
+        call = record.Call(run.call.log, run.call.outputs, run.tab, state.next_call(run.tab), "queue_wait")
         call.asked(arguments)
         return _recorded(call, lambda: runs.answer(run, began))
 
     def queue_cancel(session, arguments):
         began, run = time.monotonic(), reached(session, arguments)
-        call = record.Call(run.call.folder, "queue_cancel")
+        call = record.Call(run.call.log, run.call.outputs, run.tab, state.next_call(run.tab), "queue_cancel")
         call.asked(arguments)
 
         def cancel():
@@ -526,11 +520,12 @@ def run_tools(state, runs):
     ]
 
 
-def queue_tool(state, tabs, workers, allowed, runs, calls=CALLS):
+def queue_tool(state, tabs, workers, allowed, runs, home=paths.RUN):
     """The queue tool: the queue's body, from queue_steps, served as an MCP tool; it takes queue_steps' Args."""
     return {
-        "name": "queue", "run": _refusing(_in_session(state, queue_steps(state, tabs, workers, allowed, runs, calls))),
-        "description": QUEUE_HELP % (steps.REPLY_MOST, os.path.join(calls, "<profile>", "<session>-<label>", "<tab>", ""),
+        "name": "queue", "run": _refusing(_in_session(state, queue_steps(state, tabs, workers, allowed, runs, home))),
+        "description": QUEUE_HELP % (steps.REPLY_MOST,
+                                     os.path.join(home, "outputs", "<profile>", "<session>-<label>", ""),
                                      devtools.ROOTS_TEXT, ANSWER_WAIT),
         "inputSchema": {
             "type": "object", "required": ["session", "tab"], "additionalProperties": False,
@@ -541,8 +536,8 @@ def queue_tool(state, tabs, workers, allowed, runs, calls=CALLS):
                           "description": STEPS_HELP.replace("__KEY__", system.COMMAND_KEY)
                                          + steps.describe(allowed)},
                 "file": {"type": "string",
-                         "description": "path to a JSON file holding the steps, relative to the tab's record folder "
-                                        "or absolute"},
+                         "description": "path to a JSON file holding the steps, relative to your session's outputs "
+                                        "folder or absolute"},
             },
         },
     }

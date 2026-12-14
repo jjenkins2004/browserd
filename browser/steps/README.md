@@ -10,7 +10,7 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 ## Directory Layout
 
     steps/
-      steps.py       a queue: load, check, place_screenshots, run; view, a snapshot cut to what an agent reads
+      steps.py       a queue: load, check, run; view, a snapshot cut to what an agent reads
       runs.py        Run, a queue's steps on a thread of their own, and Runs, by id, for queue_wait and queue_cancel
       checked.py     the checked steps; fill_refused and read_fills, which judge a fill before it runs
       pointer.py     move_at, click_down, click_up: mouse input over browserd's own connection
@@ -21,10 +21,12 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 
 ## Core Abstractions & Shared Pieces
 
-- **A queue** is `load` (the steps, or a file of them) → `check` (every step, before any runs) → `place_screenshots`
-  → `run`, which hands each step to `_step` and passes its reply through `view` and `_capped`, one report section per
-  step. A queue stops at the first failed step, or before a step once its run is cancelled; its report then names
-  the steps not run and ends with where the page now is saved, unless queue_cancel stopped the step's
+- **A queue** is `load` (the steps, or a file of them) → `check` (every step, before any runs) → `run`, which hands
+  each step to `_step` and passes its reply through `view` and `_capped`, one report section per step and one line of
+  the session's log (`record.Call.step`). Every file a step saves (a screenshot without a filePath, given one by
+  `_placed`, a whole snapshot, a reply too long for the report) is a new file from `record.Call.save`, named by an
+  id. A queue stops at the first failed step, or before a step once its run is cancelled; its report then names the
+  steps not run and ends with where the page now is saved, unless queue_cancel stopped the step's
   chrome-devtools-mcp, and after a refused press a screenshot of the page (`_after_stop` says why). `run`'s docstring
   says how a stopped queue is marked.
 - **browserd's own steps.** `checked.py` and `pointer.py` each give `STEPS`, `KEYS` (the arguments each step takes),
@@ -67,8 +69,8 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
   a popup open over the page (`POPUPS`; `_names` says which are open), and runs the step on its uid (`_named` says which
   control fits and when the snapshots stop).
 - **Every snapshot a report holds is a view** (`_view`'s docstring; `view`'s says which urls it cuts), or with
-  `full: true` its lines as written; either is cut at `VIEW_MOST`. The whole snapshot is saved in the tab's record
-  folder, and the header names the file.
+  `full: true` its lines as written; either is cut at `VIEW_MOST`. The whole snapshot is saved in the session's
+  outputs folder, and the header names the file.
 - **A step that begins a download says where it went**, since chrome-devtools-mcp's reply never does (an agent told
   nothing failed WebGames' combination lock hunting for the file): `run` waits up to `DOWNLOAD_WAIT` after each step
   while a download the tab's `downloads.Watcher` heard is still in progress (`../chrome/`).

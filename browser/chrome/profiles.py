@@ -21,7 +21,8 @@ PREFIX = "Chrome-"
 FIRST_PORT, LAST_PORT = 9223, 9299
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,23}")
 NAME_RULE = "a profile's name is a letter, then up to 23 letters, digits or dashes"
-# A profile's name is a folder of .run/calls, and Windows keeps these names for devices, whatever their case.
+# A profile's name is a folder of the records' logs/ and outputs/, and Windows keeps these names for devices, whatever
+# their case.
 DEVICES = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])", re.IGNORECASE)
 
 _making = threading.Lock()  # the page and the MCP server answer on threads; two makes at once would pick the same port
@@ -142,7 +143,7 @@ def delete(state, chromes, tabs, workers, name, *, close_sessions):
       refused, and put back, when that Chrome is still running after;
     - then its open sessions and every tab of it closed.
     Its folder is kept, logins and all, and so becomes one of free_folders (an empty one is removed); its sessions' and
-    tabs' rows and record folders are kept.
+    tabs' rows, logs and outputs are kept.
 
     Args:
         state (State): where profiles are kept.

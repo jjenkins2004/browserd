@@ -1,5 +1,5 @@
-"""browserd's own records, in one SQLite file, state.db in the records folder: the profiles, the sessions, their tabs
-and which tabs need the user's input.
+"""browserd's own records, in one SQLite file, state.db in the records folder: the profiles, the sessions, their tabs,
+which tabs need the user's input, and how many calls each tab has had.
 """
 
 import sqlite3
@@ -34,6 +34,10 @@ CREATE TABLE IF NOT EXISTS needs_input (
     tab TEXT PRIMARY KEY,
     note TEXT NOT NULL,
     since REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS calls (
+    tab TEXT PRIMARY KEY,
+    made INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS tabs_by_target ON tabs (profile, target);
 CREATE INDEX IF NOT EXISTS tabs_by_session ON tabs (session);
@@ -170,6 +174,13 @@ class State:
     def needs_input(self):
         """Every tab marked as needing the user's input, as tab id -> (note, since)."""
         return {tab: (note, since) for tab, note, since in self._all("SELECT tab, note, since FROM needs_input")}
+
+    def next_call(self, tab_id):
+        """The number of a new call on a tab, one past the last it was given: 1 for the tab's first."""
+        with self._lock:
+            self._db.execute("INSERT INTO calls VALUES (?, 1) ON CONFLICT (tab) DO UPDATE SET made = made + 1",
+                             (tab_id,))
+            return self._db.execute("SELECT made FROM calls WHERE tab = ?", (tab_id,)).fetchone()[0]
 
     def close(self):
         with self._lock:

@@ -15,6 +15,7 @@ from unittest import mock
 from browser import system
 from browser.chrome import cdp
 from browser.dashboard import page
+from browser.records import record
 from browser.steps import checked, dialogs, hit, pointer, runs, screenshot, steps
 from browser.tabs import devtools
 from browser.tabs.worker import Workers
@@ -133,7 +134,7 @@ def queue_offline():
                 ("true for a number", {"tool": "take_screenshot", "quality": True}, "quality"),
                 ("a file path outside the folders file tools may use", {"tool": "upload_file", "uid": "1_1", "filePaths": [inside, hosts]}, "cannot use %s" % hosts),
                 ("a screenshot path outside them", {"tool": "take_screenshot", "filePath": shot}, "cannot use %s" % shot),
-                ("a take_snapshot filePath", {"tool": "take_snapshot", "filePath": inside}, "record folder"),
+                ("a take_snapshot filePath", {"tool": "take_snapshot", "filePath": inside}, "outputs folder"),
                 ("a ~ path", {"tool": "upload_file", "uid": "1_1", "filePaths": ["~/Desktop/resume.pdf"]}, "absolute"),
                 ("a relative path", {"tool": "take_screenshot", "filePath": "shot.png"}, "absolute"),
                 ("a fill_form element missing its value", {"tool": "fill_form", "elements": [{"uid": "1_1"}]}, "[{uid, value}]"),
@@ -208,14 +209,19 @@ def queue_offline():
                                         'Level "3" or above', "Last"], repr(found))
         planned = [{"tool": "click", "uid": "1_1"}, {"tool": "take_screenshot", "fullPage": True},
                    {"tool": "take_screenshot", "format": "jpeg"}, {"tool": "take_screenshot", "filePath": "/tmp/mine.png"}]
-        placed = steps.place_screenshots(planned, lambda name: "/job/run/004-" + name)
-        check("a take_screenshot with no filePath is given one, named for its call and step",
-              placed[1] == {"tool": "take_screenshot", "fullPage": True, "filePath": "/job/run/004-step2-screenshot.png"}, repr(placed))
-        check("with the extension its format asks for", placed[2].get("filePath") == "/job/run/004-step3-screenshot.jpeg", repr(placed))
-        check("a filePath the step gives, and every other step, is left as it is", placed[0] == planned[0] and placed[3] == planned[3])
-        placed = steps.place_screenshots([{"tool": "take_screenshot"}], lambda name: "/job/run/004-" + name)
+        asked = []
+        save = lambda extension: asked.append(extension) or "/job/outputs/k3f9" + extension  # noqa: E731
+        placed = [steps._placed(step, save) for step in planned]
+        check("a take_screenshot with no filePath is given a new file in the outputs folder",
+              placed[1] == {"tool": "take_screenshot", "fullPage": True, "filePath": "/job/outputs/k3f9.png"},
+              repr(placed))
+        check("with the extension its format asks for", placed[2].get("filePath") == "/job/outputs/k3f9.jpeg",
+              repr(placed))
+        check("a filePath the step gives, and every other step, is left as it is, and saves nothing",
+              placed[0] == planned[0] and placed[3] == planned[3] and asked == [".png", ".jpeg"], repr(asked))
+        placed = steps._placed({"tool": "take_screenshot"}, save)
         check("a screenshot of the viewport with no format is saved as browserd takes it, a JPEG",
-              placed[0].get("filePath") == "/job/run/004-step1-screenshot.jpeg", repr(placed))
+              placed.get("filePath") == "/job/outputs/k3f9.jpeg", repr(placed))
         check("the tab-managing tools are left out of a queue",
               steps.LEFT_OUT >= {"new_page", "close_page", "select_page", "list_pages"})
 
@@ -224,7 +230,7 @@ def queue_offline():
                              ([{"type": "text", "text": "Element uid 9_9 not found"}], True)])
         planned = [{"tool": "fill", "uid": "1_2", "value": "x"}, {"tool": "take_screenshot", "fullPage": True},
                    {"tool": "click", "uid": "9_9"}, {"tool": "fill", "uid": "1_3", "value": "y"}]
-        called = lambda name: os.path.join(workdir, "004-" + name)
+        called = record.Call(os.path.join(workdir, "run.jsonl"), workdir, "k3f9", 4, "queue")
         result = steps.run(fake, 7, planned, called)
         content = result["content"]
         report = text_of(content)
@@ -240,10 +246,24 @@ def queue_offline():
         check("the report heads each step with its number, tool and outcome",
               "--- 1 fill ok" in report and "--- 3 click FAILED" in report, report)
         check("its first line names the steps not run", report.splitlines()[0].endswith("; not run: 4 fill"), report)
-        check("the report ends with where the page now is saved, not a view of it",
-              report.endswith("--- the page now is saved whole to %s; a take_snapshot or take_screenshot step shows it"
-                              % called("page-now-snapshot.txt")) and "RootWebArea" not in report, report)
-        check("and saves that snapshot whole", open(called("page-now-snapshot.txt"), encoding="utf-8").read().endswith("  uid=1_1 generic\n"))
+        found = re.search(r"\n--- the page now is saved whole to (\S+); a take_snapshot or take_screenshot step "
+                          r"shows it$", report)
+        now = found.group(1) if found else ""
+        check("the report ends with where the page now is saved, in the outputs folder, not a view of it",
+              os.path.dirname(now) == workdir and "RootWebArea" not in report, report)
+        check("and saves that snapshot whole",
+              bool(now) and open(now, encoding="utf-8").read().endswith("  uid=1_1 generic\n"))
+        with open(called.log, encoding="utf-8") as handle:
+            lines = [json.loads(line) for line in handle]
+        check("each step that ran is a line of the call's log: when it began, what it took, its outcome and its reply",
+              [(line["event"], line["step"], line["tool"], line["outcome"]) for line in lines] == [
+                  ("step", 1, "fill", "ok"), ("step", 2, "take_screenshot", "ok"), ("step", 3, "click", "FAILED")]
+              and all(line["began"] > time.time() - 60 and 0 <= line["took"] < 60 for line in lines)
+              and "Element uid 9_9 not found" in lines[2]["reply"], repr(lines))
+        shot = lines[1]["arguments"].get("filePath", "") if len(lines) == 3 else ""
+        check("a screenshot given no filePath is saved in the outputs folder, and its step's line names the file; the "
+              "page now is no step's", os.path.dirname(shot) == workdir and lines[1].get("files") == [shot]
+              and "files" not in lines[0] and now not in json.dumps(lines), repr(lines))
         check("an image a step returned comes back as an image", content[1:] == [image])
 
         class Form(FakeDevtools):
@@ -268,35 +288,35 @@ def queue_offline():
                {"tool": "fill", "uid": "1_4", "value": "c"}]
         fake = Form([ok, ok, ok, ok])
         report = text_of(steps.run(fake, 7, run + [{"tool": "click", "uid": "1_5"}],
-                                   lambda name: os.path.join(workdir, "011-" + name))["content"])
+                                   recorded(workdir))["content"])
         check("fills in a row are read in one call, and each text box is filled without a read of its own",
               [tool for tool, _ in fake.calls] == ["evaluate_script", "fill", "fill", "fill", "click"]
               and fake.calls[0][1]["args"] == ["1_2", "1_3", "1_4"]
               and all("--- %d fill ok" % n in report for n in (1, 2, 3)), repr(fake.calls) + report)
         fake = Form([ok], {"1_3": [{"kind": "box", "disabled": True}]})
-        result = steps.run(fake, 7, run, lambda name: os.path.join(workdir, "012-" + name))
+        result = steps.run(fake, 7, run, recorded(workdir))
         report = text_of(result["content"])
         check("a fill the one read refuses is read again at its own step, and fails when its own read refuses too",
               [tool for tool, _ in fake.calls] == ["evaluate_script", "fill", "evaluate_script", "take_snapshot"]
               and fake.calls[2][1]["args"] == ["1_3"] and report.startswith(steps.STOPPED) and "--- 2 fill FAILED" in report
               and "element 1_3 is disabled" in report and "; not run: 3 fill" in report, repr(fake.calls) + report)
         fake = Form([ok, ok, ok], {"1_3": [{"kind": "box", "disabled": True}, {"kind": "box"}]})
-        result = steps.run(fake, 7, run, lambda name: os.path.join(workdir, "013-" + name))
+        result = steps.run(fake, 7, run, recorded(workdir))
         check("and is filled when its own read, after the fills before it, passes",
               [tool for tool, _ in fake.calls] == ["evaluate_script", "fill", "evaluate_script", "fill", "fill"]
               and not text_of(result["content"]).startswith(steps.STOPPED), repr(fake.calls))
         fake = Form([ok, ok, ok], {"1_3": [{"kind": "select", "options": ["b"]}]})
-        steps.run(fake, 7, run, lambda name: os.path.join(workdir, "014-" + name))
+        steps.run(fake, 7, run, recorded(workdir))
         check("a fill that is not a text box, and each after it, reads its own element, as filling it may change the rest",
               [tool for tool, _ in fake.calls] == ["evaluate_script", "fill", "evaluate_script", "fill", "evaluate_script",
                                                     "fill"], repr(fake.calls))
         fake = Form([ok, ok, ok], {"1_2": [{"kind": "select", "options": ["a"]}]})
-        steps.run(fake, 7, run, lambda name: os.path.join(workdir, "016-" + name))
+        steps.run(fake, 7, run, recorded(workdir))
         check("a run's first fill is judged by the one read whatever it reads, as that read is as fresh as its own",
               [tool for tool, _ in fake.calls] == ["evaluate_script", "fill", "evaluate_script", "fill", "evaluate_script",
                                                     "fill"], repr(fake.calls))
         fake = FakeDevtools([ok, ok])
-        steps.run(fake, 7, run[:2], lambda name: os.path.join(workdir, "015-" + name))
+        steps.run(fake, 7, run[:2], recorded(workdir))
         check("when the one read fails, each fill reads its own element", [tool for tool, _ in fake.calls] == [
             "evaluate_script", "evaluate_script", "fill", "evaluate_script", "fill"], repr(fake.calls))
         dialog = "# Open dialog\nalert: Heads up.\nCall handle_dialog to handle it before continuing."
@@ -480,11 +500,17 @@ I build things."
   uid=3_5 generic"""
 
 
+def recorded(workdir):
+    """A record.Call for steps.run, which saves its files in workdir and writes its lines to workdir's log.jsonl."""
+    return record.Call(os.path.join(workdir, "log.jsonl"), workdir, "k3f9", 1, "queue")
+
+
 def views(workdir):
     """steps.view over a snapshot holding each kind of line it treats differently."""
     path = os.path.join(workdir, "001-step1-snapshot.txt")
+    keep = lambda extension: path  # noqa: E731, the file view saves a snapshot in, whatever it is called
     reply = "Clicked.\n## Latest page snapshot\n" + SNAPSHOT + "\n\n## Console messages\nnone"
-    text, missing = steps.view(reply, path)
+    text, missing = steps.view(reply, keep)
     lines = text.split("\n")
     check("a view keeps what came before and after the snapshot", lines[0] == "Clicked." and lines[-2:] == ["## Console messages", "none"], text)
     check("a view's header names where the whole snapshot is saved", lines[1] == "## Latest page snapshot (view; saved whole to %s)" % path, lines[1])
@@ -508,16 +534,16 @@ def views(workdir):
                           '#LI-Remote',
                           'I build things."'] and not missing,
           "\n".join(lines))
-    text, missing = steps.view(reply, path, under="1_5")
+    text, missing = steps.view(reply, keep, under="1_5")
     check("a view under a native select lists its options",
           text.split("\n")[2:5] == ['uid=1_5 combobox "Country" expandable haspopup="menu" invalid="true" value="United States"',
                                      '  uid=1_6 option "Canada" selectable value="Canada"',
                                      '  uid=1_7 option "United States" selectable selected value="United States"'], text)
-    text, missing = steps.view(reply, path, under="2_1", full=True)
+    text, missing = steps.view(reply, keep, under="2_1", full=True)
     check("full under a uid gives that element's lines as they were written",
           text.split("\n")[1:4] == ["## Latest page snapshot (full under 2_1; saved whole to %s)" % path, "  uid=2_1 listbox",
                                      '    uid=2_2 option "Say "yes" here" selectable value="Say "yes" here"'], text)
-    text, missing = steps.view(reply, path, full=True)
+    text, missing = steps.view(reply, keep, full=True)
     check("full gives the whole snapshot", SNAPSHOT + "\n\n## Console" in text and not missing, text)
     odd = "\n".join(['uid=1_0 RootWebArea "Odd" url="data:text/html,x"',
                      '  uid=1_1 combobox "Pick "one" required" expandable haspopup="menu" required value="foo" bar baz"',
@@ -525,7 +551,7 @@ def views(workdir):
                      '    uid=1_3 option "plain" selectable value="plain"',
                      '  uid=1_4 textbox "Letter" multiline value="hello', '', '## Fake heading', 'more"',
                      '  uid=1_5 StaticText "Last"', '    uid=1_6 InlineTextBox "Last"'])
-    text, _ = steps.view("## Latest page snapshot\n" + odd, path)
+    text, _ = steps.view("## Latest page snapshot\n" + odd, keep)
     check("a collapsed select keeps a name and value holding quotes followed by words",
           'uid=1_1 combobox "Pick "one" required" = "foo" bar baz" required (2 options)' in text, text)
     check("a value's own blank line and ## line do not end the snapshot, in the view or the saved file",
@@ -533,7 +559,7 @@ def views(workdir):
     check("a verbose snapshot's InlineTextBox copies of the text above them are left out", "InlineTextBox" not in text, text)
     marked = ('uid=1_0 RootWebArea "M"\n  uid=1_1 combobox "Country" expandable haspopup="menu" value="Canada" '
               '[selected in the DevTools Elements panel]\n    uid=1_2 option "Canada" selectable selected value="Canada"')
-    text, _ = steps.view("## Latest page snapshot\n" + marked, path)
+    text, _ = steps.view("## Latest page snapshot\n" + marked, keep)
     check("a collapsed select keeps its value when DevTools has it selected", '= "Canada" (1 options)' in text, text)
     dated = "\n".join(['uid=1_0 RootWebArea "D"', '  uid=1_1 StaticText "Birthday"',
                        '  uid=1_2 Date "Birthday" value="1957-08-01"',
@@ -542,45 +568,47 @@ def views(workdir):
                        '    uid=1_5 button "Show date picker Show date picker" haspopup="menu"',
                        '  uid=1_6 InputTime "Start"', '    uid=1_7 spinbutton "Hours Hours" value="0"',
                        '  uid=1_8 DateTime "Month"', '    uid=1_9 spinbutton "Year Year" value="0"'])
-    text, _ = steps.view("## Latest page snapshot\n" + dated, path)
+    text, _ = steps.view("## Latest page snapshot\n" + dated, keep)
     check("a date, time or month field is one line in a view, its parts and picker button left out",
           text.split("\n")[1:] == ['uid=1_0 RootWebArea "D"', '  uid=1_1 StaticText "Birthday"',
                                    '  uid=1_2 Date "Birthday" value="1957-08-01"', '  uid=1_6 InputTime "Start"',
                                    '  uid=1_8 DateTime "Month"'], text)
-    text, _ = steps.view("## Latest page snapshot\n" + dated, path, under="1_2")
+    text, _ = steps.view("## Latest page snapshot\n" + dated, keep, under="1_2")
     check("and a view under its uid shows its parts", 'uid=1_3 spinbutton "Month Month"' in text, text)
     fake = FakeDevtools([([{"type": "text", "text": "## Latest page snapshot\n" + 'uid=1_0 RootWebArea "P"\n  uid=1_1 textbox "Notes" multiline value="a\n## Pages\nb"'}], False)])
-    report = text_of(steps.run(fake, 3, [{"tool": "take_snapshot"}], lambda name: os.path.join(workdir, "006-" + name))["content"])
+    report = text_of(steps.run(fake, 3, [{"tool": "take_snapshot"}], recorded(workdir))["content"])
     check("a value's own ## Pages line inside a snapshot is kept", "## Pages" in report, report)
-    text, missing = steps.view(reply, path, under="9_9")
+    text, missing = steps.view(reply, keep, under="9_9")
     check("a view under a uid the snapshot lacks says so", missing and "(view under 9_9;" in text
           and "no element has uid=9_9" in text, text)
     os.remove(path)
     check("a reply with no snapshot is left alone and saves nothing",
-          steps.view("Clicked.", path) == ("Clicked.", False) and not os.path.exists(path))
+          steps.view("Clicked.", keep) == ("Clicked.", False) and not os.path.exists(path))
 
     fake = FakeDevtools([([{"type": "text", "text": "## Latest page snapshot\n" + SNAPSHOT}], False)])
     report = text_of(steps.run(fake, 3, [{"tool": "take_snapshot", "under": "2_1", "full": False, "verbose": True}],
-                               lambda name: os.path.join(workdir, "002-" + name))["content"])
+                               recorded(workdir))["content"])
     check("take_snapshot's under and full are not sent on to chrome-devtools-mcp", fake.calls == [("take_snapshot", {"verbose": True, "pageId": 3})],
           repr(fake.calls))
-    check("and its reply comes back as a view, the snapshot saved as 002-step1-snapshot.txt",
-          "(view under 2_1; saved whole to %s)" % os.path.join(workdir, "002-step1-snapshot.txt") in report
-          and "uid=2_0" not in report, report)
+    found = re.search(r"\(view under 2_1; saved whole to (\S+)\)", report)
+    check("and its reply comes back as a view, the whole snapshot saved in a new file in the outputs folder",
+          found is not None and os.path.dirname(found.group(1)) == workdir and found.group(1).endswith(".txt")
+          and "uid=2_0" in open(found.group(1), encoding="utf-8").read() and "uid=2_0" not in report, report)
     fake = FakeDevtools([([{"type": "text", "text": "## Latest page snapshot\n" + SNAPSHOT}], False)])
     report = text_of(steps.run(fake, 3, [{"tool": "take_snapshot", "under": "9_9"}, {"tool": "click", "uid": "1_9"}],
-                               lambda name: os.path.join(workdir, "003-" + name))["content"])
+                               recorded(workdir))["content"])
     check("a take_snapshot under a uid it does not find fails the queue", "--- 1 take_snapshot FAILED" in report
           and "; not run: 2 click" in report, report)
     long = "x" * (steps.REPLY_MOST + 10)
     report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": long}], False)]), 3, [{"tool": "evaluate_script"}],
-                               lambda name: os.path.join(workdir, "005-" + name))["content"])
-    saved = os.path.join(workdir, "005-step1-reply.txt")
+                               recorded(workdir))["content"])
+    found = re.search(r"\(10 characters more; the whole reply is saved to (\S+)\)$", report)
     check("a step's reply longer than REPLY_MOST is cut, and the whole of it saved",
-          "(10 characters more; the whole reply is saved to %s)" % saved in report and open(saved, encoding="utf-8").read() == long + "\n", report[-200:])
+          found is not None and os.path.dirname(found.group(1)) == workdir
+          and open(found.group(1), encoding="utf-8").read() == long + "\n", report[-200:])
     lines = "\n".join("line %05d %s" % (n, "y" * 80) for n in range(1000))
     report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": lines}], False)]), 3, [{"tool": "evaluate_script"}],
-                               lambda name: os.path.join(workdir, "006-" + name))["content"])
+                               recorded(workdir))["content"])
     kept = report.split("\n--- (")[0].split("\n")[-1]
     check("a reply of many lines is cut after a whole line", re.fullmatch(r"line \d{5} y{80}", kept) is not None, kept)
     for label, step, words in (("an under that is not a string", {"tool": "take_snapshot", "under": 3}, "under"),
@@ -589,7 +617,7 @@ def views(workdir):
         said = refusal(lambda: steps.check([step], {"take_snapshot": {}}), steps.StepError)
         check("%s is refused before any step runs" % label, "step 1" in said and words in said, said)
 
-    text, _ = steps.view(reply, path, find="country|WHY")
+    text, _ = steps.view(reply, keep, find="country|WHY")
     check("find keeps only the view lines its regex matches, ignoring case, and says how many",
           text.split("\n")[1:6] == ['## Latest page snapshot (view, lines matching "country|WHY": 3 of 14; saved whole to %s)' % path,
                                      '  uid=1_4 StaticText "Country"',
@@ -600,7 +628,7 @@ def views(workdir):
                        '  uid=5_9 StaticText "Size"', '  uid=5_10 StaticText "Width"', '  uid=5_11 StaticText "bold" description="b"',
                        '  uid=5_12 button "Next"', '  uid=5_13 StaticText "Two words"', '  uid=5_14 StaticText "a"',
                        '  uid=5_15 StaticText "b"', '  uid=5_16 StaticText "c"'])
-    text, _ = steps.view("## Latest page snapshot\n" + words, path)
+    text, _ = steps.view("## Latest page snapshot\n" + words, keep)
     check("three or more one-word lines whose uids count up are one line; a blank, a gap, two words, an attribute end one",
           text.split("\n")[2:] == ['  uid=5_1..3 StaticText "Project objective Lorem"', '  uid=5_5 StaticText "ipsum"',
                                     '  uid=5_9 StaticText "Size"', '  uid=5_10 StaticText "Width"',
@@ -615,12 +643,13 @@ def views(workdir):
             return "## Latest page snapshot\n" + "\n".join('uid=1_%d button "Button %d"' % (n, n) for n in range(2000))
 
     report = text_of(steps.run(LongPage([([{"type": "text", "text": "Error: Element uid 9_9 not found"}], True)]), 3,
-                               [{"tool": "click", "uid": "9_9"}], lambda name: os.path.join(workdir, "008-" + name))["content"])
+                               [{"tool": "click", "uid": "9_9"}], recorded(workdir))["content"])
     check("a stopped queue's report holds none of a long page now, only where it is saved",
-          "Button 1999" not in report and "008-page-now-snapshot.txt" in report and len(report) < 500,
+          "Button 1999" not in report and "the page now is saved whole to %s" % os.path.join(workdir, "") in report
+          and len(report) < 500,
           "%d: %s" % (len(report), report[-200:]))
     report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": "Timed out after waiting 5000ms"}], True)]), 3,
-                               [{"tool": "wait_for", "text": ["Slideshow"]}], lambda name: os.path.join(workdir, "009-" + name))["content"])
+                               [{"tool": "wait_for", "text": ["Slideshow"]}], recorded(workdir))["content"])
     check("a failed wait_for says what it matches", "accessible name is exactly one" in report, report)
 
     # A handbook of 60 parts, each a heading and 12 lines of text, about 60,000 characters as a view.
@@ -632,7 +661,7 @@ def views(workdir):
         n += 13
     big = "## Latest page snapshot\n" + 'uid=1_0 RootWebArea "Handbook" url="https://example.com/"\n' + "\n".join(rows)
     path = os.path.join(workdir, "010-step1-snapshot.txt")
-    text, missing = steps.view(big, path)
+    text, missing = steps.view(big, keep)
     shown = text.split("\n--- cut: ")[0]
     note = text.split("\n--- cut: ")[1] if "\n--- cut: " in text else ""
     last = re.findall(r"uid=(1_\d+)", shown)[-1]
@@ -645,28 +674,28 @@ def views(workdir):
           and [line for line in note.split("\n") if ' heading "Part ' in line][0] == 'uid=1_144 heading "Part 12" level="2"'
           and len([line for line in note.split("\n") if ' heading "Part ' in line]) == steps.HEADINGS_MOST
           and note.endswith("(and 9 more headings)"), note[:300])
-    text, missing = steps.view(big, path, after=last)
+    text, missing = steps.view(big, keep, after=last)
     check("after reads on from the line after that uid, with its own cut",
           not missing and "after %s" % last in text.split("\n")[0]
           and text.split("\n")[1].startswith("  uid=1_%d " % (int(last.split("_")[1]) + 1)) and "--- cut: " in text,
           text[:300])
     runs = "## Latest page snapshot\n" + "\n".join(['uid=1_0 RootWebArea "Words"', '  uid=1_1 heading "Top" level="1"'] + [
         '  uid=1_%d StaticText "w%d"' % (k, k) for k in range(2, 7)] + ['  uid=1_7 StaticText "End of the words"'])
-    text, missing = steps.view(runs, path, after="1_4")
+    text, missing = steps.view(runs, keep, after="1_4")
     check("after takes any uid of the snapshot, one folded into a run of words included",
           not missing and text.split("\n")[1:] == ['  uid=1_7 StaticText "End of the words"'], text)
-    text, missing = steps.view(runs, path, after="3_4")
+    text, missing = steps.view(runs, keep, after="3_4")
     check("an after uid the snapshot lacks fails the step, saying so",
           missing and text.endswith("no element has uid=3_4 in this snapshot"), text)
     mixed = "## Latest page snapshot\n" + "\n".join(['uid=1_0 RootWebArea "Feed"', '  uid=1_1 StaticText "Old post"',
                                                      '  uid=2_7 StaticText "New post"', '  uid=1_2 StaticText "Footer"'])
-    text, missing = steps.view(mixed, path, after="1_1")
+    text, missing = steps.view(mixed, keep, after="1_1")
     check("after goes by place, as a snapshot taken after the page changed mixes 1_x and 2_x uids",
           not missing and text.split("\n")[1:] == ['  uid=2_7 StaticText "New post"', '  uid=1_2 StaticText "Footer"'], text)
-    text, _ = steps.view(big, path, find="Row")
+    text, _ = steps.view(big, keep, find="Row")
     check("the call to read on keeps the view's own options", '{"find": "Row", "after": "1_' in text, text[-400:])
     rooted = big.replace('url="https://example.com/"', 'url="data:text/html,%s"' % ("x" * 12000))
-    text, _ = steps.view(rooted, path)
+    text, _ = steps.view(rooted, keep)
     check("a long first line, like a data: page's url, does not eat the view",
           text.split("\n")[1].startswith('uid=1_0 RootWebArea') and len(text.split("\n--- cut: ")[0]) > 12000 + 9000, len(text))
     hotels = "https://www.google.com/travel/search?q=" + "h" * 300
@@ -676,7 +705,7 @@ def views(workdir):
                         '  uid=1_3 link "10-K" url="https://www.sec.gov/Archives/edgar/data/1341439/orcl-20250531.htm?x=1"',
                         '  uid=1_4 link "Deck" url="https://docs.google.com/presentation/d/%s/edit"' % ("d" * 300),
                         '  uid=1_5 Iframe', '    uid=1_6 RootWebArea url="%s"' % hotels])
-    text, _ = steps.view("## Latest page snapshot\n" + linked, path)
+    text, _ = steps.view("## Latest page snapshot\n" + linked, keep)
     check("a view cuts a url over URL_MOST characters after its scheme, host and path, at its ? or #; a shorter one, one "
           "with no query or fragment, and the page's own stay whole, while a frame's is cut",
           text.split("\n")[2:] == [
@@ -687,31 +716,31 @@ def views(workdir):
               '  uid=1_6 RootWebArea url="https://www.google.com/travel/search?…"']
           and text.split("\n")[1] == 'uid=1_0 RootWebArea "Hotels" url="%s"' % hotels
           and open(path, encoding="utf-8").read() == linked + "\n", text)
-    text, _ = steps.view("## Latest page snapshot\n" + linked, path, find="q=hhh")
+    text, _ = steps.view("## Latest page snapshot\n" + linked, keep, find="q=hhh")
     check("find matches a url whole, the part a view cuts included, and shows the line cut",
           text.split("\n")[1:] == ['uid=1_0 RootWebArea "Hotels" url="%s"' % hotels,
                                    '  uid=1_1 link "Hotel Lux" description="4 stars" url="https://www.google.com/travel/search?…"',
                                    '  (3 lines left out by find)',
                                    '  uid=1_6 RootWebArea url="https://www.google.com/travel/search?…"'], text)
-    text, _ = steps.view("## Latest page snapshot\n" + linked, path, full=True)
+    text, _ = steps.view("## Latest page snapshot\n" + linked, keep, full=True)
     check("and full: true keeps every url whole", text.count(hotels) == 3 and "…" not in text, text)
-    text, _ = steps.view(big, path, find=r"^\s*uid=\S+ heading")
+    text, _ = steps.view(big, keep, find=r"^\s*uid=\S+ heading")
     check("a view within VIEW_MOST, like a find's, is not cut", "--- cut: " not in text and text.count(" heading ") == 60, text[:200])
     role = "## Latest page snapshot\n" + "\n".join([
         'uid=1_0 RootWebArea "SYSTEM_PROMPT.txt"', '  uid=1_1 StaticText "You are a helpful agent."',
         '  uid=1_2 StaticText "<ROLE>"', '  uid=1_3 StaticText "Your primary role is to assist users."',
         '  uid=1_4 StaticText "* If the user asks a question, just answer it."', '  uid=1_5 StaticText "</ROLE>"',
         '  uid=1_6 StaticText "Take care."'])
-    text, _ = steps.view(role, path, find="ROLE")
+    text, _ = steps.view(role, keep, find="ROLE")
     check("between two lines find matches, a line says how many it left out there; none before the first or after "
           "the last", text.split("\n")[1:] == ['  uid=1_2 StaticText "<ROLE>"',
                                                '  uid=1_3 StaticText "Your primary role is to assist users."',
                                                '  (1 line left out by find)', '  uid=1_5 StaticText "</ROLE>"'], text)
-    text, _ = steps.view(big, path, find=r"^\s*uid=\S+ heading", after="1_14")
+    text, _ = steps.view(big, keep, find=r"^\s*uid=\S+ heading", after="1_14")
     check("and after keeps those lines, still none before the first match", text.split("\n")[1:4] == [
         '  uid=1_27 heading "Part 3" level="2"', '  (12 lines left out by find)', '  uid=1_40 heading "Part 4" level="2"'],
           text[:300])
-    text, _ = steps.view(big, path, find="heading|Row [123] of")
+    text, _ = steps.view(big, keep, find="heading|Row [123] of")
     shown, note = text.split("\n--- cut: ")
     check("a cut find view's note counts the lines it left below, not the lines saying what find left out", int(
         note.split(" ")[0]) + sum(1 for line in shown.split("\n")[1:] if " uid=" in line) == 240, note[:80])
@@ -827,7 +856,7 @@ def dialogs_offline():
     saved = dialogs.Answerer
     workdir = tempfile.mkdtemp(prefix="browser-dialogs-")
     try:
-        called = lambda name: os.path.join(workdir, "001-" + name)
+        called = recorded(workdir)
         later = FakeDialogs(opens=5)
         fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False)])
         result = steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "dismiss"}],
@@ -1075,8 +1104,7 @@ def checked_offline():
     workdir = tempfile.mkdtemp(prefix="browser-checked-")
     saved, checked.time = checked.time, Clock()
     try:
-        queue = lambda widget, *planned, **more: steps.run(widget, 7, list(planned), lambda name: os.path.join(
-            workdir, "001-" + name), **more)
+        queue = lambda widget, *planned, **more: steps.run(widget, 7, list(planned), recorded(workdir), **more)
         tools = lambda widget: [tool for tool, _ in widget.calls]
         clicked = lambda widget: [arguments["uid"] for tool, arguments in widget.calls if tool == "click"]
         near = ["East Los Angeles, California, United States", "Los Angeles, California, United States",
@@ -1302,7 +1330,7 @@ def screenshot_offline():
               and not screenshot.taken({"tool": "take_screenshot", "uid": "1_1"})
               and not screenshot.taken({"tool": "take_screenshot", "fullPage": True}))
         fake, shots = FakeDevtools([]), Shots()
-        result = steps.run(fake, 7, [{"tool": "take_screenshot", "filePath": path}], lambda name: os.path.join(workdir, name),
+        result = steps.run(fake, 7, [{"tool": "take_screenshot", "filePath": path}], recorded(workdir),
                            target="T1", connect=lambda: shots)
         check("a queue's viewport screenshot never reaches chrome-devtools-mcp, and its image comes back",
               fake.calls == [] and not text_of(result["content"]).startswith(steps.STOPPED) and result["content"][1]["type"] == "image", repr(result))
@@ -1445,8 +1473,12 @@ def pointer_offline():
     check("and one with a bad pointer step is refused before any step runs",
           "step 1: move_at needs x and y" in refusal(lambda: steps.check([{"tool": "move_at"}], {}), steps.StepError))
     check("the steps argument's description lists them", all("  %s(" % name in steps.describe({}) for name in pointer.STEPS))
-    fake = FakeDevtools([])
-    result = steps.run(fake, 7, [{"tool": "move_at", "x": 5, "y": 6}], lambda name: name, target="P4", connect=lambda: Hand())
+    fake, workdir = FakeDevtools([]), tempfile.mkdtemp(prefix="browser-pointer-")
+    try:
+        result = steps.run(fake, 7, [{"tool": "move_at", "x": 5, "y": 6}], recorded(workdir), target="P4",
+                           connect=lambda: Hand())
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
     check("a queue's pointer step never reaches chrome-devtools-mcp", fake.calls == [] and not text_of(result["content"]).startswith(steps.STOPPED),
           repr(result))
     shots = []
@@ -1458,7 +1490,7 @@ def pointer_offline():
 
     workdir = tempfile.mkdtemp(prefix="browser-pointer-")
     try:
-        called = lambda name: os.path.join(workdir, "002-" + name)
+        called = recorded(workdir)
         with mock.patch.object(screenshot, "viewport", viewport):
             result = steps.run(FakeDevtools([]), 7, [{"tool": "move_at", "x": 5, "y": 6}, {"tool": "click_down", "on": "Buy"}],
                                called, target="P6", connect=lambda: Hand())
@@ -1467,7 +1499,9 @@ def pointer_offline():
     report = text_of(result["content"])
     check("a queue stopped by a refused press ends with a screenshot of the page now at SHOT_SCALE, after the line "
           "naming where it is saved",
-          shots == [{"tool": "take_screenshot", "filePath": called("page-now.jpeg"), "scale": steps.SHOT_SCALE}]
+          len(shots) == 1 and os.path.dirname(shots[0].get("filePath", "")) == workdir
+          and shots[0] == {"tool": "take_screenshot", "filePath": shots[0]["filePath"], "scale": steps.SHOT_SCALE}
+          and shots[0]["filePath"].endswith(".jpeg")
           and report.endswith("take_snapshot or take_screenshot step shows it\nTook a screenshot")
           and result["content"][1:] == [image], report)
 
@@ -1673,7 +1707,7 @@ def names_offline():
             def run(planned, snapshots, answers=1):
                 fake = Named([([{"type": "text", "text": "Successfully clicked on the element"}], False)] * answers,
                              snapshots)
-                report = text_of(steps.run(fake, 7, planned, lambda name: os.path.join(workdir, name))["content"])
+                report = text_of(steps.run(fake, 7, planned, recorded(workdir))["content"])
                 return fake, report
 
             fake, report = run([{"tool": "click", "name": "Table"}], ['uid=1_0 RootWebArea "Deck"', MENU])
@@ -1864,7 +1898,7 @@ def limits_offline():
     long."""
     workdir = tempfile.mkdtemp(prefix="browser-limits-")
     try:
-        called = lambda name: os.path.join(workdir, "001-" + name)
+        called = recorded(workdir)
 
         class Cancelled:
             """A run that queue_cancel cancels while its first step runs."""
@@ -1908,7 +1942,7 @@ def limits_offline():
               and steps.STOPPED_STEP not in report, report)
 
         class Call:
-            number = "001"
+            number = 1
 
         def work(run):
             run.begin(1, [], [])
@@ -1975,7 +2009,7 @@ def limits_offline():
               == [steps.NAVIGATE_TIMEOUT, 5000], repr(fake.calls))
         long_json = "Script ran on page and returned:\n```json\n" + "x" * (steps.REPLY_MOST + 10) + "\n```"
         report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": long_json}], False)]), 3,
-                                   [{"tool": "evaluate_script"}], lambda name: os.path.join(workdir, "007-" + name))["content"])
+                                   [{"tool": "evaluate_script"}], recorded(workdir))["content"])
         check("a long one-line script result is cut mid-line, not dropped", report.count("x") >= steps.REPLY_MOST - 100,
               repr(len(report)))
         saved_answerer = dialogs.Answerer

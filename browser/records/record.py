@@ -1,55 +1,96 @@
-"""One browser tool call's record: its numbered files in the folder the caller names.
+"""A session's record in the records folder: its log, logs/<profile>/<session>-<label>.jsonl, one JSON object a line,
+and the files saved for its agent, outputs/<profile>/<session>-<label>/<id><extension>.
 
-tools.queue_steps says which folder the queue records into.
+Every line starts with at, when it was written, in seconds since the epoch. A queue, queue_wait or queue_cancel call
+is a Call, numbered on its tab (state.State.next_call); each of its lines carries its tab and call number, and its
+event: asked, what it was given, as sent; loaded, the steps its file held; step, one per step that ran; answered, what
+came back, or the error raised; ran, the whole report of a run that ended after the call had answered without it. A
+line lists in files the files the call saved since its line before.
 """
 
 import json
 import os
+import random
 import re
 import threading
+import time
 
-NUMBERED = re.compile(r"(\d+)-", re.ASCII)
-RAN = "run.txt"  # a run's whole report, written by Call.ran
-_numbering = threading.Lock()
+LETTERS = "abcdefghjkmnpqrstuvwxyz23456789"  # ids' letters, here and for tabs and sessions: none reads as another
+ID_LENGTH = 4
+_writing = threading.Lock()  # one line at a time, so lines from calls at once never mix
+_naming = threading.Lock()  # one new file at a time, so two never take the same id
+
+
+def paths(home, session):
+    """(log, outputs): a session's log file and outputs folder in the records folder home, under its profile and named
+    by its id, then its label as lowercase words joined by dashes, cut to 40 characters, or "session" when the label
+    has no words."""
+    words = re.sub(r"[^a-z0-9]+", "-", session.label.lower()).strip("-")[:40].strip("-")
+    name = "%s-%s" % (session.id, words or "session")
+    return (os.path.join(home, "logs", session.profile, name + ".jsonl"),
+            os.path.join(home, "outputs", session.profile, name))
+
+
+def write(log, entry):
+    """Add entry to the log file as one line, after at, the time it is written."""
+    line = json.dumps(dict({"at": round(time.time(), 3)}, **entry), ensure_ascii=False)
+    with _writing:
+        os.makedirs(os.path.dirname(log), exist_ok=True)
+        # A lone surrogate, as a page's text cut inside an emoji holds, goes in as its JSON escape: it can't be UTF-8.
+        with open(log, "a", encoding="utf-8", errors="backslashreplace", newline="\n") as handle:
+            handle.write(line + "\n")
 
 
 class Call:
-    def __init__(self, folder, tool):
-        """Number a new call after every call already in folder, and hold that number.
+    """One queue, queue_wait or queue_cancel call on a tab, as its session's log records it."""
 
-        Args:
-            folder (str): where the call's files go; made when missing.
-            tool (str): the tool called, which names the call's files: <n>-<tool>.json and <n>-<tool>.txt.
+    def __init__(self, log, outputs, tab, number, tool):
         """
-        os.makedirs(folder, exist_ok=True)
-        self._tool = tool
-        self.folder = folder
-        with _numbering:
-            taken = [int(found.group(1)) for found in map(NUMBERED.match, os.listdir(folder)) if found]
-            self.number = "%03d" % (max(taken, default=0) + 1)
-            self._prefix = os.path.join(folder, self.number + "-")
-            # Made while the lock is held, so the next call counts this number as taken.
-            open(self.path(tool + ".json"), "x").close()
-
-    def path(self, name):
-        """Where a file of this call's goes: <folder>/<n>-<name>."""
-        return self._prefix + name
+        Args:
+            log (str): the session's log file.
+            outputs (str): the session's outputs folder, made when the call saves its first file.
+            tab (str): the tab the call is on.
+            number (int): the call's number on its tab.
+            tool (str): the tool called.
+        """
+        self.log, self.outputs, self.tab, self.number, self.tool = log, outputs, tab, number, tool
+        self._saved = []  # files saved since the call's last line
 
     def asked(self, arguments):
-        """Write what the call was asked, as <n>-<tool>.json."""
-        with open(self.path(self._tool + ".json"), "w", encoding="utf-8", newline="\n") as handle:
-            json.dump(arguments, handle, indent=2, ensure_ascii=False)
-            handle.write("\n")
+        self._write({"event": "asked", "tool": self.tool, "arguments": arguments})
+
+    def loaded(self, steps):
+        self._write({"event": "loaded", "steps": steps})
+
+    def save(self, extension):
+        """The path of a new, empty file in the outputs folder, named by an id no file there has, like k3f9.jpeg."""
+        with _naming:
+            os.makedirs(self.outputs, exist_ok=True)
+            taken = {name.split(".")[0] for name in os.listdir(self.outputs)}
+            while True:
+                made = "".join(random.choice(LETTERS) for _ in range(ID_LENGTH))
+                if made not in taken:
+                    break
+            path = os.path.join(self.outputs, made + extension)
+            open(path, "x").close()
+        self._saved.append(path)
+        return path
+
+    def step(self, number, step, began, took, outcome, reply):
+        """Write a step's line: began is when it began, in seconds since the epoch; took, how many seconds it took; and
+        reply, what the report says of it under its heading."""
+        self._write({"event": "step", "step": number, "tool": step["tool"],
+                     "arguments": {key: value for key, value in step.items() if key != "tool"},
+                     "began": round(began, 3), "took": round(took, 3), "outcome": outcome, "reply": reply})
 
     def answered(self, text):
-        """Write what came back, as <n>-<tool>.txt."""
-        self._write(self._tool + ".txt", text)
+        self._write({"event": "answered", "text": text})
 
     def ran(self, text):
-        """Write a queue's whole report as <n>-run.txt, for a run that ended after the call had answered without it
-        (../steps/runs.py)."""
-        self._write(RAN, text)
+        self._write({"event": "ran", "text": text})
 
-    def _write(self, name, text):
-        with open(self.path(name), "w", encoding="utf-8", newline="\n") as handle:
-            handle.write(text.rstrip("\n") + "\n")
+    def _write(self, entry):
+        entry = dict({"tab": self.tab, "call": self.number}, **entry)
+        if self._saved:
+            entry["files"], self._saved = self._saved, []
+        write(self.log, entry)

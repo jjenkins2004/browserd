@@ -14,14 +14,15 @@ from browser import system
 from browser.chrome import cdp
 from browser.tabs import sessions, worker
 from browser.chrome.profiles import Profile
+from browser.records import record
 from browser.records.state import Tab
 from browser.tabs.tabs import LETTERS, Tabs
 from browser.tabs.worker import Worker, Workers
 from browser.steps import runs
 from browser.steps.runs import Runs
 from browser.tools import queue_steps, queue_tool, run_tools, tab_tools
-from harness import (FakeChrome, FakeConnection, STAND_IN, call, check, open_session, refusal, rpc, serving,
-                     stand_in_state)
+from harness import (FakeChrome, FakeConnection, STAND_IN, call, check, logged, open_session, refusal, rpc,
+                     serving, stand_in_state)
 
 
 def tabs_offline():
@@ -353,7 +354,7 @@ def queue_tools_offline():
     Chrome, each tab's process a Process that pairs at once."""
     workdir = tempfile.mkdtemp(prefix="browser-queue-tools-")
     state = stand_in_state(workdir)
-    chrome, root = FakeChrome(), os.path.join(workdir, "calls")
+    chrome, root = FakeChrome(), os.path.join(workdir, "records")
     tabs = Tabs(state, chrome.connect)
 
     def unreachable():
@@ -370,16 +371,21 @@ def queue_tools_offline():
     try:
         session = call(httpd, "session_start", profile="School", label="queue tools")[0].split()[1].rstrip(",")
         mine = state.session(session)
-        home = os.path.join(root, "School", sessions.folder(mine))
         text, is_error = call(httpd, "tab_open", session=session, url="https://example.com/a",
                               steps=[{"tool": "take_snapshot"}])
         a = text.split()[0] if text else ""
         check("tab_open given steps opens the tab, then runs them on it: its tab id, title and URL, then the queue's report",
               not is_error and text.startswith(a + "  Loaded  https://example.com/a\n--- 1 take_snapshot ok")
               and 'textbox "Name"' in text, text)
-        check("and records them as that tab's first queue call",
-              sorted(os.listdir(os.path.join(home, a))) == ["001-queue.json", "001-queue.txt", "001-step1-snapshot.txt"],
-              repr(os.listdir(os.path.join(home, a))))
+        lines = logged(root, mine)
+        snapshot = lines[1].get("files", [""])[0] if len(lines) == 3 else ""
+        check("and records them in the session's log as that tab's first queue call, the whole snapshot saved in the "
+              "session's outputs folder",
+              [(line["event"], line.get("tool"), line["call"]) for line in lines] == [
+                  ("asked", "queue", 1), ("step", "take_snapshot", 1), ("answered", None, 1)]
+              and all(line["tab"] == a for line in lines)
+              and os.path.dirname(snapshot) == record.paths(root, mine)[1]
+              and 'textbox "Name"' in open(snapshot, encoding="utf-8").read(), repr(lines))
         process = workers.get(a, tabs.target(mine, a), STAND_IN)._devtools
         check("a School tab's process is started to send pages no Runtime.enable",
               isinstance(process, Process) and process.no_runtime_enable)
@@ -446,18 +452,18 @@ def queue_tools_offline():
         check("queue_wait gives what the steps did since the last answer, until it gives the run's end",
               answers[-1].startswith("--- run %s has ended" % run_id)
               and all(whole.count("--- %d click ok" % at) == 1 for at in (1, 2, 3)), whole)
-        folder = os.path.join(home, a)
-        number = run_id.split("-")[1]
-        with open(os.path.join(folder, number + "-run.txt")) as handle:
-            ran = handle.read()
-        check("a run that ended after its queue answered writes its whole report to that queue's record, and each "
-              "queue_wait call is recorded",
-              all("--- %d click ok" % at in ran for at in (1, 2, 3))
-              and any(name.endswith("-queue_wait.json") for name in os.listdir(folder)), ran)
+        number = int(run_id.split("-")[1]) if "-" in run_id else 0
+        lines = [line for line in logged(root, mine) if line.get("tab") == a]
+        ran = "".join(line["text"] for line in lines if line["call"] == number and line["event"] == "ran")
+        waits = [line["call"] for line in lines if line["event"] == "asked" and line["tool"] == "queue_wait"]
+        check("a run that ended after its queue answered writes its whole report to that queue's lines, and each "
+              "queue_wait call is a call of its own on the tab",
+              all("--- %d click ok" % at in ran for at in (1, 2, 3)) and len(waits) == len(answers) - 1
+              and all(wait > number for wait in waits), repr(lines[-6:]))
         text, is_error = call(httpd, "queue_wait", session=session, run=run_id)
-        check("queue_wait on a run whose end was given says so, naming the record",
-              not is_error and "has ended, and an earlier answer gave its report" in text
-              and number + "-run.txt" in text, text)
+        check("queue_wait on a run whose end was given says so",
+              not is_error
+              and text == "--- run %s has ended, and an earlier answer gave the last of its report" % run_id, text)
         text, is_error = call(httpd, "queue_wait", session=session, run=a + "-999")
         check("queue_wait refuses an id no queue of the session gave", is_error and "your session has no run" in text,
               text)

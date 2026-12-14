@@ -1,5 +1,5 @@
 """A queue's take_screenshot of the viewport, which browserd takes itself over its own connection to the tab: one
-image pixel per CSS pixel, the page's own coordinates, saved in the tab's record folder and sent back as an image.
+image pixel per CSS pixel, the page's own coordinates, saved in the session's outputs folder and sent back as an image.
 Also keeps a tab drawn: drawn for one capture, drawing for a queue's run.
 
 README.md, "Agent Gotchas & Invariants", says why chrome-devtools-mcp's own take_screenshot does not do for this.
@@ -68,7 +68,7 @@ def viewport(step, target, connect):
     the step's filePath, and returned as a line saying so and the image.
 
     Args:
-        step (dict): a take_screenshot that taken passes, its filePath placed by steps.place_screenshots.
+        step (dict): a take_screenshot that taken passes, its filePath placed by steps._placed.
         target (str | None): the tab's target id.
         connect (callable | None): opens a proven connection to the tab's Chrome, a cdp.Browser.
     """

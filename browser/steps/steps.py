@@ -356,7 +356,8 @@ def _arguments_problem(step, tool):
         if not isinstance(step.get("full", False), bool):
             return "take_snapshot's full must be true or false"
         if "filePath" in step:
-            return "take_snapshot takes no filePath: the whole snapshot is always saved in the tab's record folder"
+            return ("take_snapshot takes no filePath: the whole snapshot is always saved in your session's outputs "
+                    "folder")
         if "find" in step:
             if not isinstance(step["find"], str) or not step["find"]:
                 return "take_snapshot's find must be a regex"
@@ -404,23 +405,19 @@ def _arguments_problem(step, tool):
     return None
 
 
-def place_screenshots(steps, path):
-    """The steps, with each take_screenshot that gives no filePath given one in the tab's record folder, so its image
-    is saved there. A screenshot of an element or the whole page is chrome-devtools-mcp's, which then attaches no image:
-    the step's reply names the file.
+def _placed(step, save):
+    """The step, given a filePath from save when it is a take_screenshot that gives none, so its image is saved in the
+    session's outputs folder. A screenshot of an element or the whole page is chrome-devtools-mcp's, which then attaches
+    no image: the step's reply names the file.
 
     Args:
-        steps (list[dict]): checked by load and check.
-        path (callable): the full path for a file name, like record.Call.path.
+        step (dict): checked by load and check.
+        save (callable): save(extension) gives the path of a new file, like record.Call.save.
     """
-    saved = []
-    for number, step in enumerate(steps, 1):
-        if step["tool"] == "take_screenshot" and "filePath" not in step:
-            kind = step.get("format", screenshot.FORMAT if screenshot.taken(step) else "png")
-            extension = {"jpeg": ".jpeg", "webp": ".webp"}.get(kind, ".png")
-            step = dict(step, filePath=path("step%d-screenshot%s" % (number, extension)))
-        saved.append(step)
-    return saved
+    if step["tool"] != "take_screenshot" or "filePath" in step:
+        return step
+    kind = step.get("format", screenshot.FORMAT if screenshot.taken(step) else "png")
+    return dict(step, filePath=save({"jpeg": ".jpeg", "webp": ".webp"}.get(kind, ".png")))
 
 
 def _tree(lines):
@@ -545,14 +542,15 @@ def _full(nodes, out):
     return out
 
 
-def view(text, path, under=None, full=False, find=None, after=None):
+def view(text, save, under=None, full=False, find=None, after=None):
     """A tool's reply with its snapshot, when it has one, cut to a view or kept full, and the whole snapshot saved.
     The lines kept, a view's or full's, go through _cut; a view's go through _short_url first, after find has matched
     them whole, but for the page's own root, whose url stays whole.
 
     Args:
         text (str): the reply's text.
-        path (str): where the whole snapshot is saved.
+        save (callable): save(extension) gives the path of a new file, like record.Call.save; called only for a reply
+            with a snapshot, which is saved whole there.
         under (str | None): a uid; only that element and what sits under it is kept.
         full (bool): give the snapshot's lines as they are instead of as a view.
         find (str | None): a regex; only the lines it matches, ignoring case, are kept, as _matching gives them.
@@ -566,6 +564,7 @@ def view(text, path, under=None, full=False, find=None, after=None):
         return text, False
     start, end = span
     before, whole, tail = lines[:start - 1], lines[start:end], lines[end:]
+    path = save(".txt")
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(whole) + "\n")
     nodes, loose = _tree(whole)
@@ -726,10 +725,12 @@ def _short_navigations(text, last):
     return NAVIGATED.sub(cut, head) + snapshot + rest, last
 
 
-def _capped(text, path):
-    """text, or its whole lines within REPLY_MOST characters once the whole of it is saved to path."""
+def _capped(text, save):
+    """text, or its whole lines within REPLY_MOST characters once the whole of it is saved to a new file from save, as
+    record.Call.save gives."""
     if len(text) <= REPLY_MOST:
         return text
+    path = save(".txt")
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(text + "\n")
     cut = text.rfind("\n", REPLY_MOST // 2, REPLY_MOST)  # a long one-line JSON result is cut mid-line, not dropped
@@ -741,7 +742,7 @@ def _text(content):
     return "\n".join(item.get("text", "") for item in content if item.get("type") == "text").strip()
 
 
-def run(devtools, page_id, steps, path, restarted=False, target=None, connect=None, watcher=None, progress=None):
+def run(devtools, page_id, steps, call, restarted=False, target=None, connect=None, watcher=None, progress=None):
     """Run the steps in order and return an MCP result: one text report, then any images the steps returned and,
     after a refused press, a screenshot of the page now.
 
@@ -753,7 +754,8 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
         devtools (Devtools): the tab's own process, already paired.
         page_id (int): the tab's page id in that process.
         steps (list[dict]): checked by load and check.
-        path (callable): the full path for a file name, like record.Call.path; it names where each whole snapshot goes.
+        call (record.Call): the queue's record: its save gives each file the steps save (a screenshot, a whole
+            snapshot, a reply too long for the report), and its step is told of each step as it ends.
         restarted (bool): the tab's uids may be gone (Worker.ensure says when), so the report says so.
         target (str | None): the tab's target id, for keeping the tab drawn while the queue runs, answering a dialog
             the moment it opens, the pointer steps, a paste's key press and a screenshot of the viewport; None leaves
@@ -781,10 +783,11 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
                         report.insert(0, _stopped(steps, number - 1, "before step %d: queue_cancel stopped the run"
                                                   % number))
                         if not progress.stopped:  # stopped under a step that then returned all the same
-                            report.append(_after_stop(devtools, page_id, path))
+                            report.append(_after_stop(devtools, page_id, call.save))
                         break
                     progress.begin(number, report, images)
-                began = time.monotonic()
+                step = _placed(step, call.save)
+                clock, began = time.monotonic(), time.time()
                 following = steps[number] if number < len(steps) else None
                 if target and following and following["tool"] == "handle_dialog" and step["tool"] not in OWN_DIALOGS:
                     answerer = dialogs.Answerer(target, following, connect)
@@ -796,7 +799,7 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
                 got = watcher.take(DOWNLOAD_WAIT) if watcher else []
                 if step["tool"] == "handle_dialog":
                     answerer = None
-                took = time.monotonic() - began
+                took = time.monotonic() - clock
                 text, navigated = _short_navigations(SELECTION_NOTE.sub("", _without_pages(_text(content))),
                                                      None if step["tool"] == "navigate_page" else navigated)
                 dialog = OPEN_DIALOG in text and DIALOG_BEFORE not in text
@@ -815,24 +818,25 @@ def run(devtools, page_id, steps, path, restarted=False, target=None, connect=No
                     text += "\n" + _not_interactive(devtools, page_id, step, unready.group(1))
                 view_options = {key: step[key] for key in VIEW_OPTIONS
                                 if key in step and step["tool"] == "take_snapshot"}
-                text, missing = view(text, path("step%d-snapshot.txt" % number), **view_options)
+                text, missing = view(text, call.save, **view_options)
                 failed = failed or missing
                 stopped = failed and progress is not None and progress.stopped
                 if stopped and step["tool"] not in pointer.STEPS and not screenshot.taken(step):
                     text = STOPPED_STEP  # pointer and viewport-screenshot steps never reach chrome-devtools-mcp
                 outcome = "stopped by queue_cancel" if stopped else "FAILED" if failed else "ok"
+                reply = [_capped(text, call.save)] + [_downloaded(download) for download in got]
                 report.append("--- %d %s %s %.1fs" % (number, step["tool"], outcome, took))
-                report.append(_capped(text, path("step%d-reply.txt" % number)))
-                report.extend(_downloaded(download) for download in got)
+                report.extend(reply)
+                call.step(number, step, began, took, outcome, "\n".join(reply))
                 images.extend(item for item in content if item.get("type") == "image")
                 if failed:
                     report.insert(0, _stopped(steps, number, "at step %d (%s %s)" % (number, step["tool"], outcome)))
                     # A stopped step's chrome-devtools-mcp is gone, and one that lost the page finds none, so neither
                     # can take a snapshot of the page now.
                     if not stopped and text != LOST_PAGE:
-                        report.append(_after_stop(devtools, page_id, path))
+                        report.append(_after_stop(devtools, page_id, call.save))
                     if text.startswith(pointer.REFUSED):
-                        shot, _ = screenshot.viewport({"tool": "take_screenshot", "filePath": path("page-now.jpeg"),
+                        shot, _ = screenshot.viewport({"tool": "take_screenshot", "filePath": call.save(".jpeg"),
                                                        "scale": SHOT_SCALE}, target, connect)
                         report.append(_text(shot))
                         images.extend(item for item in shot if item.get("type") == "image")
@@ -1160,14 +1164,15 @@ def _not_interactive(devtools, page_id, step, uid):
     return said
 
 
-def _after_stop(devtools, page_id, path):
-    """The report's line once a queue stops: where the page now is saved whole, not a view of it; run adds a screenshot
-    at SHOT_SCALE after a refused press. Against a view of up to 9,000 characters, the line saved $0.03 to $0.06 a stop,
-    and after a refused press the screenshot $0.05, sparing the agent a look (modelled at 189k tokens of context and 60
-    turns left; ../../experiments/findings/page-now.md)."""
+def _after_stop(devtools, page_id, save):
+    """The report's line once a queue stops: where the page now is saved whole, in a new file from save, not a view of
+    it; run adds a screenshot at SHOT_SCALE after a refused press. Against a view of up to 9,000 characters, the line
+    saved $0.03 to $0.06 a stop, and after a refused press the screenshot $0.05, sparing the agent a look (modelled at
+    189k tokens of context and 60 turns left; ../../experiments/findings/page-now.md)."""
     try:
-        view(devtools.text("take_snapshot", {"pageId": page_id}), path("page-now-snapshot.txt"))
+        text = devtools.text("take_snapshot", {"pageId": page_id})
     except cdp.CdpError as exc:
         return "--- the page now: no snapshot (%s)" % (LOST_PAGE if NO_PAGE.search(str(exc)) else exc)
-    return ("--- the page now is saved whole to %s; a take_snapshot or take_screenshot step shows it"
-            % path("page-now-snapshot.txt"))
+    path = save(".txt")
+    view(text, lambda extension: path)
+    return "--- the page now is saved whole to %s; a take_snapshot or take_screenshot step shows it" % path

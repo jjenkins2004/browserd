@@ -1,6 +1,6 @@
 """What every group of checks shares: check and its tallies, timing for a live check's speed limit, parallel to run
 blocks of checks at once, chosen to pick groups by name, the stand-in profile, state and clock, an MCP server to call
-tools on, and the stand-ins for Chrome and chrome-devtools-mcp more than one group uses.
+tools on, a session's log lines, and the stand-ins for Chrome and chrome-devtools-mcp more than one group uses.
 """
 
 import concurrent.futures
@@ -18,6 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from browser.chrome import cdp
 from browser.protocol import mcp
+from browser.records import record
 from browser.steps import steps
 from browser.tabs import sessions
 from browser.chrome.profiles import Profile
@@ -46,6 +47,15 @@ def unsynced(state):
     state._db.execute("PRAGMA synchronous=OFF")
     state._db.execute("PRAGMA journal_mode=MEMORY")
     return state
+
+
+def logged(home, session):
+    """The lines of a session's log in the records folder home, each a dict; none before its first."""
+    log = record.paths(home, session)[0]
+    if not os.path.exists(log):
+        return []
+    with open(log, encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle]
 
 
 def open_session(state, label="check run", profile=STAND_IN):

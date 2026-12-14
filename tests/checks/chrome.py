@@ -13,6 +13,7 @@ from unittest import mock
 from browser import system
 from browser.chrome import cdp, chromes, downloads, opens, profiles
 from browser.protocol import mcp
+from browser.records import record
 from browser.steps import steps
 from browser.records.state import State
 from browser.protocol.ws import WebSocketError
@@ -458,7 +459,7 @@ def downloads_offline():
 
     workdir = tempfile.mkdtemp(prefix="browser-downloads-")
     try:
-        called = lambda name: os.path.join(workdir, "001-" + name)
+        called = record.Call(os.path.join(workdir, "log.jsonl"), workdir, "k3f9", 1, "queue")
         fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False),
                              ([{"type": "text", "text": "Successfully clicked on the element"}], False)])
         report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "click", "uid": "1_2"}], called,

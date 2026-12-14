@@ -6,7 +6,6 @@ README.md, "Agent Gotchas & Invariants", says why ANSWER_WAIT.
 import threading
 import time
 
-from ..records import record
 from . import steps
 
 ANSWER_WAIT = 50.0  # seconds a call waits for a run to end before answering with its report so far
@@ -20,7 +19,7 @@ class Run:
     steps.run tells it the report so far as each step begins (begin), and begins no step once cancelled is set. answer
     gives an agent the report: the whole result when the run ends before any answer said it was still running; after
     one did, only what the steps did since the last answer. A run that ends after such an answer writes its whole
-    report to the queue's record (record.Call.ran).
+    report to the session's log (record.Call.ran).
     """
 
     def __init__(self, session, tab, planned, call, work, touch, stop):
@@ -29,13 +28,13 @@ class Run:
             session (str): the id of the session whose queue it is.
             tab (str): the tab its steps run on.
             planned (list[dict]): the steps, as checked.
-            call (record.Call): the queue's record; its number makes the run's id, <tab>-<number>.
+            call (record.Call): the queue's record; its tab and number make the run's id, like k3f9-007.
             work (callable): work(run) runs the steps, passing run to steps.run as progress, and returns its MCP
                 result; it holds the tab's lock while it runs.
             touch (callable): marks the session as at work, as each step begins, so it never counts as paused.
             stop (callable): stops the tab's chrome-devtools-mcp, for cancel.
         """
-        self.id = "%s-%s" % (tab, call.number)
+        self.id = "%s-%03d" % (tab, call.number)
         self.session, self.tab, self.call = session, tab, call
         self.cancelled = threading.Event()
         self._planned, self._work, self._touch, self._stop = planned, work, touch, stop
@@ -95,8 +94,7 @@ class Run:
 
     def _end(self):
         if self._spent:
-            said = "--- run %s has ended, and an earlier answer gave its report; the whole report is in %s" % (
-                self.id, self.call.path(record.RAN))
+            said = "--- run %s has ended, and an earlier answer gave the last of its report" % self.id
             return {"content": [{"type": "text", "text": said}]}
         self._spent = True
         result, given = self._result, "\n".join(self._lines[:self._given_lines])

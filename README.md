@@ -103,4 +103,5 @@ models haven't been tested.
 To update, run the installer again, or `brew upgrade browserd` then `browserd restart`.
 
 Records are in `~/Library/Application Support/browserd` on a Mac and `%LOCALAPPDATA%\browserd` on Windows. They hold the
-server's log and state, every `queue` call, and each profile's downloads.
+server's state, its logs (`logs/`: the server's, and one per session with every queue call and step), the files saved
+for agents (`outputs/`), and each profile's downloads.
