@@ -330,9 +330,10 @@ def pick(devtools, page_id, step):
     _clear(devtools, page_id, uid)
     devtools.text("type_text", {"pageId": page_id, "text": search})
     try:
-        option = _option(devtools, page_id, text, search, elsewhere, step.get("wait", PICK_WAIT))
+        option, offered = _option(devtools, page_id, text, search, elsewhere, step.get("wait", PICK_WAIT))
         devtools.text("click", {"pageId": page_id, "uid": option})
-        return "picked %s; %s" % (json.dumps(text), _took(devtools, page_id, uid, text, search, option, before))
+        took = _took(devtools, page_id, uid, text, search, option, offered, before)
+        return "picked %s; %s" % (json.dumps(text), took)
     except (CheckFailed, cdp.CdpError) as exc:
         # Typed text left in the box would read back as an answer that was never chosen.
         try:
@@ -344,13 +345,14 @@ def pick(devtools, page_id, step):
 
 
 def _option(devtools, page_id, text, search, elsewhere, wait):
-    """The uid of the new option whose text is exactly text, once typing has listed it."""
+    """The uid of the new option whose text is exactly text, once typing has listed it, and the texts of the new
+    options listed then."""
     deadline = time.monotonic() + wait
     while True:
         options = [option for option in _listed(devtools, page_id) if option[0] not in elsewhere]
         hit = [option_uid for option_uid, option_text in options if option_text == text]
         if hit:
-            return hit[0]
+            return hit[0], {option_text for _, option_text in options}
         if time.monotonic() > deadline:
             shown = ", ".join(json.dumps(option_text) for _, option_text in options[:SHOWN_OPTIONS]) or "no options"
             raise CheckFailed("no option is exactly %s after %gs; typing %s showed %s%s"
@@ -360,28 +362,41 @@ def _option(devtools, page_id, text, search, elsewhere, wait):
         time.sleep(POLL)
 
 
-def _took(devtools, page_id, uid, text, search, option, before):
+def _took(devtools, page_id, uid, text, search, option, offered, before):
     """What the field shows once the picked option took, read for up to SETTLE seconds."""
     deadline = time.monotonic() + SETTLE
+
+    def still_listed():
+        return option in {u for u, _ in _listed(devtools, page_id)}
+
     while True:
         read = _read(devtools, page_id, uid)
         shown = read.get("value") or ""
         echo = read.get("kind") == "value" and shown == search
         # A text box holding only what was typed proves nothing until the option it matched is gone.
-        if _holds(read, text) and (not echo or option not in {u for u, _ in _listed(devtools, page_id)}):
+        if _holds(read, text) and not (echo and still_listed()):
             return "the field holds %s" % json.dumps(shown)
         if time.monotonic() > deadline:
             break
         time.sleep(POLL)
+    listed = echo and still_listed()
+    # Some text boxes take a short form of the choice, like a time list's "10:30am" for "10:30am (30 mins)". A click
+    # that missed but closed the list passes too; the report names what the box holds. Another option's text, or what
+    # the box held before the pick and put back, is no short form.
+    short = shown in text and shown not in offered and (echo or shown != before.get("value"))
+    if read.get("kind") == "value" and shown and short and not listed:
+        return "the field holds %s" % json.dumps(shown)
     if read.get("kind") == "shown" and shown:
         # Some widgets show a short form of the choice, like Greenhouse's phone country showing "+1".
         if shown != before.get("value"):
             return "the field now shows %s" % json.dumps(shown)
         raise CheckFailed("the field shows %s, as it did before this pick, so the pick cannot be confirmed; if that "
                           "is the short form of %s, the field already held it" % (json.dumps(shown), json.dumps(text)))
-    raise CheckFailed("expected %s, but the field holds %s (read as %s%s)" % (
-        json.dumps(text), json.dumps(shown), read.get("kind"),
-        "; that is only what was typed, and the option list is still open" if echo else ""))
+    again = read.get("kind") == "value" and shown and shown == before.get("value") and not echo
+    raise CheckFailed("expected %s, but the field holds %s (read as %s%s%s)%s" % (
+        json.dumps(text), json.dumps(shown), read.get("kind"), "; that is only what was typed" if echo else "",
+        ", and the option list is still open" if listed else "",
+        "; it held that before this pick, so the pick cannot be confirmed" if again else ""))
 
 
 def _clear(devtools, page_id, uid):

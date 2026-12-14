@@ -960,7 +960,7 @@ class Widget:
     """A tab's chrome-devtools-mcp over a stand-in form, answering checked's scripts as they would read it, and
     recording each call as FakeDevtools does. Its dropdown, 1_1, lists the options holding what its text box holds once
     text is typed, as chrome-devtools-mcp lists them; a click on one closes the list and shows shows(text) beside the
-    box, or with in_box puts the text in the box, unless takes is False. elsewhere are options already on the page, in
+    box, or with in_box puts it in the box, unless takes is False. elsewhere are options already on the page, in
     a <select multiple>. Its other fields are in fields; a click on 1_12, Parse resume, shows a status until its
     `parse`-th call after, which fills City."""
 
@@ -1022,7 +1022,7 @@ class Widget:
             elif at.startswith("2_") and self.takes:
                 chosen = self.listed()[int(at[2:]) - 1]
                 self.open = False
-                self.typed, self.shown = (chosen, self.shown) if self.in_box else ("", self.shows(chosen))
+                self.typed, self.shown = (self.shows(chosen), self.shown) if self.in_box else ("", self.shows(chosen))
             elif at == "1_1" or at in self.fields:
                 self.focus, self.selected = at, False
         elif tool == "type_text":
@@ -1090,6 +1090,30 @@ def checked_offline():
         said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": "United States +1"})
         check("pick accepts a field that shows a short form of the choice, and says what it shows",
               not failed and said.endswith('the field now shows "+1"'), said)
+        times = ["10:00am (0 mins)", "10:30am (30 mins)"]
+        widget = Widget(times, in_box=True, shows=lambda text: text.split(" ")[0])
+        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": times[1], "search": "10:30am"})
+        check("pick accepts a text box that takes a short form of the choice, the part typed, once its list closed",
+              not failed and said == 'picked "10:30am (30 mins)"; the field holds "10:30am"', said)
+        widget = Widget(times, takes=False)
+        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": times[1], "search": "10:30am"})
+        check("but not while the option list is still open",
+              failed and 'holds "10:30am" (read as value; that is only what was typed, and the option list is still '
+              'open)' in said, said)
+        roles = ["Software Engineer", "Software Engineer II"]
+        widget = Widget(roles, in_box=True, shows=lambda text: roles[0])
+        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": roles[1], "search": "Software Eng"})
+        check("nor when the text box holds another option the list offered, though its text is part of the choice",
+              failed and 'expected "Software Engineer II", but the field holds "Software Engineer" (read as value)'
+              in said, said)
+        islands = "United States Minor Outlying Islands"
+        widget = Widget([islands], in_box=True, shows=lambda text: "United States")
+        widget.typed = "United States"  # held before the pick, and put back by the click
+        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": islands,
+                                                "search": "United States Minor"})
+        check("nor when it holds again what it held before the pick, saying so",
+              failed and 'but the field holds "United States" (read as value); it held that before this pick, so the '
+              'pick cannot be confirmed' in said, said)
 
         widget = Widget(near, in_box=True)
         result = queue(widget, {"tool": "pick", "uid": "1_1", "text": "Los Angeles, Chile", "search": "Los Angeles"},
