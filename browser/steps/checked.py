@@ -65,6 +65,11 @@ READ_JS = r"""(el) => {
   return {kind: 'shown', value: clean(copy.textContent), parts};
 }"""
 
+# chrome-devtools-mcp's click scrolls an element into view only when none of it is inside the window, so a field under a
+# bar pinned to the window's bottom edge gives the bar the click, and its list opens under the bar too. pick centers the
+# field first.
+CENTER_JS = "(el) => { el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'}); }"
+
 CLEAR_JS = r"""(el) => {
   const input = el.matches('input, textarea') ? el : el.querySelector('input, textarea');
   if (!input) return 0;
@@ -300,8 +305,8 @@ def _wait_problem(step):
 def pick(devtools, page_id, step):
     """Choose an option by its exact text in a dropdown you type into, and confirm it took.
 
-    Clicks the field, clears it, types, waits for a new option whose text is exactly text, clicks it, and reads
-    the field back. Works for react-select and for autocomplete inputs like Ashby's location.
+    Centers the field in the window, clicks it, clears it, types, waits for a new option whose text is exactly text,
+    clicks it, and reads the field back. Works for react-select and for autocomplete inputs like Ashby's location.
 
     Args:
         devtools (Devtools): the tab's process.
@@ -318,6 +323,7 @@ def pick(devtools, page_id, step):
                           "(take_snapshot under its uid lists them)" % uid)
     # Options already on the page belong to something else, like a <select multiple> holding the same words.
     elsewhere = {option_uid for option_uid, _ in _listed(devtools, page_id)}
+    _script(devtools, page_id, CENTER_JS, uid)
     devtools.text("click", {"pageId": page_id, "uid": uid})
     _clear(devtools, page_id, uid)
     devtools.text("type_text", {"pageId": page_id, "text": search})

@@ -237,6 +237,32 @@ window.addEventListener('beforeinput', (e) => {
 </script>"""
 
 
+# A dropdown like WIDGETS' further down the page, its top just above the window's bottom edge, under a bar pinned there.
+# The bar counts the clicks it takes.
+PINNED = r"""<title>pinned bar</title>
+<div id=above></div>
+<label id=lab>Country</label><input id=cb role=combobox aria-labelledby=lab>
+<div id=list role=listbox hidden></div><div id=shown></div>
+<div style="height: 2000px"></div>
+<div id=bar style="position: fixed; bottom: 0; left: 0; right: 0; height: 80px; background: #ddd">Save and continue</div>
+<script>
+above.style.height = (innerHeight - 40) + 'px';
+bar.dataset.clicks = 0;
+bar.addEventListener('click', () => { bar.dataset.clicks = +bar.dataset.clicks + 1; });
+cb.addEventListener('input', (e) => {
+  if (!e.isTrusted) return;
+  list.replaceChildren(...['Canada', 'United States'].filter(t => cb.value && t.includes(cb.value)).map((text) => {
+    const o = document.createElement('div');
+    o.setAttribute('role', 'option');
+    o.textContent = text;
+    o.addEventListener('click', (ev) => { if (ev.isTrusted) { shown.textContent = text; cb.value = ''; list.hidden = true; } });
+    return o;
+  }));
+  list.hidden = false;
+});
+</script>"""
+
+
 # checked's scripts over each element given, in one call once the page's states are set by script: what READ_JS, FILL_JS
 # and SELECT_JS make of it, and FOCUS_JS of the focus once it is moved there.
 KINDS_JS = """(...els) => {
@@ -301,6 +327,16 @@ def checked_live(served, open_tab):
         {"tool": "expect", "uid": clearance, "value": 'Currently hold a "Secret" clearance'}])
     check("pick chooses an option by exact text in a widget that takes only real input, and expect reads it back",
           not is_error and "--- 1 pick ok" in text and "--- 2 expect ok" in text, text)
+
+    pinned = open_tab(PINNED)
+    seen, _ = call(httpd, "queue", session=session, tab=pinned, steps=[{"tool": "take_snapshot"}])
+    picked, _ = call(httpd, "queue", session=session, tab=pinned, steps=[
+        {"tool": "pick", "uid": uid(seen, "combobox", "Country"), "text": "United States"}])
+    after, _ = call(httpd, "queue", session=session, tab=pinned, steps=[
+        {"tool": "evaluate_script", "function": "() => [bar.dataset.clicks, shown.textContent]"}])
+    check("pick chooses an option in a dropdown whose top sits just above the window's bottom edge, under a pinned "
+          "bar, which takes none of its clicks",
+          "--- 1 pick ok" in picked and returned(after) == ["0", "United States"], picked + after)
 
     letter = "Dear team,\n" + "I would like to build forms that fill themselves. " * 3
     text, is_error = call(httpd, "queue", session=session, tab=tab, steps=[

@@ -949,6 +949,8 @@ class Widget:
     def script(self, function, uids):
         """What one of checked's scripts returns for the elements uids name."""
         at = uids[0]
+        if function == checked.CENTER_JS:
+            return None  # a stand-in page has no window to scroll
         if function == checked.READ_JS:
             if at != "1_1":
                 return self.fields[at]["read"]
