@@ -31,12 +31,12 @@ def rows(page, name, holder):
 
 
 def action_steps(logs):
-    """The kind and page field of each action step in a folder of session logs."""
+    """The kind, tool and page field of each action step in a folder of session logs."""
     for log in sorted(Path(logs).glob("*.jsonl")):
         for line in log.open():
             step = json.loads(line)
             if step.get("event") == "step" and isinstance(step.get("page"), dict):
-                yield KIND.get(step["tool"], "other"), step["page"]
+                yield KIND.get(step["tool"], "other"), step["tool"], step["page"]
 
 
 def main(logs):
@@ -47,7 +47,7 @@ def main(logs):
     open_5s = Counter()
     navigation = defaultdict(list)
     animation_ms, loops, periods, tabs, dialogs = [], 0, [], [], []
-    for kind, page in action_steps(logs):
+    for kind, _, page in action_steps(logs):
         steps[kind] += 1
         buckets = Counter()
         for doc in page.get("changes", []):

@@ -44,16 +44,36 @@ On the real sites, of the 51 runs with a ground truth:
 
 ## Why Design 1 ended early
 
-Of its 189 early local runs:
+The local benchmark is built to find where a wait breaks, not to sample the web: each case runs every timing of its
+grid in both tabs, and many cases were written around the gaps Design 1 was known to have. So its 189 early runs
+count the variations it misses, not how often it would miss on real pages. The same runs are hard for every rule that
+ends fast: agent-browser was early in 165 of them, cdp-mcp-only in 161, playwright-mcp in 77, and `today`, which waits
+2 s or more, in 56.
 
-- **85 came after a pause of more than 50 ms before the effect:** a delay timer, a debounce, a render after a timer,
-  the gap between a chain's requests, or a page that sends the browser on after a timer: a gap Design 1 was known to
-  have. 49 of them were in a background tab, where Chrome runs timers only at its once-a-second wake-ups, so even a
-  30 ms timer leaves a quiet spell of up to a second.
-- **71 were effects it does not count by design:** a late image, a web font, media, a websocket message, an event
-  stream, a new tab's page, a Web Animation, and an upload's status polls, which repeat one url and so count as
-  polling.
-- **33 were a request with no response for 5 s,** which it gives up: the 10 s variations, and three of 5 s.
+| Cause | Runs | Cases (runs) | Ended before the effect, median (p90) |
+|---|---|---|---|
+| A pause before the effect | 99 | autocomplete's debounce (21), a re-render on a timer after a fetch (14), a counter or filter updated after a gap (14), an upload's status polls, the first sent after a sleep (14), the gap between chained requests (12), a hover's delay timer (10), a page that sends the browser on after a timer (10), autocomplete in a frame (4) | 0.96 s (4.2 s) |
+| An effect it does not count | 57 | a late image (10), a web font (10), a websocket message (10), an event stream (10), a new tab's page (9), media (5), an upload's later status polls, which repeat one url (2), a Web Animation (1) | 1.0 s (9.95 s) |
+| A request 5 s without a response | 33 | the 10 s variations, and three of 5 s | 5.0 s (5.3 s) |
+
+- **Pauses: a pause longer than its 50 ms before the effect ends it, and a background tab stretches a short pause
+  past that.** 57 of the 99 were in a background tab, where Chrome runs timers only at its once-a-second wake-ups, so
+  a 30 ms debounce left a quiet spell of 1.2 s. 6 of the 99 were ties of 1 to 3 ms: the effect came just after its
+  50 ms of quiet ran out.
+- **Effects it does not count: some are the action's own work.** Images, fonts and media it skips on purpose. But
+  nothing waits on a websocket or an event stream, so it ends 50 ms after the click, before the answer's first
+  message. In the 9 new-tab runs the tab came after it had ended, so its reply did not name the tab.
+- **Requests given up: a choice it makes, and names.** Each reply said "1 requests given up", so the agent knows the
+  page may not be done.
+
+On real pages, [`../wait/use/after_end.py`](../wait/use/after_end.py) estimates from the flow run's page records
+where Design 1 would have ended on each click, typing and key step, and whether new work began after that: a counted
+request that a change followed, or a navigation. Of the steps where that end came before the record closed (459 of
+538 clicks, 227 of 254 typing steps other than `pick` and `paste`, and 118 of 128 key steps), new work began after
+73 clicks (16%), 26 typing steps (11%) and 10 key steps (8%); for clicks a median of 0.12 s after that end, 90% within
+1.2 s. The figures are rough: the records count changes per 50 ms, and some of that work is the page's own. The page
+changed at all after that end in 42% of clicks, which the records cannot split into the action's effect and the page's
+own noise.
 
 On the real sites, its 18 early runs were Amtrak's and Lever's suggestions, which come after a debounce; it ended 0.7
 to 1.4 s before them. The rest were four demo pages whose effect comes on a 3 to 6 s timer, which every rule but the

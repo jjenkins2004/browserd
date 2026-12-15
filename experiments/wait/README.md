@@ -50,6 +50,7 @@ stay local, record what each page did after each action. Runs take their upload 
         briefs/         the brief every research agent got, and flow-run.md, the template each flow's agent gets
         brief.py        prints one flow's brief, or with no argument the order to run every flow in
         measure.py      prints what pages did after each action step of a run's logs, in the terms of cases.ts's grids
+        after_end.py    estimates where design1 would have ended on click, typing and key steps, and what came after
         files/          the made-up resume the flows upload
 
     <data folder>/wait/    $BROWSERD_BENCH_DATA/wait, or ../../../browserd-bench/wait beside the repo
