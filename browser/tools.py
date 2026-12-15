@@ -472,7 +472,7 @@ def queue_steps(state, tabs, workers, allowed, runs, home=paths.RUN):
                 with worker.lock:
                     devtools, page_id, restarted = worker.ensure()
                     result = steps.run(devtools, page_id, planned, call, restarted, worker.target_id,
-                                       worker.connect, worker.watcher, progress)
+                                       worker.connect, worker.watcher, progress, worker.recorder)
                     report = result["content"][0]["text"]
                     if report.startswith(steps.STOPPED):
                         # The result is not an error, so the server's line for the call says ok; this one says it

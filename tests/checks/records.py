@@ -1,4 +1,4 @@
-"""A session's log and outputs folder, and what the queue writes in them.
+"""A session's log and outputs folder, what the queue writes in them, and the page field of a step's line.
 """
 
 import json
@@ -9,7 +9,7 @@ import threading
 import time
 
 from browser import system
-from browser.records import record
+from browser.records import record, recording
 from browser.tabs import devtools, sessions
 from browser.records.state import Session, Tab
 from browser.steps.runs import Runs
@@ -198,3 +198,75 @@ def recording_offline():
         state.close()
         shutil.rmtree(root, ignore_errors=True)
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+def recorder_offline():
+    """record.Call holding a step's line until its recording closes, recording.cut, and recording.page built from a
+    stand-in recording and read."""
+    root = tempfile.mkdtemp(prefix="browser-records-")
+    try:
+        log, outputs = os.path.join(root, "log.jsonl"), os.path.join(root, "outputs")
+        lines = lambda: [json.loads(line) for line in open(log, encoding="utf-8")] if os.path.exists(log) else []
+        held, other = record.Call(log, outputs, "k3f9", 1, "queue"), record.Call(log, outputs, "m2p8", 1, "queue")
+        held.asked({"tab": "k3f9"})
+        open_one = recording.Recording(time.time())
+        held.step(1, {"tool": "click", "uid": "1_2"}, open_one.began, 0.2, "ok", "clicked", open_one)
+        held.step(2, {"tool": "take_snapshot"}, time.time(), 0.1, "ok", "a snapshot")
+        held.answered("done")
+        other.asked({"tab": "m2p8"})
+        before = [(line["tab"], line["event"]) for line in lines()]
+        open_one.page.set_result({"until": 300, "by": "step"})
+        after = [(line["tab"], line["event"], line.get("page")) for line in lines()]
+        check("a step's line with a recording waits for it to close, and the call's later lines wait behind it, but "
+              "another call's do not",
+              before == [("k3f9", "asked"), ("m2p8", "asked")]
+              and after[2:] == [("k3f9", "step", {"until": 300, "by": "step"}), ("k3f9", "step", None),
+                                ("k3f9", "answered", None)], repr((before, after)))
+
+        check("a url keeps its host and path, never its user, query or fragment",
+              recording.cut("https://me:pw@shop.example.com/cart/items?id=5&secret=1#top")
+              == "shop.example.com/cart/items")
+        check("and is cut to URL_MOST characters; a data: url keeps its media type alone",
+              len(recording.cut("https://a.example/" + "x" * 300)) == recording.URL_MOST
+              and recording.cut("data:text/html;base64,PGgxPg==") == "data:text/html")
+
+        began = 1000.0
+        made = recording.Recording(began)
+        made.until, made.by = began + 2.0, "time"
+        early = recording.Request("Fetch", "POST", "api.example/poll", "MAIN", began - 0.5)
+        early.response, early.status, early.done = began - 0.1, 200, began + 0.1
+        made.requests["early"] = early
+        for at in range(recording.REQUESTS_MOST + 5):
+            made.requests[at] = recording.Request("Image", "GET", "img.example/%d.png" % at, "MAIN", began + 0.5)
+        # html (2) added with a div (3) and its p (4) inside; the span (5)'s text at 100, 200 and 500 ms and its
+        # aria-busy at 600; and a ring that says it holds every change only from 1.5 s on.
+        events = [began * 1000 + 10, 2, 0, began * 1000 + 10, 3, 0, began * 1000 + 20, 4, 0,
+                  began * 1000 + 100, 5, 3, began * 1000 + 200, 5, 3, began * 1000 + 500, 5, 3,
+                  began * 1000 + 600, 5, 6]
+        read = {"frame": "MAIN", "token": "abc123", "at": began + 2.5, "events": events,
+                "elements": {"2": ["html", 1, 2], "3": ["div", 2, 1], "4": ["p", 3, 0], "5": ["span", 1, 0]},
+                "names": ["class", "aria-busy"],
+                "animations": [[began * 1000 + 50, 5, "animation", 1000, 0, "Infinity"]],
+                "visibility": [[began * 1000 - 5000, "visible"]], "complete": began * 1000 + 1500}
+        page = recording.page(made, "MAIN", {}, [read])
+        group = page["changes"][0]
+        rows = {row[1]: row for row in group["elements"]}
+        columns = page["columns"]["elements"]
+        check("a request in flight as the step began is sent below 0, and past REQUESTS_MOST the rest are counted",
+              page["requests"][0] == ["Fetch", "POST", "api.example/poll", 0, -500, -100, 200, 100]
+              and len(page["requests"]) == recording.REQUESTS_MOST
+              and page["dropped"] == {"requests": 6}, repr(page["requests"][:2]))
+        check("elements added into an element added in the same step are folded into it",
+              set(rows) == {"html", "span"} and rows["html"][columns.index("n")] == 2
+              and rows["html"][columns.index("built")] == 20, repr(group))
+        check("an element's row gives its kinds by place, its count, and its shortest and median gaps",
+              group["kinds"][rows["span"][columns.index("kinds")]] == ["text", "aria-busy"]
+              and rows["span"][columns.index("count")] == 4
+              and rows["span"][columns.index("gaps")] == [100, 100], repr(group))
+        check("the page's visibility as the step began comes from the history, and a loop's iterations are Infinity",
+              page["visible"] == "visible" and page["animations"] == [[0, 5, "span", "animation", 50, 1000, 0,
+                                                                       "Infinity"]], repr(page))
+        check("changes the ring dropped are named in a note, by frame", any(
+            "frame 0 before 1500 ms" in note for note in page["notes"]), repr(page.get("notes")))
+    finally:
+        shutil.rmtree(root, ignore_errors=True)

@@ -1,5 +1,5 @@
 """The live checks, on the throwaway Chrome: tabs, windows and the focus (--headed only), the queue on scratch
-pages, chrome-devtools-mcp without Runtime.enable, and downloads.
+pages, chrome-devtools-mcp without Runtime.enable, downloads, and what the recorder writes of a page after each step.
 """
 
 import base64
@@ -20,7 +20,7 @@ import zlib
 
 from browser import server, system
 from browser.chrome import cdp, chromes, downloads, opens
-from browser.records import record
+from browser.records import record, recorder
 from browser.steps import checked, pointer, screenshot, steps
 from browser.steps.runs import Runs
 from browser.tabs import devtools
@@ -525,19 +525,23 @@ def windows_live(profile, state):
         tabs.close(session, tab)
 
 
+def _cannot_run(name, what=None):
+    """Whether a group that needs chrome-devtools-mcp cannot run here, skipped and saying why if so."""
+    problem = None if os.path.exists(PACKAGE) else "chrome-devtools-mcp is not installed; run npm ci"
+    if problem is None:
+        node = shutil.which("node")
+        problem = "node is not installed" if node is None else devtools_module._node_problem(node)
+    if problem:
+        skipped.append(name)
+        print("skipped the live %s checks: %s" % (what or name, problem))
+    return problem is not None
+
+
 def queue_live(profile, state):
     """The queue in blocks that run at once (harness.parallel), each on tabs of its own, each tab with its own
     chrome-devtools-mcp: a and b on the same form page, a page the pointer steps press on, the checked steps' page,
     a confirm's, a menu that steps given name open and act on, and a row of boxes keys go into."""
-    if not os.path.exists(PACKAGE):
-        skipped.append("queue")
-        print("skipped the live queue checks: chrome-devtools-mcp is not installed; run npm ci")
-        return
-    node = shutil.which("node")
-    problem = "node is not installed" if node is None else devtools_module._node_problem(node)
-    if problem:
-        skipped.append("queue")
-        print("skipped the live queue checks: %s" % problem)
+    if _cannot_run("queue"):
         return
     workdir = tempfile.mkdtemp(prefix="browser-queue-")
     devtools = Devtools(os.path.join(workdir, "tools.log"))
@@ -590,15 +594,7 @@ def runtime_live(profile, state):
     """chrome-devtools-mcp on one tab with no_runtime_enable and without: a console call is serialized only without
     it, and with it the steps still reach the page's own globals and its elements, and the new document after a
     reload."""
-    if not os.path.exists(PACKAGE):
-        skipped.append("runtime")
-        print("skipped the live Runtime.enable checks: chrome-devtools-mcp is not installed; run npm ci")
-        return
-    node = shutil.which("node")
-    problem = "node is not installed" if node is None else devtools_module._node_problem(node)
-    if problem:
-        skipped.append("runtime")
-        print("skipped the live Runtime.enable checks: %s" % problem)
+    if _cannot_run("runtime", "Runtime.enable"):
         return
     workdir = tempfile.mkdtemp(prefix="browser-runtime-")
     browser = cdp.Browser(profile)
@@ -1028,4 +1024,146 @@ def downloads_live(profile):
         remove_strays("browserd-many-", "browserd-again-")
         files.shutdown()
         files.server_close()
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+# recorder_live's pages, by path; PORT is the server's port, so /nav's frame is on another site, localhost.
+RECORDED = {
+    "/fetch": ("<title>fetch</title><style>button { transition: opacity 0.3s } .busy { opacity: 0.5 }</style>"
+               "<button onclick=\"this.classList.add('busy'); fetch('/data?q=secret').then(r => r.json())"
+               ".then(items => "
+               "setTimeout(() => { for (const item of items) { const li = document.createElement('li'); "
+               "li.textContent = item; list.append(li); } }, 100))\">Load</button><ul id=list></ul>"),
+    "/data": '["a", "b", "c", "d", "e"]',
+    "/nav": ("<title>nav</title><p>hello</p><img src='/pixel.png?x=1'>"
+             "<iframe src='http://localhost:PORT/frame'></iframe>"),
+    "/frame": "<p>inside</p>",
+    "/ticker": ("<title>ticker</title><span id=count>0</span><button>Nothing</button><script>let n = 0; "
+                "setInterval(() => { count.firstChild.data = String(++n); }, 100);</script>"),
+    "/opener": "<title>opener</title><button onclick=\"window.open('/popup')\">Open</button>",
+    "/popup": "<title>popup</title>",
+    "/dialog": "<title>dialog</title><button onclick=\"alert('hi')\">Alert</button>",
+    "/probe": PROBE,
+}
+
+
+class Recorded(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        path = urllib.parse.urlsplit(self.path).path
+        body = RECORDED.get(path, "").replace("PORT", self.headers.get("Host", "").rpartition(":")[2]).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json" if path == "/data" else "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format, *args):
+        pass
+
+
+def recorder_live(profile, state):
+    """The page field of an action step's line: a click that fetches and renders, a navigation with a cross-site frame,
+    a ticker whose recording a read-only step does not end, a new tab, a dialog; the lines in order; and a page that
+    sees no Runtime.enable with the recorder on its tab."""
+    if _cannot_run("recorder"):
+        return
+    workdir = tempfile.mkdtemp(prefix="browser-recorder-")
+    pages = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Recorded)
+    threading.Thread(target=pages.serve_forever, args=(SERVE_POLL,), daemon=True).start()
+    base = "http://127.0.0.1:%d" % pages.server_address[1]
+    after, recorder.AFTER = recorder.AFTER, 1.0
+    devtools = Devtools(os.path.join(workdir, "tools.log"))
+    try:
+        allowed = steps.chrome_tools(devtools)
+    finally:
+        devtools.close()
+    tabs, workers = Tabs(state, cdp.Browser), Workers(workdir)
+    root = os.path.join(workdir, "records")
+    httpd = serving(tab_tools(state, tabs, workers, home=root)
+                    + [queue_tool(state, tabs, workers, allowed, Runs(), root)], server.NAME)
+    try:
+        session = call(httpd, "session_start", profile=profile.name, label="recorder live")[0].split()[1].rstrip(",")
+        mine = state.session(session)
+        tab = call(httpd, "tab_open", session=session, url=base + "/fetch")[0].split()[0]
+
+        def queue(*given):  # each call's recordings closed by time before the next call's first step
+            answer = call(httpd, "queue", session=session, tab=tab, steps=list(given))
+            time.sleep(recorder.AFTER + 0.5)
+            return answer
+
+        queue({"tool": "click", "name": "Load"})
+        queue({"tool": "navigate_page", "url": base + "/nav"})
+        queue({"tool": "navigate_page", "url": base + "/ticker"}, {"tool": "click", "name": "Nothing"},
+              {"tool": "wait_for", "text": ["2"]})
+        queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Open"})
+        opener = tabs.target(mine, tab)
+        popped = [t for t, info in tabs.list(mine)[0] if info.get("openerId") == opener]
+        queue({"tool": "navigate_page", "url": base + "/dialog"}, {"tool": "click", "name": "Alert"},
+              {"tool": "handle_dialog", "action": "accept"})
+        probed = queue({"tool": "navigate_page", "url": base + "/probe"}, {"tool": "click", "name": "Count"},
+                       {"tool": "evaluate_script", "function": LOGGED})
+        call(httpd, "tab_close", session=session, tabs=[tab] + popped)  # stops the recorder, which writes what it holds
+        lines = [line for line in logged(root, mine) if line.get("tab") == tab]
+        step = {(line["call"], line["step"]): line for line in lines if line["event"] == "step"}
+        port = pages.server_address[1]
+
+        clicked = step[1, 1]["page"]
+        columns = clicked.get("columns", {})
+        fetched = [row for row in clicked.get("requests", []) if row[0] == "Fetch"]
+        rows = [row for group in clicked.get("changes", []) for row in group.get("elements", [])]
+        check("a click's line holds the request it made, cut to host and path, with its times and status",
+              len(fetched) == 1 and fetched[0][2] == "127.0.0.1:%d/data" % port and fetched[0][6] == 200
+              and 0 <= fetched[0][4] <= fetched[0][7] and "secret" not in json.dumps(step[1, 1]), repr(clicked))
+        check("and the elements the page then added, and the transition that started",
+              [row[1:3] for row in rows if row[1] == "li"] == [["li", "added"]] * 5
+              and [row[2:4] for row in clicked.get("animations", [])] == [["button", "transition"]]
+              and columns.get("elements", [])[:3] == ["id", "tag", "how"], repr(clicked))
+        check("its recording ran AFTER past the step's end, and its line is a few KB",
+              clicked["by"] == "time" and len(json.dumps(clicked)) < 4000, repr(len(json.dumps(clicked))))
+
+        navigated = step[2, 1]["page"]
+        main = [each for each in navigated.get("navigations", []) if each["frame"] == 0]
+        framed = [each for each in navigated.get("frames", []) if each.get("cross")]
+        built = [row for group in navigated.get("changes", []) if group["frame"] == 0 for row in group["elements"]
+                 if row[1] == "html"]
+        check("a navigation's line holds its times in order, its status, its requests and its cross-site frame",
+              len(main) == 1 and main[0]["url"] == "127.0.0.1:%d/nav" % port and main[0]["status"] == 200
+              and main[0]["start"] <= main[0]["commit"] <= main[0]["dom"] <= main[0]["load"]
+              and {row[0] for row in navigated["requests"]} >= {"Document", "Image"}
+              and [each["url"] for each in framed] == ["localhost:%d/frame" % port], repr(navigated))
+        check("and the new document's parse, as one row for its html element, under 30 KB",
+              len(built) == 1 and built[0][2] == "added" and len(json.dumps(navigated)) < 30000, repr(navigated))
+
+        ticked = step[3, 2]["page"]
+        ticks = [row for group in ticked.get("changes", []) for row in group.get("elements", []) if row[1] == "span"]
+        gaps = ticks[0][8] if ticks else None
+        check("a read-only step does not end a recording: a ticker's every change while it ran, about 100 ms apart",
+              ticked["by"] == "time" and ticked["until"] >= 1000 and "page" not in step[3, 3]
+              and len(ticks) == 1 and ticks[0][7] >= 8 and gaps is not None and 80 <= gaps[1] <= 120, repr(ticked))
+
+        check("a click that opens a tab names it, its time and its opener's frame",
+              len(popped) == 1 and [(each["url"], each["frame"]) for each in step[4, 2]["page"].get("tabs", [])]
+              == [("127.0.0.1:%d/popup" % port, 0)] and step[4, 2]["page"]["tabs"][0]["at"] >= 0,
+              repr((popped, step[4, 2]["page"])))
+        dialogs = step[5, 2]["page"].get("dialogs", [])
+        check("a click that opens a dialog names it, and when it opened and closed",
+              [each["type"] for each in dialogs] == ["alert"] and 0 <= dialogs[0]["opened"] <= dialogs[0]["closed"],
+              repr(step[5, 2]["page"]))
+
+        order = {}
+        for line in lines:
+            order.setdefault(line["call"], []).append(line["event"] if line["event"] != "step" else line["step"])
+        check("each call's lines stay in order though its step lines wait for their recordings",
+              order == {1: ["asked", 1, "answered"], 2: ["asked", 1, "answered"], 3: ["asked", 1, 2, 3, "answered"],
+                        4: ["asked", 1, 2, "answered"], 5: ["asked", 1, 2, 3, "answered"],
+                        6: ["asked", 1, 2, 3, "answered"]}, repr(order))
+        check("the page sees no Runtime.enable with the recorder on its tab: its console calls are not serialized",
+              returned(probed[0]) == 0, probed[0][-300:])
+    finally:
+        recorder.AFTER = after
+        workers.stop_all()
+        httpd.shutdown()
+        httpd.server_close()
+        pages.shutdown()
+        pages.server_close()
         shutil.rmtree(workdir, ignore_errors=True)

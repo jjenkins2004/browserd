@@ -21,7 +21,8 @@ time. `../README.md`'s Gotchas bind this folder too: read it first.
 
 - **From a tab to its process.** `Tabs` writes each tab as a `state.Tab` row. A queue (`../tools.py`, `_worker`) takes
   the tab's `Worker` from `Workers.get`, and its run (`../steps/runs.py`) holds `Worker.lock` while `ensure()` gives it
-  a running, paired `Devtools`.
+  a running, paired `Devtools`. `ensure()` also starts the tab's `Recorder`, which stops with the process
+  (`../records/README.md`).
 - **When a tab's process stops.** Every path that closes a tab or quits its Chrome, and `tab_list` or a queue that
   finds the tab closed, calls `Workers.drop`, which stops the process for good; `Workers.stop_all` stops every one as
   the server stops. A tab that a listing for the browserd page, `/show`, `/close-tab` or `tab_needs_input` finds closed

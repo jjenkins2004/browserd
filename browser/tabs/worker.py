@@ -8,6 +8,7 @@ import threading
 import time
 
 from ..chrome import cdp, downloads
+from ..records.recorder import Recorder
 from .devtools import Devtools
 
 PROBE_WAIT = 15.0
@@ -56,6 +57,7 @@ class Worker:
         self._carried = carried
         self.page_id = None
         self.watcher = None  # the tab's downloads.Watcher, from ensure until stop or pause
+        self.recorder = None  # the tab's Recorder, from ensure until stop or pause
 
     def ensure(self):
         """(Devtools, page id, restarted): the running process, starting and pairing one when there is none.
@@ -64,6 +66,7 @@ class Worker:
         session was paused, queue_cancel stopped it, or it was closed after "No page found"), or the tab is carried over
         from an earlier server, whose processes stopped with it.
         """
+        self._record()
         if self._devtools is not None and self._devtools.alive():
             self._listen()
             return self._devtools, self.page_id, False
@@ -86,6 +89,14 @@ class Worker:
         self._devtools, self._carried = devtools, False
         self._listen()
         return devtools, self.page_id, restarted
+
+    def _record(self):
+        """Record what the page does after each action step, starting a Recorder again if the last one ended. Not
+        waited for: it attaches while a new process pairs, which takes longer, and a step that begins before it has
+        says so in its line."""
+        if self.recorder is None or not self.recorder.is_alive():
+            self.recorder = Recorder(self.target_id, self.connect)
+            self.recorder.start()
 
     def _listen(self):
         """Hear the tab's downloads, starting a Watcher again if the last one ended, as one that lost the tab does."""
@@ -142,24 +153,28 @@ class Worker:
                               if refused else "", url or "its page"))
 
     def stop(self):
-        watcher, self.watcher = self.watcher, None
-        if watcher is not None:
-            watcher.stop()
-        if self._devtools is not None:
-            self._devtools.close()
-            self._devtools = None
+        self._shut()
+        self._devtools = None
 
     def pause(self):
         """Stop the process, to free its memory or to fail the step it runs (queue_cancel), and return whether one was
         running. The ended process stays, so ensure reports the uids gone."""
-        watcher, self.watcher = self.watcher, None  # stop_all may stop it too as the server stops
+        return self._shut(wait=False)  # queue_cancel answers without waiting on the recorder
+
+    def _shut(self, wait=True):
+        """Stop the tab's Watcher, close its chrome-devtools-mcp, then stop its Recorder, given wait waiting up to its
+        STOP_WAIT for it on a busy page; return whether the chrome-devtools-mcp was running. stop_all may do the same as
+        the server stops."""
+        watcher, recorder, self.watcher, self.recorder = self.watcher, self.recorder, None, None
         if watcher is not None:
             watcher.stop()
-        devtools = self._devtools  # stop_all may clear it as the server stops
-        if devtools is None or not devtools.alive():
-            return False
-        devtools.close()
-        return True
+        devtools = self._devtools
+        running = devtools is not None and devtools.alive()
+        if devtools is not None:
+            devtools.close()
+        if recorder is not None:
+            recorder.stop(wait)
+        return running
 
 
 class Workers:

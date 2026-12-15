@@ -23,7 +23,8 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 
 - **A queue** is `load` (the steps, or a file of them) → `check` (every step, before any runs) → `run`, which hands
   each step to `_step` and passes its reply through `view` and `_capped`, one report section per step and one line of
-  the session's log (`record.Call.step`). Every file a step saves (a screenshot without a filePath, given one by
+  the session's log (`record.Call.step`); a step neither in `READS` nor named by `READ_PREFIXES` opens a recording of
+  what the page does after it, for its line (`../records/README.md`). Every file a step saves (a screenshot without a filePath, given one by
   `_placed`, a whole snapshot, a reply too long for the report) is a new file from `record.Call.save`, named by an
   id. A queue stops at the first failed step, or before a step once its run is cancelled; its report then names the
   steps not run and ends with where the page now is saved, unless queue_cancel stopped the step's

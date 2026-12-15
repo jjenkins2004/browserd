@@ -5,10 +5,11 @@ Every line starts with at, when it was written, in seconds since the epoch. A qu
 is a Call, numbered on its tab (state.State.next_call); each of its lines carries its tab and call number, and its
 event: asked, what it was given, as sent; loaded, the steps its file held; step, one per step that ran; answered, what
 came back, or the error raised; ran, the whole report of a run that ended after the call had answered without it. A
-line lists in files the files the call saved since its line before. Every other tool's call in a session, and a queue,
-queue_wait or queue_cancel refused before it has a tab, is one line, event call, written by called: the tool, its
-arguments, took, how many seconds it took, and answer, the text that came back, or error, the error raised. A tab_open
-given steps logs them first as a queue call on its new tab.
+line lists in files the files the call saved since its line before. An action step's line also holds page, what the
+page did after it (recording.py), so it is written once its recording closes, and the call's later lines wait for it.
+Every other tool's call in a session, and a queue, queue_wait or queue_cancel refused before it has a tab, is one line,
+event call, written by called: the tool, its arguments, took, how many seconds it took, and answer, the text that came
+back, or error, the error raised. A tab_open given steps logs them first as a queue call on its new tab.
 """
 
 import json
@@ -63,6 +64,8 @@ class Call:
         """
         self.log, self.outputs, self.tab, self.number, self.tool = log, outputs, tab, number, tool
         self._saved = []  # files saved since the call's last line
+        self._held = []  # (line, its step's recording or None) not yet written, in order
+        self._holding = threading.Lock()
 
     def asked(self, arguments):
         self._write({"event": "asked", "tool": self.tool, "arguments": arguments})
@@ -84,12 +87,13 @@ class Call:
         self._saved.append(path)
         return path
 
-    def step(self, number, step, began, took, outcome, reply):
+    def step(self, number, step, began, took, outcome, reply, recording=None):
         """Write a step's line: began is when it began, in seconds since the epoch; took, how many seconds it took; and
-        reply, what the report says of it under its heading."""
+        reply, what the report says of it under its heading. Given the step's recording.Recording, the line holds its
+        page."""
         self._write({"event": "step", "step": number, "tool": step["tool"],
                      "arguments": {key: value for key, value in step.items() if key != "tool"},
-                     "began": round(began, 3), "took": round(took, 3), "outcome": outcome, "reply": reply})
+                     "began": round(began, 3), "took": round(took, 3), "outcome": outcome, "reply": reply}, recording)
 
     def answered(self, text):
         self._write({"event": "answered", "text": text})
@@ -97,8 +101,24 @@ class Call:
     def ran(self, text):
         self._write({"event": "ran", "text": text})
 
-    def _write(self, entry):
+    def _write(self, entry, recording=None):
         entry = dict({"tab": self.tab, "call": self.number}, **entry)
         if self._saved:
             entry["files"], self._saved = self._saved, []
-        write(self.log, entry)
+        with self._holding:
+            self._held.append((entry, recording))
+        if recording is not None:
+            recording.page.add_done_callback(lambda _: self._flush())
+        self._flush()
+
+    def _flush(self):
+        """Write the held lines, in order, up to the first whose recording's page is not yet built."""
+        with self._holding:
+            while self._held:
+                entry, recording = self._held[0]
+                if recording is not None:
+                    if not recording.page.done():
+                        return
+                    entry["page"] = recording.page.result()
+                del self._held[0]
+                write(self.log, entry)

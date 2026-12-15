@@ -107,6 +107,10 @@ UNBLOCKED = {"handle_dialog", "list_console_messages", "get_console_message"}
 # Tools that answer a dialog themselves (dialogAction, handleBeforeUnload, handle_dialog), so no dialogs.Answerer
 # races them.
 OWN_DIALOGS = {"evaluate_script", "navigate_page", "handle_dialog"}
+# Steps that only read the page, as do those named list_ and get_ (READ_PREFIXES): every other step is recorded, and
+# its recording ends the one before.
+READS = {"take_snapshot", "take_screenshot", "wait", "wait_for", "expect", "performance_analyze_insight"}
+READ_PREFIXES = ("list_", "get_")
 # chrome-devtools-mcp's note on which page it now selects, whose numbers mean nothing in a queue.
 SELECTION_NOTE = re.compile(r"^Note: the previously selected page .*\n?", re.M)
 NAVIGATED = re.compile(r"^Page navigated to (\S+)\.$", re.M)  # chrome-devtools-mcp's line for a step that navigated
@@ -747,7 +751,8 @@ def _text(content):
     return "\n".join(item.get("text", "") for item in content if item.get("type") == "text").strip()
 
 
-def run(devtools, page_id, steps, call, restarted=False, target=None, connect=None, watcher=None, progress=None):
+def run(devtools, page_id, steps, call, restarted=False, target=None, connect=None, watcher=None, progress=None,
+        recorder=None):
     """Run the steps in order and return an MCP result: one text report, then any images the steps returned and,
     after a refused press, a screenshot of the page now.
 
@@ -773,11 +778,13 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
             set, and a step that fails once its stopped is set is reported as stopped by queue_cancel. The report
             returned begins with what begin was last given, but for a STOPPED line put first: runs.Run._end gives the
             agent only the text past it. None when no run holds them, as in the checks.
+        recorder (Recorder | None): the tab's records.recorder.Recorder, which records what the page does after each
+            step but those that only read it (READS), for its line; None writes each line with no record of the page.
     """
     report, images = [], []
     if restarted:
         report.append(RESTARTED)
-    answerer, navigated = None, None
+    answerer, navigated, recording = None, None, None
     fills = _Fills(devtools, page_id, steps)
     # Keeps the tab drawn while its queue runs; README.md, "Agent Gotchas & Invariants", says why.
     with screenshot.drawing(target, connect):
@@ -793,6 +800,8 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
                     progress.begin(number, report, images)
                 step = _placed(step, call.save)
                 clock, began = time.monotonic(), time.time()
+                acts = step["tool"] not in READS and not step["tool"].startswith(READ_PREFIXES)
+                recording = recorder.open(began) if recorder is not None and acts else None
                 following = steps[number] if number < len(steps) else None
                 if target and following and following["tool"] == "handle_dialog" and step["tool"] not in OWN_DIALOGS:
                     answerer = dialogs.Answerer(target, following, connect)
@@ -832,7 +841,10 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
                 reply = [_capped(text, call.save)] + [_downloaded(download) for download in got]
                 report.append("--- %d %s %s %.1fs" % (number, step["tool"], outcome, took))
                 report.extend(reply)
-                call.step(number, step, began, took, outcome, "\n".join(reply))
+                call.step(number, step, began, took, outcome, "\n".join(reply), recording)
+                if recorder is not None and recording is not None:
+                    recorder.ended(recording, began + took)
+                recording = None
                 images.extend(item for item in content if item.get("type") == "image")
                 if failed:
                     report.insert(0, _stopped(steps, number, "at step %d (%s %s)" % (number, step["tool"], outcome)))
@@ -850,6 +862,8 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
                 if number < len(steps) and (step["tool"], steps[number]["tool"]) != ("fill", "fill"):
                     time.sleep(GAP)
         finally:
+            if recorder is not None and recording is not None:  # its step raised
+                recorder.ended(recording, time.time())
             if answerer is not None:
                 # Its step failed or the queue stopped, but it may have answered a dialog all the same.
                 answered = answerer.answered(0)

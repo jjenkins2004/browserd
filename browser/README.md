@@ -27,9 +27,8 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
         mcp.py       MCP over HTTP: one JSON-RPC message per POST, tool dispatch; log, which writes one line of the
                      server's log
       chrome/        each profile's Chrome; its own README
-      records/
-        state.py     state.db: the profiles, the sessions, the tabs, their needs_input marks and call counts
-        record.py    a session's log, JSON lines for each call and step, and the files it saves for its agent
+      records/       state.db, each session's log and the files saved for its agent, and what a page did after
+                     each step that acts on it; its own README
       tabs/          sessions, tab ids, and each tab's chrome-devtools-mcp; its own README
       steps/         the queue's steps; its own README
       dashboard/
