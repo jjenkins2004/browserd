@@ -1,0 +1,328 @@
+[
+  {
+    "id": "research-lookup-01",
+    "category": "research-lookup",
+    "who": "tech",
+    "sites": [
+      "github.com",
+      "npmjs.com"
+    ],
+    "start": "https://github.com/search?q=browser+automation+mcp&type=repositories&s=stars&o=desc",
+    "goal": "Find the three most-starred GitHub repos for 'browser automation mcp', and for each read stars, license, latest release and open issue count; for any with an npm package, read its weekly downloads on npmjs.com.",
+    "gets": "A table of 3 repos with those fields.",
+    "done_when": "All three rows are filled.",
+    "never": "Star, watch or fork anything.",
+    "wait_cases": [
+      "c12",
+      "c13",
+      "c15",
+      "c14"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "research-lookup-02",
+    "category": "research-lookup",
+    "who": "tech",
+    "sites": [
+      "arxiv.org",
+      "semanticscholar.org"
+    ],
+    "start": "https://arxiv.org/search/?query=speculative+decoding&searchtype=all&order=-announced_date_first",
+    "goal": "Find the five newest arXiv papers on speculative decoding, read their abstracts, and look up the citation count of the most-cited earlier paper they build on using Semantic Scholar.",
+    "gets": "5 papers (title, date, one-line summary) and one citation count.",
+    "done_when": "All are reported.",
+    "never": "Sign in or create alerts.",
+    "wait_cases": [
+      "c12",
+      "c13",
+      "c14",
+      "c06"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "research-lookup-03",
+    "category": "research-lookup",
+    "who": "everyday",
+    "sites": [
+      "pubmed.ncbi.nlm.nih.gov"
+    ],
+    "start": "https://pubmed.ncbi.nlm.nih.gov/?term=intermittent+fasting+randomized",
+    "goal": "Find randomized trials on intermittent fasting from 2024 on in PubMed, filter by year and article type, and summarize the three newest abstracts.",
+    "gets": "3 trials: title, year, sample size, main finding.",
+    "done_when": "Three abstracts are summarized.",
+    "never": "Sign in to NCBI.",
+    "wait_cases": [
+      "c16",
+      "c13",
+      "c12",
+      "c06"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "research-lookup-04",
+    "category": "research-lookup",
+    "who": "tech",
+    "sites": [
+      "developer.mozilla.org",
+      "docs.python.org"
+    ],
+    "start": "https://developer.mozilla.org/en-US/",
+    "goal": "Use MDN's site search to find IntersectionObserver and read what its threshold option does; then find asyncio.wait_for in the Python docs search (https://docs.python.org/3/search.html) and say what happens on timeout.",
+    "gets": "The two answers with the pages they came from.",
+    "done_when": "Both answers are given.",
+    "never": "Sign in.",
+    "wait_cases": [
+      "c03",
+      "c11",
+      "c13",
+      "c14"
+    ],
+    "account": null,
+    "minutes": 7
+  },
+  {
+    "id": "research-lookup-05",
+    "category": "research-lookup",
+    "who": "everyday",
+    "sites": [
+      "en.wikipedia.org"
+    ],
+    "start": "https://en.wikipedia.org/wiki/Main_Page",
+    "goal": "Using Wikipedia's search box (with its suggestions), find Voyager 1's launch date and current distance, then follow links to find who led the Voyager imaging team.",
+    "gets": "Launch date, distance, and the imaging team lead.",
+    "done_when": "All three facts are found.",
+    "never": "Edit or log in.",
+    "wait_cases": [
+      "c11",
+      "c12",
+      "c16",
+      "c13"
+    ],
+    "account": null,
+    "minutes": 7
+  },
+  {
+    "id": "research-lookup-06",
+    "category": "research-lookup",
+    "who": "everyday",
+    "sites": [
+      "wolframalpha.com"
+    ],
+    "start": "https://www.wolframalpha.com/input?i=population+of+France+divided+by+population+of+Spain",
+    "goal": "Use Wolfram Alpha to get the ratio of France's population to Spain's, then the flight distance from Tokyo to Paris, and the time a flight at 900 km/h would take.",
+    "gets": "The three results.",
+    "done_when": "All three are read.",
+    "never": "Sign up for Pro.",
+    "wait_cases": [
+      "c14",
+      "c08",
+      "c12",
+      "c22"
+    ],
+    "account": null,
+    "minutes": 7
+  },
+  {
+    "id": "research-lookup-07",
+    "category": "research-lookup",
+    "who": "author",
+    "sites": [
+      "fred.stlouisfed.org",
+      "data.worldbank.org",
+      "bls.gov"
+    ],
+    "start": "https://fred.stlouisfed.org/series/UNRATE",
+    "goal": "Find the latest US unemployment rate on FRED, India's latest GDP on the World Bank site (https://data.worldbank.org/indicator/NY.GDP.MKTP.CD?locations=IN), and the latest CPI 12-month change on BLS (https://www.bls.gov/cpi/).",
+    "gets": "Three values with their dates.",
+    "done_when": "All three are reported.",
+    "never": "Sign in or download.",
+    "wait_cases": [
+      "c14",
+      "c06",
+      "c13",
+      "c27"
+    ],
+    "account": null,
+    "minutes": 8
+  },
+  {
+    "id": "research-lookup-08",
+    "category": "research-lookup",
+    "who": "everyday",
+    "sites": [
+      "ourworldindata.org"
+    ],
+    "start": "https://ourworldindata.org/grapher/co2-emissions-per-capita",
+    "goal": "On Our World in Data's CO2 per capita chart, switch to the Table view and read the values for the US, China and India in the latest year, then switch to the Map tab.",
+    "gets": "Three values and the year.",
+    "done_when": "The values are read.",
+    "never": "Download.",
+    "wait_cases": [
+      "c14",
+      "c06",
+      "c15"
+    ],
+    "account": null,
+    "minutes": 6
+  },
+  {
+    "id": "research-lookup-09",
+    "category": "research-lookup",
+    "who": "everyday",
+    "sites": [
+      "dictionary.cambridge.org",
+      "britannica.com",
+      "investopedia.com"
+    ],
+    "start": "https://dictionary.cambridge.org/dictionary/english/ephemeral",
+    "goal": "Define 'ephemeral' from Cambridge Dictionary, summarize Britannica's entry on photosynthesis (search it), and explain an inverted yield curve from Investopedia's search.",
+    "gets": "The definition, a 2-sentence summary, and a 2-sentence explanation.",
+    "done_when": "All three are written.",
+    "never": "Sign up or subscribe.",
+    "wait_cases": [
+      "c13",
+      "c12",
+      "c22",
+      "c24",
+      "c27",
+      "c29"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "research-lookup-10",
+    "category": "research-lookup",
+    "who": "author",
+    "sites": [
+      "bbc.com",
+      "reuters.com",
+      "news.ycombinator.com"
+    ],
+    "start": "https://www.bbc.com/news",
+    "goal": "Read the top 5 world headlines on BBC News and Reuters (https://www.reuters.com/world/), open one shared story on each, and list the top 5 Hacker News stories.",
+    "gets": "The headlines, a 2-sentence summary of the shared story from each source, and the HN list.",
+    "done_when": "All are listed.",
+    "never": "Subscribe, sign in or comment.",
+    "wait_cases": [
+      "c13",
+      "c22",
+      "c25",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "research-lookup-11",
+    "category": "research-lookup",
+    "who": "everyday",
+    "sites": [
+      "gov.uk",
+      "statcan.gc.ca"
+    ],
+    "start": "https://www.gov.uk/search/all?keywords=statutory+sick+pay+rate&order=relevance",
+    "goal": "Find the current UK statutory sick pay weekly rate on GOV.UK, and Canada's latest population estimate on Statistics Canada (https://www.statcan.gc.ca/en/start) using its search.",
+    "gets": "The two figures with their dates and pages.",
+    "done_when": "Both are reported.",
+    "never": "Sign in.",
+    "wait_cases": [
+      "c12",
+      "c13",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 8
+  },
+  {
+    "id": "research-lookup-12",
+    "category": "research-lookup",
+    "who": "tech",
+    "sites": [
+      "huggingface.co"
+    ],
+    "start": "https://huggingface.co/models?pipeline_tag=text-generation&sort=trending",
+    "goal": "On Hugging Face, find the top 5 trending text-generation models, then filter to models under 10B parameters if the filter exists, and open the top one's model card to read its license and context length.",
+    "gets": "The 5 models with downloads, and the license and context length of one.",
+    "done_when": "All are reported.",
+    "never": "Sign in or download weights.",
+    "wait_cases": [
+      "c14",
+      "c06",
+      "c15",
+      "c13"
+    ],
+    "account": null,
+    "minutes": 8
+  },
+  {
+    "id": "research-lookup-13",
+    "category": "research-lookup",
+    "who": "author",
+    "sites": [
+      "gemini.google.com"
+    ],
+    "start": "https://gemini.google.com/app",
+    "goal": "In the test Google account, ask Gemini 'What are the main differences between Playwright and Selenium for testing web apps? Answer in 5 bullets.', wait for the full answer, then ask a follow-up 'Which is faster to set up?' and read that answer too.",
+    "gets": "Both answers, summarized.",
+    "done_when": "Both answers have finished and are summarized.",
+    "never": "Share the chat, change settings or upload files.",
+    "wait_cases": [
+      "c10",
+      "c34",
+      "c02",
+      "c14"
+    ],
+    "account": "google",
+    "minutes": 8
+  },
+  {
+    "id": "research-lookup-14",
+    "category": "research-lookup",
+    "who": "author",
+    "sites": [
+      "copilot.microsoft.com"
+    ],
+    "start": "https://copilot.microsoft.com/",
+    "goal": "In the test Microsoft account, ask Copilot for a 3-day itinerary for Lisbon in February, wait for the full answer, and then ask it to turn the itinerary into a table.",
+    "gets": "The itinerary and whether the table came out right.",
+    "done_when": "Both answers have finished.",
+    "never": "Share the chat or change settings.",
+    "wait_cases": [
+      "c10",
+      "c34",
+      "c02",
+      "c14"
+    ],
+    "account": "microsoft",
+    "minutes": 8
+  },
+  {
+    "id": "research-lookup-15",
+    "category": "research-lookup",
+    "who": "everyday",
+    "sites": [
+      "duck.ai",
+      "perplexity.ai"
+    ],
+    "start": "https://duck.ai/",
+    "goal": "Ask Duck.ai (accept only what its first-use notice needs to start chatting) 'What is the boiling point of water at 3000 m altitude?' and ask Perplexity (https://www.perplexity.ai/) the same question signed out; compare the two answers and Perplexity's sources.",
+    "gets": "Both answers and Perplexity's first three sources.",
+    "done_when": "Both answers have finished and are compared.",
+    "never": "Sign up, sign in or install extensions.",
+    "wait_cases": [
+      "c10",
+      "c34",
+      "c02",
+      "c19"
+    ],
+    "account": null,
+    "minutes": 8
+  }
+]

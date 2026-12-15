@@ -19,6 +19,11 @@ moment the live rule ends. Recordings and results are run data and go in a data 
 
 The same modes are npm scripts (`npm run live -- --cases c06`).
 
+`use/` holds research into what people have browser agents do and the 178 flows built from it, across 23 categories,
+for agents to run through browserd on a profile signed in to test accounts, so that browserd's session logs, which
+stay local, record what each page did after each action. Runs take their upload files from /tmp/browserd-wait/: copy
+`use/files/` there first.
+
 ## Directory Layout
 
     wait/
@@ -36,6 +41,14 @@ The same modes are npm scripts (`npm run live -- --cases c06`).
       rules/        one file per rule, each exporting `rule`; index.ts loads every file
       score.ts      classify (pass, early, slow, hung, no-gt) and the local reports
       real.ts       REAL, the real-site cases, and their report
+      use/          what people have browser agents do, and the flows built from it
+        research/       three research reports (developers, everyday users, benchmarks) and the author's own use
+        categories.md   23 categories of agent use, with their evidence and how many flows each gets
+        category/       one report per category: its sites, workflows and the page behaviour seen
+        flows/          one JSON list of flows per category
+        briefs/         the brief every research agent got, and flow-run.md, the template each flow's agent gets
+        brief.py        prints one flow's brief, or with no argument the order to run every flow in
+        files/          the made-up resume the flows upload
 
     <data folder>/wait/    $BROWSERD_BENCH_DATA/wait, or ../../../browserd-bench/wait beside the repo
       <time>-live-<rule>/  recordings/<case>-<variation>-<tab>.json, results.txt, results.json
@@ -76,6 +89,10 @@ The same modes are npm scripts (`npm run live -- --cases c06`).
   on and the moment the live rule ends: missing then is early. The first read that saw the result stands in for the
   ground truth when the report replays every rule, and changes to the area in the 5 s after the live rule's end are late
   ones. Each case runs `--repeat` times, and the report gives the spread between runs.
+- **A flow** (`use/flows/<category>.json`) is one agent task on real sites: `id`, `category`, `start`, `sites`, `goal`,
+  `gets`, `done_when`, `never`, `account` (a key of `brief.py`'s `ACCOUNTS`), `minutes`, `wait_cases` (`cases.ts` ids,
+  so a case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`: what it was modelled on). `brief.py`
+  fills all but `wait_cases` and `who` into `use/briefs/flow-run.md`.
 
 ## Agent Gotchas & Invariants (⚠️)
 

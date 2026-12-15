@@ -1,0 +1,218 @@
+[
+  {
+    "id": "docs-sheets-01",
+    "category": "docs-sheets",
+    "who": "everyday",
+    "sites": [
+      "docs.google.com"
+    ],
+    "start": "https://docs.google.com/spreadsheets/create",
+    "goal": "In the test Google account, make a new sheet named 'browserd job tracker' with headers Company, Role, Location, Link, Status, and fill 5 rows of made-up example jobs.",
+    "gets": "The sheet's URL and the 5 rows as entered.",
+    "done_when": "The 5 rows are in the sheet and the title bar shows it saved to Drive.",
+    "never": "Share the sheet with anyone.",
+    "wait_cases": [
+      "c02",
+      "c04",
+      "c14",
+      "c23",
+      "c30"
+    ],
+    "account": "google",
+    "minutes": 10
+  },
+  {
+    "id": "docs-sheets-02",
+    "category": "docs-sheets",
+    "who": "everyday",
+    "sites": [
+      "docs.google.com"
+    ],
+    "start": "https://docs.google.com/document/create",
+    "goal": "In the test Google account, write a new doc titled 'Weekend trip plan' with three headings (Getting there, Where to stay, What to do) and two sentences under each, then check its word count with Tools > Word count.",
+    "gets": "The doc's URL and its word count.",
+    "done_when": "The doc has the title and three sections and shows saved to Drive.",
+    "never": "Share the doc with anyone.",
+    "wait_cases": [
+      "c02",
+      "c03",
+      "c04",
+      "c23",
+      "c29"
+    ],
+    "account": "google",
+    "minutes": 10
+  },
+  {
+    "id": "docs-sheets-03",
+    "category": "docs-sheets",
+    "who": "everyday",
+    "sites": [
+      "docs.google.com"
+    ],
+    "start": "https://docs.google.com/presentation/create",
+    "goal": "In the test Google account, make a three-slide deck titled 'Team offsite': a title slide, an agenda slide with four bullets, and a slide with a two-column table of times and sessions.",
+    "gets": "The deck's URL and the text of each slide.",
+    "done_when": "Three slides exist with that content and the deck shows saved.",
+    "never": "Share the deck with anyone.",
+    "wait_cases": [
+      "c02",
+      "c03",
+      "c19",
+      "c23"
+    ],
+    "account": "google",
+    "minutes": 12
+  },
+  {
+    "id": "docs-sheets-04",
+    "category": "docs-sheets",
+    "who": "author",
+    "sites": [
+      "docs.google.com",
+      "job-boards.greenhouse.io"
+    ],
+    "start": "https://docs.google.com/spreadsheets/create",
+    "goal": "In the test Google account, make a sheet of 5 open roles from Anthropic's Greenhouse board (https://job-boards.greenhouse.io/anthropic): title, team, location, link. Read the board in one tab and type into the sheet in another.",
+    "gets": "The sheet's URL and its 5 rows.",
+    "done_when": "5 rows are filled and the sheet shows saved.",
+    "never": "Share the sheet or open an application form.",
+    "wait_cases": [
+      "c02",
+      "c05",
+      "c13",
+      "c23"
+    ],
+    "account": "google",
+    "minutes": 12
+  },
+  {
+    "id": "docs-sheets-05",
+    "category": "docs-sheets",
+    "who": "everyday",
+    "sites": [
+      "docs.google.com"
+    ],
+    "start": "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit",
+    "goal": "Open Google's public example sheet ('Class Data'), find which students major in English and what their home states are, then use 'Search the menus' to find the sort command and report its exact name.",
+    "gets": "The English majors with home states, and the sort command's name.",
+    "done_when": "The list and the command name are reported.",
+    "never": "Request edit access.",
+    "wait_cases": [
+      "c02",
+      "c03",
+      "c05",
+      "c14"
+    ],
+    "account": "google",
+    "minutes": 8
+  },
+  {
+    "id": "docs-sheets-06",
+    "category": "docs-sheets",
+    "who": "everyday",
+    "sites": [
+      "docs.google.com"
+    ],
+    "start": "https://docs.google.com/forms/create",
+    "goal": "In the test Google account, build a short RSVP form: a name question, a yes/no 'Will you attend?' multiple choice, and a dietary needs paragraph question marked required. Then open its preview and check the required message appears when you press Submit empty.",
+    "gets": "The form's edit URL, its three questions, and the required-question message text.",
+    "done_when": "The form has the three questions and the preview showed the message.",
+    "never": "Send the form to anyone or submit a filled response.",
+    "wait_cases": [
+      "c02",
+      "c03",
+      "c18",
+      "c07"
+    ],
+    "account": "google",
+    "minutes": 12
+  },
+  {
+    "id": "docs-sheets-07",
+    "category": "docs-sheets",
+    "who": "everyday",
+    "sites": [
+      "excel.cloud.microsoft",
+      "create.microsoft.com"
+    ],
+    "start": "https://create.microsoft.com/en-us/templates/budgets",
+    "goal": "In Microsoft 365 (the test account), find a monthly budget template, open it in Excel online, and change three expense amounts.",
+    "gets": "The template's name, the three cells changed and the new total.",
+    "done_when": "The workbook is open with the changed values and the total updated.",
+    "never": "Share the file or buy a Microsoft 365 plan.",
+    "wait_cases": [
+      "c12",
+      "c14",
+      "c16",
+      "c18",
+      "c27"
+    ],
+    "account": "microsoft",
+    "minutes": 12
+  },
+  {
+    "id": "docs-sheets-08",
+    "category": "docs-sheets",
+    "who": "everyday",
+    "sites": [
+      "word.cloud.microsoft"
+    ],
+    "start": "https://www.microsoft365.com/launch/word",
+    "goal": "In Word online (the test Microsoft account), start a blank document and write a one-page cover letter from Bob Tester for a junior software engineer role, with a heading and three paragraphs.",
+    "gets": "The document's name and its first sentence.",
+    "done_when": "The document has the heading and three paragraphs and shows saved.",
+    "never": "Share the document or buy a plan.",
+    "wait_cases": [
+      "c14",
+      "c16",
+      "c02",
+      "c04"
+    ],
+    "account": "microsoft",
+    "minutes": 12
+  },
+  {
+    "id": "docs-sheets-09",
+    "category": "docs-sheets",
+    "who": "tech",
+    "sites": [
+      "support.google.com",
+      "support.microsoft.com"
+    ],
+    "start": "https://support.google.com/docs/table/25273?hl=en",
+    "goal": "Find the lookup functions in the Google Sheets function list and the XLOOKUP page in Microsoft's Excel help (https://support.microsoft.com/en-us/excel), and say how XLOOKUP's arguments differ between the two.",
+    "gets": "XLOOKUP's syntax in each, and the differences.",
+    "done_when": "Both syntaxes are reported.",
+    "never": "Sign in.",
+    "wait_cases": [
+      "c05",
+      "c12",
+      "c15"
+    ],
+    "account": null,
+    "minutes": 7
+  },
+  {
+    "id": "docs-sheets-10",
+    "category": "docs-sheets",
+    "who": "everyday",
+    "sites": [
+      "canva.com",
+      "slidesgo.com"
+    ],
+    "start": "https://www.canva.com/templates/?query=resume",
+    "goal": "Find a simple, one-page resume template on Canva and a minimal presentation template on Slidesgo (https://slidesgo.com/), filtered by style, and report the best of each.",
+    "gets": "Each template's name, link, and why it fits.",
+    "done_when": "One template from each site is reported.",
+    "never": "Sign up, sign in or download.",
+    "wait_cases": [
+      "c11",
+      "c14",
+      "c26",
+      "c27"
+    ],
+    "account": null,
+    "minutes": 8
+  }
+]

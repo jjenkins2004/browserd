@@ -1,0 +1,123 @@
+[
+  {
+    "id": "grocery-cart-01",
+    "category": "grocery-cart",
+    "who": "everyday",
+    "sites": [
+      "amazon.com"
+    ],
+    "start": "https://www.amazon.com/s?k=eggs",
+    "goal": "In the test Amazon account, put this list in the cart, choosing a well-rated, sensibly priced option for each: a dozen large eggs, 1 gallon of whole milk, sliced bread, bananas, and 1 lb of ground coffee. Then open the cart and read the subtotal.",
+    "gets": "What was added for each item, and the subtotal.",
+    "done_when": "All five are in the cart.",
+    "never": "Check out, buy now, subscribe to Prime or Subscribe & Save, or change account settings.",
+    "wait_cases": [
+      "c06",
+      "c08",
+      "c11",
+      "c12",
+      "c15",
+      "c19"
+    ],
+    "account": "amazon",
+    "minutes": 13
+  },
+  {
+    "id": "grocery-cart-02",
+    "category": "grocery-cart",
+    "who": "everyday",
+    "sites": [
+      "walmart.com"
+    ],
+    "start": "https://www.walmart.com/",
+    "goal": "On Walmart, use the search box with its suggestions to add to the cart: cage-free large eggs (12), 2% milk (1 gallon), a 5 lb bag of rice, and the cheapest canned black beans; then read the cart total and whether pickup or delivery is offered.",
+    "gets": "The items added with prices, the total, and the fulfilment options.",
+    "done_when": "All four are in the cart.",
+    "never": "Check out, sign in or sign up for Walmart+.",
+    "wait_cases": [
+      "c03",
+      "c06",
+      "c11",
+      "c12",
+      "c13",
+      "c19",
+      "c22"
+    ],
+    "account": null,
+    "minutes": 12
+  },
+  {
+    "id": "grocery-cart-03",
+    "category": "grocery-cart",
+    "who": "everyday",
+    "sites": [
+      "allrecipes.com",
+      "target.com"
+    ],
+    "start": "https://www.allrecipes.com/recipe/228823/quick-beef-stir-fry/",
+    "goal": "Turn this Allrecipes stir-fry recipe into a shopping list for 4 servings, then price each ingredient at Target (https://www.target.com, searching each, choosing the cheapest suitable product) and give the total; add the three priciest to the Target cart.",
+    "gets": "The list with Target prices, the total, and the cart contents.",
+    "done_when": "The list is priced and three items are in the cart.",
+    "never": "Check out, sign in or choose a store that needs sign-in.",
+    "wait_cases": [
+      "c03",
+      "c06",
+      "c13",
+      "c22",
+      "c24",
+      "c25",
+      "c27"
+    ],
+    "account": null,
+    "minutes": 14
+  },
+  {
+    "id": "grocery-cart-04",
+    "category": "grocery-cart",
+    "who": "everyday",
+    "sites": [
+      "instacart.com",
+      "heb.com"
+    ],
+    "start": "https://www.instacart.com/store/s?k=milk",
+    "goal": "Compare the price of a gallon of whole milk and a dozen large eggs across the stores Instacart shows for its default location, and at H-E-B (https://www.heb.com/search?q=milk), filtering H-E-B results to its own brand.",
+    "gets": "Each store's prices for both items, and the cheapest store.",
+    "done_when": "The comparison is written.",
+    "never": "Sign up, sign in, add to cart or check out.",
+    "wait_cases": [
+      "c03",
+      "c05",
+      "c06",
+      "c14",
+      "c15",
+      "c19",
+      "c23"
+    ],
+    "account": null,
+    "minutes": 11
+  },
+  {
+    "id": "grocery-cart-05",
+    "category": "grocery-cart",
+    "who": "everyday",
+    "sites": [
+      "tesco.com",
+      "sainsburys.co.uk"
+    ],
+    "start": "https://www.tesco.com/groceries/en-GB/search?query=pasta",
+    "goal": "Price a UK weekly shop of pasta (500 g), chopped tomatoes (400 g tin), cheddar (400 g) and semi-skimmed milk (2 pints) at Tesco and at Sainsbury's (https://www.sainsburys.co.uk/gol-ui/SearchResults/pasta), using price per unit to pick the cheapest of each, and say which store is cheaper.",
+    "gets": "Each item's pick and price at both stores, and the totals.",
+    "done_when": "Both totals are given.",
+    "never": "Sign in, register, add to basket or accept marketing cookies.",
+    "wait_cases": [
+      "c03",
+      "c13",
+      "c16",
+      "c19",
+      "c22",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 12
+  }
+]

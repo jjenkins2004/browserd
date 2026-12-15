@@ -1,0 +1,165 @@
+[
+  {
+    "id": "coursework-01",
+    "category": "coursework",
+    "who": "author",
+    "sites": [
+      "classroom.google.com"
+    ],
+    "start": "https://classroom.google.com/",
+    "goal": "In the test Google account, accept Classroom's first-use notice for personal accounts if it asks, create a Google Classroom class 'Wait Study 101', post two assignments with due dates this week and next ('Reading response 1', 'Problem set 2'), then open the To-do or class Classwork view and report what is due and when.",
+    "gets": "The class and the due list as Classroom shows it.",
+    "done_when": "Both assignments show with due dates.",
+    "never": "Invite students or teachers, or share the class code.",
+    "wait_cases": [
+      "c03",
+      "c06",
+      "c14",
+      "c15",
+      "c19",
+      "c23"
+    ],
+    "account": "google",
+    "minutes": 12
+  },
+  {
+    "id": "coursework-02",
+    "category": "coursework",
+    "who": "author",
+    "sites": [
+      "coursera.org",
+      "edx.org"
+    ],
+    "start": "https://www.coursera.org/courses?query=python",
+    "goal": "Find a beginner Python course on Coursera (use the Level filter) and on edX (https://www.edx.org/search?q=python), and compare the top one from each: hours, weeks, price or free audit, and what you learn.",
+    "gets": "The two courses compared.",
+    "done_when": "Both are compared.",
+    "never": "Enroll, sign up or sign in.",
+    "wait_cases": [
+      "c03",
+      "c06",
+      "c13",
+      "c14",
+      "c27"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "coursework-03",
+    "category": "coursework",
+    "who": "everyday",
+    "sites": [
+      "khanacademy.org"
+    ],
+    "start": "https://www.khanacademy.org/math/algebra",
+    "goal": "On Khan Academy, open the first unit of Algebra 1, open its first practice exercise, read the first problem and work out the answer (type it in, and check it if the site lets a guest check).",
+    "gets": "The problem, your answer, and whether the site marked it right.",
+    "done_when": "The answer is entered.",
+    "never": "Sign up, sign in or donate.",
+    "wait_cases": [
+      "c13",
+      "c14",
+      "c15",
+      "c19",
+      "c24",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "coursework-04",
+    "category": "coursework",
+    "who": "everyday",
+    "sites": [
+      "w3schools.com"
+    ],
+    "start": "https://www.w3schools.com/python/python_quiz.asp",
+    "goal": "Take W3Schools' Python practice quiz: answer the first 6 questions one at a time (answering and pressing Next is part of the quiz), then report your answers and how sure you are of each.",
+    "gets": "The 6 questions with your answers.",
+    "done_when": "6 questions are answered.",
+    "never": "Sign up or sign in.",
+    "wait_cases": [
+      "c02",
+      "c07",
+      "c13",
+      "c22",
+      "c24",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "coursework-05",
+    "category": "coursework",
+    "who": "everyday",
+    "sites": [
+      "quizlet.com",
+      "ocw.mit.edu"
+    ],
+    "start": "https://quizlet.com/search?query=spanish%20verbs&type=sets",
+    "goal": "Preview a popular Spanish verbs set on Quizlet and list its first 10 terms; then on MIT OpenCourseWare find the problem sets and exams of 18.06SC Linear Algebra (https://ocw.mit.edu/courses/18-06sc-linear-algebra-fall-2011/) and list what the first exam covers.",
+    "gets": "10 terms, and the first exam's topics.",
+    "done_when": "Both are listed.",
+    "never": "Sign up, sign in or download.",
+    "wait_cases": [
+      "c03",
+      "c06",
+      "c13",
+      "c19",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "coursework-06",
+    "category": "coursework",
+    "who": "tech",
+    "sites": [
+      "exercism.org",
+      "leetcode.com"
+    ],
+    "start": "https://exercism.org/tracks/python/exercises",
+    "goal": "Find an easy Python exercise about lists on Exercism (search the track's exercises), and an easy LeetCode problem about arrays (https://leetcode.com/problemset/, filter by difficulty and topic); read each problem statement and outline a solution.",
+    "gets": "Both problems and a solution outline for each.",
+    "done_when": "Both are outlined.",
+    "never": "Sign up, sign in or submit code.",
+    "wait_cases": [
+      "c01",
+      "c04",
+      "c05",
+      "c11",
+      "c14",
+      "c15"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "coursework-07",
+    "category": "coursework",
+    "who": "author",
+    "sites": [
+      "school.moodledemo.net",
+      "open.edu"
+    ],
+    "start": "https://school.moodledemo.net/course/index.php",
+    "goal": "As a guest, list the course categories and three courses on the Moodle demo school, open a course that allows guest access and list its first section's activities; then sort OpenLearn's free catalogue (https://www.open.edu/openlearn/free-courses/full-catalogue) by newest and list the top 5.",
+    "gets": "The Moodle categories, courses and activities, and 5 OpenLearn courses.",
+    "done_when": "All are listed.",
+    "never": "Log in, enrol or accept marketing cookies.",
+    "wait_cases": [
+      "c06",
+      "c12",
+      "c13",
+      "c16",
+      "c22",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 10
+  }
+]

@@ -1,0 +1,138 @@
+[
+  {
+    "id": "account-chores-01",
+    "category": "account-chores",
+    "who": "everyday",
+    "sites": [
+      "takeout.google.com"
+    ],
+    "start": "https://takeout.google.com",
+    "goal": "In the test Google account, request a Google Takeout export of only Drive and Calendar: deselect all, tick those two, choose a one-time .zip export sent by email link, and create it; report what Takeout says happens next.",
+    "gets": "The products chosen and Takeout's 'export in progress' message.",
+    "done_when": "The export is requested.",
+    "never": "Change security, sign-in, recovery or privacy settings, or delete anything.",
+    "wait_cases": [
+      "c02",
+      "c03",
+      "c05",
+      "c14",
+      "c19",
+      "c21"
+    ],
+    "account": "google",
+    "minutes": 9
+  },
+  {
+    "id": "account-chores-03",
+    "category": "account-chores",
+    "who": "everyday",
+    "sites": [
+      "notion.so"
+    ],
+    "start": "https://www.notion.so/",
+    "goal": "In the test Notion account, export any page (make a page 'Export test' with a short paragraph if there is none) as Markdown & CSV through the page's ... menu, and save the download.",
+    "gets": "The exported file's name and size.",
+    "done_when": "The file is saved.",
+    "never": "Share pages publicly, invite anyone, or delete anything.",
+    "wait_cases": [
+      "c03",
+      "c19",
+      "c20",
+      "c21"
+    ],
+    "account": "notion",
+    "minutes": 9
+  },
+  {
+    "id": "account-chores-04",
+    "category": "account-chores",
+    "who": "everyday",
+    "sites": [
+      "docs.google.com",
+      "drive.google.com"
+    ],
+    "start": "https://drive.google.com/drive/my-drive",
+    "goal": "In the test Google account's Drive, find any spreadsheet (make one with three rows if there is none), download it as CSV through File > Download, and save the download; then report how much Drive storage is used.",
+    "gets": "The file's name and size, and the storage used.",
+    "done_when": "The file is saved and storage is read.",
+    "never": "Share files, buy storage or delete anything.",
+    "wait_cases": [
+      "c03",
+      "c14",
+      "c18",
+      "c20",
+      "c23"
+    ],
+    "account": "google",
+    "minutes": 9
+  },
+  {
+    "id": "account-chores-05",
+    "category": "account-chores",
+    "who": "everyday",
+    "sites": [
+      "myaccount.google.com",
+      "account.microsoft.com"
+    ],
+    "start": "https://myaccount.google.com/data-and-privacy",
+    "goal": "Review privacy settings without changing them: in the test Google account, read whether Web & App Activity and YouTube History are on and their auto-delete settings; in the test Microsoft account (https://account.microsoft.com/privacy), list the activity data categories it shows.",
+    "gets": "Each setting's current state.",
+    "done_when": "Both accounts are reviewed.",
+    "never": "Change any setting, or delete activity.",
+    "wait_cases": [
+      "c03",
+      "c14",
+      "c15",
+      "c16",
+      "c19"
+    ],
+    "account": "google",
+    "minutes": 9
+  },
+  {
+    "id": "account-chores-06",
+    "category": "account-chores",
+    "who": "everyday",
+    "sites": [
+      "reddit.com",
+      "amazon.com"
+    ],
+    "start": "https://www.reddit.com/settings/",
+    "goal": "In the test Reddit account, set the display name to 'Bob Tester' in profile settings and turn off email notifications for chat requests; then in the test Amazon account, open Your Orders and the 'Request your data' page and report what each shows.",
+    "gets": "The Reddit changes as saved, and what the two Amazon pages show.",
+    "done_when": "All are reported.",
+    "never": "Change security, sign-in, payment or address settings, request data deletion, or buy anything.",
+    "wait_cases": [
+      "c03",
+      "c04",
+      "c13",
+      "c16",
+      "c19",
+      "c24"
+    ],
+    "account": "reddit",
+    "minutes": 10
+  },
+  {
+    "id": "account-chores-02",
+    "category": "account-chores",
+    "who": "tech",
+    "sites": [
+      "github.com"
+    ],
+    "start": "https://github.com/settings/profile",
+    "goal": "In the test GitHub account, set the profile bio to 'Testing browser agents' and save it, check it shows on the public profile, then download a ZIP of the private repository 'wait-study-tracker' (or of any private repo the test account owns; skip the download if it owns none) and save it.",
+    "gets": "The bio as shown, and the downloaded file's name and size.",
+    "done_when": "The bio shows and the file is saved (or no repo exists).",
+    "never": "Change security, sign-in, email or recovery settings, make anything public, or delete anything.",
+    "wait_cases": [
+      "c02",
+      "c06",
+      "c13",
+      "c16",
+      "c20"
+    ],
+    "account": "github",
+    "minutes": 9
+  }
+]

@@ -1,0 +1,16 @@
+Bob Tester
+Los Angeles, CA | bob.tester@example.com | (555) 010-0100
+
+EDUCATION
+State University, B.S. Computer Science, May 2026. GPA 3.6
+
+EXPERIENCE
+Software Engineering Intern, Example Corp, Summer 2025
+- Built internal dashboards in React and TypeScript.
+- Wrote Python services for data ingestion.
+
+PROJECTS
+Trail Finder: a web app for finding hiking trails (Next.js, PostgreSQL).
+
+SKILLS
+Python, TypeScript, React, SQL, Git
