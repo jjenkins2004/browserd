@@ -1,0 +1,17 @@
+<!doctype html>
+<title>Dialogs</title>
+<script src="common.js"></script>
+<button id="act">Save</button>
+<p><a id="away" href="result.html?title=Elsewhere">Leave this page</a></p>
+<script>
+  // mode=alert: an alert at once; confirm: a confirm after a request (ms ms); beforeunload: leaving asks first.
+  const mode = P.get('mode') ?? 'alert';
+  $('act').onclick = async () => {
+    if (mode === 'confirm') await getJson(`/api/data?ms=${num('ms', 200)}`);
+    mark();
+    if (mode === 'confirm') confirm('Discard your changes?');
+    else alert('Saved');
+  };
+  if (mode === 'beforeunload') addEventListener('beforeunload', (e) => { mark(); e.preventDefault(); e.returnValue = ''; });
+  addEventListener('load', ready);
+</script>

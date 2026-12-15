@@ -1,0 +1,25 @@
+<!doctype html>
+<title>Fetch</title>
+<script src="common.js"></script>
+<button id="load">Load results</button>
+<p id="status"></p>
+<ul id="results"></ul>
+<script>
+  // A request of ms ms, then the results rendered as render says (renderLater); with split, in two parts split ms
+  // apart, the first two results and then all.
+  const statusEl = $('status');
+  $('load').onclick = async () => {
+    statusEl.textContent = 'Loading...';
+    const { items } = await getJson(`/api/data?ms=${num('ms', 500)}`);
+    renderLater(P.get('render'), async () => {
+      statusEl.textContent = `${items.length} results`;
+      if (P.has('split')) {
+        list($('results'), items.slice(0, 2));
+        await sleep(num('split'));
+      }
+      list($('results'), items);
+      mark();
+    });
+  };
+  addEventListener('load', ready);
+</script>

@@ -1,0 +1,14 @@
+<!doctype html>
+<title>Media</title>
+<script src="common.js"></script>
+<button id="play">Play</button>
+<audio id="audio"></audio>
+<script>
+  // The click starts a clip whose first bytes take ms ms to arrive. The mark is playback starting.
+  $('play').onclick = () => {
+    $('audio').addEventListener('playing', mark, { once: true });
+    $('audio').src = `/media?ms=${num('ms', 200)}`;
+    $('audio').play();
+  };
+  addEventListener('load', ready);
+</script>

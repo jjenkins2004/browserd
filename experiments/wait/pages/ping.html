@@ -1,0 +1,20 @@
+<!doctype html>
+<title>Analytics</title>
+<script src="common.js"></script>
+<button id="like">Like</button>
+<script>
+  // The click's effect is at once; delay ms later the page reports it to an analytics endpoint that answers in ms
+  // ms, by kind: beacon (sendBeacon), pixel (an image request) or fetch (keepalive). The report changes nothing.
+  $('like').onclick = () => {
+    $('like').textContent = 'Liked';
+    mark();
+    const url = `/collect?ms=${num('ms', 200)}&event=like`;
+    setTimeout(() => {
+      const kind = P.get('kind') ?? 'beacon';
+      if (kind === 'beacon') navigator.sendBeacon(url, 'like');
+      else if (kind === 'pixel') new Image().src = url;
+      else fetch(url, { method: 'POST', body: 'like', keepalive: true });
+    }, num('delay', 0));
+  };
+  addEventListener('load', ready);
+</script>

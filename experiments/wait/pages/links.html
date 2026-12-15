@@ -1,0 +1,11 @@
+<!doctype html>
+<title>Links</title>
+<script src="common.js"></script>
+<p><a id="go">Continue</a></p>
+<script>
+  // One link, its href and target from the page's own parameters: a navigation, a redirect, a failure, a new tab or
+  // a download, as the case needs.
+  $('go').href = P.get('href');
+  if (P.has('target')) $('go').target = P.get('target');
+  addEventListener('load', ready);
+</script>

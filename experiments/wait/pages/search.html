@@ -1,0 +1,22 @@
+<!doctype html>
+<title>Search</title>
+<script src="common.js"></script>
+<form id="form" action="result.html">
+  <input id="q" name="title" value="shoes">
+  <input type="hidden" name="delay" id="delay">
+</form>
+<ul id="results"></ul>
+<script>
+  // mode=nav: Enter submits the form, a navigation; fetch: Enter runs a search in the page; none: Enter does nothing.
+  // Either way the answer takes ms ms.
+  const mode = P.get('mode') ?? 'nav', form = $('form'), q = $('q');
+  $('delay').value = num('ms', 200);
+  if (mode === 'none') form.replaceWith(q);
+  if (mode === 'fetch') form.onsubmit = async (e) => {
+    e.preventDefault();
+    const { items } = await getJson(`/api/data?ms=${num('ms', 200)}&label=${q.value}`);
+    list($('results'), items);
+    mark();
+  };
+  addEventListener('load', ready);
+</script>

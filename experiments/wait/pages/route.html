@@ -1,0 +1,19 @@
+<!doctype html>
+<title>Router</title>
+<script src="common.js"></script>
+<nav><a id="home" href="?view=home">Home</a> <a id="orders" href="?view=orders">Orders</a></nav>
+<main id="view"><h1>Home</h1></main>
+<script>
+  // A route change with no reload: pushState, then the view's data (ms ms), then its render.
+  $('orders').onclick = async (e) => {
+    e.preventDefault();
+    history.pushState({}, '', '?' + new URLSearchParams({ ...Object.fromEntries(P), view: 'orders' }));
+    if (P.get('skeleton') === '1') { $('view').innerHTML = '<h1>Orders</h1><p>Loading...</p>'; }
+    const { items } = await getJson(`/api/data?ms=${num('ms', 300)}&label=Order`);
+    const ul = document.createElement('ul');
+    list(ul, items);
+    $('view').replaceChildren(Object.assign(document.createElement('h1'), { textContent: 'Orders' }), ul);
+    mark();
+  };
+  addEventListener('load', ready);
+</script>

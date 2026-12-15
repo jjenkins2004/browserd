@@ -14,6 +14,8 @@ the user's own browsing.
                   variants of itself
       findings/   what each experiment found, one write-up per experiment
       long-tasks/ long, bounded tasks on real sites in the user's own Chrome, for a demo video, with answer keys
+      wait/       when a page is ready after an action: wait rules scored against pages that record when their effect
+                  finished, in a headless Chrome's foreground and background tabs, and on real sites
 
 ## Core Abstractions & Shared Pieces
 
