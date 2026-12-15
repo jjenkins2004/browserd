@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto';
 import type { CDPSession, Frame, Page, Request } from 'playwright-core';
 import type { Chrome } from './browser.ts';
-import { sleep, type Ev } from './recording.ts';
+import { MUT_ELS, sleep, type Ev } from './recording.ts';
 
 const WORLD = 'waitrec';
 const BINDING = '__waitrec';
@@ -35,7 +35,7 @@ const PROBE = `(() => {
       else if (!body && document.body && document.body.contains(r.target)) body = true;
     }
     emit({ type: 'mut', t: Date.now(), n: records.length, body, text,
-      els: [...els].slice(0, 20).map(([d, k]) => d + ' ' + [...k].join(',')) });
+      els: [...els].slice(0, ${MUT_ELS}).map(([d, k]) => d + ' ' + [...k].join(',')) });
   }).observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
   for (const name of ['input', 'change'])
     addEventListener(name, (e) => emit({ type: 'field', t: Date.now(), ev: name, el: desc(e.target) }), true);

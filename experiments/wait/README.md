@@ -9,8 +9,9 @@ kind of interaction, with its timings as query parameters, and each page records
 each case in a foreground and a background tab, with one rule waiting live, and records everything around the action.
 Every rule is then scored against the ground truth by replaying the recordings: in about a second, with no browser. The
 rules in `rules/` model browserd's current wait (`today`: chrome-devtools-mcp's wait, then the `wait` step with still
-2000) and its alternatives. A real-site mode runs 18 cases on public sites, checking each case's expected result the
-moment the live rule ends. Recordings and results are run data and go in a data folder outside the repo.
+2000), its alternatives, and `design1`, the wait browserd's next build is to have. A real-site mode runs 18 cases on
+public sites, checking each case's expected result the moment the live rule ends. Recordings and results are run data
+and go in a data folder outside the repo.
 
     npm install                        playwright-core, pinned to the Chrome for Testing build Playwright has installed
     npx playwright-core install chromium   that build, on a machine that lacks it
@@ -81,7 +82,8 @@ stay local, record what each page did after each action. Runs take their upload 
 - **A rule** (`recording.ts`'s `Rule`) is `{ name, replay(rec), live?(tab, act) }`. `replay` says when the rule would
   have ended, from the recording alone; `live` wraps the action (calling `act` once) and resolves when it judges the
   page ready. A live run prints how far its live ends are from its own replays ("live against replay"): the test that
-  the replay models the rule. A new rule is a new file in `rules/`.
+  the replay models the rule, so a rule without `live`, as `design1` is, has an untested replay and cannot be the live
+  rule. A new rule is a new file in `rules/`.
 - **A run** (`run.ts`'s `runOne`) opens a tab, loads the case's page, waits for the page's `ready()`, checks the tab's
   visibility, acts with the live rule wrapped round the action, and records on until the ground truth is in and every
   rule's replay has ended (`AFTER_GT`, `LATEST`, `HARD`), then closes all it opened. Runs go `--jobs` at a time, each

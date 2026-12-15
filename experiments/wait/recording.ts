@@ -18,6 +18,9 @@ import type { CDPSession, Page } from 'playwright-core';
  */
 export type Ev = { t: number; type: string; frame?: string; page?: string; [key: string]: any };
 
+/** The most elements one mut event names; a batch that touched more names only the first of them. */
+export const MUT_ELS = 20;
+
 export type Action = {
   kind: 'click' | 'type' | 'press' | 'hover' | 'scroll' | 'goto' | 'upload';
   sel?: string;
