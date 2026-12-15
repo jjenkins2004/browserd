@@ -22,7 +22,7 @@ The same modes are npm scripts (`npm run live -- --cases c06`).
 `use/` holds research into what people have browser agents do and the 178 flows built from it, across 23 categories,
 for agents to run through browserd on a profile signed in to test accounts, so that browserd's session logs, which
 stay local, record what each page did after each action. Runs take their upload files from /tmp/browserd-wait/: copy
-`use/files/` there first.
+`use/files/` there first. `../findings/wait-flow-run.md` writes up their first run.
 
 ## Directory Layout
 
@@ -53,6 +53,7 @@ stay local, record what each page did after each action. Runs take their upload 
     <data folder>/wait/    $BROWSERD_BENCH_DATA/wait, or ../../../browserd-bench/wait beside the repo
       <time>-live-<rule>/  recordings/<case>-<variation>-<tab>.json, results.txt, results.json
       <time>-real-<rule>/  recordings/<case>-<tab>-r<n>.json, results.txt
+      <date>-use-run/      logs/<session>-<flow id>.jsonl (session logs, copied), notes.md (one entry per flow)
 
 ## Core Abstractions & Shared Pieces
 
