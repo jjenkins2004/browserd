@@ -48,6 +48,7 @@ stay local, record what each page did after each action. Runs take their upload 
         flows/          one JSON list of flows per category
         briefs/         the brief every research agent got, and flow-run.md, the template each flow's agent gets
         brief.py        prints one flow's brief, or with no argument the order to run every flow in
+        measure.py      prints what pages did after each action step of a run's logs, in the terms of cases.ts's grids
         files/          the made-up resume the flows upload
 
     <data folder>/wait/    $BROWSERD_BENCH_DATA/wait, or ../../../browserd-bench/wait beside the repo
@@ -63,11 +64,11 @@ stay local, record what each page did after each action. Runs take their upload 
   nothing, so its truth is the action's own end; `gt: 'download'` is when the server sent the download, and
   `gt: 'errorpage'` when Chrome's error page loaded. No ground truth within the recording is `no-gt`, not scored.
 - **A case** (`cases.ts`) is a page and its variations. `grid()` builds most, each changing one setting from the case's
-  defaults, never every combination: gaps between the changes one action causes over `GAPS` (0, 30, 50, 100 ms), request
-  and page waits over `DURATIONS` (0.2, 2, 5, 10 s), noise over `CHURN` (16 ms to 3 s) and `CELLS` (many slow cells
-  staggered into fast change). Every page also takes the noise modifiers in `common.js`: `noise=1` and `poll=1` from
-  before the action, and `churn=<kinds>` from when `from` says (`ready`, before the action; `action`, the default; or
-  `load`, for a page a navigation goes to).
+  defaults, never every combination: gaps between the changes one action causes over `GAPS` (0, 30, 50, 100, 500 ms),
+  request and page waits over `DURATIONS` (0.2, 1, 2, 5, 10 s), noise over `CHURN` (16 ms to 3 s) and `CELLS` (many
+  slow cells staggered into fast change). Every page also takes the noise modifiers in `common.js`: `noise=1` and
+  `poll=1` from before the action, and `churn=<kinds>` from when `from` says (`ready`, before the action; `action`, the
+  default; or `load`, for a page a navigation goes to).
 - **A recording** (`recording.ts`) is one run: its action's start and end, the ground truth, the end of the recording,
   every event as it reached the recorder (all epoch ms: the page's `Date.now()` and Node's are the same clock), and the
   live rule's verdict. That is not time order: a snapshot's `t` is when it began and a request's comes from Chrome's own
@@ -133,7 +134,7 @@ stay local, record what each page did after each action. Runs take their upload 
   it commits; the replay reads that off the recorder's own long snapshot. In a background tab, when the page's change
   and a rule's timer fall due in the same 1 s wake-up, the recording cannot say which ran first, so a replay can be off
   by one wake-up.
-- **The full local live run is 470 runs** (235 variations, each in both tabs), 6 at a time, about 9 minutes; `--cases`
+- **The full local live run is 542 runs** (271 variations, each in both tabs), 6 at a time, about 10 minutes; `--cases`
   runs a part. Keep `--jobs` low: a batch that ran many tabs at once ran a Mac out of memory. Real-site runs go at most
   3 at a time, in a background tab unless `--tabs` says otherwise.
 - **Real-site cases only do what changes nothing on the site:** search, filters, autocomplete, navigation, and the

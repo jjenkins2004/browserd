@@ -139,6 +139,34 @@ maps-places-02, shop-filter-02, shop-filter-03, job-apply-05, calendar-04) or th
 (maps-places-02), and three carnival.com ad tabs, found at the 20:48 sweep, that some flow's page opened and no agent
 saw.
 
+## What the page records measured
+
+[`../wait/use/measure.py`](../wait/use/measure.py) reads the `page` records in the logs. A recording closed at the
+agent's next action step, 10 s after its own step ended, or when the recorder stopped. No real page has a ground truth,
+so a change after a quiet spell may be the action's effect or the page's own noise, and the quiet figures are upper
+bounds.
+
+- **Quiet spells, then more change.** The main frame went quiet for 500 ms or more and then changed again after 19% of
+  clicks, 35% of navigations, and 7 to 14% of typing, key, script and pixel steps. A quiet of 1 s or more came after 9%
+  of clicks and 16% of navigations. The benchmark's `GAPS` had stopped at 100 ms.
+- **How long pages took.** When the page then stayed still for 2 s or more, its last change came a median of 0.85 s
+  after a click (90% within 3.25 s) and 2.65 s after a navigation (90% within 6.4 s). DOMContentLoaded came a median of
+  0.57 s after a navigation started (90% within 1.7 s), and load 1 s (90% within 2.4 s).
+- **Most requests were short.** 47,321 fetch, XHR, document, script and stylesheet requests sent after actions finished
+  before their recording closed. Fetch and XHR took a median of about 0.1 s and 99% of them finished within 1 s. But a
+  request of those kinds was still open 5 s after it was sent, finished later or not, in 59 of 282 navigations and 22 of
+  538 clicks. A rule that waits on requests, as `../wait/rules/signals.ts` does, holds for 5 s on each of these.
+- **Noise.** Elements that changed 6 or more times over 2 s or more, leaving out those whose changes mostly came within
+  10 ms of each other, had a median of 271 ms between changes. A quarter changed about once a second (clocks and
+  counters), and a quarter more often than every 70 ms. A step's record keeps only the 400 elements that changed first,
+  so these lean toward elements that began changing early. At least 5,195 infinite animations (spinners and loops)
+  started, beside at least 6,387 finite ones (median 250 ms, 90% within 700 ms).
+- **New tabs and dialogs came fast.** Tabs opened 50 to 160 ms after the action, once 1.4 s. Dialogs opened 100 to
+  360 ms after it.
+
+So `../wait/cases.ts` gained a 500 ms gap, a 1 s request and wait length and noise that changes every 1 s. The 5 and
+10 s lengths stay: whole pages took that long, and some requests were still open 5 s after they were sent.
+
 ## browserd problems that are not waits
 
 - **In 12 flows, typing into a field that held text added to it instead of replacing it**, because Meta+A did not

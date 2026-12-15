@@ -22,11 +22,11 @@ export type Variation = {
 export type Case = { id: string; title: string; variations: Variation[] };
 
 /** ms between changes one action causes (0: a 0 ms timer, so the next task; at once in chain.html and anim.html). */
-const GAPS = [0, 30, 50, 100];
+const GAPS = [0, 30, 50, 100, 500];
 /** ms a request, or the page's own wait, takes. */
-const DURATIONS = [200, 2000, 5000, 10000];
+const DURATIONS = [200, 1000, 2000, 5000, 10000];
 /** ms between changes of noise. */
-const CHURN = [16, 30, 50, 100, 500, 3000];
+const CHURN = [16, 30, 50, 100, 500, 1000, 3000];
 /**
  * Many slow changes staggered into fast ones: n cells each changing every ms ms from a random offset (cells<n>x<ms>
  * in common.js), from its default of 30 cells every 300 ms one setting at a time.
@@ -70,13 +70,13 @@ export const CASES: Case[] = [
   ] },
   { id: 'c04', title: 'a change after a delay timer', variations: [
     { name: 'css-hover', page: 'hover.html', action: { kind: 'hover', sel: '#css' }, mark: false },
-    ...grid('', 'hover.html', { kind: 'hover', sel: '#js' }, { delay: 200 }, { delay: [...GAPS, 500, 2000] }),
+    ...grid('', 'hover.html', { kind: 'hover', sel: '#js' }, { delay: 200 }, { delay: [...GAPS, 2000] }),
   ] },
   { id: 'c05', title: 'a local filter as you type', variations: [
     ...grid('', 'filter.html', type('#filter', 'ap'), { n: 50, gap: 0 }, { gap: GAPS, n: [2000] }),
   ] },
   { id: 'c06', title: 'a click fetches, then re-renders', variations: [
-    // render: after the next frame, or a timer of 30-100 ms; split: a re-render in two parts that far apart.
+    // render: after the next frame, or a timer of each nonzero GAPS value; split: a re-render in two parts that far apart.
     ...grid('', 'fetch.html', click('#load'), { ms: 200 }, { ms: DURATIONS, render: ['frame', ...GAPS.slice(1)], split: GAPS.slice(1) }),
     { name: 'ms-2000-noise', page: 'fetch.html', q: { ms: 2000, noise: 1 }, action: click('#load') },
     { name: 'ms-2000-poll', page: 'fetch.html', q: { ms: 2000, poll: 1 }, action: click('#load') },
