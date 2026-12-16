@@ -82,9 +82,55 @@ hung signals ended before.
 Its 6 hung runs, each case in both tabs: a navigation that never reaches DOMContentLoaded (`/hang`), a streamed answer
 of 10 s, and two redirect hops of 5 s each, where each hop's request goes 5 s without a response.
 
+## Waiting on the page's timers: tested and dropped
+
+In the benchmark, every pause before an effect is a timer the page set (`setTimeout`). Chrome's trace records each timer
+a page sets, with its delay and the line of code that set it, and when the page ran its code for each event. So on
+2026-12-15 (PST) the recorder also took a trace, and three versions of Design 1 held the wait until a one-shot timer of
+at most 5 s went off, each counting different timers:
+
+- **every timer:** any the page set from the action on;
+- **handler timers:** those set while the page ran its code for one of the action's own input events (a click,
+  keydown, mouseenter), and those such a timer set when it went off, unless it set itself again (a loop);
+- **middle:** handler timers, plus those a page script set within 50 ms after a counted request finished.
+
+They were scored by replay on runs recorded with `today` waiting live, on the installed Google Chrome 159: 282 local
+runs of 15 cases (`c01` to `c08`, `c11`, `c16`, `c21` to `c23`, `c25`, `c26`), half in a background tab, and the 18
+real-site cases once each in a background tab. The local figures count the 141 in the foreground, the kind of tab
+browserd makes (the last point below); the real-site ones count the 17 with a ground truth.
+
+| Rule | Local pass | Early | Slow | Hung | Real pass | Early | Slow | Hung |
+|---|---|---|---|---|---|---|---|---|
+| design1 | 91 | 44 | 5 | 1 | 4 | 6 | 7 | 0 |
+| every timer | 109 | 15 | 14 | 3 | 7 | 2 | 6 | 2 |
+| handler timers | 102 | 30 | 7 | 2 | 8 | 2 | 7 | 0 |
+| middle | 95 | 15 | 28 | 3 | 7 | 1 | 7 | 2 |
+
+- **Every timer and middle end early least locally, and hang on ad-heavy real sites.** The local pages set no timers but
+  their own; real pages' ads and analytics set them all the time (Allrecipes set 316 short ones after one navigation in
+  an earlier trace). Every timer held CBS and Verizon to Design 1's 10 s cap and ended at 6.4 s on the IRS form, whose
+  result showed at 0.1 s; middle held Allrecipes and Verizon to the cap, and ended at 3.4 s and 3.6 s on the upload and
+  redirect demos, whose results showed at 0.3 s.
+- **Handler timers passed more than Design 1 locally and on the real sites, without slowing an ad-heavy site,** catching
+  Lever's debounce and three of the four demo pages whose effect comes on a 3 to 6 s timer. It misses a timer set after
+  a response comes back or by the next page (a page that sends the browser on after a timer), and a ticker the action
+  starts holds it to the first tick.
+- **Dropped, because browserd can't read the trace live.** Chrome runs one trace per browser, not per tab, and ending
+  the trace to read it took 1.7 to 6.1 s on 6 of the 18 sites (Allrecipes, Amtrak, CBS, the IRS form, Verizon, a demo
+  page), against under 0.2 s on the rest. That trace ran from each page's load with every timeline event recorded.
+- **A background tab's slowdown is not browserd's to fix.** chrome-devtools-mcp turns on focus emulation for every tab
+  it drives, so browserd's tabs report themselves visible and run timers and animation frames at full speed, even with
+  the screen locked; the installed Chrome did the same with focus emulation in a minimized window. This benchmark's
+  background tab is a tab with no focus emulation, which browserd never makes; 57 of the 99 pauses above were in one.
+
+The tracing recorder and the three rules were not kept.
+
 ## What is where
 
 The run data is in the wait benchmark's data folder ([`../wait/README.md`](../wait/README.md)):
 `2026-12-15T06-29-36-live-today/` (local) and `2026-12-15T06-39-15-real-today/` (real sites), each with its recordings
-and `results.txt`. `node run.ts replay --dir <run>`, run in `../wait/`, scores every rule on a local run again in
-about a second; the real-site figures come from `../wait/real.ts`'s `realReport` over that run's recordings.
+and `results.txt`. `node run.ts replay --dir <run>`, run in `../wait/`, scores every rule on a local run again in about
+a second; the real-site figures come from `../wait/real.ts`'s `realReport` over that run's recordings. The timer tests'
+recordings, with the timer and dispatch events read from their traces, are in `2026-12-16T01-24-01-live-today-trace2/`
+(`part1` to `part3` local, `real`), and the earlier Allrecipes recording in
+`2026-12-15T19-32-14-live-today-trace/real/`.
