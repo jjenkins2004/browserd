@@ -104,8 +104,11 @@
     if (!(element instanceof Element)) return;
     const found = event.pseudoElement ? null : element.getAnimations().find(find);
     const timing = found ? found.effect.getComputedTiming() : null;
-    animations.push([Date.now(), id(element), kind, timing && timing.duration, timing && timing.delay,
-                     timing && (timing.iterations === Infinity ? 'Infinity' : timing.iterations)]);
+    // A scroll-driven animation's duration is a CSSNumericValue (a percentage), not ms: sent as null, it is not
+    // waited for.
+    const number = (value) => (typeof value === 'number' ? value : null);
+    animations.push([Date.now(), id(element), kind, timing && number(timing.duration), timing && number(timing.delay),
+                     timing && (timing.iterations === Infinity ? 'Infinity' : number(timing.iterations))]);
     if (animations.length > ANIMATIONS_MOST) animations.shift();
   };
   document.addEventListener('animationstart', (event) => started(event, 'animation',

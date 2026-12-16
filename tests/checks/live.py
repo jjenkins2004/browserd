@@ -1101,6 +1101,11 @@ RECORDED = {
     "/slow": "<title>slow</title><button onclick=\"fetch('/hang')\">Hang</button>",
     "/streaming": "<title>streaming</title><button onclick=\"fetch('/stream')\">Stream</button>",
     "/link": "<title>link</title><a href='/frame'>Go</a>",
+    # a button that adds an element whose animation runs on the page's scroll, so its duration is a percentage
+    "/scrolled": ("<title>scrolled</title><style>@keyframes grow { to { width: 100px } } body { height: 3000px } "
+                  ".bar { animation: grow linear; animation-timeline: scroll(root) }</style>"
+                  "<button onclick=\"const bar = document.createElement('div'); bar.className = 'bar'; "
+                  "document.body.append(bar)\">Grow</button>"),
     # wait_live's: a button that changes the page every 50ms for 2s, a page whose load an image holds, and a form
     "/busy": ("<title>busy</title><p id=out></p><button onclick=\"let left = 40; const tick = setInterval(() => "
               "{ out.textContent = left; if (!--left) clearInterval(tick); }, 50)\">Busy</button>"),
@@ -1142,10 +1147,10 @@ class Recorded(http.server.BaseHTTPRequestHandler):
 
 def recorder_live(profile, state):
     """The page field of an action step's line: a click that fetches and renders, a navigation with a cross-site frame,
-    a ticker whose recording a read-only step does not end, a new tab, a dialog; the lines in order; and a page that
-    sees no Runtime.enable with the recorder on its tab. And the wait after each action step: until the page has
-    settled, a request given up, the cap, a link's navigation and an includeSnapshot taken after it, with
-    settle.NO_RESPONSE and settle.CAP cut to a second or so."""
+    a ticker whose recording a read-only step does not end, a new tab, a dialog, a scroll-driven animation; the lines in
+    order; and a page that sees no Runtime.enable with the recorder on its tab. And the wait after each action step:
+    until the page has settled, a request given up, the cap, a link's navigation and an includeSnapshot taken after it,
+    with settle.NO_RESPONSE and settle.CAP cut to a second or so."""
     if _cannot_run("recorder"):
         return
     workdir = tempfile.mkdtemp(prefix="browser-recorder-")
@@ -1190,6 +1195,7 @@ def recorder_live(profile, state):
         linked = queue({"tool": "navigate_page", "url": base + "/link"}, {"tool": "click", "name": "Go"})
         loaded = queue({"tool": "navigate_page", "url": base + "/fetch"},
                        {"tool": "click", "name": "Load", "includeSnapshot": True})
+        grown = queue({"tool": "navigate_page", "url": base + "/scrolled"}, {"tool": "click", "name": "Grow"})
         call(httpd, "tab_close", session=session, tabs=[tab] + popped)  # stops the recorder, which writes what it holds
         lines = [line for line in logged(root, mine) if line.get("tab") == tab]
         step = {(line["call"], line["step"]): line for line in lines if line["event"] == "step"}
@@ -1262,6 +1268,12 @@ def recorder_live(profile, state):
         check("an includeSnapshot's snapshot is taken once the page has settled: it shows the items the click added",
               re.search(r'StaticText "a"|"a b c d e"|StaticText "e"', loaded[0].partition(steps.SNAPSHOT)[2]) is not None,
               loaded[0])
+        scrolled = step[11, 2]["page"]
+        check("a scroll-driven animation, whose duration is a percentage, has no duration, and the wait still settles",
+              [row[3] for row in scrolled.get("animations", [])] == ["animation"]
+              and [row[5] for row in scrolled["animations"]] == [None]
+              and scrolled.get("wait", {}).get("by") == "quiet" and "could not wait" not in grown[0],
+              repr((scrolled, grown[0])))
 
         order = {}
         for line in lines:
@@ -1271,7 +1283,7 @@ def recorder_live(profile, state):
                         4: ["asked", 1, 2, "answered"], 5: ["asked", 1, 2, 3, "answered"],
                         6: ["asked", 1, 2, 3, "answered"], 7: ["asked", 1, 2, "answered"],
                         8: ["asked", 1, 2, "answered"], 9: ["asked", 1, 2, "answered"],
-                        10: ["asked", 1, 2, "answered"]}, repr(order))
+                        10: ["asked", 1, 2, "answered"], 11: ["asked", 1, 2, "answered"]}, repr(order))
         check("the page sees no Runtime.enable with the recorder on its tab: its console calls are not serialized",
               returned(probed[0]) == 0, probed[0][-300:])
     finally:

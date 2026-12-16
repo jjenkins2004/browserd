@@ -82,13 +82,13 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   from when the recorder heard them, later by however long it was busy.
 - **The wait is design1.ts's rule, its numbers as written; only how it hears differs.** Elements are told apart by
   `world.js`'s id, not design1.ts's tag, id and class; a batch of changes is one document's changes in one ms, not one
-  MutationObserver call; open shadow roots count. Whether the step acted in a frame is read from the focus once it
-  acted (`recorder.FRAMED`). Watching starts as the step begins, browserd's own work before the action included (a
-  name's search, a fill's read). Repeated urls are told apart by `hash()`, the url not kept. Navigations, dialogs,
-  tabs and downloads are timed as the recorder hears them, and an animation from `animationstart` or
-  `transitionrun` (`Settling.animated` says how its end is reckoned), not from CDP's `Animation` domain; a
-  pseudo-element's animation has no timing, so none is waited for. The rule may end the wait only at a time every
-  frame has been read past, so a step returns a read or two after the rule's end, and a page too busy to answer reads
-  waits to the cap.
+  MutationObserver call; open shadow roots count. Whether the step acted in a frame is read from the focus once it acted
+  (`recorder.FRAMED`). Watching starts as the step begins, browserd's own work before the action included (a name's
+  search, a fill's read). Repeated urls are told apart by `hash()`, the url not kept. Navigations, dialogs, tabs and
+  downloads are timed as the recorder hears them, and an animation from `animationstart` or `transitionrun`
+  (`Settling.animated` says how its end is reckoned), not from CDP's `Animation` domain; a pseudo-element's animation
+  has no timing, and a scroll-driven one no duration (design1.ts takes its percentage as ms), so neither is waited for.
+  The rule may end the wait only at a time every frame has been read past, so a step returns a read or two after the
+  rule's end, and a page too busy to answer reads waits to the cap.
 - **The ring holds `RING` changes per document** (32768 in the main frame, 4096 in others) between reads; past it the
   oldest go and a note says from when changes are complete.
