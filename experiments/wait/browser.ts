@@ -112,6 +112,9 @@ export class Chrome {
       await Promise.race([exited, new Promise((r) => setTimeout(r, 3000))]);
       if (this.proc.exitCode === null) this.proc.kill('SIGKILL');
     }
+    // Helper processes Chrome starts (its crashpad handler, Google's updater) can inherit its stderr and outlive it;
+    // while one holds the pipe open, Node never exits.
+    this.proc.stderr!.destroy();
     rmSync(this.dir, { recursive: true, force: true });
   }
 }
