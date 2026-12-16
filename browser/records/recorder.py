@@ -99,6 +99,9 @@ class Recorder(threading.Thread):
         self._next_read = 0.0  # when the frames' worlds are read next
         self._settling = None  # the open recording's settle.Settling
         self._waiting = None  # (Recording, cancelled, Future) while its step waits for the page to settle
+        # hash() of the main frame's url, query and fragment included, so no url is kept (README.md, "No page data"): as
+        # last heard, and as the open recording's step began
+        self._url_heard = self._url_before = None
         # When the last read while a step waits, that no frame was too late for, began: what came before it has all been
         # heard.
         self._covered = 0.0
@@ -117,8 +120,8 @@ class Recorder(threading.Thread):
 
     def settle(self, recording, acted, cancelled=None):
         """Wait until the page has settled from an action step, as settle.Settling judges, and return (its
-        settle.Settled, url): url is the main frame's url when the wait saw it navigate, for the step's reply, and kept
-        nowhere. A recorder that has stopped answers at once, with by "end".
+        settle.Settled, url): url is the main frame's url once the wait ends, when it has changed since the step began,
+        for the step's reply, and kept nowhere. A recorder that has stopped answers at once, with by "end".
 
         Args:
             recording (Recording): the step's, from open.
@@ -201,6 +204,8 @@ class Recorder(threading.Thread):
         ad = frame.get("adFrameStatus", {}).get("adFrameType")
         known.ad = ad if ad and ad != "none" else None
         known.session, known.gone = session, False
+        if frame["id"] == self._target:
+            self._url_heard = hash(frame.get("url", "") + frame.get("urlFragment", ""))
 
     def _frame(self, frame_id):
         known = self._frames.get(frame_id)
@@ -232,7 +237,7 @@ class Recorder(threading.Thread):
             self._read_to.clear()
             self._frames = {key: frame for key, frame in self._frames.items() if not frame.gone}
             self._contexts = {key: context for key, context in self._contexts.items() if key in self._frames}
-        self._open, self._popups = recording, {}
+        self._open, self._popups, self._url_before = recording, {}, self._url_heard
         self._settling = settle.Settling(recording.began * 1000)
         if self._attached is None:
             recording.notes.append("the recorder never heard the tab")
@@ -304,9 +309,9 @@ class Recorder(threading.Thread):
         if self._why is not None:  # the thread is ending
             waited.set_result((settle.Settled("end", None, self._why), None))
             return
-        settling = typing.cast(settle.Settling, self._settling)
-        settling.start(acted * 1000, self._framed())
+        # Waiting first, so _end answers the step should the connection go meanwhile.
         self._waiting, self._covered, self._next_read = (recording, cancelled, waited), 0.0, 0.0
+        typing.cast(settle.Settling, self._settling).start(acted * 1000, self._framed())
 
     def _framed(self):
         """Whether the focus is in a frame (FRAMED), read in the main frame's world; not when the frame cannot be
@@ -334,10 +339,11 @@ class Recorder(threading.Thread):
             self._settled(verdict)
 
     def _settled(self, verdict):
-        """Give the waiting step its verdict, and its recording too, with the main frame's url if it navigated."""
+        """Give the waiting step its verdict, and its recording too, with the main frame's url if it changed since the
+        step began."""
         recording, _, waited = typing.cast(tuple, self._waiting)
         url = None
-        if verdict.navigated:  # a connection lost here leaves the wait to _end
+        if self._url_heard != self._url_before:  # a connection lost here leaves the wait to _end
             try:
                 url = self._browser.call("Target.getTargetInfo", wait=READ_WAIT, targetId=self._target)[
                     "targetInfo"].get("url")
@@ -620,6 +626,8 @@ class Recorder(threading.Thread):
 
     def _moved(self, params, session):  # Page.navigatedWithinDocument
         self._stepped(params["frameId"], "samedoc")
+        if params["frameId"] == self._target:
+            self._url_heard = hash(params["url"])
         self._frame(params["frameId"]).url = cut(params["url"])
         if self._open is not None:
             navigation = Navigation(params["frameId"], cut(params["url"]), params.get("navigationType") or "other")

@@ -15,7 +15,7 @@ from unittest import mock
 from browser import system
 from browser.chrome import cdp
 from browser.dashboard import page
-from browser.records import record
+from browser.records import record, recording, settle
 from browser.steps import checked, dialogs, hit, pointer, runs, screenshot, steps
 from browser.tabs import devtools
 from browser.tabs.worker import Workers
@@ -71,7 +71,6 @@ class Blocked:
         raise cdp.CdpError("# Open dialog\nalert: Heads up.\nCall handle_dialog to handle it before continuing.")
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
 def queue_offline():
     """The queue's own work against a stand-in chrome-devtools-mcp: what steps.load and steps.check refuse and rewrite,
     the steps' description, views, the report and its stops, fills, a type_text's tabs, dialogs a step meets, and
@@ -838,7 +837,6 @@ class FakeDialogs:
         pass
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
 def dialogs_offline():
     """dialogs.Answerer against a stand-in connection, and steps.run handing it a handle_dialog step."""
     connection = FakeDialogs(opens=3)
@@ -1104,7 +1102,6 @@ class Widget:
         return found if function.startswith("(...els)") else found[0]
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
 def checked_offline():
     """checked's pick, expect, type and wait, and the fills a queue judges itself, against a Widget;
     live.checked_live has what only Chrome can say."""
@@ -1679,7 +1676,6 @@ class Named(FakeDevtools):
         return steps.SNAPSHOT + "\n" + (self.snapshots.pop(0) if self.snapshots[1:] else self.snapshots[0])
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
 def names_offline():
     """A step given name, not uid: what check takes and refuses, how hit.fit ranks a name, and the control a queue then
     acts on, waits for, or will not guess between."""
@@ -1900,7 +1896,73 @@ def names_offline():
         shutil.rmtree(workdir, ignore_errors=True)
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
+class Waits:
+    """Stands in for records.recorder.Recorder: each settle answers with the next (verdict, url) given, and keeps the
+    recording it waited on."""
+
+    def __init__(self, *answers):
+        self.answers, self.settled = list(answers), []
+
+    def open(self, began):
+        return recording.Recording(began)
+
+    def settle(self, made, acted, cancelled=None):
+        self.settled.append(made)
+        return self.answers.pop(0)
+
+    def ended(self, made, at):
+        pass
+
+
+def wait_offline():
+    """The wait after each action step, against a stand-in recorder: which steps wait, the report's line for what the
+    wait saw, the navigation it saw, and an includeSnapshot's snapshot taken after it."""
+    workdir = tempfile.mkdtemp(prefix="browser-wait-")
+    try:
+        called = recorded(workdir)
+        clicked = ([{"type": "text", "text": "Successfully clicked on the element"}], False)
+        shot = ([{"type": "text", "text": '## Latest page snapshot\nuid=2_0 RootWebArea "Next"'}], False)
+        busy = settle.Settled("quiet", 1.0, "1 requests given up, new tab", given=1, tab=True)
+        waits, fake = Waits((busy, "https://shop.example/next")), FakeDevtools([clicked, shot, shot])
+        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True},
+                                             {"tool": "take_snapshot"}], called, recorder=waits)["content"])
+        check("an action step waits once it has acted, and a step that only reads does not",
+              len(waits.settled) == 1 and fake.calls[0] == ("click", {"uid": "1_1", "pageId": 7}), repr(fake.calls))
+        check("its includeSnapshot's snapshot is taken after the wait",
+              fake.calls[1] == ("take_snapshot", {"pageId": 7}) and 'RootWebArea "Next"' in report, report)
+        check("a navigation the wait saw is named as chrome-devtools-mcp names one, before the snapshot",
+              "Successfully clicked on the element\nPage navigated to https://shop.example/next.\n" in report, report)
+        check("and the report says what the wait gave up on and that the page opened a tab",
+              "\n--- after this step: the wait gave up on 1 request with no response after 5s; the page opened a new tab"
+              in report, report)
+
+        verdicts = [settle.Settled("cap", 1.0, "2 requests open"), settle.Settled("dialog", 1.0, "dialog"),
+                    settle.Settled("quiet", 1.0, "quiet"), settle.Settled("end", None, "the recorder lost the tab: gone")]
+        waits = Waits(*[(verdict, None) for verdict in verdicts])
+        report = text_of(steps.run(FakeDevtools([clicked] * 4), 7, [{"tool": "click", "uid": "1_%d" % at}
+                                                                    for at in range(4)], called, recorder=waits)["content"])
+        check("a wait cut short at its cap, a dialog, and a wait never run each have a line, a quiet page none",
+              "\n--- browserd stopped waiting 10s after this step, with the page still busy (2 requests open)\n" in report
+              and "\n--- after this step: a dialog opened; answer it with a handle_dialog step\n" in report
+              and report.count("\n--- after this step") == 1 and report.endswith(
+                  "\n--- browserd could not wait for the page to settle after this step (the recorder lost the tab: "
+                  "gone)"), report)
+
+        fake = FakeDevtools([clicked])
+        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True}], called,
+                                   recorder=Waits((settle.Settled("dialog", 1.0, "dialog"), None)))["content"])
+        check("no snapshot is taken after a wait a dialog ended, as chrome-devtools-mcp would refuse it",
+              [tool for tool, _ in fake.calls] == ["click"] and "--- 1 click ok" in report
+              and "a dialog opened" in report, report)
+        unclicked = ([{"type": "text", "text": "Error: Element uid 1_1 not found"}], True)
+        report = text_of(steps.run(FakeDevtools([unclicked]), 7, [{"tool": "click", "uid": "1_1"}], called,
+                                   recorder=Waits((settle.Settled("cap", 1.0, "2 requests open"), None)))["content"])
+        check("a failed step has no line from its wait", "click FAILED" in report and "stopped waiting" not in report,
+              report)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
 def limits_offline():
     """What a queue refuses or stops for: its run cancelled, a fill that would do harm, a chrome-devtools-mcp timeout too
     long."""

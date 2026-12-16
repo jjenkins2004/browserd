@@ -355,11 +355,11 @@ a sheet's rows, tab-separated, one per line: click the cell they start at first.
 characters or more. pick for a dropdown you type into (react-select, an autocomplete). paste for text an editor
 changes as it is typed (Slides curls quotes, a code editor closes brackets): click into the editor and select what it
 replaces (__KEY__+A) first, or give a text box's uid; never set an editor's text with evaluate_script. fill, click and the
-other steps report success once they act, not once the page takes it: use expect after one whose result matters (pick,
-type, wait and a paste given a uid read the page back themselves). wait for a page still at work, like a resume parser
-after an upload: uid and value for a field it fills (passing at once if the field holds it already), or gone with its
-status text; never a setTimeout in evaluate_script. navigate_page leaves a page even when the page asks to confirm
-leaving (unsaved changes); give it handleBeforeUnload "dismiss" to stay.
+other steps that act wait until the page has settled from them, up to 10s, but do not check what the page did: use
+expect after one whose result matters (pick, type, wait and a paste given a uid read the page back themselves). wait
+for a page still at work, like a resume parser after an upload: uid and value for a field it fills (passing at once if
+the field holds it already), or gone with its status text; never a setTimeout in evaluate_script. navigate_page leaves
+a page even when the page asks to confirm leaving (unsaved changes); give it handleBeforeUnload "dismiss" to stay.
 
 Names: click, fill, hover and upload_file take name instead of uid, a few words of the element's name as a view or the
 screenshot shows it (name: "Table", name: "Width"). The step acts on a control whose name carries them, or else a

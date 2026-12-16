@@ -28,12 +28,11 @@ class Settled:
     (queue_cancel) or end (the recorder stopped). acted is when the step's action ended and end when the rule ended the
     wait, both None when it never ran; saw says what it saw then, in design1.ts's words, or with by end why the recorder
     stopped; given counts the requests it gave up, after NO_RESPONSE without a response; tab says whether the page
-    opened a tab; navigated whether the main frame went to a new document or url; framed whether the step was taken to
-    act in a frame."""
+    opened a tab; framed whether the step was taken to act in a frame."""
 
-    def __init__(self, by, end, saw, acted=None, framed=False, given=0, tab=False, navigated=False):
+    def __init__(self, by, end, saw, acted=None, framed=False, given=0, tab=False):
         self.by, self.end, self.saw, self.acted, self.framed = by, end, saw, acted, framed
-        self.given, self.tab, self.navigated = given, tab, navigated
+        self.given, self.tab = given, tab
 
 
 class _Hop:
@@ -207,8 +206,7 @@ class Settling:
 
     def _verdict(self, by, end, requests, navigations):
         saw, given, tab = self._report(end, requests, navigations)
-        navigated = any(phase in ("committed", "samedoc") for _, phase, _ in self._navigations)
-        return Settled(by, end, "dialog" if by == "dialog" else saw, self.acted, self.framed, given, tab, navigated)
+        return Settled(by, end, "dialog" if by == "dialog" else saw, self.acted, self.framed, given, tab)
 
     def _counted(self):
         """The hops the wait counts: of a counted type, from the main frame unless the step acted in a frame, and not a

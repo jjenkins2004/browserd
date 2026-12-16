@@ -20,7 +20,7 @@ import zlib
 
 from browser import server, system
 from browser.chrome import cdp, chromes, downloads, opens
-from browser.records import record, recorder
+from browser.records import record, recorder, settle
 from browser.steps import checked, pointer, screenshot, steps
 from browser.steps.runs import Runs
 from browser.tabs import devtools
@@ -1044,12 +1044,32 @@ RECORDED = {
     "/popup": "<title>popup</title>",
     "/dialog": "<title>dialog</title><button onclick=\"alert('hi')\">Alert</button>",
     "/probe": PROBE,
+    "/slow": "<title>slow</title><button onclick=\"fetch('/hang')\">Hang</button>",
+    "/streaming": "<title>streaming</title><button onclick=\"fetch('/stream')\">Stream</button>",
+    "/link": "<title>link</title><a href='/frame'>Go</a>",
 }
+HELD = 3.0  # seconds /hang holds its answer, and /stream sends a chunk each 0.1s for
 
 
 class Recorded(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        path = urllib.parse.urlsplit(self.path).path
+        try:
+            self._answer(urllib.parse.urlsplit(self.path).path)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the page went on before /hang or /stream answered
+
+    def _answer(self, path):
+        if path == "/hang":
+            time.sleep(HELD)
+        if path == "/stream":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            for _ in range(int(HELD * 10)):
+                self.wfile.write(b"x" * 100)
+                self.wfile.flush()
+                time.sleep(0.1)
+            return
         body = RECORDED.get(path, "").replace("PORT", self.headers.get("Host", "").rpartition(":")[2]).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json" if path == "/data" else "text/html")
@@ -1064,7 +1084,9 @@ class Recorded(http.server.BaseHTTPRequestHandler):
 def recorder_live(profile, state):
     """The page field of an action step's line: a click that fetches and renders, a navigation with a cross-site frame,
     a ticker whose recording a read-only step does not end, a new tab, a dialog; the lines in order; and a page that
-    sees no Runtime.enable with the recorder on its tab."""
+    sees no Runtime.enable with the recorder on its tab. And the wait after each action step: until the page has
+    settled, a request given up, the cap, a link's navigation and an includeSnapshot taken after it, with
+    settle.NO_RESPONSE and settle.CAP cut to a second or so."""
     if _cannot_run("recorder"):
         return
     workdir = tempfile.mkdtemp(prefix="browser-recorder-")
@@ -1072,6 +1094,8 @@ def recorder_live(profile, state):
     threading.Thread(target=pages.serve_forever, args=(SERVE_POLL,), daemon=True).start()
     base = "http://127.0.0.1:%d" % pages.server_address[1]
     after, recorder.AFTER = recorder.AFTER, 1.0
+    no_response, cap = settle.NO_RESPONSE, settle.CAP
+    settle.NO_RESPONSE, settle.CAP = 1000, 1500
     devtools = Devtools(os.path.join(workdir, "tools.log"))
     try:
         allowed = steps.chrome_tools(devtools)
@@ -1102,6 +1126,11 @@ def recorder_live(profile, state):
               {"tool": "handle_dialog", "action": "accept"})
         probed = queue({"tool": "navigate_page", "url": base + "/probe"}, {"tool": "click", "name": "Count"},
                        {"tool": "evaluate_script", "function": LOGGED})
+        hung = queue({"tool": "navigate_page", "url": base + "/slow"}, {"tool": "click", "name": "Hang"})
+        streamed = queue({"tool": "navigate_page", "url": base + "/streaming"}, {"tool": "click", "name": "Stream"})
+        linked = queue({"tool": "navigate_page", "url": base + "/link"}, {"tool": "click", "name": "Go"})
+        loaded = queue({"tool": "navigate_page", "url": base + "/fetch"},
+                       {"tool": "click", "name": "Load", "includeSnapshot": True})
         call(httpd, "tab_close", session=session, tabs=[tab] + popped)  # stops the recorder, which writes what it holds
         lines = [line for line in logged(root, mine) if line.get("tab") == tab]
         step = {(line["call"], line["step"]): line for line in lines if line["event"] == "step"}
@@ -1120,12 +1149,19 @@ def recorder_live(profile, state):
               and columns.get("elements", [])[:3] == ["id", "tag", "how"], repr(clicked))
         check("its recording ran AFTER past the step's end, and its line is a few KB",
               clicked["by"] == "time" and len(json.dumps(clicked)) < 4000, repr(len(json.dumps(clicked))))
+        waited = clicked.get("wait", {})
+        transition = clicked.get("animations", [[0] * 6])[0]
+        check("the click waited until the page settled: past the reply, the items it then added, and the transition",
+              waited.get("by") == "quiet" and fetched and waited["end"] >= fetched[0][7] + 100
+              and waited["end"] >= transition[4] + transition[5] and step[1, 1]["took"] * 1000 >= waited["end"],
+              repr((waited, step[1, 1]["took"])))
 
         navigated = step[2, 1]["page"]
         main = [each for each in navigated.get("navigations", []) if each["frame"] == 0]
         framed = [each for each in navigated.get("frames", []) if each.get("cross")]
-        built = [row for group in navigated.get("changes", []) if group["frame"] == 0 for row in group["elements"]
-                 if row[1] == "html"]
+        # A document the wait read before it changed has a group with no elements.
+        built = [row for group in navigated.get("changes", []) if group["frame"] == 0
+                 for row in group.get("elements", []) if row[1] == "html"]
         check("a navigation's line holds its times in order, its status, its requests and its cross-site frame",
               len(main) == 1 and main[0]["url"] == "127.0.0.1:%d/nav" % port and main[0]["status"] == 200
               and main[0]["start"] <= main[0]["commit"] <= main[0]["dom"] <= main[0]["load"]
@@ -1149,6 +1185,24 @@ def recorder_live(profile, state):
         check("a click that opens a dialog names it, and when it opened and closed",
               [each["type"] for each in dialogs] == ["alert"] and 0 <= dialogs[0]["opened"] <= dialogs[0]["closed"],
               repr(step[5, 2]["page"]))
+        check("a new tab and a dialog are reported after the wait, which a dialog ends",
+              "\n--- after this step: the page opened a new tab" in step[4, 2]["reply"]
+              and step[5, 2]["page"].get("wait", {}).get("by") == "dialog", repr((step[4, 2], step[5, 2])))
+        check("a request with no response is given up once NO_RESPONSE has passed, and the report says so",
+              step[7, 2]["page"].get("wait", {}).get("saw") == "1 requests given up"
+              and "\n--- after this step: the wait gave up on 1 request with no response after 1s" in hung[0]
+              and step[7, 2]["took"] < HELD, repr((step[7, 2], hung[0])))
+        check("a page still busy at the cap stops the wait there, and the report says what held it",
+              step[8, 2]["page"].get("wait", {}).get("by") == "cap"
+              and "\n--- browserd stopped waiting 1s after this step, with the page still busy (1 requests open)"
+              in streamed[0]
+              and step[8, 2]["took"] < HELD, repr((step[8, 2], streamed[0])))
+        check("a link's click waits for the next page, which the report names",
+              "Page navigated to %s/frame." % base in linked[0]
+              and step[9, 2]["page"].get("wait", {}).get("by") == "quiet", repr((step[9, 2], linked[0])))
+        check("an includeSnapshot's snapshot is taken once the page has settled: it shows the items the click added",
+              re.search(r'StaticText "a"|"a b c d e"|StaticText "e"', loaded[0].partition(steps.SNAPSHOT)[2]) is not None,
+              loaded[0])
 
         order = {}
         for line in lines:
@@ -1156,11 +1210,14 @@ def recorder_live(profile, state):
         check("each call's lines stay in order though its step lines wait for their recordings",
               order == {1: ["asked", 1, "answered"], 2: ["asked", 1, "answered"], 3: ["asked", 1, 2, 3, "answered"],
                         4: ["asked", 1, 2, "answered"], 5: ["asked", 1, 2, 3, "answered"],
-                        6: ["asked", 1, 2, 3, "answered"]}, repr(order))
+                        6: ["asked", 1, 2, 3, "answered"], 7: ["asked", 1, 2, "answered"],
+                        8: ["asked", 1, 2, "answered"], 9: ["asked", 1, 2, "answered"],
+                        10: ["asked", 1, 2, "answered"]}, repr(order))
         check("the page sees no Runtime.enable with the recorder on its tab: its console calls are not serialized",
               returned(probed[0]) == 0, probed[0][-300:])
     finally:
         recorder.AFTER = after
+        settle.NO_RESPONSE, settle.CAP = no_response, cap
         workers.stop_all()
         httpd.shutdown()
         httpd.server_close()

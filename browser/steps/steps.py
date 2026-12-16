@@ -13,6 +13,7 @@ import urllib.parse
 from .. import system
 from ..chrome import cdp
 from . import checked, dialogs, hit, pointer, screenshot
+from ..records import settle
 from ..tabs.devtools import ROOTS_SPELLED, may_touch
 from ..tabs.worker import returned
 
@@ -75,9 +76,6 @@ NOT_INTERACTIVE_JS = """(el) => Promise.race([(async () => {
     || ['checkbox', 'radio', 'switch'].includes(el.getAttribute('role'));
   return {kind: ['x', 'y', 'width', 'height'].some((side) => before[side] !== after[side]) ? 'moving' : 'ready', fills};
 })(), new Promise((done) => setTimeout(() => done({kind: 'undrawn'}), %d))])""" % (UNDRAWN_WAIT * 1000)
-# Seconds between steps, so the page can react to one step before the next; none between two fills, since
-# chrome-devtools-mcp's fill waits for the page to settle.
-GAP = 0.1
 # ms a navigate_page that names no timeout gets, longer than a selected page's own (worker.py's select_page): a
 # navigation that runs out its timeout still reports ok, on a page half loaded.
 NAVIGATE_TIMEOUT = 30000
@@ -107,8 +105,8 @@ UNBLOCKED = {"handle_dialog", "list_console_messages", "get_console_message"}
 # Tools that answer a dialog themselves (dialogAction, handleBeforeUnload, handle_dialog), so no dialogs.Answerer
 # races them.
 OWN_DIALOGS = {"evaluate_script", "navigate_page", "handle_dialog"}
-# Steps that only read the page, as do those named list_ and get_ (READ_PREFIXES): every other step is recorded, and
-# its recording ends the one before.
+# Steps that only read the page, as do those named list_ and get_ (READ_PREFIXES): every other step is an action, which
+# is recorded, its recording ending the one before, and waits for the page to settle from it before the next step.
 READS = {"take_snapshot", "take_screenshot", "wait", "wait_for", "expect", "performance_analyze_insight"}
 READ_PREFIXES = ("list_", "get_")
 # chrome-devtools-mcp's note on which page it now selects, whose numbers mean nothing in a queue.
@@ -779,7 +777,9 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
             returned begins with what begin was last given, but for a STOPPED line put first: runs.Run._end gives the
             agent only the text past it. None when no run holds them, as in the checks.
         recorder (Recorder | None): the tab's records.recorder.Recorder, which records what the page does after each
-            step but those that only read it (READS), for its line; None writes each line with no record of the page.
+            step but those that only read it (READS), for its line, and waits after each such step until the page has
+            settled from it (Recorder.settle); includeSnapshot's snapshot is taken after that wait. None writes each
+            line with no record of the page, and no step waits.
     """
     report, images = [], []
     if restarted:
@@ -806,16 +806,33 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
                 if target and following and following["tool"] == "handle_dialog" and step["tool"] not in OWN_DIALOGS:
                     answerer = dialogs.Answerer(target, following, connect)
                     answerer.start_listening()
-                content, failed = _step(devtools, page_id, step, answerer, target, connect,
+                # The snapshot includeSnapshot asks for is taken after the wait, below.
+                sent = step if recording is None else {key: value for key, value in step.items()
+                                                       if key != "includeSnapshot"}
+                content, failed = _step(devtools, page_id, sent, answerer, target, connect,
                                         fills.read(number) if step["tool"] == "fill" else None)
+                waited, navigated_to = None, None
+                if recorder is not None and recording is not None:
+                    waited, navigated_to = recorder.settle(recording, time.time(),
+                                                           progress.cancelled if progress is not None else None)
+                    # chrome-devtools-mcp refuses a snapshot while a dialog is open.
+                    if step.get("includeSnapshot") and not failed and waited.by != "dialog":
+                        shot, failed = _step(devtools, page_id, {"tool": "take_snapshot"}, None, None, None)
+                        content = content + shot
                 if progress is not None:
                     progress.returned(number)
                 got = watcher.take(DOWNLOAD_WAIT) if watcher else []
                 if step["tool"] == "handle_dialog":
                     answerer = None
                 took = time.monotonic() - clock
-                text, navigated = _short_navigations(SELECTION_NOTE.sub("", _without_pages(_text(content))),
-                                                     None if step["tool"] == "navigate_page" else navigated)
+                text = SELECTION_NOTE.sub("", _without_pages(_text(content)))
+                head, snapshot, rest = text.partition(SNAPSHOT)
+                if navigated_to and not NAVIGATED.search(head):
+                    # chrome-devtools-mcp names a navigation only when the url had changed by the time its step
+                    # returned.
+                    parts = [head.rstrip("\n"), "Page navigated to %s." % navigated_to, snapshot + rest]
+                    text = "\n".join(part for part in parts if part)
+                text, navigated = _short_navigations(text, None if step["tool"] == "navigate_page" else navigated)
                 dialog = OPEN_DIALOG in text and DIALOG_BEFORE not in text
                 if failed and dialog and step["tool"] not in checked.STEPS and step["tool"] not in UNBLOCKED:
                     # The action opened a dialog, which blocks the page, so the action itself ran out its 5s timeout. A
@@ -838,7 +855,9 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
                 if stopped and step["tool"] not in pointer.STEPS and not screenshot.taken(step):
                     text = STOPPED_STEP  # pointer and viewport-screenshot steps never reach chrome-devtools-mcp
                 outcome = "stopped by queue_cancel" if stopped else "FAILED" if failed else "ok"
-                reply = [_capped(text, call.save)] + [_downloaded(download) for download in got]
+                said = _waited(waited, OPEN_DIALOG in text) if waited and not failed else None
+                reply = [_capped(text, call.save)] + ([said] if said else [])
+                reply += [_downloaded(download) for download in got]
                 report.append("--- %d %s %s %.1fs" % (number, step["tool"], outcome, took))
                 report.extend(reply)
                 call.step(number, step, began, took, outcome, "\n".join(reply), recording)
@@ -858,9 +877,6 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
                         report.append(_text(shot))
                         images.extend(item for item in shot if item.get("type") == "image")
                     break
-                # No GAP between two fills; GAP says why.
-                if number < len(steps) and (step["tool"], steps[number]["tool"]) != ("fill", "fill"):
-                    time.sleep(GAP)
         finally:
             if recorder is not None and recording is not None:  # its step raised
                 recorder.ended(recording, time.time())
@@ -870,6 +886,26 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
                 if answered is not None:
                     report.append("--- %s, though its handle_dialog step did not run" % answered)
     return {"content": [{"type": "text", "text": "\n".join(report)}] + images}
+
+
+def _waited(settled, dialog_shown):
+    """The report's line for what the wait after an action step (records.settle) saw that the agent needs, or None: a
+    request it gave up on, a dialog the reply does not show already, a tab the page opened, a wait cut short at its
+    cap or by the recorder's stop. A download has the watcher's own line (_downloaded)."""
+    if settled.by == "end":
+        return "--- browserd could not wait for the page to settle after this step (%s)" % settled.saw
+    if settled.by == "cap":
+        return "--- browserd stopped waiting %ds after this step, with the page still busy (%s)" % (
+            settle.CAP // 1000, settled.saw)
+    parts = []
+    if settled.given:
+        parts.append("the wait gave up on %d request%s with no response after %ds" % (
+            settled.given, "" if settled.given == 1 else "s", settle.NO_RESPONSE // 1000))
+    if settled.by == "dialog" and not dialog_shown:
+        parts.append("a dialog opened; answer it with a handle_dialog step")
+    if settled.tab:
+        parts.append("the page opened a new tab")
+    return "--- after this step: %s" % "; ".join(parts) if parts else None
 
 
 def _downloaded(download):
@@ -1095,7 +1131,7 @@ def _shown(text):
 
 class _Fills:
     """The reads a queue's runs of fill steps are judged by, each run's elements read in one call as its first step runs
-    (four text boxes in a row took 0.9s, against 1.8s with a read and a GAP per fill;
+    (four text boxes in a row took 0.9s, against 1.8s with a read and a 0.1s pause per fill;
     ../../experiments/findings/benchmark.md, "Fills read in one call (8b8695b, `fillrun-ff`)").
 
     The first step, and each after it that checked.FILL_JS reads as a box (a text-like input, a textarea or a

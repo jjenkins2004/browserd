@@ -358,8 +358,8 @@ def settle_offline():
     made.navigated("dcl", A + 400)
     made.finished("doc", A + 400)
     navigated = judged(made)
-    check("a main-frame navigation holds the wait until DOMContentLoaded, and the verdict says it navigated",
-          (navigated.end - A, navigated.navigated) == (450, True), repr(vars(navigated)))
+    check("a main-frame navigation holds the wait until DOMContentLoaded",
+          navigated.end - A == 450, repr(vars(navigated)))
 
     made = settling()
     made.sent("r1", "Fetch", True, False, "a", A + 10)
@@ -402,18 +402,22 @@ def settle_offline():
             if method == "Runtime.evaluate":
                 return {"result": {"value": {"token": "t", "next": 0, "events": [], "elements": {}, "names": [],
                                              "animations": [], "visibility": [], "complete": 0}}}
-            return {"executionContextId": 1, "bounds": {}, "targetInfo": {}}
+            return {"executionContextId": 1, "bounds": {}, "targetInfo": {"url": "https://a.example/now"}}
 
         def next_event(self, timeout):
             return None
 
-    def waiting(late):
-        """The wait of a step that acted 0.9s ago on a quiet page, once the recorder has read the frame once."""
+    def waiting(late, moved=None):
+        """The wait of a step that acted 0.9s ago on a quiet page at https://a.example/, once the recorder has read the
+        frame once; moved is the url the step moved the page to within its document."""
         made = recorder.Recorder("MAIN", None)
         made._browser, made._main, made._attached = Reads(late), "S", time.time() - 5
-        made._frame("MAIN").session, made._frame("OLD").session = "S", "GONE"
+        made._learn({"id": "MAIN", "url": "https://a.example/"}, "S")
+        made._frame("OLD").session = "GONE"
         step, answer = recording.Recording(time.time() - 1.0), concurrent.futures.Future()
         made._opened(step)
+        if moved:
+            made._moved({"frameId": "MAIN", "url": moved}, "S")
         made._start_settling(step, step.began + 0.1, None, answer)
         made._due(time.time())
         return answer
@@ -422,3 +426,6 @@ def settle_offline():
     check("the recorder ends a wait once every frame has been read past its end, or failed at once as one Chrome dropped "
           "does, but never on a frame too late to answer",
           quiet_page.done() and quiet_page.result()[0].by == "quiet" and not busy_page.done())
+    check("and gives the main frame's url, for the reply, only when it changed since the step began",
+          quiet_page.result()[1] is None and waiting(False, "https://a.example/").result()[1] is None
+          and waiting(False, "https://a.example/#next").result()[1] == "https://a.example/now")

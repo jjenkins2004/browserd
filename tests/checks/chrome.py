@@ -280,7 +280,6 @@ class FolderConnection:
         self.closed = True
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
 def downloads_offline():
     """downloads.Folder and downloads.Watcher against stand-in connections, and steps.run reporting what they took."""
     workdir = tempfile.mkdtemp(prefix="browser-downloads-")
