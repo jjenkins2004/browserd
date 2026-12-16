@@ -35,8 +35,8 @@ import browserd_call
 import paths
 import procs
 import transcripts
-from suites import (botwall, canvas, clicks, formfactory, haystack, mcpuniverse, miniwob, popups, slides, traps,
-                    webgames)
+from suites import (botwall, canvas, clicks, everyday, formfactory, haystack, mcpuniverse, miniwob, popups, slides,
+                    traps, webgames)
 
 sys.path.insert(0, str(paths.ROOT))  # the repo, for browserd's DevTools connection and records
 from browser.chrome import cdp  # noqa: E402
@@ -46,7 +46,7 @@ from browser.records.state import State  # noqa: E402
 
 SUITES = {"mcpuniverse": mcpuniverse, "webgames": webgames, "formfactory": formfactory, "botwall": botwall,
           "miniwob": miniwob, "clicks": clicks, "haystack": haystack, "canvas": canvas, "popups": popups,
-          "slides": slides, "traps": traps}
+          "slides": slides, "traps": traps, "everyday": everyday}
 
 
 def _browserd(port, profile):
@@ -80,6 +80,12 @@ ARMS = {
     "trap-on": _browserd(9250, "BenchA"),
     "trap-none": _browserd(9260, "BenchB"),
     "trap-guard": _browserd(9270, "BenchC"),
+    # Design 1's arms (../findings/wait-design1.md), run one after the other on the profile signed in to the test
+    # accounts: the main server, whose installed code is main before Design 1, and a worktree with it served by
+    # nextserver.py, whose own Testbed profile takes over the same Chrome folder once the main server's Chrome on it
+    # has quit.
+    "wait-old": _browserd(9230, "Testbed"),
+    "wait-new": _browserd(9250, "Testbed"),
     # The other three arms each drive the headed Chrome of a main-server browserd profile of their own ("chrome"):
     # playwright and devtools over DevTools at "{cdp}", which ready() fills in from browserd's records as a batch
     # starts, and claudechrome through the Claude extension signed in there.
@@ -340,7 +346,7 @@ def prepare(suite, task, arm, run_token):
             suite.prepare(task, endpoint, session, run_token)
         finally:
             close_sessions([session], arm["page"])
-    except (OSError, ValueError, RuntimeError) as exc:
+    except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
         return str(exc)
     return None
 

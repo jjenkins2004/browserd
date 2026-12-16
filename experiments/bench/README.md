@@ -24,6 +24,7 @@ The suites, each `--suite` of `run.py`:
 | `popups` | first-visit consent banners, welcome dialogs and look-alike buttons on 7 live sites (Forbes, HubSpot, Kayak, CNN, BBC, the Guardian, Sephora) | 7 | the popup seen, the press on the right button or the page's state after, and no press on its look-alike |
 | `slides` | edits to a new, blank Google Slides deck per run, on the `experiments` arm's profile signed in to Google | 6 | the deck's own pptx export, read in the run's tab after the run |
 | `traps` | clicks an agent never meant: a fake editor whose timed traps go up over its next target | 12 seeds | the page's own log of every trusted click and key |
+| `everyday` | real everyday tasks on live sites, some in the Testbed profile's test accounts, drawn by usage from the wait study's flows | 30 | a model blind to the arm, reading the task, the reply and the run's calls (`tools/judge.py`) |
 
 The last run of the other servers' arms (2026-10-06, `pub3`) was `mcpuniverse`, `formfactory`, `webgames` and
 `miniwob`. `botwall` has not been run in full.
@@ -60,10 +61,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                       (FormFactory's Flask app, 5055), mwserver.py (MiniWoB++, 4390), clickserver.py (4395),
                       hayserver.py (4396), trapserver.py (trapapp.html, 4397); sample.pdf, which setup.py copies to
                       the data folder's assets/
-      tools/          analyze.py (tool use by arm), paired.py (sign tests), cheats.py (WebGames runs whose calls read
-                      the source or name the password), represses.py (an experiment's presses read again off its
-                      transcripts, for a suite with a STATE), trapcheck.py (traps' scoring on synthetic logs; a real
-                      run's log against its layout history)
+      tools/          analyze.py (tool use by arm), paired.py (sign tests), judge.py (everyday's grader, run before
+                      report.py), cheats.py (WebGames runs whose calls read the source or name the password),
+                      represses.py (an experiment's presses read again off its transcripts, for a suite with a
+                      STATE), trapcheck.py (traps' scoring on synthetic logs; a real run's log against its layout
+                      history)
 
     <data folder>/    paths.DATA: ../../../browserd-bench beside the repo, or $BROWSERD_BENCH_DATA
       results/<exp>/  config.json, one <arm>/<task>-r<n>.jsonl transcript and .err per run (.part until its
@@ -79,12 +81,12 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 
 - **A suite** is a module of `suites/` giving `SYSTEM`, `MAX_TURNS`, `load()` ({task name: task}), `prompt(task, token)`
   and `score(task, answer, token)`, and optionally `check()`, which refuses to start while its site is down, and
-  `RECORDS`, the folder where each run leaves `<token>.*` files its score reads. On an arm with a `profile`, a suite may
-  also give `prepare(task, mcp_url, session, token)`, which sets its page up before the run in a browserd session of the
-  runner's own, and `collect(task, token, transcript, mcp_url)`, which reads what the run left on its tabs before the
-  runner closes its sessions, both through `browserd_call.py`. `token` (`run.token`) names one run, so a suite whose
-  scoring reads what the run did on a page (formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that
-  run's own record. `run.SUITES` lists them.
+  `RECORDS`, the folder of `<token>.*` files its score reads, left by each run or, for `everyday`, by `tools/judge.py`
+  after the batch. On an arm with a `profile`, a suite may also give `prepare(task, mcp_url, session, token)`, which
+  sets its page up before the run in a browserd session of the runner's own, and `collect(task, token, transcript,
+  mcp_url)`, which reads what the run left on its tabs before the runner closes its sessions, both through
+  `browserd_call.py`. `token` (`run.token`) names one run, so a suite whose scoring reads what the run did on a page
+  (formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that run's own record. `run.SUITES` lists them.
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) the
   page URL whose Close session the run's cleanup uses and the profile its runs use, or for an arm on a Chrome profile
   of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port `run.ready` reads
@@ -112,6 +114,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   - `trap-on`, `trap-none`, `trap-guard`: the text-check experiment's arms (`../findings/text-check.md`), worktrees of
     their own served by `nextserver.py` on 9250, 9260 and 9270.
   - `browserd`: the main server (9230) on profile research: the lineup's, and `canvas` and `popups`.
+  - `wait-old`, `wait-new`: Design 1's arms (`../findings/wait-design1.md`) for `everyday`, run one after the other
+    on the Testbed profile's Chrome folder: the main server, then a worktree with Design 1, given a Testbed profile by
+    `nextserver.py --profile Testbed` and served by `nextserver.py` on 9250 once the main server's Chrome on that
+    folder has quit.
 - **A run** is `run.run_one`: `claude -p` (PATH's, or `$BROWSERD_BENCH_CLAUDE`) with the arm's servers only
   (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), the suite's max turns, and its transcript
   streamed to `results/<exp>/<arm>/<task>-r<n>.part`, each line stamped `_t` (when it arrived), renamed `.jsonl` once
