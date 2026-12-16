@@ -1,7 +1,8 @@
 """Design 1, the wait after each action step, live: when the page has settled from the step, judged from what the tab's
 recorder heard since the step began. The rule is ../../experiments/wait/rules/design1.ts's, numbers and conditions as
-written there; README.md says where hearing it live differs from that file's replay of a recording. Nothing here talks
-to Chrome: recorder.Recorder feeds a Settling and asks it to judge.
+written there, but that it waits for a tab the page opens; README.md says where that and hearing it live differ from
+that file's replay of a recording. Nothing here talks to Chrome: recorder.Recorder feeds a Settling and asks it to
+judge.
 
 Times are ms since the epoch, as world.js's are.
 """
@@ -71,7 +72,7 @@ class Settling:
         self.framed = False
         self._hops = []  # every request sent since the step began, a redirect's hops each on its own, in the order sent
         self._current = {}  # the recorder's request id -> its latest hop, until it finished
-        self._navigations = []  # (time, phase, disposition) of the main frame's navigations, in the order heard
+        self._navigations = []  # (time, phase, disposition, main frame id) of the main frames' navigations, as heard
         # (time, in a cross-site frame, {(document, element): its kinds}), one document's changes in one ms each, until
         # judge takes them in
         self._batches = []
@@ -87,8 +88,9 @@ class Settling:
 
     def sent(self, request_id, kind, main, nav, key, at, redirect=False):
         """A request sent at at, or with redirect, a redirect's next hop: the hop before it ends there. kind is Chrome's
-        resource type, main whether the main frame sent it, nav whether it is a navigation's document request, and key
-        tells its url, query included, from any other's."""
+        resource type, main the id of the main frame that sent it (the tab's or a followed tab's) or None for another
+        frame, nav whether it is a navigation's document request, and key tells its url, query included, from any
+        other's."""
         if redirect and request_id in self._current:
             ended = self._current.pop(request_id)
             ended.response = ended.response if ended.response is not None else at
@@ -108,10 +110,11 @@ class Settling:
         if hop is not None:
             hop.done = at
 
-    def navigated(self, phase, at, disposition=None):
-        """A step of a main-frame navigation, heard at at: requested (with Chrome's disposition), started, committed,
-        samedoc (a move within the document), dcl (DOMContentLoaded) or stopped (it stopped loading)."""
-        self._navigations.append((at, phase, disposition))
+    def navigated(self, main, phase, at, disposition=None):
+        """A step of a navigation of the main frame whose id is main, heard at at: requested (with Chrome's
+        disposition), started, committed, samedoc (a move within the document), dcl (DOMContentLoaded) or stopped (it
+        stopped loading); for a followed tab, opened (the page opened it, and the wait follows it from at) or closed."""
+        self._navigations.append((at, phase, disposition, main))
 
     def changed(self, document, cross, events):
         """A read of one document's changes: world.js's flat [time, element, kind, ...] events, in the order made; cross
@@ -209,13 +212,13 @@ class Settling:
         return Settled(by, end, "dialog" if by == "dialog" else saw, self.acted, self.framed, given, tab)
 
     def _counted(self):
-        """The hops the wait counts: of a counted type, from the main frame unless the step acted in a frame, and not a
+        """The hops the wait counts: of a counted type, from a main frame unless the step acted in a frame, and not a
         repeat of a url requested since the step began (polling), but a navigation's."""
         seen, counted = set(), []
         for hop in sorted(self._hops, key=lambda hop: hop.start):
             repeat = hop.key in seen and not hop.nav
             seen.add(hop.key)
-            if not repeat and hop.kind in COUNTED and (hop.main or self.framed):
+            if not repeat and hop.kind in COUNTED and (hop.main is not None or self.framed):
                 counted.append(hop)
         return counted
 
@@ -243,23 +246,27 @@ class Settling:
 
     def _navigation_spans(self, requests):
         """(start, end) of each main-frame navigation begun since the step: from when the page asked for it (a form's
-        submit can start later) or Chrome began it, until DOMContentLoaded of the document it committed, or until it
-        stopped without committing; one whose document request has no response is given up with it."""
+        submit can start later), Chrome began it or the page opened its tab, until DOMContentLoaded of the document it
+        committed, or until it stopped without committing or its tab closed; one whose document request has no
+        response is given up with it."""
         spans = []
-        for at, phase, disposition in self._navigations:
-            if at < self.began or not (phase == "started" or (phase == "requested" and disposition == "currentTab")):
+        for at, phase, disposition, main in self._navigations:
+            if at < self.began or not (phase in ("started", "opened")
+                                       or (phase == "requested" and disposition == "currentTab")):
                 continue
-            commit = next((when for when, step, _ in self._navigations if step == "committed" and when >= at), None)
-            stop = next((when for when, step, _ in self._navigations if step == "stopped" and when >= at), None)
-            dom = None if commit is None else next(
-                (when for when, step, _ in self._navigations if step == "dcl" and when >= commit), None)
-            document = next((hop for hop in requests if hop.nav and hop.kind == "Document" and hop.start >= at - SKEW),
-                            None)
+            heard = [(when, step) for when, step, _, frame in self._navigations if frame == main and when >= at]
+            commit = next((when for when, step in heard if step == "committed"), None)
+            stop = next((when for when, step in heard if step == "stopped"), None)
+            closed = next((when for when, step in heard if step == "closed"), math.inf)
+            dom = None if commit is None else next((when for when, step in heard if step == "dcl" and when >= commit),
+                                                   None)
+            document = next((hop for hop in requests if hop.nav and hop.kind == "Document" and hop.main == main
+                             and hop.start >= at - SKEW), None)
             end = dom if dom is not None else stop if stop is not None and (commit is None or stop < commit) \
                 else math.inf
             if document is not None and not _responded(document):
                 end = min(end, document.start + NO_RESPONSE)
-            spans.append((at, end))
+            spans.append((at, min(end, closed)))
         return spans
 
     def _report(self, t, requests, navigations):

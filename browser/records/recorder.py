@@ -2,10 +2,11 @@
 the step's line in the session's log (record.Call.step holds the line until the step's Recording closes).
 
 A Recorder is one tab's thread. It follows the tab's frames (cross-site ones too, each on a session of its own),
-requests, navigations, dialogs, downloads and the tabs the page opens, and runs world.js in an isolated world of its own
-in every frame, whose ring of the page's changes it reads every READ_EVERY seconds while a recording is open, and as
-each closes. It also feeds each action step's settle.Settling, and while the step waits (settle), reads every
-SETTLE_READ_EVERY seconds and has it judge. README.md, "Agent Gotchas & Invariants", says what it never sends a page.
+requests, navigations, dialogs, downloads and the tabs the page opens, attaching to one opened before the step's wait
+ends until it ends, and runs world.js in an isolated world of its own in every frame, whose ring of the page's changes
+it reads every READ_EVERY seconds while a recording is open, and as each closes. It also feeds each action step's
+settle.Settling, and while the step waits (settle), reads every SETTLE_READ_EVERY seconds and has it judge. README.md,
+"Agent Gotchas & Invariants", says what it never sends a page.
 """
 
 import concurrent.futures
@@ -36,6 +37,10 @@ READ_EVERY = 0.25
 # recording is open, so a wait starts soon after its step acts: the wait's settle.QUIET needs a fresher view.
 SETTLE_READ_EVERY = 0.02
 READ_WAIT = 3.0  # seconds a frame has to answer a read, a frame's session its setup, and Chrome the window's state
+# Seconds an opened tab's document has to say whether it has loaded, and the least its setup is given. Chrome holds the
+# question while the document is being replaced (README.md, "A document cannot be read once its navigation has begun"),
+# and the next one's events then say when it loads.
+FOLLOW_WAIT = 0.25
 # Whether the focus is in a frame, which the wait takes as the step having acted in one: the main frame's focused
 # element, followed into open shadow roots, is a frame. Read in the recorder's world, which shares the page's DOM.
 FRAMED = ("(() => { let el = document.activeElement; "
@@ -90,6 +95,7 @@ class Recorder(threading.Thread):
         self._latest = {}  # frame id -> its newest new-document Navigation
         self._dialogs = {}  # session -> the dialog open on it
         self._popups = {}  # target id -> the open recording's entry of a tab the page opened
+        self._followed = {}  # target id -> the session of a tab the page opened that the open step's wait follows
         self._offset = None  # seconds since the epoch less Chrome's monotonic seconds
         self._exact = False  # _offset is a request's own, not a guess from when events were heard
         self._open = None  # the Recording open now
@@ -230,6 +236,7 @@ class Recorder(threading.Thread):
     def _opened(self, recording):
         if self._open is not None:
             self._close(self._open, recording.began, "step")
+        self._unfollow()
         recording.visibility = [entry for (frame, _), read in self._reads.items() if frame == self._target
                                 for entry in read["visibility"]]
         if not self._closing:  # no recording still needs them: the next reads start again from this one's step
@@ -351,6 +358,7 @@ class Recorder(threading.Thread):
                 pass  # the tab closed: the reply names no url
         self._waiting = None
         recording.settled = verdict
+        self._unfollow()
         waited.set_result((verdict, url))
 
     def _close(self, recording, until, by):
@@ -446,7 +454,8 @@ class Recorder(threading.Thread):
             self._read_to[frame_id] = (read["token"], read.pop("next"))
             if self._settling is not None:
                 document = (frame_id, read["token"])
-                self._settling.changed(document, session != self._main, read["events"])
+                own = session == self._main or session in self._followed.values()
+                self._settling.changed(document, not own, read["events"])
                 self._settling.animated(document, read["animations"])
             kept = self._reads.get((frame_id, read["token"]))
             if kept is None or read["token"] != known:
@@ -516,8 +525,10 @@ class Recorder(threading.Thread):
         nav = kind == "Document" and request_id == params.get("loaderId")  # a navigation's document request
         if self._settling is not None:
             # hash() tells the url, query included, from others without keeping it: README.md, "No page data".
-            self._settling.sent(request_id, kind, params.get("frameId") == self._target, nav, hash(asked["url"]),
-                                params["wallTime"] * 1000, bool(params.get("redirectResponse")))
+            frame_id = params.get("frameId")
+            main = frame_id if self._main_frame(frame_id) else None
+            self._settling.sent(request_id, kind, main, nav, hash(asked["url"]), params["wallTime"] * 1000,
+                                bool(params.get("redirectResponse")))
         known = self._requests.get(request_id)
         if known is not None and params.get("redirectResponse"):
             known.redirects += 1
@@ -595,10 +606,15 @@ class Recorder(threading.Thread):
         frame.gone = True
         self._latest.pop(params["frameId"], None)
 
+    def _main_frame(self, frame_id):
+        """Whether the wait watches frame_id as a main frame: the tab's, or a followed tab's (_follow_tab)."""
+        return frame_id == self._target or frame_id in self._followed
+
     def _stepped(self, frame_id, phase, disposition=None):
-        """Tell the open recording's Settling of a step of a main-frame navigation, heard now."""
-        if self._settling is not None and frame_id == self._target:
-            self._settling.navigated(phase, time.time() * 1000, disposition)
+        """Tell the open recording's Settling of a step of a navigation of the tab's main frame, or of a followed tab's,
+        heard now."""
+        if self._settling is not None and self._main_frame(frame_id):
+            self._settling.navigated(frame_id, phase, time.time() * 1000, disposition)
 
     def _requested(self, params, session):  # Page.frameRequestedNavigation
         self._stepped(params["frameId"], "requested", params.get("disposition"))
@@ -664,7 +680,11 @@ class Recorder(threading.Thread):
         dialog = self._dialogs[session] = {"type": params.get("type"), "opened": time.time(), "closed": None}
         if self._open is not None:
             self._open.dialogs.append(dialog)
-        if self._settling is not None:
+        opened = [target for target, each in self._followed.items() if each == session]
+        if opened:
+            # It blocks that tab's page, which may then never load, and is not the step's tab's to answer.
+            self._stepped(opened[0], "closed")
+        elif self._settling is not None:
             self._settling.dialog(dialog["opened"] * 1000)
 
     def _dialog_closed(self, params, session):  # Page.javascriptDialogClosed
@@ -681,7 +701,7 @@ class Recorder(threading.Thread):
 
     def _target_attached(self, params, session):  # Target.attachedToTarget
         if session is None or params.get("targetInfo", {}).get("type") != "iframe":
-            return  # the browser's own word on the recorder's attach to the tab
+            return  # the browser's own word on the recorder's attach to the tab or a tab it follows
         try:
             self._setup(params["sessionId"], READ_WAIT)
         except cdp.CdpError:
@@ -706,6 +726,56 @@ class Recorder(threading.Thread):
             self._open.tabs.append(entry)
         if self._settling is not None:
             self._settling.tab(time.time() * 1000)
+            if self._open is not None and self._open.settled is None:
+                self._follow_tab(info["targetId"])
+
+    def _follow_tab(self, target):
+        """Follow a tab the page opened before the step's wait ended, as one more main frame, until the wait ends: hear
+        its frames as the tab's (_setup), and tell the Settling it opened, and whether its document has already got past
+        DOMContentLoaded, as it may have before the recorder heard it."""
+        settling = typing.cast(settle.Settling, self._settling)
+        opened = time.time() * 1000
+        try:
+            session = self._browser.call("Target.attachToTarget", wait=READ_WAIT, targetId=target,
+                                         flatten=True)["sessionId"]
+        except cdp.CdpError:
+            return  # it closed before it could be heard, so nothing holds the wait
+        self._followed[target] = session
+        settling.navigated(target, "opened", opened)
+        # Chrome holds the setup until the tab's document commits (README.md, "Chrome holds a followed tab's setup until
+        # its first real document commits"), which the wait waits for anyway: so up to CAP after the step began, the
+        # earliest the wait's cap can come.
+        held = max(FOLLOW_WAIT, (settling.began + settle.CAP) / 1000 - time.time())
+        try:
+            self._setup(session, held)
+        except cdp.CdpError:
+            return  # the tab did not commit in time, and the cap ends the wait
+        try:
+            answer = self._browser.call("Runtime.evaluate", session, FOLLOW_WAIT, returnByValue=True,
+                                        expression="[location.href, document.readyState]",
+                                        contextId=self._world(target, session, FOLLOW_WAIT))
+        except cdp.CdpError:
+            self._contexts.pop(target, None)
+            return  # its first, empty document is being replaced
+        href, state = answer["result"]["value"]
+        if href != "about:blank" and state != "loading":
+            self._stepped(target, "committed")
+            self._stepped(target, "dcl")
+
+    def _unfollow(self):
+        """Stop following the tabs the page opened: the wait they held has ended."""
+        for target, session in self._followed.items():
+            # No event will end its navigations and requests now, so they go, lest later recordings take them as open.
+            dropped = {frame_id for frame_id, frame in self._frames.items() if frame.session == session}
+            for frame_id in dropped:
+                self._frames[frame_id].session = None
+                self._latest.pop(frame_id, None)
+            self._requests = {key: each for key, each in self._requests.items() if each.frame not in dropped}
+            try:
+                self._browser.call("Target.detachFromTarget", wait=READ_WAIT, sessionId=session)
+            except (cdp.CdpError, WebSocketError, OSError):
+                pass  # it closed, or the recorder's connection did as the recorder ends
+        self._followed = {}
 
     def _target_changed(self, params, session):  # Target.targetInfoChanged
         entry = self._popups.get(params["targetInfo"]["targetId"])
@@ -715,6 +785,8 @@ class Recorder(threading.Thread):
     def _target_destroyed(self, params, session):  # Target.targetDestroyed
         if params.get("targetId") == self._target:
             raise _Gone("the recorder lost the tab: it closed")
+        if params.get("targetId") in self._followed:
+            self._stepped(params["targetId"], "closed")
 
 
 HEARD = {

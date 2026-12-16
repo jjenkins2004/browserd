@@ -292,39 +292,39 @@ def settle_offline():
           (quiet.by, quiet.end - A, quiet.saw) == ("quiet", settle.QUIET, "quiet"), repr(vars(quiet)))
 
     made = settling()
-    made.sent("r1", "Fetch", True, False, "a", A + 10)
+    made.sent("r1", "Fetch", "MAIN", False, "a", A + 10)
     made.responded("r1", A + 200)
     made.finished("r1", A + 300)
-    made.sent("r2", "Image", True, False, "b", A + 20)
+    made.sent("r2", "Image", "MAIN", False, "b", A + 20)
     done = judged(made)
     check("a counted request holds the wait until it finishes, then QUIET more; an image counts for nothing",
           done.end - A == 300 + settle.QUIET, repr(vars(done)))
 
     made = settling()
-    made.sent("r1", "Fetch", True, False, "poll", A)
+    made.sent("r1", "Fetch", "MAIN", False, "poll", A)
     made.finished("r1", A + 100)
-    made.sent("r2", "Fetch", True, False, "poll", A + 120)
+    made.sent("r2", "Fetch", "MAIN", False, "poll", A + 120)
     made.finished("r2", A + 900)
     repeat = judged(made)
     check("a url requested again since the step began is a repeat, and counts for nothing",
           repeat.end - A == 150, repr(vars(repeat)))
 
     made = settling()
-    made.sent("r1", "XHR", True, False, "slow", A + 10)
+    made.sent("r1", "XHR", "MAIN", False, "slow", A + 10)
     given = judged(made)
     check("a request with no response after NO_RESPONSE is given up, and the verdict says so",
           (given.end - A, given.given, given.saw) == (10 + settle.NO_RESPONSE + settle.QUIET, 1, "1 requests given up"),
           repr(vars(given)))
 
     made = settling()
-    made.sent("r1", "Fetch", True, False, "stream", A + 10)
+    made.sent("r1", "Fetch", "MAIN", False, "stream", A + 10)
     made.responded("r1", A + 100)
     capped = judged(made)
     check("one answered but never finished holds the wait to its cap, which says what still held it",
           (capped.by, capped.end - A, capped.saw) == ("cap", settle.CAP, "1 requests open"), repr(vars(capped)))
 
     made = settling()
-    made.sent("r1", "Fetch", True, False, "a", A + 10)
+    made.sent("r1", "Fetch", "MAIN", False, "a", A + 10)
     made.start(A, False)
     check("the wait goes on while the reads have not reached the end, and stops at the cap all the same",
           made.judge(A + 30, A + 30) is None
@@ -345,28 +345,48 @@ def settle_offline():
 
     made = settling()
     made.changed(("FRAME", "t"), True, [A + 40, 7, recording.TEXT])
-    made.sent("r1", "Fetch", False, False, "a", A + 10)
+    made.sent("r1", "Fetch", None, False, "a", A + 10)
     made.finished("r1", A + 500)
     check("a cross-site frame's changes and a frame's requests count only when the step acted in a frame",
           judged(made).end - A == settle.QUIET and judged(made, framed=True).end - A == 550)
 
     made = settling()
-    made.navigated("started", A + 5)
-    made.sent("doc", "Document", True, True, "next", A + 8)
+    made.navigated("MAIN", "started", A + 5)
+    made.sent("doc", "Document", "MAIN", True, "next", A + 8)
     made.responded("doc", A + 90)
-    made.navigated("committed", A + 100)
-    made.navigated("dcl", A + 400)
+    made.navigated("MAIN", "committed", A + 100)
+    made.navigated("MAIN", "dcl", A + 400)
     made.finished("doc", A + 400)
     navigated = judged(made)
     check("a main-frame navigation holds the wait until DOMContentLoaded",
           navigated.end - A == 450, repr(vars(navigated)))
 
     made = settling()
-    made.sent("r1", "Fetch", True, False, "a", A + 10)
+    made.navigated("POP", "opened", A + 30)
+    made.navigated("MAIN", "committed", A + 100)
+    made.navigated("MAIN", "dcl", A + 120)
+    made.navigated("POP", "committed", A + 200)
+    made.navigated("POP", "dcl", A + 600)
+    made.sent("r1", "Fetch", "POP", False, "a", A + 610)
+    made.finished("r1", A + 900)
+    opened = judged(made)
+    check("a tab the page opened holds the wait until its own DOMContentLoaded, not the opener's, then its requests "
+          "count",
+          opened.end - A == 950, repr(vars(opened)))
+
+    made = settling()
+    made.navigated("POP", "opened", A + 30)
+    made.navigated("POP", "closed", A + 300)
+    closed = judged(made)
+    check("one that closes before its document loads holds the wait no longer", closed.end - A == 350,
+          repr(vars(closed)))
+
+    made = settling()
+    made.sent("r1", "Fetch", "MAIN", False, "a", A + 10)
     made.dialog(A + 200)
     made.tab(A + 30)
     dialog = judged(made)
-    check("a dialog ends the wait as it opens; a tab the page opened is only reported",
+    check("a dialog ends the wait as it opens, and the verdict says the page opened a tab",
           (dialog.by, dialog.end - A, dialog.tab) == ("dialog", 200, True), repr(vars(dialog)))
 
     made = settling()

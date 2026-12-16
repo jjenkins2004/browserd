@@ -394,8 +394,9 @@ class _Frames:
         return self._at[frame]
 
     def listed(self):
-        """Each frame named: its url, its parent's place (every frame but the main frame), cross when its site is not
-        the main frame's, ad when Chrome tagged it an ad (root or child), gone when it has been removed."""
+        """Each frame named: its url, its parent's place (every frame but the tab's main frame and a followed tab's),
+        cross when its site is not the main frame's, ad when Chrome tagged it an ad (root or child), gone when it has
+        been removed."""
         listed, top = [], self._site(self._order[0])
         at = 0
         while at < len(self._order):  # naming a parent adds it to the list

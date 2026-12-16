@@ -347,9 +347,9 @@ A step that loads a new page (navigate_page, a link or submit click) makes every
 take_snapshot, and use its uids in the next queue.
 
 Waiting is built in. After every step but those that only read (take_snapshot, take_screenshot, expect, wait,
-wait_for), browserd waits up to 10s for the page to settle from it: its requests, changes and animations. So add no
-wait after a click, a navigation or typing. It does not check that the step did what you meant: use expect or
-take_snapshot for that. If the page is still busy at 10s, the step's line says so.
+wait_for), browserd waits up to 10s for the page to settle from it: its requests, changes and animations, and the
+page of a tab it opens. So add no wait after a click, a navigation or typing. It does not check that the step did
+what you meant: use expect or take_snapshot for that. If the page is still busy at 10s, the step's line says so.
 
 Which to use. fill for a text box, for a native select (an option's exact text, which take_snapshot under the select's
 uid lists), and for a date or time field, on its own line, in its own form: a Date line as 1957-08-01, an InputTime
