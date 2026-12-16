@@ -82,6 +82,7 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 - **Text agents read repeats some of these numbers and lines.** `../tools.py`'s `QUEUE_HELP` and `STEPS_HELP` say
   10,000 characters (`VIEW_MOST`), 300 characters (`URL_MOST`), 5s (`dialogs.LATE`, `NAME_WAIT`), 1s (`NAME_STILL`),
   10s (`settle.CAP`)
-  and 100 characters (where chrome-devtools-mcp's `fill` sets a value by script), and describe the report's lines;
+  and 100 characters (where chrome-devtools-mcp's `fill` sets a value by script), name the steps that only read
+  (`READS`), and describe the report's lines;
   `../../tests/checks/steps.py` matches those lines word for word, and `queue_steps` acts on `LOST_PAGE`. Change them
   together.

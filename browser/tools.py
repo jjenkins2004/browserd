@@ -346,6 +346,11 @@ optional argument.
 A step that loads a new page (navigate_page, a link or submit click) makes every uid new: end the queue with
 take_snapshot, and use its uids in the next queue.
 
+Waiting is built in. After every step but those that only read (take_snapshot, take_screenshot, expect, wait,
+wait_for), browserd waits up to 10s for the page to settle from it: its requests, changes and animations. So add no
+wait after a click, a navigation or typing. It does not check that the step did what you meant: use expect or
+take_snapshot for that. If the page is still busy at 10s, the step's line says so.
+
 Which to use. fill for a text box, for a native select (an option's exact text, which take_snapshot under the select's
 uid lists), and for a date or time field, on its own line, in its own form: a Date line as 1957-08-01, an InputTime
 line as 14:30, a DateTime line as 1957-08-01T14:30 (a month's as 1957-08, a week's as 1957-W31). press_key acts where
@@ -354,12 +359,12 @@ in its text, moving to the next field or cell, and may add to text already there
 a sheet's rows, tab-separated, one per line: click the cell they start at first. type instead of fill for text of 100
 characters or more. pick for a dropdown you type into (react-select, an autocomplete). paste for text an editor
 changes as it is typed (Slides curls quotes, a code editor closes brackets): click into the editor and select what it
-replaces (__KEY__+A) first, or give a text box's uid; never set an editor's text with evaluate_script. fill, click and the
-other steps that act wait until the page has settled from them, up to 10s, but do not check what the page did: use
-expect after one whose result matters (pick, type, wait and a paste given a uid read the page back themselves). wait
-for a page still at work, like a resume parser after an upload: uid and value for a field it fills (passing at once if
-the field holds it already), or gone with its status text; never a setTimeout in evaluate_script. navigate_page leaves
-a page even when the page asks to confirm leaving (unsaved changes); give it handleBeforeUnload "dismiss" to stay.
+replaces (__KEY__+A) first, or give a text box's uid; never set an editor's text with evaluate_script. expect after a
+step whose result matters (pick, type, wait and a paste given a uid read the page back themselves). wait for a page
+still at work once settled, like a resume parser after an upload: uid and value for a field it fills (passing at once
+if the field holds it already), or gone with its status text; never a setTimeout in evaluate_script. navigate_page
+leaves a page even when the page asks to confirm leaving (unsaved changes); give it handleBeforeUnload "dismiss" to
+stay.
 
 Names: click, fill, hover and upload_file take name instead of uid, a few words of the element's name as a view or the
 screenshot shows it (name: "Table", name: "Width"). The step acts on a control whose name carries them, or else a

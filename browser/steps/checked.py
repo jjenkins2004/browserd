@@ -260,6 +260,9 @@ def _holds(read, value):
 def problem(step):
     """Why a checked step cannot run as written, or None. The queue asks this of each one before any step runs."""
     tool = step["tool"]
+    if tool == "wait" and "still" in step:
+        return ("wait takes no still: every step that acts already waits until the page has settled from it; give "
+                "gone, or uid and value, for work the page does after that")
     extra = set(step) - KEYS[tool]
     if extra:
         return "%s does not take %s" % (tool, ", ".join(sorted(extra)))
@@ -285,8 +288,8 @@ def _milliseconds(value):
 
 def _wait_problem(step):
     """Why a wait step cannot run as written, or None: it needs exactly one condition, each part well formed."""
-    if len([key for key in ("gone", "value", "still") if key in step]) != 1:
-        return "wait takes exactly one of gone, value (with uid) or still"
+    if ("gone" in step) == ("value" in step):
+        return "wait takes exactly one of gone or value (with uid)"
     if ("uid" in step) != ("value" in step):
         return "wait's uid and value go together: the field's uid, and what it should hold"
     for key in ("gone", "uid", "value"):
@@ -295,12 +298,9 @@ def _wait_problem(step):
     timeout = step.get("timeout", WAIT_TIMEOUT)
     if not _milliseconds(timeout):
         return "wait's timeout must be milliseconds above 0, up to %d" % WAIT_MOST
-    if "still" in step and not (_milliseconds(step["still"]) and step["still"] < timeout):
-        return "wait's still must be milliseconds above 0, and under its timeout (%g)" % timeout
-    for key in ("timeout", "still"):
-        if key in step and step[key] < 100:
-            return "wait's %s is ms, and %g ms is too short to be meant; for %g seconds give %g (most %d)" % (
-                key, step[key], step[key], step[key] * 1000, WAIT_MOST)
+    if timeout < 100:
+        return "wait's timeout is ms, and %g ms is too short to be meant; for %g seconds give %g (most %d)" % (
+            timeout, timeout, timeout * 1000, WAIT_MOST)
     return None
 
 
@@ -642,24 +642,21 @@ def _unfillable(found, uid, value):
 
 
 def wait(devtools, page_id, step):
-    """Wait until text is off the page, a field holds a value, or the page has stopped changing.
+    """Wait until text is off the page or a field holds a value.
 
-    gone and still read snapshots, one after another, not a script, so they see every frame and every field's value,
-    which a MutationObserver misses when a script sets .value. A page whose text changes more often than every still
-    ms (a clock, a carousel) never counts as still, and a change no snapshot carries (a CSS spinner) is no change.
+    gone reads snapshots, one after another, not a script, so it sees every frame and every field's value, which a
+    MutationObserver misses when a script sets .value.
 
     Args:
         devtools (Devtools): the tab's process.
         page_id (int): the tab's page id in it.
-        step (dict): {"tool": "wait", "gone": text | "uid": field uid, "value": what it should hold |
-            "still": ms the page must not change for, "timeout"?: ms}.
+        step (dict): {"tool": "wait", "gone": text | "uid": field uid, "value": what it should hold,
+            "timeout"?: ms}.
     """
     timeout = step.get("timeout", WAIT_TIMEOUT)
     if "value" in step:
         return _until_holds(devtools, page_id, step["uid"], step["value"], timeout / 1000)
-    if "gone" in step:
-        return _gone(devtools, page_id, step["gone"], timeout)
-    return _still(devtools, page_id, step["still"], timeout)
+    return _gone(devtools, page_id, step["gone"], timeout)
 
 
 def snapshots(devtools, page_id, seconds):
@@ -695,20 +692,10 @@ def _gone(devtools, page_id, text, timeout):
     raise CheckFailed("%s is still on the page after %gms" % (json.dumps(text), timeout))
 
 
-def _still(devtools, page_id, still, timeout):
-    last, changed = None, 0.0
-    for took, snapshot in snapshots(devtools, page_id, timeout / 1000):
-        if snapshot != last:
-            last, changed = snapshot, took
-        elif took - changed >= still / 1000:
-            return "the page has not changed for %gms, after %.1fs" % (still, took)
-    raise CheckFailed("the page did not stay unchanged for %gms within %gms" % (still, timeout))
-
-
 STEPS = {"pick": pick, "expect": expect, "type": type_, "paste": paste, "wait": wait}
 KEYS = {"pick": {"tool", "uid", "text", "search", "wait"}, "expect": {"tool", "uid", "value"},
         "type": {"tool", "uid", "text"}, "paste": {"tool", "text", "uid"},
-        "wait": {"tool", "gone", "uid", "value", "still", "timeout"}}
+        "wait": {"tool", "gone", "uid", "value", "timeout"}}
 
 
 def describe():
@@ -725,10 +712,11 @@ def describe():
         "  paste(text: string, uid?: string) - Paste text with " + PASTE_KEY + "+V, so an editor takes it as it is, with no quotes "
         "curled or brackets closed as typing gets (the page is handed the text; the clipboard is never written); "
         "with uid, over a text box's text, read back as type reads; without, where the focus is, read back by nothing",
-        "  wait(gone?: string, uid?: string, value?: string, still?: number, timeout?: number) - Wait for one "
-        "condition: until the text in gone, seen on the page within %gs, is off it, or the page has not changed for "
-        "still ms (both read from snapshots), or the field at uid holds value, read as expect reads; still and timeout "
-        "are ms, not seconds like pick's wait, and still must be under timeout (default %d, most %d)"
+        "  wait(gone?: string, uid?: string, value?: string, timeout?: number) - Only for something that finishes "
+        "after the page has settled, like a resume parser filling fields after an upload: until the text in gone, "
+        "seen on the page within %gs, is off it (read from snapshots), or the field at uid holds value, read as "
+        "expect reads. Never right after a step just to let the page load: that step already waited. timeout is ms, "
+        "not seconds like pick's wait (default %d, most %d)"
         % (APPEAR_WAIT, WAIT_TIMEOUT, WAIT_MOST),
     ])
 

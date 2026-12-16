@@ -172,13 +172,13 @@ def queue_offline():
                 ("an expect whose value is not a string", {"tool": "expect", "uid": "1_1", "value": 3}, "needs value"),
                 ("a type without text", {"tool": "type", "uid": "1_1"}, "needs text"),
                 ("a type with a key it does not take", {"tool": "type", "uid": "1_1", "text": "x", "value": "x"}, "value"),
-                ("a wait with two conditions", {"tool": "wait", "gone": "x", "still": 500}, "exactly one"),
+                ("a wait with two conditions", {"tool": "wait", "gone": "x", "uid": "1_1", "value": "y"}, "exactly one"),
                 ("a wait with no condition", {"tool": "wait", "timeout": 500}, "exactly one"),
                 ("a wait for a value with no uid", {"tool": "wait", "value": "x"}, "uid"),
                 ("a wait whose timeout is 0", {"tool": "wait", "gone": "x", "timeout": 0}, "timeout"),
-                ("a wait whose still is not under its timeout", {"tool": "wait", "still": 5000, "timeout": 5000}, "still"),
+                ("a wait for the page to settle, which the step before did", {"tool": "wait", "still": 2000},
+                 "already waits until the page has settled"),
                 ("a wait whose timeout reads as seconds", {"tool": "wait", "gone": "x", "timeout": 10}, "for 10 seconds give 10000"),
-                ("a wait whose still reads as seconds", {"tool": "wait", "still": 2}, "for 2 seconds give 2000"),
                 ("a paste without text", {"tool": "paste", "uid": "1_1"}, "paste needs text"),
                 ("a paste whose uid is empty", {"tool": "paste", "text": "x", "uid": ""}, "paste's uid"),
                 ("a paste with a key it does not take", {"tool": "paste", "text": "x", "value": "x"}, "value")):
@@ -779,7 +779,7 @@ class Swapping(Page):
 
 
 def waits():
-    """checked.wait's snapshot conditions over pages whose text goes, stays, or always changes, on a Clock."""
+    """checked.wait's gone over pages whose text goes or stays, on a Clock."""
     clock = Clock()
     saved, checked.time = checked.time, clock
     try:
@@ -798,19 +798,16 @@ def waits():
                   failed and "did not show on the page in the wait's first 1s" in said, said)
         said, failed = checked.run(Page(lambda n: root), 1, {"tool": "wait", "gone": "Form", "timeout": 500})
         check("a wait for text that stays fails at its timeout, saying so", failed and "still on the page after 500ms" in said, said)
-        began = clock.monotonic()
-        said, failed = checked.run(Page(lambda n: root), 1, {"tool": "wait", "still": 500, "timeout": 3000})
-        check("a wait for a page that does not change passes once still ms have gone by",
-              not failed and "not changed for 500ms" in said and clock.monotonic() - began >= 0.5, said)
-        said, failed = checked.run(Page(lambda n: 'uid=1_0 RootWebArea "Tick %d"' % n), 1, {"tool": "wait", "still": 500, "timeout": 1500})
-        check("a wait for a page that keeps changing fails at its timeout", failed and "did not stay unchanged" in said, said)
         swapped = "Protocol error (DOM.resolveNode): Node with given id does not belong to the document"
-        said, failed = checked.run(Swapping(lambda n: root, 2, swapped), 1,
-                                   {"tool": "wait", "still": 500, "timeout": 3000})
-        check("a wait goes on past a snapshot the page changed under midway", not failed and "not changed" in said,
+
+        def parsing(n):
+            return root + ('\n  uid=1_1 StaticText "Parsing your resume"' if n < 4 else "")
+        said, failed = checked.run(Swapping(parsing, 2, swapped), 1,
+                                   {"tool": "wait", "gone": "Parsing your resume", "timeout": 3000})
+        check("a wait goes on past a snapshot the page changed under midway", not failed and "off the page" in said,
               said)
-        said, failed = checked.run(Swapping(lambda n: root, 2, "Error: No page found"), 1,
-                                   {"tool": "wait", "still": 500, "timeout": 3000})
+        said, failed = checked.run(Swapping(parsing, 2, "Error: No page found"), 1,
+                                   {"tool": "wait", "gone": "Parsing your resume", "timeout": 3000})
         check("but fails at a snapshot that failed another way", failed and "No page found" in said, said)
     finally:
         checked.time = saved
@@ -1215,12 +1212,6 @@ def checked_offline():
         check("wait for a value waits until the field holds it, read again as the page changes it",
               "--- 2 wait ok" in report and 'the field holds "Los Angeles"' in report and len(reads) == widget.parse
               and all(read["function"] == checked.READ_JS for read in reads), report)
-        widget = Widget(parse=8)
-        report = text_of(queue(widget, {"tool": "click", "uid": "1_12"},
-                               {"tool": "wait", "still": 20, "timeout": 5000})["content"])
-        check("wait for the page to stop changing waits out the changes, then still ms more",
-              "--- 2 wait ok" in report and "has not changed for 20ms" in report and not widget.parsing
-              and tools(widget).count("take_snapshot") > widget.parse, report)
 
         widget = Widget()
         reports = [text_of(queue(widget, {"tool": "fill", "uid": element, "value": "x"})["content"])
