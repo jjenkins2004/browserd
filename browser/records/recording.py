@@ -7,7 +7,11 @@ README.md says what the page field holds.
 
 import concurrent.futures
 import statistics
+import typing
 import urllib.parse
+
+if typing.TYPE_CHECKING:
+    from .settle import Settled
 
 REQUESTS_MOST = 400  # request entries a step line holds; the rest are counted in dropped
 ELEMENTS_MOST = 400  # element entries, across every document
@@ -104,6 +108,7 @@ class Recording:
         self.navigations = []
         self.tabs, self.dialogs, self.downloads = [], [], []  # dicts of times and a frame id, as LISTS says
         self.notes = []
+        self.settled: "Settled | None" = None  # the wait's verdict, once the step's wait for the page to settle ended
         self.page: concurrent.futures.Future[dict] = concurrent.futures.Future()  # its page field, set once built
 
 
@@ -167,6 +172,13 @@ def page(recording, main, frames, reads):
                           began * 1000)
     if visible:
         out["visible"] = visible
+    settled = recording.settled
+    if settled is not None and settled.end is not None:
+        wait = {"acted": ms(typing.cast(float, settled.acted) / 1000), "end": ms(settled.end / 1000), "by": settled.by,
+                "saw": settled.saw}
+        if settled.framed:
+            wait["framed"] = True
+        out["wait"] = wait
     dropped = {}
     navigations = [_navigation(each, ms, until, table) for each in recording.navigations
                    if each.start is None or each.start <= until]

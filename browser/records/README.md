@@ -4,7 +4,8 @@
 
 What browserd keeps: state.db (`state.State`), each session's log of JSON lines and the files saved for its agent
 (`record.py`), and, in each action step's line, `page`: what the page did after the step, heard by the tab's
-`recorder.Recorder`. `../README.md`'s Gotchas bind this folder too.
+`recorder.Recorder`. `Recorder.settle` makes an action step wait until the page has settled from it (`settle.py`).
+`../README.md`'s Gotchas bind this folder too.
 
 ## Directory Layout
 
@@ -13,6 +14,7 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
       record.py     a session's log, JSON lines for each call and step, and the files it saves for its agent
       recorder.py   Recorder: one tab's thread on a connection of its own, filling each action step's Recording
       recording.py  Recording, and page, which builds the step line's page field from it; no I/O
+      settle.py     Settling: the wait after an action step, ../../experiments/wait/rules/design1.ts live; no I/O
       world.js      the script the recorder runs in an isolated world in every frame: a ring of the page's changes
 
 ## Core Abstractions & Shared Pieces
@@ -23,14 +25,23 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   ended unless the next action step began first. `record.Call.step` takes the `Recording` (`record.py`'s docstring
   says how its line waits for it), so a call's last lines can be written after its reply has gone.
   `Worker.stop` and `Worker.pause` stop the recorder, which closes its recordings with a note.
+- **The wait.** `Recorder.settle`, called once an action step has acted, blocks until the thread's
+  `settle.Settling` for the open recording gives a `settle.Settled`. The recorder's handlers feed the Settling the
+  requests, main-frame navigations and downloads, dialogs and tabs it hears from the step's start, and each read its
+  changes and animations; while a step waits, the thread reads every frame every `recorder.SETTLE_READ_EVERY` seconds
+  and has the Settling judge after each read. The verdict also goes on the `Recording` (`settled`).
 - **Reads.** The recorder reads every frame's world (`world.js`'s `read`) every `recorder.READ_EVERY` seconds while a
-  recording is open or unwritten, as a document loads, and as each recording closes. Each read hands over the changes
+  recording is open or unwritten (`SETTLE_READ_EVERY` while a step waits), as a document loads, and as each recording
+  closes. Each read hands over the changes
   after the last read of the same document (by its token); `Recorder._read` joins them per document.
 - **The page field.** Times are ms after the step began (below 0: before it). Lists of dicts, or of rows whose values
   `columns` names, a row ending at its last value that is not null:
   - `until`, when the recording closed, and `by`, what closed it: `step` (the next action step began), `time`
     (`AFTER`) or `end` (the recorder stopped). `window`: the window's state as the step began; `visible`: the main
     frame's `document.visibilityState` then.
+  - `wait`: the wait after the step, unless the recorder stopped first: `acted` (when the action ended), `end` (when
+    the rule ended it), `by` (`quiet`, `dialog`, `cap` or `cancel`), `saw` (`settle.Settling._report`'s words) and
+    `framed` (the step was taken to act in a frame).
   - `navigations`: `frame`, `url`, `same` (the navigation type of a move within the document, which has `start`
     alone), `start`, `commit`, `dom`, `load`, `paint` (first contentful paint), `status`, `error`. A frame's first,
     empty document has no url.
@@ -69,5 +80,15 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   `recorder.DIALOG_HOLD` for it to close, then is written without the changes of the tab's own frames.
 - **Times.** Requests and lifecycle times are Chrome's own; dialogs, tabs, downloads and moves within a document are
   from when the recorder heard them, later by however long it was busy.
+- **The wait is design1.ts's rule, its numbers as written; only how it hears differs.** Elements are told apart by
+  `world.js`'s id, not design1.ts's tag, id and class; a batch of changes is one document's changes in one ms, not one
+  MutationObserver call; open shadow roots count. Whether the step acted in a frame is read from the focus once it
+  acted (`recorder.FRAMED`). Watching starts as the step begins, browserd's own work before the action included (a
+  name's search, a fill's read). Repeated urls are told apart by `hash()`, the url not kept. Navigations, dialogs,
+  tabs and downloads are timed as the recorder hears them, and an animation from `animationstart` or
+  `transitionrun` (`Settling.animated` says how its end is reckoned), not from CDP's `Animation` domain; a
+  pseudo-element's animation has no timing, so none is waited for. The rule may end the wait only at a time every
+  frame has been read past, so a step returns a read or two after the rule's end, and a page too busy to answer reads
+  waits to the cap.
 - **The ring holds `RING` changes per document** (32768 in the main frame, 4096 in others) between reads; past it the
   oldest go and a note says from when changes are complete.
