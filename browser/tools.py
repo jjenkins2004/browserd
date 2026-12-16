@@ -382,8 +382,9 @@ CSS pixels.
 
 Dialogs (alert, confirm and prompt; never a modal or banner the page draws itself): put a handle_dialog step right
 after the step that opens one (a click, a key press), and it answers the dialog the moment it opens, or up to 5s after
-that step for a late one; evaluate_script answers its own with dialogAction (default accept), so put no handle_dialog
-step after it. When a step opens a dialog and no handle_dialog step follows it, that step takes about 5s, counts as
+that step for a late one; evaluate_script answers one that opens while its script runs with dialogAction (default
+accept), so put no handle_dialog step after it; one that opens later is left open for a handle_dialog step in the next
+queue. When a step opens a dialog and no handle_dialog step follows it, that step takes about 5s, counts as
 done, and leaves the dialog open, blocking the page: answer it with a handle_dialog step in the next queue.
 
 Views: names and values show as the page has them, quotes and all, but a url over 300 characters, the page's own

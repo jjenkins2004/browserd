@@ -36,7 +36,7 @@ OFFLINE = {group.__name__.removesuffix("_offline"): group for group in (
 # Each given the throwaway Chrome's profile and a state.db holding it.
 LIVE = {"live": live.live, "windows_live": live.windows_live, "queue_live": live.queue_live,
         "runtime_live": live.runtime_live, "downloads_live": lambda profile, state: live.downloads_live(profile),
-        "recorder_live": live.recorder_live}
+        "recorder_live": live.recorder_live, "wait_live": live.wait_live}
 
 
 def live_groups(names, headed):

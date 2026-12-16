@@ -7,7 +7,7 @@ The checks for `../browser/`. `check_browser.py` checks the connection to a prof
 `check_server.py` checks the rest. Each component is checked against stand-ins, offline, and only what needs a real
 Chrome or chrome-devtools-mcp is checked live, once, on the throwaway Chrome. Each script's docstring gives its command
 line. Measured on Windows, `check_browser.py` takes about 0.6s, `check_server.py` about 3s offline and 21s with its
-live groups but `recorder_live`, whose waits add at least 9s.
+live groups but `recorder_live` and `wait_live`, whose waits add at least 15s and 5s.
 
 ## Directory Layout
 
@@ -43,8 +43,9 @@ live groups but `recorder_live`, whose waits add at least 9s.
   module's waits are cut for the check.
 - **The speed limits a busy machine has made a live check miss go through `harness.timing`** (its docstring); the
   other limits are still `check`s.
-- **What a live group needs**: an installed Chrome, else every live group skips; for `queue_live`, `runtime_live` and
-  `recorder_live`, `npm ci` done and Node at `devtools.NODE_LEAST` or later, else each skips (`live._cannot_run`).
+- **What a live group needs**: an installed Chrome, else every live group skips; for `queue_live`, `runtime_live`,
+  `recorder_live` and `wait_live`, `npm ci` done and Node at `devtools.NODE_LEAST` or later, else each skips
+  (`live._cannot_run`).
 - **Never against the real browserd**: `browserd start`, `stop`, `restart`, `status` and `version` are checked against
   stand-ins and a records folder of the checks' own, and `mcp` against a stand-in server with its start stood in;
   `setup` and `uninstall` are not checked.

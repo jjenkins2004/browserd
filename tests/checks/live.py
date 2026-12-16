@@ -36,8 +36,8 @@ from harness import (SERVE_POLL, call, check, logged, open_session, parallel, re
 
 
 # Seconds more a live step may take on Windows, where Chrome draws a background tab about once a second, and a
-# screenshot, or chrome-devtools-mcp's wait after a click, waits for its next frame (measured: a capture's median 0.2s,
-# its longest 2.0s; on a Mac they come at once).
+# screenshot, or chrome-devtools-mcp's click, waits for its next frame (measured: a capture's median 0.2s, its longest
+# 2.0s; on a Mac they come at once).
 FRAME_WAIT = 0.0 if sys.platform == "darwin" else 2.5
 # Seconds a live check's downloads.Folder and Watchers wait for each event, in place of downloads.POLL's 0.5, so one
 # stopped ends at once.
@@ -632,6 +632,60 @@ def runtime_live(profile, state):
     check("and reads them in the new document after a reload, still unserialized", reloaded == 0, repr(reloaded))
 
 
+def wait_live(profile, state):
+    """chrome-devtools-mcp on one tab with no_wait and without: only without it does a click wait for the page's
+    changes and navigate_page for its load; with it, fill_form still fills each field."""
+    if _cannot_run("wait", "no_wait"):
+        return
+    workdir = tempfile.mkdtemp(prefix="browser-wait-")
+    pages = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Recorded)
+    threading.Thread(target=pages.serve_forever, args=(SERVE_POLL,), daemon=True).start()
+    base = "http://127.0.0.1:%d" % pages.server_address[1]
+    browser = cdp.Browser(profile)
+    target = opens.tab(browser)
+    try:
+        attached = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        browser.call("Page.enable", session=attached)
+        browser.call("Page.navigate", session=attached, url=base + "/busy")
+        browser.wait_for("Page.loadEventFired", session=attached, timeout=5)
+        took, filled = {}, None  # took: no_wait to (seconds the click took, seconds navigate_page took)
+        for no_wait in (True, False):
+            devtools = Devtools(os.path.join(workdir, "devtools.log"), profile.endpoint, no_wait=no_wait)
+            try:
+                page = next(int(found.group(1)) for found in PAGE_LINE.finditer(devtools.text("list_pages", {}))
+                            if base + "/busy" in found.group(2))
+                snapshot = devtools.text("take_snapshot", {"pageId": page})
+                began = time.time()
+                devtools.text("click", {"pageId": page, "uid": uid(snapshot, "button", "Busy")})
+                clicked_in = time.time() - began
+                began = time.time()
+                devtools.text("navigate_page", {"pageId": page, "url": base + "/held"})
+                took[no_wait] = (clicked_in, time.time() - began)
+                if no_wait:
+                    devtools.text("navigate_page", {"pageId": page, "url": base + "/form"})
+                    snapshot = devtools.text("take_snapshot", {"pageId": page})
+                    devtools.text("fill_form", {"pageId": page, "elements": [
+                        {"uid": uid(snapshot, "textbox", "First"), "value": "one"},
+                        {"uid": uid(snapshot, "textbox", "Second"), "value": "two"}]})
+                    filled = returned(devtools.text("evaluate_script", {
+                        "pageId": page, "function": "() => [...document.querySelectorAll('input')].map(i => i.value)"}))
+                # Back to /busy, by whose url the next pass finds the tab.
+                devtools.text("navigate_page", {"pageId": page, "url": base + "/busy"})
+            finally:
+                devtools.close()
+    finally:
+        browser.call("Target.closeTarget", targetId=target)
+        browser.close()
+        pages.shutdown()
+        pages.server_close()
+        shutil.rmtree(workdir, ignore_errors=True)
+    check("without no_wait, a click waits until the page has stopped changing, and navigate_page until an image held "
+          "%ss has loaded" % HELD, took[False][0] > 1.5 and took[False][1] >= HELD, repr(took))
+    check("with it, a click returns once it has acted, and navigate_page at DOMContentLoaded",
+          took[True][0] < took[False][0] - 1 and took[True][1] < took[False][1] - 1, repr(took))
+    check("and fill_form, which keeps the wait between its fields, fills each", filled == ["one", "two"], repr(filled))
+
+
 class Queuing:
     """queue_live's server, which its blocks share, and what they read besides its replies: the profile, its Tabs and
     Workers, the downloads Folder, the session and its outputs folder."""
@@ -1027,7 +1081,7 @@ def downloads_live(profile):
         shutil.rmtree(workdir, ignore_errors=True)
 
 
-# recorder_live's pages, by path; PORT is the server's port, so /nav's frame is on another site, localhost.
+# recorder_live's and wait_live's pages, by path; PORT is the server's port, so /nav's frame is on another site, localhost.
 RECORDED = {
     "/fetch": ("<title>fetch</title><style>button { transition: opacity 0.3s } .busy { opacity: 0.5 }</style>"
                "<button onclick=\"this.classList.add('busy'); fetch('/data?q=secret').then(r => r.json())"
@@ -1047,6 +1101,11 @@ RECORDED = {
     "/slow": "<title>slow</title><button onclick=\"fetch('/hang')\">Hang</button>",
     "/streaming": "<title>streaming</title><button onclick=\"fetch('/stream')\">Stream</button>",
     "/link": "<title>link</title><a href='/frame'>Go</a>",
+    # wait_live's: a button that changes the page every 50ms for 2s, a page whose load an image holds, and a form
+    "/busy": ("<title>busy</title><p id=out></p><button onclick=\"let left = 40; const tick = setInterval(() => "
+              "{ out.textContent = left; if (!--left) clearInterval(tick); }, 50)\">Busy</button>"),
+    "/held": "<title>held</title><img src='/hang'>",
+    "/form": "<title>form</title><input aria-label=First><input aria-label=Second>",
 }
 HELD = 3.0  # seconds /hang holds its answer, and /stream sends a chunk each 0.1s for
 
