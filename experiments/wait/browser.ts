@@ -1,16 +1,22 @@
 // One headless Chrome for a whole run, and the foreground and background tabs the runs act in.
 //
+// It is the installed Google Chrome, the browser browserd drives, on a temporary profile. Chrome for Testing,
+// Playwright's own build, differs: on 2026-12-15, in a tab with focus emulation, it drew 0.3 animation frames a
+// second where Google Chrome drew 145.
+//
 // Playwright's own launch makes every tab visible: it turns on focus emulation for each page, and Chrome then reports
 // even a background tab as visible. So Chrome is started here, in new headless mode (no window, no focus change), and
 // Playwright attaches with connectOverCDP's noDefaults, which skips focus emulation in the default context. A
 // foreground tab gets focus emulation back by hand; a background tab never does.
 import { chromium, type Browser, type BrowserContext, type CDPSession, type Page } from 'playwright-core';
-import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export type TabMode = 'fg' | 'bg';
+
+const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 // The switches Playwright's own launch passes that keep Chrome quiet (no updates, sync, keychain prompts), minus
 // the three that turn off background throttling, which this bench exists to see.
@@ -23,12 +29,6 @@ const FLAGS = [
   '--window-size=1280,900', // a desktop layout: new headless's default 800x600 gets sites' narrow ones
 ];
 
-/** The app in front on macOS, so a launch can prove it took no focus. */
-export function frontmost(): string {
-  return execFileSync('osascript', ['-e', 'tell application "System Events" to name of first application process whose frontmost is true'])
-    .toString().trim();
-}
-
 export class Chrome {
   browser!: Browser;
   context!: BrowserContext;
@@ -38,13 +38,11 @@ export class Chrome {
   private dir!: string;
   private opening: Promise<unknown> = Promise.resolve();
 
-  /** Starts Chrome and refuses to go on if the app in front changed. */
   static async start(): Promise<Chrome> {
     const chrome = new Chrome();
-    const before = frontmost();
     chrome.dir = mkdtempSync(join(tmpdir(), 'wait-bench-'));
     chrome.downloads = join(chrome.dir, 'downloads');
-    chrome.proc = spawn(chromium.executablePath(), [...FLAGS, `--user-data-dir=${chrome.dir}`, 'about:blank'],
+    chrome.proc = spawn(CHROME, [...FLAGS, `--user-data-dir=${chrome.dir}`, 'about:blank'],
       { stdio: ['ignore', 'ignore', 'pipe'] });
     try {
       const ws = await new Promise<string>((resolve, reject) => {
@@ -63,11 +61,6 @@ export class Chrome {
     } catch (e) {
       await chrome.close();
       throw e;
-    }
-    const after = frontmost();
-    if (after !== before) {
-      await chrome.close();
-      throw new Error(`the app in front changed from ${before} to ${after} when Chrome started`);
     }
     return chrome;
   }

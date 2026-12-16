@@ -5,16 +5,15 @@
 A benchmark of wait rules: after an action (click, type, Enter, hover, scroll, navigation, upload), does a rule decide
 the page is ready at the right moment, for every kind of interaction? A local site (`server.ts`, `pages/`) plays each
 kind of interaction, with its timings as query parameters, and each page records when the action's effect finished
-(`window.__waitDone`, set by `mark()`): the ground truth. A headless Chrome for Testing, driven through Playwright, runs
-each case in a foreground and a background tab, with one rule waiting live, and records everything around the action.
-Every rule is then scored against the ground truth by replaying the recordings: in about a second, with no browser. The
-rules in `rules/` model browserd's current wait (`today`: chrome-devtools-mcp's wait, then the `wait` step with still
-2000), its alternatives, and `design1`, the wait browserd's next build is to have. A real-site mode runs 18 cases on
-public sites, checking each case's expected result the moment the live rule ends. Recordings and results are run data
-and go in a data folder outside the repo.
+(`window.__waitDone`, set by `mark()`): the ground truth. The installed Google Chrome, headless and driven through
+Playwright, runs each case in a foreground and a background tab, with one rule waiting live, and records everything
+around the action. Every rule is then scored against the ground truth by replaying the recordings: in about a second,
+with no browser. The rules in `rules/` model browserd's current wait (`today`: chrome-devtools-mcp's wait, then the
+`wait` step with still 2000), its alternatives, and `design1`, the wait browserd's next build is to have. A real-site
+mode runs 18 cases on public sites, checking each case's expected result the moment the live rule ends. Recordings and
+results are run data and go in a data folder outside the repo.
 
-    npm install                        playwright-core, pinned to the Chrome for Testing build Playwright has installed
-    npx playwright-core install chromium   that build, on a machine that lacks it
+    npm install                        playwright-core; Chrome itself is the one in /Applications (macOS)
     node run.ts live|replay|real|bgcheck [options]   the four modes; the head of run.ts lists their options and --check
     node server.ts [port]              the local site alone, to look at a page in a browser
 
@@ -34,8 +33,7 @@ stay local, record what each page did after each action. Runs take their upload 
       pages/        one page per kind of interaction; common.js holds mark(), ready() and the noise modifiers
       server.ts     the local site: pages/, the slow, streaming, redirecting, failing and pushing endpoints, a minimal
                     websocket; one port per job slot
-      browser.ts    Chrome in new headless, attached with connectOverCDP; foreground and background tabs; the
-                    frontmost-app check
+      browser.ts    Chrome in new headless, attached with connectOverCDP; foreground and background tabs
       recorder.ts   Recorder: what a run records, and the isolated-world probe that records it inside the page
       recording.ts  the Recording, Ev, Verdict and Rule shapes, and the helpers rules share
       actions.ts    the actions, as CDP mouse and keyboard input
@@ -54,8 +52,9 @@ stay local, record what each page did after each action. Runs take their upload 
         files/          the made-up resume the flows upload
 
     <data folder>/wait/    $BROWSERD_BENCH_DATA/wait, or ../../../browserd-bench/wait beside the repo
-      <time>-live-<rule>/  recordings/<case>-<variation>-<tab>.json, results.txt, results.json
-      <time>-real-<rule>/  recordings/<case>-<tab>-r<n>.json, results.txt
+      <time>-live-<rule>/  recordings/<case>-<variation>-<tab>.json, results.txt, results.json, chrome.txt
+                           (Chrome's version)
+      <time>-real-<rule>/  recordings/<case>-<tab>-r<n>.json, results.txt, chrome.txt
       <date>-use-run/      logs/<session>-<flow id>.jsonl (session logs, copied), notes.md (one entry per flow)
 
 ## Core Abstractions & Shared Pieces
@@ -102,12 +101,10 @@ stay local, record what each page did after each action. Runs take their upload 
 ## Agent Gotchas & Invariants (⚠️)
 
 - **Never start Chrome with Playwright's `launch()`.** It turns on focus emulation for every page, which makes a
-  background tab report itself visible. `browser.ts` starts Chrome for Testing itself in new headless mode and attaches
-  with `connectOverCDP(..., { noDefaults: true })`; a foreground tab gets focus emulation back by hand. No window may
-  appear: `Chrome.start` checks the frontmost app before and after the launch (with `osascript`, so the bench runs on
-  macOS only) and refuses if it changed. Only
-  Playwright's own browser and a temporary profile, never a profile of the user's or a browserd Chrome. The window is
-  1280x900: new headless's default 800x600 gets sites' narrow layouts.
+  background tab report itself visible. `browser.ts` starts the installed Google Chrome itself in new headless mode and
+  attaches with `connectOverCDP(..., { noDefaults: true })`; a foreground tab gets focus emulation back by hand. Only
+  a temporary profile, never a profile of the user's or a browserd Chrome. Not Chrome for Testing: `browser.ts` says
+  how it differs. The window is 1280x900: new headless's default 800x600 gets sites' narrow layouts.
 - **A background tab must share its holder's window.** `Target.createTarget({ background: true })` opens it in Chrome's
   last active window, which can be another run's; it would come to the front when that run closed its own tab, so
   `Chrome.open` makes it again until it shares its holder's.

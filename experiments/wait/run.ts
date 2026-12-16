@@ -13,7 +13,7 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { Chrome, frontmost, type TabMode } from './browser.ts';
+import { Chrome, type TabMode } from './browser.ts';
 import { CASES, type Variation } from './cases.ts';
 import { Recorder, snapshotText } from './recorder.ts';
 import { act, prepare } from './actions.ts';
@@ -260,19 +260,19 @@ function agreement(recs: Recording[]): string {
   return [`\n== live against replay of ${recs[0]?.live?.rule}: of ${recs.length}, ${close} within 150 ms, ${onePoll} within 450 ms`, ...diffs].join('\n');
 }
 
-async function withChrome<T>(fn: (chrome: Chrome) => Promise<T>): Promise<T> {
+/** Runs fn with a fresh Chrome and closes it after; with dir, a run's folder, first writes Chrome's version there. */
+async function withChrome<T>(fn: (chrome: Chrome) => Promise<T>, dir?: string): Promise<T> {
   const chrome = await Chrome.start();
   const stop = () => { void chrome.close().then(() => process.exit(130)); };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
   try {
+    if (dir) writeFileSync(join(dir, 'chrome.txt'), chrome.browser.version() + '\n');
     return await fn(chrome);
   } finally {
-    const before = frontmost();
     await chrome.close();
     process.off('SIGINT', stop);
     process.off('SIGTERM', stop);
-    console.error(`frontmost app at the end: ${before}`);
   }
 }
 
@@ -296,7 +296,7 @@ async function live() {
       const rec = await runOne(chrome, site, slot, spec, rule).catch((e) => { console.error(`${spec.id}: ${e.message}`); return null; });
       if (rec) writeFileSync(join(dir, 'recordings', `${rec.id}.json`), JSON.stringify(rec));
       return rec;
-    }));
+    }), dir);
     console.error(`recorded ${recs.filter(Boolean).length} runs in ${((Date.now() - began) / 1000).toFixed(1)} s`);
     const ok = report(recs.filter((r): r is Recording => r !== null), dir, RULES, opts.check ? 'live' : undefined);
     if (!ok) process.exitCode = 1;
@@ -334,7 +334,7 @@ async function real() {
     const rec = await runOne(chrome, null, slot, spec, rule).catch((e) => { console.error(`${spec.id}: ${e.message}`); return null; });
     if (rec) writeFileSync(join(dir, 'recordings', `${rec.id}.json`), JSON.stringify(rec));
     return rec;
-  }));
+  }), dir);
   const done = recs.filter((r): r is Recording => r !== null);
   const text = realReport(done, RULES, Number(opts.tol));
   console.log(text);
@@ -343,7 +343,6 @@ async function real() {
 }
 
 async function bgcheck() {
-  const before = frontmost();
   await withChrome(async (chrome) => {
     const fg = await chrome.open('fg');
     const bg = await chrome.open('bg');
@@ -379,7 +378,6 @@ async function bgcheck() {
     await fg.close();
     await bg.close();
   });
-  console.log(`frontmost app before: ${before}, after: ${frontmost()}`);
 }
 
 const modes: Record<string, () => unknown> = { live, replay, real, bgcheck };
