@@ -4,7 +4,7 @@ WebGames' site built, WebGames' task file, a venv with Flask for ffserver.py, an
 fetch the playwright arm's pinned package and say what the devtools arm still needs. Safe to run again: it skips
 what is there.
 
-    python experiments/bench/setup.py
+    python bench/retired/setup.py
 """
 import hashlib
 import os
@@ -13,9 +13,11 @@ import subprocess
 import sys
 import urllib.request
 import venv
+from pathlib import Path
 
-import paths
-import procs
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # bench/, for paths and procs
+import paths  # noqa: E402
+import procs  # noqa: E402
 
 REPOS = {  # folder: (repo, commit)
     "MCP-Universe": ("https://github.com/SalesforceAIResearch/MCP-Universe.git", "48b4530"),
@@ -40,7 +42,7 @@ def main():
         (paths.DATA / folder).mkdir(parents=True, exist_ok=True)
     upload = paths.DATA / "assets" / "sample.pdf"  # formfactory.UPLOAD
     if not upload.exists():
-        shutil.copy(paths.BENCH / "suites" / "sample.pdf", upload)
+        shutil.copy(paths.BENCH / "retired" / "sample.pdf", upload)
 
     for folder, (repo, commit) in REPOS.items():
         if not (paths.DATA / folder / ".git").exists():

@@ -2,7 +2,7 @@
 """Tool-use breakdown of an experiment: per arm, the tools called, errors, result sizes, and steps per queue or
 tab_open call.
 
-    python experiments/bench/tools/analyze.py ff1
+    python bench/tools/analyze.py ff1
 """
 import collections
 import io
@@ -11,7 +11,7 @@ import sys
 import typing
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # experiments/bench/, for paths and transcripts
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for paths and transcripts
 import paths  # noqa: E402
 import transcripts  # noqa: E402
 

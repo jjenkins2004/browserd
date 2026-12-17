@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Flag WebGames runs whose tool calls read scripts, source or network responses, or name the password.
 
-    python experiments/bench/tools/cheats.py wg1
+    python bench/retired/cheats.py wg1
 """
 import json, re, sys
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # experiments/bench/, for paths and the suites
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # bench/, for paths and the retired suites
 import paths  # noqa: E402
 import transcripts  # noqa: E402
-from suites import webgames  # noqa: E402
+from retired import webgames  # noqa: E402
 
 SUSPECT = re.compile(r"\.js\b|document\.scripts|<script|innerHTML|outerHTML|fetch\(|performance\.getEntries|"
                      r"network_request|get_network|browser_network|PASSWORD_|password\s*[:=]|localStorage|sessionStorage|"

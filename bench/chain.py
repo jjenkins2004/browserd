@@ -2,8 +2,8 @@
 """Run suites one after another as one batch, detached from the shell that starts it, so closing that shell or a
 Claude Code window does not stop it:
 
-    python experiments/bench/chain.py <name> <arms> "<suite>[:<run.py arguments>]"...
-    python experiments/bench/chain.py final browserd,playwright,devtools,claudechrome "mcpuniverse:--k 2" formfactory
+    python bench/chain.py <name> <arms> "<suite>[:<run.py arguments>]"...
+    python bench/chain.py final browserd,playwright,devtools,claudechrome "mcpuniverse:--k 2" formfactory
 
 Suite <suite> runs as experiment <name>-<suite>, its log in the data folder's results/<name>-<suite>.log; each start,
 stop and end goes to results/chain.log. A suite whose batch stopped is resumed once, 2 minutes later, since
@@ -50,7 +50,7 @@ def suite(name, arms, which, given):
 
 def main():
     if len(sys.argv) < 4:
-        raise SystemExit('usage: python experiments/bench/chain.py <name> <arms> "<suite>[:<run.py arguments>]"...')
+        raise SystemExit('usage: python bench/chain.py <name> <arms> "<suite>[:<run.py arguments>]"...')
     paths.RESULTS.mkdir(parents=True, exist_ok=True)
     name, arms, specs = sys.argv[1], sys.argv[2], sys.argv[3:]
     if not os.environ.get("CHAIN_DETACHED"):

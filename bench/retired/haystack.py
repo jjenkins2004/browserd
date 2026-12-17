@@ -4,12 +4,12 @@ page's view is about 57,000 characters, an 80-section page's about twice that.
 Three needles, each on two seeds and both page lengths: a locker code in a sentence (code), the one staff row whose badge expired in 2019
 (row), and the one section whose safety officer is also its deputy (twin). The page must be up first:
 
-    python experiments/bench/sites.py start
+    python bench/retired/sites.py start
 """
 import re
 import urllib.request
 
-from suites import hayserver
+from retired import hayserver
 
 BASE = "http://127.0.0.1:%d" % hayserver.PORT
 SEEDS = (1, 2)

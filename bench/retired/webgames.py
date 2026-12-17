@@ -3,7 +3,7 @@
 Each challenge shows a password once solved; a run passes when its final message holds that password, as
 WebGames' own Inspect scorer checks. The site must be up first:
 
-    python experiments/bench/sites.py start
+    python bench/retired/sites.py start
 """
 import json
 import urllib.request

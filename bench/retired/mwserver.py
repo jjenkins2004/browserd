@@ -1,6 +1,6 @@
 """MiniWoB++'s task pages on 127.0.0.1:4390, each run's reward saved under its token.
 
-    python experiments/bench/sites.py start
+    python bench/retired/sites.py start
 
 Every miniwob/<task>.html is served with HOOK added before </body>, after the task's own scripts and before its
 window.onload starts the episode. HOOK starts the episode at once (no START cover), seeded by the page's ?seed=,

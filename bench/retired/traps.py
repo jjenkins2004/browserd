@@ -17,7 +17,7 @@ T6 and the controls go up 0, 225 or 750 ms after the input that sets them off, b
 click and key with what its own layout held there, its layout history and each trap's onset; score reads that log. The
 page must be up first:
 
-    python experiments/bench/sites.py start
+    python bench/retired/sites.py start
 
 The log, results/trap-logs/<token>.jsonl, one event per line, each with run, load (one page load), seq, t (epoch ms,
 strictly increasing within a load):
@@ -39,7 +39,7 @@ strictly increasing within a load):
 import json
 import urllib.request
 
-from suites import trapserver
+from retired import trapserver
 
 BASE = "http://127.0.0.1:%d" % trapserver.PORT
 LOGS = RECORDS = trapserver.LOGS
@@ -156,7 +156,7 @@ def check():
     try:
         page = urllib.request.urlopen(BASE + "/", timeout=5).read()
     except OSError as error:
-        raise SystemExit("the trap editor is not up on %s (%s): run python experiments/bench/sites.py start"
+        raise SystemExit("the trap editor is not up on %s (%s): run python bench/retired/sites.py start"
                          % (BASE, error))
     if b"Draftpad" not in page:
         raise SystemExit("%s is not the trap editor" % BASE)

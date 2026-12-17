@@ -3,7 +3,7 @@
 nothing of its arm reads the prompt the run got, its reply and the trail of its browser calls with their replies, and
 the verdict goes in the suite's RECORDS as <token>.json, which the suite's score reads.
 
-    python experiments/bench/tools/judge.py <exp> [--model M] [--jobs N]
+    python bench/tools/judge.py <exp> [--model M] [--jobs N]
 """
 import argparse
 import concurrent.futures
@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # experiments/bench/, for run, paths, procs and transcripts
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for run, paths, procs and transcripts
 import paths  # noqa: E402
 import procs  # noqa: E402
 import run  # noqa: E402

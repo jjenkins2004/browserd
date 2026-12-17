@@ -2,16 +2,14 @@
 
 ## Module TL;DR
 
-Everything that measures browserd rather than being it: nothing here ships (`.gitattributes` leaves `/experiments` out
-of release archives), and nothing in `browser/` imports from here. Each folder but `findings/` (the write-ups) holds its
-own code and README; the data their runs make (transcripts, scores, recordings) lives outside the repo, since it holds
-the user's own browsing.
+The experiments on browserd and their write-ups, most of them run on the benchmark in `../bench/`: nothing here ships
+(`.gitattributes` leaves `/experiments` out of release archives), and nothing in `browser/` imports from here. Each
+folder but `findings/` (the write-ups) holds its own code and README; the data their runs make (transcripts, scores,
+recordings) lives outside the repo, since it holds the user's own browsing.
 
 ## Directory Layout
 
     experiments/
-      bench/      the runner, its suites, arms and scoring: browserd against other browser MCP servers, and against
-                  variants of itself
       findings/   what each experiment found, one write-up per experiment
       long-tasks/ long, bounded tasks on real sites in the user's own Chrome, for a demo video, with answer keys
       steps/      how agents read the step interface: blind agents plan a scenario's calls against a checkout's tools,
@@ -22,7 +20,7 @@ the user's own browsing.
 ## Core Abstractions & Shared Pieces
 
 - Code here that imports browserd's own modules puts the checkout root on the import path itself (long-tasks'
-  scripts; `nextserver.py` takes a worktree's); `bench/paths.py`'s `ROOT` is that root for the bench's own use.
+  scripts).
 - Write-ups in `findings/` name the code they measured by path, from the repo root or relative to `findings/`.
 
 ## Agent Gotchas & Invariants (⚠️)
@@ -35,5 +33,4 @@ the user's own browsing.
   and the README text around it; the long tasks also set the headline's percentages.
 - Every window and tab the code here opens in a profile's Chrome comes from `opens.window` or `opens.tab`
   (`../browser/chrome/README.md`); in `long-tasks/compare.py` and `long-tasks/drawn.py` the other arms' own servers
-  open theirs, and `bench/run.py`'s `clear_chrome` opens each `chrome` arm's window itself, normal and on screen
-  (`bench/README.md`).
+  open theirs.

@@ -3,7 +3,7 @@
 its suite's saved state, so a change to how presses are read (transcripts.presses) applies to runs already done; the
 page state each run left is kept as collected. Only a suite with a STATE has one.
 
-    python experiments/bench/tools/represses.py <exp>
+    python bench/retired/represses.py <exp>
 """
 import json
 import sys

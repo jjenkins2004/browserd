@@ -1,6 +1,6 @@
 """FormFactory's own Flask app on 127.0.0.1:5055, with each submission saved under the run that made it.
 
-    python experiments/bench/sites.py start
+    python bench/retired/sites.py start
 
 FormFactory's routes hand every POST to save_submission_to_json, which appends it to one file per form; runs of
 the same form at once would land together, and request.form.to_dict() keeps only the first of a field's values.

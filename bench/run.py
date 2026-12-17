@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run each task through `claude -p` once per arm and repeat: same model, same prompt, only the browser MCP differs.
 
-    python experiments/bench/run.py --exp probe1 --arms next,playwright [--suite mcpuniverse] [--k 1] [--jobs 2] [--tasks sports]
+    python bench/run.py --exp probe1 --arms next,playwright [--suite mcpuniverse] [--k 1] [--jobs 2] [--tasks sports]
 
 Each run's stream-json transcript lands in the data folder's results/<exp>/<arm>/<task>-r<n>.jsonl. A run whose
 transcript already ends in a result is skipped, so running the same --exp again finishes what is missing.
@@ -35,8 +35,9 @@ import browserd_call
 import paths
 import procs
 import transcripts
-from suites import (botwall, canvas, clicks, everyday, formfactory, haystack, mcpuniverse, miniwob, popups, slides,
-                    traps, webgames)
+from retired import (botwall, canvas, clicks, formfactory, haystack, mcpuniverse, miniwob, popups, slides, traps,
+                     webgames)
+from suites import everyday
 
 sys.path.insert(0, str(paths.ROOT))  # the repo, for browserd's DevTools connection and records
 from browser.chrome import cdp  # noqa: E402
@@ -80,8 +81,8 @@ ARMS = {
     "trap-on": _browserd(9250, "BenchA"),
     "trap-none": _browserd(9260, "BenchB"),
     "trap-guard": _browserd(9270, "BenchC"),
-    # Design 1's arms (../findings/wait-design1.md), run one after the other on the profile signed in to the test
-    # accounts: the main server, whose installed code is main before Design 1, and a worktree with it served by
+    # Design 1's arms (../experiments/findings/wait-design1.md), run one after the other on the profile signed in to the
+    # test accounts: the main server, whose installed code is main before Design 1, and a worktree with it served by
     # nextserver.py, whose own Testbed profile takes over the same Chrome folder once the main server's Chrome on it
     # has quit.
     "wait-old": _browserd(9230, "Testbed"),

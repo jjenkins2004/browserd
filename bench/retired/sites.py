@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Start or stop the local sites the suites run against, each detached with its log in the data folder:
 
-    python experiments/bench/sites.py start [site...]   all the sites in SITES below, or only those named
-    python experiments/bench/sites.py stop
+    python bench/retired/sites.py start [site...]   all the sites in SITES below, or only those named
+    python bench/retired/sites.py stop
 
 Each site's process id is kept in the data folder's sites.json, so stop ends exactly what each start began.
 """
@@ -12,9 +12,11 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-import paths
-import procs
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # bench/, for paths and procs
+import paths  # noqa: E402
+import procs  # noqa: E402
 
 PIDS = paths.DATA / "sites.json"
 
@@ -23,11 +25,11 @@ SITES = {  # name: (port, folder, command)
     "webgames-preview": (4380, paths.DATA / "webgames" / "webgames",
                          ["pnpm", "exec", "vite", "preview", "--host", "127.0.0.1", "--port", "4380", "--strictPort"]),
     # Flask, in the venv setup.py makes.
-    "ffserver": (5055, paths.BENCH, [procs.venv_python(paths.DATA / ".venv"), "-m", "suites.ffserver"]),
-    "mwserver": (4390, paths.BENCH, [sys.executable, "-m", "suites.mwserver"]),
-    "clickserver": (4395, paths.BENCH, [sys.executable, "-m", "suites.clickserver"]),
-    "hayserver": (4396, paths.BENCH, [sys.executable, "-m", "suites.hayserver"]),
-    "trapserver": (4397, paths.BENCH, [sys.executable, "-m", "suites.trapserver"]),
+    "ffserver": (5055, paths.BENCH, [procs.venv_python(paths.DATA / ".venv"), "-m", "retired.ffserver"]),
+    "mwserver": (4390, paths.BENCH, [sys.executable, "-m", "retired.mwserver"]),
+    "clickserver": (4395, paths.BENCH, [sys.executable, "-m", "retired.clickserver"]),
+    "hayserver": (4396, paths.BENCH, [sys.executable, "-m", "retired.hayserver"]),
+    "trapserver": (4397, paths.BENCH, [sys.executable, "-m", "retired.trapserver"]),
 }
 
 
@@ -79,4 +81,4 @@ if __name__ == "__main__":
     elif sys.argv[1:] == ["stop"]:
         stop()
     else:
-        sys.exit("usage: python experiments/bench/sites.py start [site...] | stop")
+        sys.exit("usage: python bench/retired/sites.py start [site...] | stop")

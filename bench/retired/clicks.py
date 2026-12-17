@@ -3,11 +3,11 @@
 Each seed runs three ways: every screenshot at full size, every one at scale 0.5, and the agent's own choice. A
 square counts as hit when a click lands inside it. The page must be up first:
 
-    python experiments/bench/sites.py start
+    python bench/retired/sites.py start
 """
 import json
 import urllib.request
-from suites import clickserver
+from retired import clickserver
 
 BASE = "http://127.0.0.1:%d" % clickserver.PORT
 SEEDS = (1, 2, 3)
