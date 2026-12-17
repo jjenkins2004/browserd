@@ -10,25 +10,23 @@ job-search-01, grocery-cart-01, catalog-to-draft-02, calendar-03, account-chores
 grocery-cart-04, account-chores-06, collect-rows-05, dashboards-05, shop-filter-07, price-compare-08 and job-search-11.
 
 Every counted run must start from the state its task's other runs start from, or the arm run second starts from what
-the first left. Three flows drawn first leave something in the test accounts that their next run sees: calendar-02
-(the overlap it fixes and the event it deletes), email-04 (its drafts, in the newest message's thread) and
-web-app-records-06 (its posts, which its own search then finds). Each was replaced by a flow of its category drawn
+the first left. Three flows drawn first left, when v1 was drawn, something in the test accounts that their next run
+saw: calendar-02 (the overlap it fixes and the event it deletes), email-04 (its drafts, in the newest message's thread)
+and web-app-records-06 (its posts, which its own search then finds). Each was replaced by a flow of its category drawn
 with `random.Random(20261215)` from those that leave nothing a later run sees: calendar-04, email-08 and
 web-app-records-03. Three more keep their state in the profile's site data, which `prepare` clears before each run
-(`CLEAR`). account-chores-04 makes a spreadsheet only when Drive has none: run it once, in an experiment of its own
-that is not counted, before an experiment's first arm.
+(`CLEAR`). `prepare` also resets the test Google account before a task in it (leaving one spreadsheet in Drive, which
+account-chores-04 finds), and the test Microsoft account before a task on Outlook (`testbed.py`).
 
 A run is graded after the batch by `tools/judge.py`, which writes its verdict as `<token>.json` into `RECORDS`;
 `score` reads it.
 """
 import json
-import os
 import shutil
-import urllib.request
 from pathlib import Path
 
-import browserd_call
 import paths
+from suites import testbed
 
 FLOWS = paths.BENCH / "tasks" / "flows"
 FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
@@ -93,55 +91,22 @@ def prompt(task, token):
 
 
 def prepare(task, mcp_url, session, token):
-    """Copy FILES to UPLOADS, and clear the cookies and storage an earlier run left on the task's CLEAR origins,
-    through the DevTools port of the Chrome holding PROFILE's folder, started first by a tab in the runner's session
-    when it is not running."""
+    """Copy FILES to UPLOADS, clear the cookies and storage an earlier run left on the task's CLEAR origins, and reset
+    the test account the task works in (Google, or Microsoft in Outlook), through the DevTools port of the Chrome
+    holding PROFILE's folder (testbed.py)."""
     shutil.copytree(FILES, UPLOADS, dirs_exist_ok=True)
     origins = CLEAR.get(task["id"])
-    if not origins:
+    google = task.get("account") == "google"
+    outlook = "outlook.live.com" in task["sites"]
+    if not (origins or google or outlook):
         return
-    # run.py puts the repo on the import path after it imports the suites.
-    from browser.chrome import cdp, profiles
-    from browser.protocol.ws import WebSocket
-    folder = os.path.join(profiles.GOOGLE, profiles.PREFIX + PROFILE)
-    if cdp.owner(folder) is None:
-        text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank", "() => true")
-        if failed:
-            raise RuntimeError("could not start the %s Chrome: %s" % (PROFILE, text[:300]))
-    port = cdp.port_of(cdp.owner(folder))
-    version = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port, timeout=10).read())
-    with WebSocket(version["webSocketDebuggerUrl"]) as ws:
-        sent = 0
-
-        def call(method, session=None, **params):
-            nonlocal sent
-            sent += 1
-            ws.send(json.dumps(dict({"id": sent, "method": method, "params": params},
-                                    **({"sessionId": session} if session else {}))))
-            while (answer := json.loads(ws.recv())).get("id") != sent:
-                pass
-            if "error" in answer:
-                raise RuntimeError("%s: %s" % (method, answer["error"]))
-            return answer["result"]
-
-        hosts = [origin.split("://", 1)[1] for origin in origins]
-        # clearDataForOrigin deletes no cookie set for a parent domain (.walmart.com), so each cookie a host is sent
-        # is set again, expired.
-        for cookie in call("Storage.getCookies")["cookies"]:
-            domain = cookie["domain"].lstrip(".")
-            if any(host == domain or host.endswith("." + domain) for host in hosts):
-                call("Storage.setCookies", cookies=[dict({key: cookie[key] for key in (
-                    "name", "value", "domain", "path", "secure", "httpOnly", "sameSite", "partitionKey")
-                    if key in cookie}, expires=1)])
-        # Storage.clearDataForOrigin fails on the browser target ("Internal error"), so it goes through a tab's.
-        tab = next((info["targetId"] for info in call("Target.getTargets")["targetInfos"] if info["type"] == "page"),
-                   None)  # with none, attachToTarget fails as a RuntimeError
-        attached = call("Target.attachToTarget", targetId=tab, flatten=True)["sessionId"]
-        try:
-            for origin in origins:
-                call("Storage.clearDataForOrigin", attached, origin=origin, storageTypes="all")
-        finally:
-            call("Target.detachFromTarget", sessionId=attached)
+    with testbed.devtools(mcp_url, session, PROFILE) as call:
+        if origins:
+            testbed.clear(call, origins)
+        if google:
+            testbed.reset_google(call, task["id"])
+        if outlook:
+            testbed.reset_outlook(call)
 
 
 def score(task, answer, token):

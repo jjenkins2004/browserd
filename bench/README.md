@@ -40,6 +40,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       coverage.md     what a benchmark here must cover (kinds of task, of action and of page behaviour) and how it picks
                       its tasks, each line with its source
       suites/         everyday.py, the benchmark's suite
+        testbed.py      the Testbed Chrome over DevTools, for everyday's prepare: clears sites and resets the test
+                        accounts, Google through testbed_reset.gs and Outlook through testbed_outlook.js
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
         selection.md    the rules that draw everyday's v2 tasks from the pool
@@ -133,6 +135,12 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   session dies with that session's window, as one did on 2026-09-28.
 - **Runs start in the data folder** (`cwd=paths.DATA`): `claude -p --setting-sources project` loads the settings of
   the folder it runs in, so a run started in the repo would load the repo's.
+- **The Google reset runs only once its web app is deployed in the test Google account:** `suites/testbed_reset.gs`,
+  deployed from script.google.com as a web app that runs as that account and only it can open, its `/exec` URL in
+  the data folder's `testbed-google-reset.txt`. After a change to the script, deploy a new version of the same
+  deployment (Manage deployments), which keeps the URL.
+- **The Outlook reset clicks through Outlook's own pages** (`suites/testbed_outlook.js`), so it fails when they change.
+  The five inbox messages email-07 reads were sent once from the test Gmail.
 - **A suite or local site in `suites/` or `retired/` runs only with `bench/` on the import path:** run.py and the
   tools put it there, and `retired/sites.py` starts each local site as `python -m retired.<server>` from it, so never
   run one as a script. `retired/`'s own scripts (`setup.py`, `sites.py`, `cheats.py`, `represses.py`, `trapcheck.py`)
