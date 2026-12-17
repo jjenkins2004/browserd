@@ -68,12 +68,12 @@ ends fast: agent-browser was early in 165 of them, cdp-mcp-only in 161, playwrig
 
 On real pages, [`../wait/use/after_end.py`](../wait/use/after_end.py) estimates from the flow run's page records
 where Design 1 would have ended on each click, typing and key step, and whether new work began after that: a counted
-request that a change followed, or a navigation. Of the steps where that end came before the record closed (459 of
-538 clicks, 227 of 254 typing steps other than `pick` and `paste`, and 118 of 128 key steps), new work began after
-73 clicks (16%), 26 typing steps (11%) and 10 key steps (8%); for clicks a median of 0.12 s after that end, 90% within
-1.2 s. The figures are rough: the records count changes per 50 ms, and some of that work is the page's own. The page
-changed at all after that end in 42% of clicks, which the records cannot split into the action's effect and the page's
-own noise.
+request that a change followed, or a navigation. A request still open with no response at 5 s is left out, since its
+only end is the 5 s cap. Of the steps where that end came before the record closed (459 of 538 clicks, 227 of 254
+typing steps other than `pick` and `paste`, and 118 of 128 key steps), new work began after 73 clicks (16%), 26 typing
+steps (11%) and 10 key steps (8%); for clicks a median of 0.12 s after that end, 90% within 1.2 s. The figures are
+rough: the records count changes per 50 ms, and some of that work is the page's own. The page changed at all after that
+end in 42% of clicks, which the records cannot split into the action's effect and the page's own noise.
 
 The same records set how long `expect` waits for its condition by default. `after_end.py` also takes when each piece of
 that new work's effect landed, leaving out the page's own background work (analytics, ads, logging, consent, bot checks
@@ -83,8 +83,8 @@ work; of those whose effect landed in their record, it landed a median of 0.95 s
 wait of 2 s covers 98.1% of the steps, 3 s 99.1%, 5 s 99.6% and 10 s 99.8%. Read by hand, the effects past 2 s were
 Google Flights' results after a filter (2.35 s) and a re-sort (6.05 s) and a Lever filter's new page (3.15 s); two
 Google Classroom clicks began pages that had not loaded when their records ended. The rest were ads, code loaded
-late and a sign-in token request. A request with no response counts as no effect, since its only end is the 5 s cap. 5 s is the default chosen for
-`expect`: it returns once its condition holds, so the wait is spent only on a check that fails.
+late and a sign-in token request. 5 s is the default chosen for `expect`: it returns once its condition holds, so the
+wait is spent only on a check that fails.
 
 On the real sites, its 18 early runs were Amtrak's and Lever's suggestions, which come after a debounce; it ended 0.7
 to 1.4 s before them. The rest were four demo pages whose effect comes on a 3 to 6 s timer, which every rule but the
@@ -141,7 +141,8 @@ The tracing recorder and the three rules were not kept.
 The run data is in the wait benchmark's data folder ([`../wait/README.md`](../wait/README.md)):
 `2026-12-15T06-29-36-live-today/` (local) and `2026-12-15T06-39-15-real-today/` (real sites), each with its recordings
 and `results.txt`. `node run.ts replay --dir <run>`, run in `../wait/`, scores every rule on a local run again in about
-a second; the real-site figures come from `../wait/real.ts`'s `realReport` over that run's recordings. The timer tests'
-recordings, with the timer and dispatch events read from their traces, are in `2026-12-16T01-24-01-live-today-trace2/`
-(`part1` to `part3` local, `real`), and the earlier Allrecipes recording in
-`2026-12-15T19-32-14-live-today-trace/real/`.
+a second; the real-site figures come from `../wait/real.ts`'s `realReport` over that run's recordings. The flow run's
+page records are in `2026-12-14-use-run/logs/`; `python3 after_end.py <logs>`, run in `../wait/use/`, prints the
+figures on real pages from them. The timer tests' recordings, with the timer and dispatch events read from their traces,
+are in `2026-12-16T01-24-01-live-today-trace2/` (`part1` to `part3` local, `real`), and the earlier Allrecipes recording
+in `2026-12-15T19-32-14-live-today-trace/real/`.

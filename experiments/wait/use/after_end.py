@@ -98,19 +98,20 @@ def main(logs):
             changed[kind] += 1
         # New work: a counted request sent after the end that a change followed, or a navigation begun after it, each
         # as (when it began, when its effect landed, its url): a request's at the close of the last change bucket in
-        # FOLLOWED after it finished (none for one with no response, held only to the 5 s cap), a navigation's at its
-        # DOMContentLoaded, or its document request's finish if it never committed (never, if the record has neither).
+        # FOLLOWED after it finished, a navigation's at its DOMContentLoaded, or its document request's finish if it
+        # never committed (never, if the record has neither). A request still open with no response at 5 s is left
+        # out: held only to the 5 s cap, it has no finish for a change to follow.
         work = []
         for sent, held, _, url in requests:
-            if sent >= end and held < page["until"]:
+            if sent >= end and held < page["until"] and held != sent + NO_RESPONSE:
                 after = [at for at in range(int(held // BUCKET), int((held + FOLLOWED) // BUCKET) + 1) if buckets[at]]
                 if after:
-                    work.append((sent, (after[-1] + 1) * BUCKET if held != sent + NO_RESPONSE else None, url))
+                    work.append((sent, (after[-1] + 1) * BUCKET, url))
         work += [(start, held, "") for start, held in navigations if start >= end]
         if work:
             worked[kind] += 1
             delays[kind].append(round(min(sent for sent, _, _ in work) - end))
-        effects = [at for _, at, url in work if at is not None and not TRACKERS.search(url)]
+        effects = [at for _, at, url in work if not TRACKERS.search(url)]
         if effects:
             landed[kind].append(max(effects) - end)
     for kind, n in steps.most_common():
