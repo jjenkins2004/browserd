@@ -16,10 +16,19 @@ NO_RESPONSE = 5000  # ms a counted request may go without a response before it i
 QUIET = 50  # ms the page must then go without a counted change
 CHURN_COUNT = 3  # an element changed this many times, each under CHURN_GAP ms apart, while no counted request was open,
 CHURN_GAP = 50  # is churn: its changes count no more
+# A CSS animation that runs more times than this is not waited for, as a loop is. In the bench's 2026-12-16 everyday run
+# on its wait-new arm (../../experiments/bench/README.md), 478 animations looped forever, 597 ran once, none 2 or 3
+# times and 3 more than 3: two in a shimmer on IKEA's cart, which held its wait to the cap, and a pulse on a Finviz
+# page, which held none.
+LOOPS = 3
 # A navigation's time is when the recorder heard it and a request's is Chrome's own, so a navigation's document request
 # can seem a few ms older than the navigation.
 SKEW = 5
-CAP = 10000  # ms after the action the wait gives up
+# ms after the action the wait gives up. Replayed under this file's rule, 12 of the 357 waits of the bench's 2026-12-16
+# everyday run on its wait-new arm went past 5 s: most were held only by trackers and requests with no response, and
+# two pages were still drawing (a flight search's results, a video player), where the step's line says the wait stopped
+# with the page still busy.
+CAP = 5000
 BATCH_MOST = 20  # the most elements design1.ts's recording names in one batch of changes; a batch of as many counts
 
 
@@ -141,15 +150,16 @@ class Settling:
 
     def animated(self, document, entries):
         """A read of one document's CSS animations and transitions that started: world.js's [time, element, kind,
-        duration, delay, iterations] entries, read again until they age out. A loop's iterations is "Infinity", and
-        an animation whose timing could not be read has none."""
+        duration, delay, iterations] entries, read again until they age out. A loop's iterations is "Infinity", and an
+        animation whose timing could not be read has none. Neither is waited for, nor is one that runs more than LOOPS
+        times."""
         for entry in entries:
             at, element, kind, duration, delay, iterations = entry
             seen = (document, *entry)  # an element's transitions of two properties can start the same ms
             if seen in self._animations_seen:
                 continue
             self._animations_seen.add(seen)
-            if not isinstance(duration, (int, float)) or not isinstance(iterations, (int, float)):
+            if not isinstance(duration, (int, float)) or not isinstance(iterations, (int, float)) or iterations > LOOPS:
                 continue
             # transitionrun comes as a transition is made, before its delay; animationstart once a delay has passed.
             waits = delay if kind == "transition" else min(delay, 0)

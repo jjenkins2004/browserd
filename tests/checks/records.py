@@ -316,10 +316,10 @@ def settle_offline():
           repeat.end - A == 150, repr(vars(repeat)))
 
     made = settling()
-    made.sent("r1", "XHR", "MAIN", False, "slow", A + 10)
+    made.sent("r1", "XHR", "MAIN", False, "slow", A - 150)  # sent as the step acted, so given up before the cap
     given = judged(made)
     check("a request with no response after NO_RESPONSE is given up, and the verdict says so",
-          (given.end - A, given.given, given.saw) == (10 + settle.NO_RESPONSE + settle.QUIET, 1, "1 requests given up"),
+          (given.end - A, given.given, given.saw) == (-150 + settle.NO_RESPONSE + settle.QUIET, 1, "1 requests given up"),
           repr(vars(given)))
 
     made = settling()
@@ -330,9 +330,9 @@ def settle_offline():
           (streamed.by, streamed.end - A, streamed.saw) == ("quiet", 100 + settle.QUIET, "quiet"), repr(vars(streamed)))
 
     made = settling()
-    made.sent("r1", "XHR", "MAIN", False, "slow", A + 10)
+    made.sent("r1", "XHR", "MAIN", False, "slow", A - 150)
     # sent within QUIET after r1 is given up, so the wait goes on, and given up only after the cap
-    made.sent("r2", "XHR", "MAIN", False, "slower", A + settle.CAP - settle.NO_RESPONSE + 20)
+    made.sent("r2", "XHR", "MAIN", False, "slower", A - 150 + settle.NO_RESPONSE + 20)
     capped = judged(made)
     check("one with no response when the cap comes holds the wait to it, which says what still held it",
           (capped.by, capped.end - A, capped.saw) == ("cap", settle.CAP, "1 requests open, 1 requests given up"),
@@ -410,13 +410,21 @@ def settle_offline():
           (dialog.by, dialog.end - A, dialog.tab) == ("dialog", 200, True), repr(vars(dialog)))
 
     made = settling()
-    # The first transition read twice, a second property's the same ms, a loop, and an animation with no timing.
+    # The first transition read twice, a second property's the same ms, a loop, one that runs more than LOOPS
+    # times, and an animation with no timing.
     made.animated(("MAIN", "t"), [[A + 10, 7, "transition", 300, 100, 1], [A + 10, 7, "transition", 300, 100, 1],
                                   [A + 10, 7, "transition", 500, 0, 1], [A + 20, 8, "animation", 1000, 0, "Infinity"],
+                                  [A + 25, 10, "animation", 200, 0, settle.LOOPS + 1],
                                   [A + 30, 9, "animation", None, None, None]])
     animated = judged(made)
-    check("a finite transition holds the wait to its delay and duration's end, each property's its own; a loop, or one "
-          "with no timing, does not", animated.end - A == 510 + settle.QUIET, repr(vars(animated)))
+    check("a finite transition holds the wait to its delay and duration's end, each property's its own; a loop, one "
+          "that runs more than LOOPS times, or one with no timing, does not",
+          animated.end - A == 510 + settle.QUIET, repr(vars(animated)))
+
+    made = settling()
+    made.animated(("MAIN", "t"), [[A + 10, 7, "animation", 200, 0, settle.LOOPS]])
+    check("one that runs LOOPS times holds the wait to its end",
+          judged(made).end - A == 10 + 200 * settle.LOOPS + settle.QUIET)
 
     page = recording.Recording(acted - 0.2)
     page.until, page.by = acted + 2, "time"

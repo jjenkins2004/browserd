@@ -1958,7 +1958,7 @@ def wait_offline():
         report = text_of(steps.run(FakeDevtools([clicked] * 4), 7, [{"tool": "click", "uid": "1_%d" % at}
                                                                     for at in range(4)], called, recorder=waits)["content"])
         check("a wait cut short at its cap, a dialog, and a wait never run each have a line, a quiet page none",
-              "\n--- browserd stopped waiting 10s after this step, with the page still busy (2 requests open)\n" in report
+              "\n--- browserd stopped waiting 5s after this step, with the page still busy (2 requests open)\n" in report
               and "\n--- after this step: a dialog opened; answer it with a handle_dialog step\n" in report
               and report.count("\n--- after this step") == 1 and report.endswith(
                   "\n--- browserd could not wait for the page to settle after this step (the recorder lost the tab: "
