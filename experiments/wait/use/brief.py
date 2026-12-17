@@ -19,6 +19,7 @@ ACCOUNTS = {
     "notion": "yes: the Testbed profile is signed in to its Notion test account",
     "reddit": "yes: the Testbed profile is signed in to its Reddit test account",
     "amazon": "yes: the Testbed profile is signed in to its Amazon test account",
+    "linkedin": "yes: the Testbed profile is signed in to its LinkedIn test account",
 }
 
 

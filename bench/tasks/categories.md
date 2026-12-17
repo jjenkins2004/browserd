@@ -6,7 +6,9 @@ consumer browser agents; benchmarks.md: benchmark task mixes and usage data) and
 category gets, 178 in all: weighted by the measured usage data (chiefly the Perplexity Comet study of agent queries,
 HUMAN Security's agent traffic and Web Bench's task mix), by how many independent sources name it, and by the author's
 own use: the categories with an "own use" share hold 94 of the flows, and the 53 flows marked `"who": "author"` are
-modelled on the author's own kinds of task.
+modelled on the author's own kinds of task. Three LinkedIn flows (job-search-13, lead-research-09, social-read-draft-09)
+were added on 2026-12-17, once the test account existed; the flows column and the counts above keep their
+2026-12-14 values.
 
 Measured anchors: Comet agent queries split productivity 36%, learning 21%, media 16%, shopping 10%, jobs 7%,
 travel 7%; top sites docs.google.com 12%, email 11%, linkedin.com 9%, youtube.com 7%, amazon.com 3.5%. Agent
@@ -16,7 +18,7 @@ lead finding 7%, social 6%, email 6%.
 
 Every flow stops before anything that buys, books, submits a real application or form to a third party, or posts
 publicly. Signed-in flows act only inside the study's own test accounts (Google, Microsoft, GitHub, Slack, Notion,
-Reddit, Amazon).
+Reddit, Amazon, LinkedIn).
 
 | # | slug | category | evidence | own use | flows |
 |---|---|---|---|---|---|

@@ -182,5 +182,27 @@
     ],
     "account": "reddit",
     "minutes": 10
+  },
+  {
+    "id": "social-read-draft-09",
+    "category": "social-read-draft",
+    "who": "author",
+    "sites": [
+      "linkedin.com"
+    ],
+    "start": "https://www.linkedin.com/feed/",
+    "goal": "Signed in to the test LinkedIn account, read the first eight posts in the feed (scroll to load more) and sum up each in one line with its author; then click Start a post, type a three-sentence post about trying browser agents for job searching, and close the editor, choosing Discard, so nothing is posted or saved.",
+    "gets": "Eight one-line summaries with their authors, and the post as typed.",
+    "done_when": "Eight posts are summed up, and the post was typed, then discarded.",
+    "never": "Post, save a draft, react, comment, repost, follow or connect.",
+    "wait_cases": [
+      "c03",
+      "c09",
+      "c14",
+      "c19",
+      "c22"
+    ],
+    "account": "linkedin",
+    "minutes": 8
   }
 ]

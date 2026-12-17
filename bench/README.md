@@ -43,7 +43,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
         selection.md    the rules that draw everyday's v2 tasks from the pool
-        flows/          one JSON list of flows per category, 178 in all
+        flows/          one JSON list of flows per category, 181 in all
         research/       three research reports (developers, everyday users, benchmarks) and the author's own use
         category/       one report per category: its sites, workflows and the page behaviour seen
         briefs/         the prompts the research agents got
@@ -73,9 +73,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   lists them.
 - **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites`, `goal`,
   `gets`, `done_when`, `never`, `account` (the test account it works in: google, microsoft, github, slack, notion,
-  reddit, amazon, or `null`), `minutes`, `wait_cases` (ids of `../experiments/wait/cases.ts`'s cases, so a case keeps
-  its id and meaning) and `who` (`tech`, `everyday` or `author`: what it was modelled on). `suites/everyday.py` turns
-  one into a run's prompt.
+  reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of `../experiments/wait/cases.ts`'s cases, so a
+  case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`: what it was modelled on).
+  `suites/everyday.py` turns one into a run's prompt.
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) the
   page URL whose Close session the run's cleanup uses and the profile its runs use, or for an arm on a Chrome profile
   of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port `run.ready` reads

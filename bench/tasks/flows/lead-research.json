@@ -180,5 +180,27 @@
     ],
     "account": "google",
     "minutes": 14
+  },
+  {
+    "id": "lead-research-09",
+    "category": "lead-research",
+    "who": "author",
+    "sites": [
+      "linkedin.com"
+    ],
+    "start": "https://www.linkedin.com/company/anthropicresearch/about/",
+    "goal": "Signed in to the test LinkedIn account, read the About tab of Anthropic's, Hugging Face's (https://www.linkedin.com/company/huggingface/about/) and Scale AI's (https://www.linkedin.com/company/scaleai/about/) company pages: industry, company size, followers, and headquarters and founded year where the page lists them. Then on Anthropic's People tab, search 'recruiter' and list the names and titles of the first five people shown.",
+    "gets": "One row per company (industry, size, followers, headquarters and founded year where listed), and five people with their titles.",
+    "done_when": "Three company rows and five people are listed.",
+    "never": "Open anyone's profile (LinkedIn tells them who looked), connect, follow, message, or allow pages to see your visits.",
+    "wait_cases": [
+      "c06",
+      "c09",
+      "c12",
+      "c14",
+      "c19"
+    ],
+    "account": "linkedin",
+    "minutes": 8
   }
 ]

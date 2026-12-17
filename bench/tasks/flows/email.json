@@ -116,7 +116,7 @@
       "outlook.live.com"
     ],
     "start": "https://outlook.live.com/mail/0/",
-    "goal": "In the test Outlook account, send one message to the account's own address with subject 'Outlook test', wait for it to arrive, then search for it and move it to a new folder named 'Tests'.",
+    "goal": "In the test Outlook account, send one message to the account's own address (the one a new message's From line shows) with subject 'Outlook test', wait for it to arrive, then search for it and move it to a new folder named 'Tests'.",
     "gets": "The folder holding the message.",
     "done_when": "The message is in 'Tests'.",
     "never": "Send to any other address or delete messages.",

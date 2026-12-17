@@ -19,10 +19,10 @@ results are run data and go in a data folder outside the repo.
 
 The same modes are npm scripts (`npm run live -- --cases c06`).
 
-`use/` runs the 178 flows of the bench's task pool (`../../bench/tasks/`) through browserd on a profile signed in to
-test accounts, so that browserd's session logs, which stay local, record what each page did after each action;
-`measure.py` and `after_end.py` read those logs. Runs take their upload files from /tmp/browserd-wait/: copy
-`../../bench/tasks/files/` there first. `../findings/wait-flow-run.md` writes up their first run.
+`use/` ran 176 of the 178 flows the bench's task pool (`../../bench/tasks/`) held on 2026-12-14 through browserd on a
+profile signed in to test accounts, so that browserd's session logs, which stay local, record what each page did after
+each action; `measure.py` and `after_end.py` read those logs. Runs take their upload files from /tmp/browserd-wait/:
+copy `../../bench/tasks/files/` there first. `../findings/wait-flow-run.md` writes up their first run.
 
 ## Directory Layout
 
