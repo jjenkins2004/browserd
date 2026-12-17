@@ -17,8 +17,10 @@ from ..protocol.ws import WebSocketError
 
 PICK_WAIT = 8.0
 POLL = 0.4
-SETTLE = 2.0  # seconds expect looks for its condition, unless given a timeout, and a pick for its field's new value
-APPEAR_WAIT = 3.0  # seconds expect's gone gives its text to show, since a page can start its work after the step before
+# Seconds expect waits for its condition unless given a timeout, its gone for its text to show, and a pick for its
+# field's new value: on real sites, 99.6% of click, typing and key steps had no late effect after the step's own wait
+# ended, or one that landed within 5 s of that end (../../experiments/findings/wait-design1.md).
+SETTLE = 5.0
 WAIT_MOST = 45000  # ms, the longest a step may wait (expect's or a chrome-devtools-mcp tool's timeout, pick's wait)
 # Why text the page shows can fail to match: expect reads it from snapshots, line by line.
 SPLIT = ("text that runs across elements (a word in bold, or a view's uid=5_1..25 run of words) sits on separate "
@@ -297,7 +299,7 @@ def _expect_problem(step):
     if sum(key in step for key in ("value", "text", "gone")) != 1:
         return "expect takes exactly one of value (with uid), text or gone"
     if ("uid" in step) != ("value" in step):
-        return "expect's uid and value go together: the field's uid, and what it should hold"
+        return "expect's uid and value go together: the element's uid, and what it should hold"
     for key in ("uid", "value", "text", "gone"):
         if key in step and (not isinstance(step[key], str) or not step[key]):
             return "expect's %s must be a non-empty string" % key
@@ -413,18 +415,19 @@ def _clear(devtools, page_id, uid):
 
 
 def expect(devtools, page_id, step):
-    """Confirm one thing holds, looking again for up to its timeout (SETTLE seconds by default): a field holds a value,
-    read the way the field shows it; text is on the page; or gone, once seen, is off it.
+    """Confirm one thing holds, looking again for up to its timeout (SETTLE seconds by default): an element holds a
+    value, read the way it shows it; text is on the page; or gone, once seen, is off it.
 
     A checkbox or radio reads "true" or "false"; aria-pressed and aria-checked read as written; a select reads its
     chosen option's text; a text box its value; a dropdown that shows its choice beside its text box, the text of
-    one element there. text and gone are read from snapshots, one after another, not a script, so they see every frame
-    and no hidden text.
+    one element there; any other element, the value of the first input or textarea inside it, or else its whole text.
+    text and gone are read from snapshots, one after another, not a script, so they see every frame and no hidden
+    text.
 
     Args:
         devtools (Devtools): the tab's process.
         page_id (int): the tab's page id in it.
-        step (dict): {"tool": "expect", "uid": field uid, "value": what it should hold | "text": text | "gone": text,
+        step (dict): {"tool": "expect", "uid": element uid, "value": what it should hold | "text": text | "gone": text,
             "timeout"?: seconds}.
     """
     seconds = step.get("timeout", SETTLE)
@@ -436,7 +439,7 @@ def expect(devtools, page_id, step):
 
 
 def _until_holds(devtools, page_id, uid, value, seconds):
-    """What the field holds once it holds value, read again for up to `seconds`; expect's check of a field."""
+    """What the element holds once it holds value, read again for up to `seconds`; expect's check of a value."""
     deadline = time.monotonic() + seconds
     while True:
         read = _read(devtools, page_id, uid)
@@ -489,16 +492,22 @@ def _holds_text(devtools, page_id, uid, text, focused):
     punctuation changed; otherwise CheckFailed, saying when the box kept only the start of it."""
     # A contenteditable element reads back as its text with each run of spaces and line breaks made one space.
     value = " ".join(text.split()) if focused == "editable" else text
-    try:
-        return expect(devtools, page_id, {"uid": uid, "value": value})
-    except CheckFailed as exc:
-        shown = _read(devtools, page_id, uid).get("value") or ""
+    deadline = time.monotonic() + SETTLE
+    while True:
+        read = _read(devtools, page_id, uid)
+        shown = read.get("value") or ""
+        if _holds(read, value):
+            return "the field holds %s" % json.dumps(shown)
         if shown and re.sub(r"[^\w.]", "", shown) == re.sub(r"[^\w.]", "", value):  # a dropped decimal point fails
             # A masked field, like a phone number, adds its own spacing and punctuation; every letter and digit is in.
             return "the field shows them as %s, only its spacing and punctuation changed" % json.dumps(shown)
-        if shown and value.startswith(shown):
-            raise CheckFailed("%s; the field keeps only its first %d characters" % (exc, len(shown)))
-        raise
+        if time.monotonic() > deadline:
+            failed = "expected %s, but the field holds %s (read as %s)" % (json.dumps(value), json.dumps(shown),
+                                                                          read.get("kind"))
+            if shown and value.startswith(shown):
+                failed += "; the field keeps only its first %d characters" % len(shown)
+            raise CheckFailed(failed)
+        time.sleep(POLL)
 
 
 def paste(devtools, page_id, step, target, connect):
@@ -688,9 +697,9 @@ def _gone(devtools, page_id, text, seconds):
             seen = True
         elif seen:
             return "%s is off the page, after %.1fs" % (json.dumps(text), took)
-        elif took >= min(APPEAR_WAIT, seconds):
+        elif took >= min(SETTLE, seconds):
             raise CheckFailed("%s did not show on the page in expect's first %gs, so its going proves nothing; %s"
-                              % (json.dumps(text), min(APPEAR_WAIT, seconds), SPLIT))
+                              % (json.dumps(text), min(SETTLE, seconds), SPLIT))
     raise CheckFailed("%s is still on the page after %gs" % (json.dumps(text), seconds))
 
 
@@ -707,12 +716,13 @@ def describe():
         "exactly text in a dropdown you type into (react-select, an autocomplete) and confirm the field took it; "
         "search is typed instead when the full text lists nothing (like just the city), wait is seconds (default %g)"
         % PICK_WAIT,
-        "  expect(uid?: string, value?: string, text?: string, gone?: string, timeout?: number) - Fail unless one "
-        "thing holds: the field at uid holds value (\"true\"/\"false\" for a checkbox, "
-        "radio, or aria-pressed/aria-checked element; option text for a select; the choice a dropdown shows), text is "
-        "on the page, or gone, seen on the page within %gs, is off it (text read from snapshots). It looks for %gs; "
-        "timeout, in seconds (most %g), looks longer: only for work you have seen still going" % (
-            APPEAR_WAIT, SETTLE, WAIT_MOST / 1000),
+        "  expect(uid?: string, value?: string, text?: string, gone?: string, timeout?: number) - Wait for one thing "
+        "to hold and return as soon as it does, or fail if it takes too long: the element at uid holds value (a text "
+        "box's text; \"true\"/\"false\" for a checkbox, radio, or aria-pressed/aria-checked element; option text for a "
+        "select; the choice a dropdown shows; any other element's whole text, or if it holds an input, that input's "
+        "value), text is on the page, or gone, once on "
+        "the page, is off it (text read from snapshots). timeout, in seconds, waits longer: only for work you have "
+        "seen still going",
         "  type(uid: string, text: string) - Select the text box's text and type text over it with real keys, then fail "
         "unless the field holds text, exactly or with only its spacing and punctuation changed (a masked phone)",
         "  paste(text: string, uid?: string) - Paste text with " + PASTE_KEY + "+V, so an editor takes it as it is, with no quotes "

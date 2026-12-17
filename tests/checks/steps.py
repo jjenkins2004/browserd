@@ -165,6 +165,9 @@ def queue_offline():
         check("the queue's own pick, expect, type and paste are described first",
               described.startswith("  pick(") and "\n  expect(" in described and "\n  type(" in described.split("\n  fill(")[0]
               and "\n  paste(text: string, uid?: string) - " in described.split("\n  fill(")[0], described[:1500])
+        line = next(line for line in described.split("\n") if line.startswith("  expect("))
+        check("expect's description gives no number of seconds, so no default reads as a deadline to pad",
+              not re.search(r"\d\s*s\b|\d+ seconds", line), line)
         said = refusal(lambda: steps.check([{"tool": "pick", "uid": "1_1", "text": "x", "txt": "x"}], {}), steps.StepError)
         check("a pick with a key it does not take is refused before anything runs", "txt" in said, said)
         for label, step, words in (
@@ -816,7 +819,7 @@ def waits():
         check("but text holding an attribute's name, like required, still matches", not failed, said)
         said, failed = checked.run(Page(lambda n: root), 1, {"tool": "expect", "text": "Parsing"})
         check("an expect for text found only in a url fails after SETTLE, saying why text can fail to match",
-              failed and "is not on the page after 2s" in said and "separate snapshot lines" in said, said)
+              failed and "is not on the page after %gs" % checked.SETTLE in said and "separate snapshot lines" in said, said)
         swapped = "Protocol error (DOM.resolveNode): Node with given id does not belong to the document"
 
         def parsing(n):
@@ -1211,9 +1214,12 @@ def checked_offline():
         check("type fails when the field does not end up holding exactly the text, saying the field cut it",
               failed and 'expected "902101234", but the field holds "90210"' in said
               and "keeps only its first 5 characters" in said, said)
+        began = checked.time.monotonic()
         said, failed = checked.run(widget, 7, {"tool": "type", "uid": "1_8", "text": "3105550100"})
         check("type into a masked field passes, naming what it shows, when only spacing and punctuation changed",
               not failed and 'the field shows them as "(310) 555-0100"' in said, said)
+        check("and passes once it reads so, without waiting out SETTLE",
+              checked.time.monotonic() - began < checked.SETTLE, "%.1fs" % (checked.time.monotonic() - began))
         for label, element, text, words in (
                 ("a read-only box", "1_9", "x", "is a read-only text box, so nothing was typed"),
                 ("something that is not a text box", "1_4", "x", "holds no text box and is not contenteditable"),
