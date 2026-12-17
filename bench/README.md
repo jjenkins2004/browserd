@@ -3,12 +3,13 @@
 ## Module TL;DR
 
 The benchmark that measures each browserd change: the `everyday` suite, real everyday tasks on live sites, some in the
-Testbed profile's test accounts, drawn by usage from the task pool in `tasks/` (30 tasks, scored by a model blind to the
-arm, reading the task, the reply and the run's calls: `tools/judge.py`). Every run is `claude -p` with every built-in
-tool off (`--tools ""`), so the browser MCP server is the only way to the web. The model, prompt and scoring stay the
-same across arms; only the server changes. The data (every run's transcript, the scores, the retired suites' benchmark
-repos) lives in a data folder outside the repo (`paths.DATA`, below); what experiments found with it is written up in
-`../experiments/findings/`. Nothing here ships: `.gitattributes` leaves `/bench` out of release archives.
+Testbed profile's test accounts, drawn by usage and by `coverage.md` from the task pool in `tasks/` (40 tasks, scored by
+a model blind to the arm, reading the task, the reply and the run's calls: `tools/judge.py`). Every run is `claude -p`
+with every built-in tool off (`--tools ""`), so the browser MCP server is the only way to the web. The model, prompt and
+scoring stay the same across arms; only the server changes. The data (every run's transcript, the scores, the retired
+suites' benchmark repos) lives in a data folder outside the repo (`paths.DATA`, below); what experiments found with it
+is written up in `../experiments/findings/`. Nothing here ships: `.gitattributes` leaves `/bench` out of release
+archives.
 
 `retired/` holds the suites measured before `everyday` (the public benchmarks against other browser MCP servers, and
 browserd's own one-experiment suites), runnable for their write-ups but never for measuring a change
@@ -45,6 +46,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
         selection.md    the rules that draw everyday's v2 tasks from the pool
+        tag.py          tags each flow with the coverage.md lines it hits, from its fields and its runs, into tags.json
+        pick.py         the draw by selection.md over tags.json: the count curve, or the pick at a count
         flows/          one JSON list of flows per category, 181 in all
         research/       three research reports (developers, everyday users, benchmarks) and the author's own use
         category/       one report per category: its sites, workflows and the page behaviour seen
@@ -61,6 +64,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       results/chain-<name>.out                  a detached chain's own output
       results/_invalid/<exp>-<why>/             runs set aside (a broken setup, an outage), never deleted
       results/everyday-verdicts/                tools/judge.py's verdict on each everyday run, <token>.json
+      wait/2026-12-14-use-run/                  logs/ and notes.md of the 2026-12-14 flow run, which tasks/tag.py reads
+      bench/2026-12-17-trials/                  logs/ and outputs/ of the trial runs tasks/tag.py reads
 
 ## Core Abstractions & Shared Pieces
 

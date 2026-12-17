@@ -1,7 +1,8 @@
 # Selecting everyday's tasks: v2
 
-How everyday's second task set is drawn from the pool (`flows/`), against `../coverage.md`. v1, the 30 tasks in
-`../suites/everyday.py`, was drawn by category weight at random, blind to what its tasks cover.
+How everyday's second task set is drawn from the pool (`flows/`), against `../coverage.md`. v1, the 30 tasks
+`../suites/everyday.py` held before v2 (in git history), was drawn by category weight at random, blind to what its tasks
+cover.
 
 ## The pool
 
@@ -15,7 +16,7 @@ How everyday's second task set is drawn from the pool (`flows/`), against `../co
   draw out.
 - A flow that leaves something its next run sees, in the test accounts on a live site (below) or in the profile's site
   data, such as an event, a label, a draft, a sent message or a cart, needs a reset that undoes it before each run, or
-  it sits the draw out. v1 swapped three such flows and clears the site data of three more (`../suites/everyday.py`).
+  it sits the draw out. v1 swapped three such flows and cleared the site data of three more.
 
 ## Tags
 
@@ -25,14 +26,16 @@ Each flow is tagged with the lines of `../coverage.md` sections 2 and 3 it hits:
 - from its goal, read by hand: a write when it creates, changes or deletes something a site stores, a cart included,
   otherwise a read; a date picker when it sets dates; a side-effect control when it works beside one, as labeling in
   Gmail works beside report spam;
-- from its `wait_cases`, for each line that names a case;
+- from its `wait_cases`: the line that names each case, or, for a case no line names (c05, c10, c25, c26, c27 and
+  c34), the line it falls under;
 - from its 2026-12-14 run, kept in the data folder's `wait/2026-12-14-use-run/`: its session log's page records (a new
   tab, a dialog, a download) and `upload_file` steps (a file in), its action steps (the top quarter of flows counts as
   long), its largest snapshot in browserd's outputs folder (`outputs/Testbed/<session>-<flow id>/`; the top tenth
   counts as a huge page), the flows `../../experiments/findings/wait-flow-run.md` lists under each problem, and the
   run's notes (banners and modals over the page, apps that draw on a canvas).
 
-A new flow, such as a LinkedIn one, is run once before the draw and tagged from that run as well.
+A flow the 2026-12-14 run did not run, such as a new LinkedIn one or email-06 and email-07, is run once before the
+draw and tagged from that run instead.
 
 ## The count
 
@@ -73,8 +76,8 @@ flow step 3 would pick next from its category.
   share of items met. On a task with no live site a script checks the items against the run's reply, transcript and
   requests; on a task with one, `../tools/judge.py` does, once it grades checklists.
 - The author reviews the set before it is frozen, and every swap is recorded with its reason.
-- v2 is the set with its count, seed, the script that drew it, swaps and written-off lines, kept in its suite as v1's
-  tasks and seed are in `../suites/everyday.py`, plus its recordings, fakes and checklists. Changing any of them makes
-  v3.
+- v2 is the set with its count, seed, the script that drew it, swaps and written-off lines, kept in its suite,
+  `../suites/everyday.py`, as v1's tasks and seed were, plus its recordings, fakes and checklists. Changing any of them
+  makes v3.
 - The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the arms
   being compared, the same day, to check that a change tuned on v2 holds on flows outside it.

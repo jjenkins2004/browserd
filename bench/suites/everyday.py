@@ -1,22 +1,19 @@
-"""Suite everyday: 30 real tasks of the kinds people give browser agents, on live sites, some inside the Testbed
+"""Suite everyday: 40 real tasks of the kinds people give browser agents, on live sites, some inside the Testbed
 profile's test accounts; it measures what a change to browserd does to an agent's time, tokens and success on them.
 
-The tasks are flows of the task pool (`../tasks/flows/`, written from `../tasks/categories.md`), drawn blind to which of
-the wait benchmark's cases each one hits: the 30 split across the 23 categories in proportion to their flow counts
-(largest remainder), then drawn at random within each category with `random.Random(20261215)`. Left out of the draw
-first: email-06 and email-07, which never ran (no Outlook inbox), and the flows a wall no browser change gets past (a
-bot check, a sign-in or verification wall, a site error) left partly done or not done in their 2026-12-14 run:
-job-search-01, grocery-cart-01, catalog-to-draft-02, calendar-03, account-chores-05, catalog-to-draft-04,
-grocery-cart-04, account-chores-06, collect-rows-05, dashboards-05, shop-filter-07, price-compare-08 and job-search-11.
+TASKS is v2, flows of the task pool (`../tasks/flows/`, written from `../tasks/categories.md`) drawn by the rules in
+`../tasks/selection.md` with `../tasks/pick.py`, over the tags `../tasks/tag.py` wrote to `../tasks/tags.json`, with
+seed 20261217. 40 is the smallest count at which the pick meets the target of every line of `../coverage.md` sections
+2 and 3. No line is written off, since a pool flow hits each one, and no task has been swapped. v1, 30 tasks drawn by
+category weight at random, is this file in git history before v2.
 
 Every counted run must start from the state its task's other runs start from, or the arm run second starts from what
-the first left. Three flows drawn first left, when v1 was drawn, something in the test accounts that their next run
-saw: calendar-02 (the overlap it fixes and the event it deletes), email-04 (its drafts, in the newest message's thread)
-and web-app-records-06 (its posts, which its own search then finds). Each was replaced by a flow of its category drawn
-with `random.Random(20261215)` from those that leave nothing a later run sees: calendar-04, email-08 and
-web-app-records-03. Three more keep their state in the profile's site data, which `prepare` clears before each run
-(`CLEAR`). `prepare` also resets the test Google account before a task in it (leaving one spreadsheet in Drive, which
-account-chores-04 finds), and the test Microsoft account before a task on Outlook (`testbed.py`).
+the first left. `prepare` clears the cookies and storage of the origins `CLEAR` lists for the task, resets the test
+Google account before a task in it (leaving one spreadsheet in Drive, which account-chores-04 finds), and resets the
+test Microsoft account before a task on Outlook (`testbed.py`). Nothing resets yet what six tasks leave on other sites:
+web-app-records-05 (Notion), web-app-records-06 (Slack), account-chores-02 (GitHub), shop-filter-07 (an Amazon cart and
+wish list), shop-filter-04 (a Walmart cart) and grocery-cart-03 (a Target cart). selection.md runs those sites on
+recordings and fakes, which are not built yet.
 
 A run is graded after the batch by `tools/judge.py`, which writes its verdict as `<token>.json` into `RECORDS`;
 `score` reads it.
@@ -39,12 +36,14 @@ PROFILE = "Testbed"  # the profile both wait arms run on, signed in to the test 
 CLEAR = {"app-qa-01": ["https://demo.playwright.dev"], "grocery-cart-02": ["https://www.walmart.com"],
          "shop-filter-05": ["https://www.ikea.com"]}
 
-TASKS = ["account-chores-04", "app-qa-01", "calendar-04", "catalog-to-draft-05", "collect-rows-06", "coursework-05",
-         "dashboards-03", "docs-sheets-03", "docs-sheets-09", "email-08", "email-09", "grocery-cart-02", "job-apply-05",
-         "job-apply-09", "job-search-03", "job-search-10", "lead-research-05", "listings-filter-01", "long-forms-02",
-         "maps-places-06", "price-compare-05", "research-lookup-02", "research-lookup-11", "research-lookup-13",
-         "shop-filter-05", "social-read-draft-07", "summarize-media-04", "travel-search-03", "travel-search-08",
-         "web-app-records-03"]
+TASKS = ["account-chores-02", "account-chores-04", "app-qa-01", "calendar-02", "catalog-to-draft-05", "collect-rows-03",
+         "coursework-03", "coursework-07", "dashboards-02", "docs-sheets-05", "docs-sheets-06", "email-03", "email-08",
+         "grocery-cart-03", "job-apply-04", "job-apply-07", "job-apply-08", "job-search-06", "job-search-12",
+         "job-search-13", "lead-research-01", "lead-research-09", "listings-filter-07", "long-forms-01",
+         "maps-places-01", "maps-places-02", "price-compare-03", "price-compare-07", "research-lookup-01",
+         "research-lookup-07", "research-lookup-12", "shop-filter-04", "shop-filter-07", "social-read-draft-04",
+         "social-read-draft-05", "summarize-media-04", "travel-search-04", "travel-search-07", "web-app-records-05",
+         "web-app-records-06"]
 
 SYSTEM = "You are an agent for browser automation, doing a task for a person who asked for it."
 MAX_TURNS = 40

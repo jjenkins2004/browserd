@@ -51,7 +51,9 @@ def main():
         name, rep = path.stem.rsplit("-r", 1)
         one = read_run(path)
         one.update(arm=path.parent.name, task=name, rep=int(rep))
-        one.update(suite.score(all_tasks[name], one["answer"], run.token(exp.name, one["arm"], name, int(rep))))
+        # .get: an everyday experiment can hold tasks of an earlier draw, which load() no longer gives, and its score
+        # reads only the run's verdict
+        one.update(suite.score(all_tasks.get(name), one["answer"], run.token(exp.name, one["arm"], name, int(rep))))
         runs.append(one)
     (exp / "scores.json").write_text(json.dumps(runs, indent=2))
 
