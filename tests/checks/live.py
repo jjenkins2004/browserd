@@ -388,9 +388,9 @@ def checked_live(served, open_tab):
           not is_error and returned(text.split("--- 3")[-1]) == ["Grace Hopper", "A new letter"], text)
     text, is_error = call(httpd, "queue", session=session, tab=tab, steps=[
         {"tool": "evaluate_script", "function": "() => { parseResume() }"},
-        {"tool": "wait", "gone": "Parsing your resume", "timeout": 10000},
+        {"tool": "expect", "gone": "Parsing your resume", "timeout": 10},
         {"tool": "expect", "uid": field("textbox", "City"), "value": "Los Angeles"}])
-    check("wait for text to go waits out a parser, and the field it fills is then filled", not is_error, text)
+    check("expect for text to go waits out a parser, and the field it fills is then filled", not is_error, text)
 
 
 # A button whose click opens a confirm, on a page of its own: the 5s its confirm holds a click no handle_dialog step
@@ -1187,7 +1187,7 @@ def recorder_live(profile, state):
         queue({"tool": "click", "name": "Load"})
         queue({"tool": "navigate_page", "url": base + "/nav"})
         queue({"tool": "navigate_page", "url": base + "/ticker"}, {"tool": "click", "name": "Nothing"},
-              {"tool": "wait_for", "text": ["2"]})
+              {"tool": "expect", "text": "2", "timeout": 5})
         queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Open"})
         opener = tabs.target(mine, tab)
         popped = [t for t, info in tabs.list(mine)[0] if info.get("openerId") == opener]

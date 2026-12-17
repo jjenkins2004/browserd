@@ -17,10 +17,16 @@ from ..records import settle
 from ..tabs.devtools import ROOTS_SPELLED, may_touch
 from ..tabs.worker import returned
 
-# Left out: the page tools, since the tab tools own tabs; and lighthouse_audit and take_heapsnapshot, which profile a
-# page a queue only reads and drives.
-PAGE_TOOLS = {"new_page", "close_page", "select_page", "list_pages"}
-LEFT_OUT = PAGE_TOOLS | {"lighthouse_audit", "take_heapsnapshot"}
+# The chrome-devtools-mcp tools left out of a queue, each with the reason its refusal gives.
+PROFILES = "it profiles the page, and a queue only reads and drives one"
+LEFT_OUT = {**dict.fromkeys(("new_page", "close_page", "select_page", "list_pages"),
+                            "tab_open, tab_list and tab_close manage tabs, and the tab argument chooses the page"),
+            "lighthouse_audit": PROFILES, "take_heapsnapshot": PROFILES,
+            "wait_for": "expect with text checks that text is on the page, and with a timeout waits for work you have "
+                        "seen still going"}
+# Arguments no step gives: pageId, since the tab chooses the page; and evaluate_script's waitForStableDom, which does
+# nothing with chrome-devtools-mcp's own wait turned off (../tabs/patch_devtools.mjs).
+NOT_TAKEN = {"pageId", "waitForStableDom"}
 RESTARTED = ("note: this tab's chrome-devtools-mcp had stopped and was started again, so element uids from before "
              "are gone; take a new snapshot")
 # What a step queue_cancel stopped reports in place of its own text, which says chrome-devtools-mcp exited and names
@@ -107,7 +113,7 @@ UNBLOCKED = {"handle_dialog", "list_console_messages", "get_console_message"}
 OWN_DIALOGS = {"evaluate_script", "navigate_page", "handle_dialog"}
 # Steps that only read the page, as do those named list_ and get_ (READ_PREFIXES): every other step is an action, which
 # is recorded, its recording ending the one before, and waits for the page to settle from it before the next step.
-READS = {"take_snapshot", "take_screenshot", "wait", "wait_for", "expect", "performance_analyze_insight"}
+READS = {"take_snapshot", "take_screenshot", "expect", "performance_analyze_insight"}
 READ_PREFIXES = ("list_", "get_")
 # chrome-devtools-mcp's note on which page it now selects, whose numbers mean nothing in a queue.
 SELECTION_NOTE = re.compile(r"^Note: the previously selected page .*\n?", re.M)
@@ -131,20 +137,11 @@ FIND_LEFT_OUT = re.compile(r"^\s*\(\d+ lines? left out by find\)$")  # a line _m
 OWN_OPTIONS = {"take_snapshot": VIEW_OPTIONS, "take_screenshot": ("scale",)}  # each tool's options the queue takes itself
 UID_NUMBER = re.compile(r"(\d+)_(\d+)")  # a uid: its snapshot's number, then its own
 UID_RANGE = re.compile(r"(\d+_\d+)\.\.\d+")  # a view's run of words, uid=5_1..25; a step given it acts on the first
-WAIT_FOR_MISSED = ("\n(wait_for finds page text holding one of its strings, or an element whose accessible name is "
-                   "exactly one of them: a button with no text of its own needs all of its name, as a view shows it)")
-WAIT_FOR_TIMEOUT = re.compile(r"Timed out after waiting|ms exceeded")
 # A snapshot line: two spaces of indent a level, uid, role, then an optional quoted name and the attributes.
 NODE = re.compile(r"( *)uid=(\S+) (\S+)(.*)")
-# Every attribute a snapshot line can carry: puppeteer's accessibility properties, and chrome-devtools-mcp's
-# -able forms of four of them.
-ATTRIBUTES = ("atomic|autocomplete|busy|checked|description|details|disableable|disabled|errormessage|expandable|"
-              "expanded|focusable|focused|haspopup|invalid|keyshortcuts|level|live|modal|multiline|multiselectable|"
-              "orientation|pressed|readonly|relevant|required|roledescription|selectable|selected|url|value|valuemax|"
-              "valuemin|valuetext")
 # A name or value can hold quotes and line breaks, so it ends at the first quote followed by an attribute's name.
-NAME = re.compile(r' "(.*?)"(?= (?:%s)(?:=| |$)|$)' % ATTRIBUTES, re.S)
-ATTRIBUTE = re.compile(r' (%s)(?:="(.*?)")?(?= (?:%s)(?:=| |$)|$)' % (ATTRIBUTES, ATTRIBUTES), re.S)
+NAME = re.compile(r' "(.*?)"(?= (?:%s)(?:=| |$)|$)' % checked.ATTRIBUTES, re.S)
+ATTRIBUTE = re.compile(r' (%s)(?:="(.*?)")?(?= (?:%s)(?:=| |$)|$)' % (checked.ATTRIBUTES, checked.ATTRIBUTES), re.S)
 # A native select's value, its last attribute, read to the line's end.
 VALUE = re.compile(r' value="(.*)"(?: \[selected in the DevTools Elements panel\])?$', re.S)
 # The sections chrome-devtools-mcp can put after a snapshot; a value's own "## " line is none of them.
@@ -303,9 +300,7 @@ def check(steps, allowed):
         elif tool in pointer.STEPS:
             wrong = pointer.problem(step)
         elif tool in LEFT_OUT:
-            wrong = "%s is left out of a queue: %s" % (tool, (
-                "tab_open, tab_list and tab_close manage tabs, and the tab argument chooses the page"
-                if tool in PAGE_TOOLS else "it profiles the page, and a queue only reads and drives one"))
+            wrong = "%s is left out of a queue: %s" % (tool, LEFT_OUT[tool])
         elif tool not in allowed:
             wrong = "%r is not a tool a queue can run; it runs %s (the steps argument's description gives their " \
                     "arguments; if it lacks one, your next turn has the new list, and if that still lacks it, ask " \
@@ -336,9 +331,9 @@ def _fits(value, spec):
 
 
 def _takes(name, schema):
-    """The arguments a step naming this tool may give: its schema's, less pageId and take_snapshot's filePath."""
+    """The arguments a step naming this tool may give: its schema's, less NOT_TAKEN and take_snapshot's filePath."""
     return [key for key in schema.get("properties", {})
-            if key != "pageId" and not (name == "take_snapshot" and key == "filePath")]
+            if key not in NOT_TAKEN and not (name == "take_snapshot" and key == "filePath")]
 
 
 def _named_tool(schema):
@@ -375,7 +370,7 @@ def _arguments_problem(step, tool):
         if isinstance(scale, bool) or not isinstance(scale, (int, float)) or not 0 < scale <= 1:
             return "take_screenshot's scale must be a number above 0, up to 1, like 0.5"
     schema = tool.get("inputSchema", {})
-    properties = {key: spec for key, spec in schema.get("properties", {}).items() if key != "pageId"}
+    properties = {key: spec for key, spec in schema.get("properties", {}).items() if key not in NOT_TAKEN}
     named = _named_tool(schema)
     own = OWN_OPTIONS.get(name, ()) + (("name",) if named else ())
     if named and "name" in step:
@@ -397,7 +392,7 @@ def _arguments_problem(step, tool):
     for key, value in list(given.items()):
         if isinstance(value, str) and properties[key].get("type") == "array" \
                 and properties[key].get("items", {}).get("type") == "string":
-            step[key] = given[key] = value = [value]  # one string for a list of strings (wait_for's text), not refused
+            step[key] = given[key] = value = [value]  # one string for a list of strings (filePaths), not refused
         if not _fits(value, properties[key]):
             return "%s's %s must be %s, not %s" % (name, key, _shape(properties[key]), json.dumps(value)[:80])
     for path in [given["filePath"]] if "filePath" in given else given.get("filePaths", []):
@@ -840,8 +835,6 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
                     failed = False
                     text += ("\n(a dialog opened during this step and blocked the page, so the step counts as done; "
                              "answer it with a handle_dialog step, and put one right after such a step to skip this 5s)")
-                if failed and step["tool"] == "wait_for" and WAIT_FOR_TIMEOUT.search(text):
-                    text += WAIT_FOR_MISSED
                 if failed and NO_PAGE.search(text):
                     text = LOST_PAGE
                 unready = NOT_INTERACTIVE.search(text) if failed else None
@@ -1192,7 +1185,7 @@ def _not_interactive(devtools, page_id, step, uid):
         return "uid %s is disabled: do first what enables it" % uid
     if kind == "moving":
         return ("uid %s kept moving on the page, and chrome-devtools-mcp acts only on an element that holds still: let "
-                "it stop with a wait step's still, then run the step again" % uid)
+                "it stop, then run the step again" % uid)
     if kind == "undrawn":
         return ("Chrome drew no frame of this tab in %ds, so browserd could not look at uid %s, and "
                 "chrome-devtools-mcp, which waits on frames too, could not act on it: run the step again"

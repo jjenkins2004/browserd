@@ -36,9 +36,10 @@ SCHEMAS = {  # the queue's tools as chrome-devtools-mcp describes them, cut to w
         "pageId": {"type": "number"}, "elements": {"type": "array", "minItems": 1, "items": {
             "type": "object", "required": ["uid", "value"],
             "properties": {"uid": {"type": "string"}, "value": {"type": "string"}}}}}}},
-    "wait_for": {"inputSchema": {"required": ["pageId", "text"], "properties": {
-        "pageId": {"type": "number"}, "text": {"type": "array", "items": {"type": "string"}},
-        "timeout": {"type": "integer"}}}},
+    "navigate_page": {"inputSchema": {"properties": {
+        "pageId": {"type": "number"}, "url": {"type": "string"}, "timeout": {"type": "integer"}}}},
+    "evaluate_script": {"inputSchema": {"required": ["pageId", "function"], "properties": {
+        "pageId": {"type": "number"}, "function": {"type": "string"}, "waitForStableDom": {"type": "boolean"}}}},
 }
 
 
@@ -117,7 +118,7 @@ def queue_offline():
         check("a step naming a tool the queue leaves out is refused, by number, saying why", "step 2" in said and "left out" in said, said)
         said = refusal(lambda: steps.check([{"tool": "click"}, {"tool": "frobnicate"}], {"click": {}}), steps.StepError)
         check("a step naming a tool that does not exist is refused, by number, naming the tools a queue runs",
-              "step 2" in said and "not a tool" in said and "it runs pick, expect, type, paste, wait, move_at, click_down, click_up, click" in said, said)
+              "step 2" in said and "not a tool" in said and "it runs pick, expect, type, paste, move_at, click_down, click_up, click" in said, said)
         check("a step whose tool name is empty is refused", "not an object with a tool name" in load(steps=[{"tool": ""}]))
         inside = os.path.join(workdir, "resume.pdf")
         # Absolute on this OS, /etc/... on macOS and C:\etc\... on Windows, and outside every folder the file tools may use.
@@ -150,7 +151,8 @@ def queue_offline():
                                                {"tool": "upload_file", "uid": "1_1", "filePaths": [inside]},
                                                {"tool": "take_snapshot", "under": "1_1", "full": True, "verbose": True},
                                                {"tool": "fill_form", "elements": [{"uid": "1_1", "value": "x"}]},
-                                               {"tool": "wait_for", "text": ["x"], "timeout": 5000.0}], SCHEMAS),
+                                               {"tool": "navigate_page", "url": "https://example.com/",
+                                                "timeout": 5000.0}], SCHEMAS),
                           steps.StepError))
 
         described = steps.describe({"fill": {"description": "Type text into an input. More detail.", "inputSchema": {
@@ -169,21 +171,27 @@ def queue_offline():
                 ("a pick without text", {"tool": "pick", "uid": "1_1"}, "needs text"),
                 ("a pick whose wait is true", {"tool": "pick", "uid": "1_1", "text": "x", "wait": True}, "wait"),
                 ("a pick with an empty search", {"tool": "pick", "uid": "1_1", "text": "x", "search": ""}, "search"),
-                ("an expect whose value is not a string", {"tool": "expect", "uid": "1_1", "value": 3}, "needs value"),
+                ("an expect whose value is not a string", {"tool": "expect", "uid": "1_1", "value": 3}, "value must be"),
                 ("a type without text", {"tool": "type", "uid": "1_1"}, "needs text"),
                 ("a type with a key it does not take", {"tool": "type", "uid": "1_1", "text": "x", "value": "x"}, "value"),
-                ("a wait with two conditions", {"tool": "wait", "gone": "x", "uid": "1_1", "value": "y"}, "exactly one"),
-                ("a wait with no condition", {"tool": "wait", "timeout": 500}, "exactly one"),
-                ("a wait for a value with no uid", {"tool": "wait", "value": "x"}, "uid"),
-                ("a wait whose timeout is 0", {"tool": "wait", "gone": "x", "timeout": 0}, "timeout"),
-                ("a wait for the page to settle, which the step before did", {"tool": "wait", "still": 2000},
-                 "already waits until the page has settled"),
-                ("a wait whose timeout reads as seconds", {"tool": "wait", "gone": "x", "timeout": 10}, "for 10 seconds give 10000"),
+                ("an expect with two conditions", {"tool": "expect", "text": "x", "uid": "1_1", "value": "y"}, "exactly one"),
+                ("an expect with no condition", {"tool": "expect", "timeout": 5}, "exactly one"),
+                ("an expect for a value with no uid", {"tool": "expect", "value": "x"}, "uid"),
+                ("an expect whose timeout is 0", {"tool": "expect", "gone": "x", "timeout": 0}, "timeout"),
+                ("an expect whose timeout reads as milliseconds", {"tool": "expect", "gone": "x", "timeout": 10000},
+                 "is seconds, most 45; for 10000 ms give 10"),
+                ("a wait, a step expect took over", {"tool": "wait", "gone": "x"}, "not a tool a queue can run"),
+                ("a wait_for, left out", {"tool": "wait_for", "text": ["x"]}, "expect with text checks"),
                 ("a paste without text", {"tool": "paste", "uid": "1_1"}, "paste needs text"),
                 ("a paste whose uid is empty", {"tool": "paste", "text": "x", "uid": ""}, "paste's uid"),
                 ("a paste with a key it does not take", {"tool": "paste", "text": "x", "value": "x"}, "value")):
             said = refusal(lambda: steps.check([{"tool": "take_snapshot"}, step], {"take_snapshot": {}}), steps.StepError)
             check("%s is refused before any step runs, by number" % label, "step 2" in said and words in said, said)
+        said = refusal(lambda: steps.check([{"tool": "evaluate_script", "function": "() => 1", "waitForStableDom": True}],
+                                           SCHEMAS), steps.StepError)
+        check("evaluate_script's waitForStableDom is refused, and left out of its description",
+              "does not take waitForStableDom" in said
+              and "waitForStableDom" not in steps.describe({"evaluate_script": SCHEMAS["evaluate_script"]}), said)
         check("pick and expect need no chrome-devtools-mcp tool of that name",
               not refusal(lambda: steps.check([{"tool": "pick", "uid": "1_1", "text": "x"}, {"tool": "expect", "uid": "1_1", "value": "y"}], {}),
                           steps.StepError))
@@ -222,7 +230,7 @@ def queue_offline():
         check("a screenshot of the viewport with no format is saved as browserd takes it, a JPEG",
               placed.get("filePath") == "/job/outputs/k3f9.jpeg", repr(placed))
         check("the tab-managing tools are left out of a queue",
-              steps.LEFT_OUT >= {"new_page", "close_page", "select_page", "list_pages"})
+              steps.LEFT_OUT.keys() >= {"new_page", "close_page", "select_page", "list_pages"})
 
         image = {"type": "image", "data": "AAAA", "mimeType": "image/png"}
         fake = FakeDevtools([([{"type": "text", "text": "Filled"}], False), ([{"type": "text", "text": "shot"}, image], False),
@@ -655,9 +663,6 @@ def views(workdir):
           "Button 1999" not in report and "the page now is saved whole to %s" % os.path.join(workdir, "") in report
           and len(report) < 500,
           "%d: %s" % (len(report), report[-200:]))
-    report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": "Timed out after waiting 5000ms"}], True)]), 3,
-                               [{"tool": "wait_for", "text": ["Slideshow"]}], recorded(workdir))["content"])
-    check("a failed wait_for says what it matches", "accessible name is exactly one" in report, report)
 
     # A handbook of 60 parts, each a heading and 12 lines of text, about 60,000 characters as a view.
     rows, n = [], 1
@@ -779,35 +784,49 @@ class Swapping(Page):
 
 
 def waits():
-    """checked.wait's gone over pages whose text goes or stays, on a Clock."""
+    """checked.expect's text and gone over pages whose text shows, goes or stays, on a Clock."""
     clock = Clock()
     saved, checked.time = checked.time, clock
     try:
         root = 'uid=1_0 RootWebArea "Form" url="https://example.com/Parsing"'
         going = Page(lambda n: root + ('\n  uid=1_1 StaticText "Parsing your resume"' if n < 3 else ""))
-        said, failed = checked.run(going, 1, {"tool": "wait", "gone": "Parsing your resume"})
-        check("a wait for text to go passes once a snapshot no longer holds it",
+        said, failed = checked.run(going, 1, {"tool": "expect", "gone": "Parsing your resume", "timeout": 30})
+        check("an expect for text to go passes once a snapshot no longer holds it",
               not failed and "is off the page" in said and going.taken == 3, said)
         late = Page(lambda n: root + ('\n  uid=1_1 StaticText "Parsing your resume"' if 2 <= n < 4 else ""))
-        said, failed = checked.run(late, 1, {"tool": "wait", "gone": "Parsing your resume"})
-        check("a wait for text to go waits for it to show first, when the page starts its work late",
+        said, failed = checked.run(late, 1, {"tool": "expect", "gone": "Parsing your resume", "timeout": 30})
+        check("an expect for text to go waits for it to show first, when the page starts its work late",
               not failed and "is off the page" in said and late.taken == 4, said)
         for text in ("Parsing", "RootWebArea"):
-            said, failed = checked.run(Page(lambda n: root), 1, {"tool": "wait", "gone": text, "timeout": 1000})
-            check("a wait for text found only in a url, uid or role fails once its time to show is up (%s)" % text,
-                  failed and "did not show on the page in the wait's first 1s" in said, said)
-        said, failed = checked.run(Page(lambda n: root), 1, {"tool": "wait", "gone": "Form", "timeout": 500})
-        check("a wait for text that stays fails at its timeout, saying so", failed and "still on the page after 500ms" in said, said)
+            said, failed = checked.run(Page(lambda n: root), 1, {"tool": "expect", "gone": text, "timeout": 1})
+            check("an expect for text found only in a url, uid or role to go fails once its time to show is up (%s)"
+                  % text, failed and "did not show on the page in expect's first 1s" in said, said)
+        said, failed = checked.run(Page(lambda n: root), 1, {"tool": "expect", "gone": "Form", "timeout": 0.5})
+        check("an expect for text that stays to go fails at its timeout, saying so",
+              failed and "still on the page after 0.5s" in said, said)
+        shown = Page(lambda n: root + ('\n  uid=1_1 heading "Application received"' if n >= 3 else ""))
+        said, failed = checked.run(shown, 1, {"tool": "expect", "text": "Application received", "timeout": 10})
+        check("an expect for text passes once a snapshot holds it",
+              not failed and "is on the page" in said and shown.taken == 3, said)
+        said, failed = checked.run(Page(lambda n: root + '\n  uid=1_1 heading "Results" level="1"'), 1,
+                                   {"tool": "expect", "text": "1"})
+        check("an expect for text found only in an attribute, like a heading's level, fails", failed, said)
+        said, failed = checked.run(Page(lambda n: root + '\n  uid=1_1 StaticText "Enter the required details below"'), 1,
+                                   {"tool": "expect", "text": "the required details"})
+        check("but text holding an attribute's name, like required, still matches", not failed, said)
+        said, failed = checked.run(Page(lambda n: root), 1, {"tool": "expect", "text": "Parsing"})
+        check("an expect for text found only in a url fails after SETTLE, saying why text can fail to match",
+              failed and "is not on the page after 2s" in said and "separate snapshot lines" in said, said)
         swapped = "Protocol error (DOM.resolveNode): Node with given id does not belong to the document"
 
         def parsing(n):
             return root + ('\n  uid=1_1 StaticText "Parsing your resume"' if n < 4 else "")
         said, failed = checked.run(Swapping(parsing, 2, swapped), 1,
-                                   {"tool": "wait", "gone": "Parsing your resume", "timeout": 3000})
-        check("a wait goes on past a snapshot the page changed under midway", not failed and "off the page" in said,
+                                   {"tool": "expect", "gone": "Parsing your resume", "timeout": 3})
+        check("an expect goes on past a snapshot the page changed under midway", not failed and "off the page" in said,
               said)
         said, failed = checked.run(Swapping(parsing, 2, "Error: No page found"), 1,
-                                   {"tool": "wait", "gone": "Parsing your resume", "timeout": 3000})
+                                   {"tool": "expect", "gone": "Parsing your resume", "timeout": 3})
         check("but fails at a snapshot that failed another way", failed and "No page found" in said, said)
     finally:
         checked.time = saved
@@ -1207,10 +1226,10 @@ def checked_offline():
 
         widget = Widget()
         report = text_of(queue(widget, {"tool": "click", "uid": "1_12"},
-                               {"tool": "wait", "uid": "1_11", "value": "Los Angeles", "timeout": 2000})["content"])
+                               {"tool": "expect", "uid": "1_11", "value": "Los Angeles", "timeout": 2})["content"])
         reads = [arguments for tool, arguments in widget.calls if tool == "evaluate_script"]
-        check("wait for a value waits until the field holds it, read again as the page changes it",
-              "--- 2 wait ok" in report and 'the field holds "Los Angeles"' in report and len(reads) == widget.parse
+        check("expect for a value waits until the field holds it, read again as the page changes it",
+              "--- 2 expect ok" in report and 'the field holds "Los Angeles"' in report and len(reads) == widget.parse
               and all(read["function"] == checked.READ_JS for read in reads), report)
 
         widget = Widget()
@@ -2049,7 +2068,8 @@ def limits_offline():
                   for kind in checked.DATE_VALUES))
         check("fill refuses a select's option with spacing its label lacks, which chrome-devtools-mcp would not match",
               checked._unfillable({"kind": "select", "options": ["United States"]}, "1_4", " United  States ") is not None)
-        said = refusal(lambda: steps.check([{"tool": "wait_for", "text": "x", "timeout": 60000}], SCHEMAS), steps.StepError)
+        said = refusal(lambda: steps.check([{"tool": "navigate_page", "url": "https://example.com/", "timeout": 60000}],
+                                           SCHEMAS), steps.StepError)
         check("a chrome-devtools-mcp timeout over checked.WAIT_MOST is refused",
               "timeout must be milliseconds, up to %d" % checked.WAIT_MOST in said, said)
 
@@ -2059,7 +2079,7 @@ def limits_offline():
                 return super().call(tool, arguments, wait)
 
         fake = Waited([([{"type": "text", "text": "Found"}], False)])
-        steps.run(fake, 7, [{"tool": "wait_for", "text": ["x"], "timeout": 40000}], called)
+        steps.run(fake, 7, [{"tool": "navigate_page", "url": "https://example.com/", "timeout": 40000}], called)
         check("a chrome-devtools-mcp step keeps its own timeout, and is waited on up to STEP_MOST",
               fake.calls[0][1]["timeout"] == 40000 and fake.waited == steps.STEP_MOST, repr(fake.calls[0]))
         fake = FakeDevtools([([{"type": "text", "text": "Successfully navigated"}], False)] * 2)

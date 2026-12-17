@@ -346,10 +346,13 @@ optional argument.
 A step that loads a new page (navigate_page, a link or submit click) makes every uid new: end the queue with
 take_snapshot, and use its uids in the next queue.
 
-Waiting is built in. After every step but those that only read (take_snapshot, take_screenshot, expect, wait,
-wait_for), browserd waits up to 10s for the page to settle from it: its requests, changes and animations, and the
-page of a tab it opens. So add no wait after a click, a navigation or typing. It does not check that the step did
-what you meant: use expect or take_snapshot for that. If the page is still busy at 10s, the step's line says so.
+Waiting is built in. Every step but those that only read (take_snapshot, take_screenshot, expect) returns once the
+page has finished what the step set off, for up to 10s: the data it loads, the page it goes to, a tab it opens. So
+what you read next shows its result: add nothing to wait for it. To check a step did what you meant, expect what it
+should have done, or read take_snapshot. Give expect a timeout only for work you have seen still going: the step's
+line says browserd stopped waiting (at 10s, or on a request with no response), or what you read shows the page at
+work, like a "Parsing..." message; then expect gone with that text, or the value or text the work will give, with a
+timeout. Never wait with a setTimeout in evaluate_script.
 
 Which to use. fill for a text box, for a native select (an option's exact text, which take_snapshot under the select's
 uid lists), and for a date or time field, on its own line, in its own form: a Date line as 1957-08-01, an InputTime
@@ -360,11 +363,8 @@ a sheet's rows, tab-separated, one per line: click the cell they start at first.
 characters or more. pick for a dropdown you type into (react-select, an autocomplete). paste for text an editor
 changes as it is typed (Slides curls quotes, a code editor closes brackets): click into the editor and select what it
 replaces (__KEY__+A) first, or give a text box's uid; never set an editor's text with evaluate_script. expect after a
-step whose result matters (pick, type, wait and a paste given a uid read the page back themselves). wait for a page
-still at work once settled, like a resume parser after an upload: uid and value for a field it fills (passing at once
-if the field holds it already), or gone with its status text; never a setTimeout in evaluate_script. navigate_page
-leaves a page even when the page asks to confirm leaving (unsaved changes); give it handleBeforeUnload "dismiss" to
-stay.
+step whose result matters (pick, type and a paste given a uid read the page back themselves). navigate_page leaves a
+page even when the page asks to confirm leaving (unsaved changes); give it handleBeforeUnload "dismiss" to stay.
 
 Names: click, fill, hover and upload_file take name instead of uid, a few words of the element's name as a view or the
 screenshot shows it (name: "Table", name: "Width"). The step acts on a control whose name carries them, or else a

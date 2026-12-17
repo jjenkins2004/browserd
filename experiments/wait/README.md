@@ -77,7 +77,7 @@ stay local, record what each page did after each action. Runs take their upload 
   (`waitrec`) through a CDP binding only that world sees; it records DOM mutations per element in every frame
   (cross-site frames through their own CDP sessions), field and animation events, visibility, and in the main frame a 50
   ms timer chain, `requestIdleCallback` and `requestAnimationFrame`. Requests come from Playwright's events, navigations
-  from CDP's, and accessibility snapshots are polled from Node every 100 ms, as browserd's wait step polls
+  from CDP's, and accessibility snapshots are polled from Node every 100 ms, as browserd's expect step polls
   `take_snapshot` for gone.
 - **A rule** (`recording.ts`'s `Rule`) is `{ name, replay(rec), live?(tab, act) }`. `replay` says when the rule would
   have ended, from the recording alone; `live` wraps the action (calling `act` once) and resolves when it judges the

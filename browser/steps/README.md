@@ -4,7 +4,7 @@
 
 What a `queue` call runs: its steps, on a thread of their own, and the report they make. A step is one of
 chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of browserd's own: the checked steps
-(`pick`, `expect`, `type`, `paste`, `wait`), the pointer steps (`move_at`, `click_down`, `click_up`), and a
+(`pick`, `expect`, `type`, `paste`), the pointer steps (`move_at`, `click_down`, `click_up`), and a
 `take_screenshot` of the viewport. `../README.md`'s Gotchas bind this folder too: read it first.
 
 ## Directory Layout
