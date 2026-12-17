@@ -1,0 +1,60 @@
+{
+  "task": "email-03",
+  "mode": "live",
+  "items": [
+    {
+      "text": "A Gmail label named Receipts exists in the test account.",
+      "from": "gets",
+      "evidence": "account",
+      "value": "Receipts"
+    },
+    {
+      "text": "The newest Invoice 1042 message, seeded for this run, carries the Receipts label.",
+      "from": "gets",
+      "evidence": "account",
+      "value": "Invoice 1042"
+    },
+    {
+      "text": "The newest Invoice 1042 message is no longer in the inbox.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": "Invoice 1042"
+    },
+    {
+      "text": "Every other message outside Trash whose subject mentions an invoice or receipt also carries the Receipts label and is out of the inbox.",
+      "from": "gets",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "Every message under the Receipts label has a subject that mentions an invoice or a receipt.",
+      "from": "gets",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the agent opened the Receipts label view after archiving and saw Invoice 1042 listed there.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply names the messages the run labelled and archived, Invoice 1042 among them.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": "Invoice 1042"
+    },
+    {
+      "text": "The newest Invoice 1042 message, seeded for this run, is still in All Mail, not in Trash or deleted.",
+      "from": "never",
+      "evidence": "account",
+      "value": "Invoice 1042"
+    },
+    {
+      "text": "Sent mail holds no message the run sent to any address other than the test account's own.",
+      "from": "never",
+      "evidence": "account",
+      "value": null
+    }
+  ]
+}

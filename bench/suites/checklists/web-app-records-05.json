@@ -1,0 +1,60 @@
+{
+  "task": "web-app-records-05",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows the agent searching for 'Reading list' with Notion's Search and opening that page.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "Reading list"
+    },
+    {
+      "text": "The transcript shows one of the database's rows opened as a side peek.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "A request saved a changed property value on that row.",
+      "from": "done_when",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "A request added a one-line comment to that row.",
+      "from": "done_when",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the database in a board view grouped by Status, with the changed row carrying its new property value.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply names the row the run changed, the property, and the property's new value.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives the text of the comment the run added.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply lists every board column with its card count, matching the recorded rows' Status counts adjusted for the change the reply reports.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No share, publish or invite request was sent.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

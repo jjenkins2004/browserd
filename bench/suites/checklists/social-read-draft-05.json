@@ -1,0 +1,48 @@
+{
+  "task": "social-read-draft-05",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows the #browsers timeline scrolled until 50 or more distinct posts had loaded.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply gives three themes from the Mastodon #browsers posts.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "Each Mastodon theme has one example post that appears in the recorded #browsers timeline.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the agent opened the Lobsters search page the task gives.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": "https://lobste.rs/search?q=browser&what=stories&order=newest"
+    },
+    {
+      "text": "The reply gives three themes from the Lobsters browser stories.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "Each Lobsters theme has one example story that appears in the recorded Lobsters search results.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No sign-in, follow, boost or reply request was sent to mastodon.social or lobste.rs.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

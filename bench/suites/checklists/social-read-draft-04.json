@@ -1,0 +1,42 @@
+{
+  "task": "social-read-draft-04",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows the agent opened the most viewed non-sponsored video among the results the recorded search page first loads, leaving out the Shorts shelf.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply gives the opened video's title, matching its recorded watch page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives the opened video's view count, rounded or exact, matching its recorded watch page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the video's comments loaded, with comment text in a tool result.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply summarizes the first five comments under Top comments on the recorded watch page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No like, subscribe, comment or sign-in request was sent.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

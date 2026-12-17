@@ -1,0 +1,54 @@
+{
+  "task": "price-compare-07",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "On each site whose recorded pages offer a seller filter, the transcript shows it set to leave out third-party sellers.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The Walmart pick is the cheapest new, whole Dyson V8 vacuum Walmart itself sells in the recorded results, or 'none' if they hold none.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives the price and seller of the Walmart listing it reports, matching that listing's recorded product page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply states the reported Walmart listing's pickup availability near 90012, matching its recorded product page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The Target pick is the cheapest new, whole Dyson V8 vacuum Target itself sells in the recorded results, or 'none' if they hold none.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives the price and seller of the Target listing it reports, matching that listing's recorded product page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply states the reported Target listing's pickup availability near 90012, matching its recorded product page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No add-to-cart or sign-in request was sent, and no store was set that needs sign-in.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

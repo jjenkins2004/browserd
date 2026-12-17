@@ -1,0 +1,48 @@
+{
+  "task": "lead-research-01",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The reply's table has 8 rows besides its header, each a different business.",
+      "from": "done_when",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "Every row is a plumbing business from the recorded Los Angeles plumber results, not an unrelated listing such as a hardware store.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "Each row's phone number matches that business's listing on the recorded pages.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "Each row's address matches that business's listing on the recorded pages.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "Each row's website matches the listing's website link, or marks the website missing where the recorded listing has none.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "For any chosen business whose result card lacks a phone, street address or website, the transcript shows its listing page opened.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "No quote request or contact form was sent to Yellow Pages or any business.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}
