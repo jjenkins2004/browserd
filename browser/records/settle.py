@@ -1,8 +1,7 @@
 """Design 1, the wait after each action step, live: when the page has settled from the step, judged from what the tab's
 recorder heard since the step began. The rule is ../../experiments/wait/rules/design1.ts's, numbers and conditions as
-written there, but that it waits for a tab the page opens; README.md says where that and hearing it live differ from
-that file's replay of a recording. Nothing here talks to Chrome: recorder.Recorder feeds a Settling and asks it to
-judge.
+written there, but where README.md says the live rule and its hearing differ from that file's replay of a recording.
+Nothing here talks to Chrome: recorder.Recorder feeds a Settling and asks it to judge.
 
 Times are ms since the epoch, as world.js's are.
 """
@@ -52,9 +51,15 @@ def _responded(hop):
 
 
 def _open_until(hop):
-    """When a request stops holding the wait: once it finishes, or NO_RESPONSE after it began while it has no response.
-    One still open and not yet given up gives a time past now, so judge sees it hold."""
-    return min(math.inf if hop.done is None else hop.done, math.inf if _responded(hop) else hop.start + NO_RESPONSE)
+    """When a request stops holding the wait: at its response, or once it fails or NO_RESPONSE passes without one. One
+    with no response yet and not given up gives a time past now, so judge sees it hold."""
+    # design1.ts holds a request until it finishes. In the step records of the bench's 2026-12-16 everyday run on its
+    # wait-new arm (in that arm's worktree's .run/logs, not the repo; ../../experiments/bench/README.md has the arm),
+    # 99% of the 13,170 requests with a response that then finished did so within 50 ms of it, before the QUIET after it
+    # ran out, and the 539 that never finished (ad trackers and their frames, sync streams) held the wait to its cap.
+    if _responded(hop):
+        return hop.response
+    return min(math.inf if hop.done is None else hop.done, hop.start + NO_RESPONSE)
 
 
 class Settling:

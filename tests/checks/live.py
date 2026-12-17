@@ -1154,8 +1154,9 @@ def recorder_live(profile, state):
     """The page field of an action step's line: a click that fetches and renders, a navigation with a cross-site frame,
     a ticker whose recording a read-only step does not end, a new tab, a dialog, a scroll-driven animation; the lines in
     order; and a page that sees no Runtime.enable with the recorder on its tab. And the wait after each action step:
-    until the page has settled, a request given up, the cap, a link's navigation and an includeSnapshot taken after
-    it, and a tab a click opens, with settle.NO_RESPONSE and settle.CAP cut to a second or so."""
+    until the page has settled, a request given up, one whose response is still coming, a link's navigation and an
+    includeSnapshot taken after it, and a tab a click opens, with settle.NO_RESPONSE and settle.CAP cut to a second or
+    so."""
     if _cannot_run("recorder"):
         return
     workdir = tempfile.mkdtemp(prefix="browser-recorder-")
@@ -1266,11 +1267,9 @@ def recorder_live(profile, state):
               step[7, 2]["page"].get("wait", {}).get("saw") == "1 requests given up"
               and "\n--- after this step: the wait gave up on 1 request with no response after 1s" in hung[0]
               and step[7, 2]["took"] < HELD, repr((step[7, 2], hung[0])))
-        check("a page still busy at the cap stops the wait there, and the report says what held it",
-              step[8, 2]["page"].get("wait", {}).get("by") == "cap"
-              and "\n--- browserd stopped waiting 1s after this step, with the page still busy (1 requests open)"
-              in streamed[0]
-              and step[8, 2]["took"] < HELD, repr((step[8, 2], streamed[0])))
+        check("a request whose response is still coming lets the wait go at its response",
+              step[8, 2]["page"].get("wait", {}).get("by") == "quiet" and "still busy" not in streamed[0]
+              and step[8, 2]["took"] < settle.CAP / 1000, repr((step[8, 2], streamed[0])))
         check("a link's click waits for the next page, which the report names",
               "Page navigated to %s/frame." % base in linked[0]
               and step[9, 2]["page"].get("wait", {}).get("by") == "quiet", repr((step[9, 2], linked[0])))

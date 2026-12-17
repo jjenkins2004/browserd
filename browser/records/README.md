@@ -82,7 +82,8 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   `recorder.DIALOG_HOLD` for it to close, then is written without the changes of the tab's own frames.
 - **Times.** Requests and lifecycle times are Chrome's own; dialogs, tabs, downloads and moves within a document are
   from when the recorder heard them, later by however long it was busy.
-- **The wait is design1.ts's rule, its numbers as written, but for a tab the page opens; only how it hears differs.**
+- **The wait is design1.ts's rule, its numbers as written, but for a tab the page opens and a request, which holds it
+  only until its response (`settle._open_until` says why); only how it hears differs.**
   Elements are told apart by `world.js`'s id, not design1.ts's tag, id and class; a batch of changes is one document's
   changes in one ms, not one MutationObserver call; open shadow roots count. Whether the step acted in a frame is read
   from the focus once it acted (`recorder.FRAMED`). Watching starts as the step begins, browserd's own work before the

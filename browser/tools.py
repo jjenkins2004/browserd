@@ -347,12 +347,13 @@ A step that loads a new page (navigate_page, a link or submit click) makes every
 take_snapshot, and use its uids in the next queue.
 
 Waiting is built in. Every step but those that only read (take_snapshot, take_screenshot, expect) returns once the
-page has finished what the step set off, for up to 10s: the data it loads, the page it goes to, a tab it opens. So
-what you read next shows its result: add nothing to wait for it. To check a step did what you meant, expect what it
-should have done, or read take_snapshot. Give expect a timeout only for work you have seen still going: the step's
-line says browserd stopped waiting (at 10s, or on a request with no response), or what you read shows the page at
-work, like a "Parsing..." message; then expect gone with that text, or the value or text the work will give, with a
-timeout. Never wait with a setTimeout in evaluate_script.
+page has finished what the step set off, for up to 10s: the response to each request it makes (a reply that streams
+in may still be coming), the page it goes to, a tab it opens. So what you read next shows its result: add nothing to
+wait for it. To check a step did what you meant, expect what it should have done, or read take_snapshot. Give expect
+a timeout only for work you have seen still going: the step's line says browserd stopped waiting (at 10s, or on a
+request with no response), or what you read shows the page at work, like a "Parsing..." message; then expect gone
+with that text, or the value or text the work will give, with a timeout. Never wait with a setTimeout in
+evaluate_script.
 
 Which to use. fill for a text box, for a native select (an option's exact text, which take_snapshot under the select's
 uid lists), and for a date or time field, on its own line, in its own form: a Date line as 1957-08-01, an InputTime
