@@ -12,7 +12,6 @@ import math
 from .recording import ADDED, REMOVED, UNSHOWN
 
 COUNTED = {"Fetch", "XHR", "Document", "Script", "Stylesheet"}  # the request types waited on, as Chrome names them
-NO_RESPONSE = 5000  # ms a counted request may go without a response before it is given up
 QUIET = 50  # ms the page must then go without a counted change
 CHURN_COUNT = 3  # an element changed this many times, each under CHURN_GAP ms apart, while no counted request was open,
 CHURN_GAP = 50  # is churn: its changes count no more
@@ -21,10 +20,7 @@ CHURN_GAP = 50  # is churn: its changes count no more
 # times and 3 more than 3: two in a shimmer on IKEA's cart, which held its wait to the cap, and a pulse on a Finviz
 # page, which held none.
 LOOPS = 3
-# A navigation's time is when the recorder heard it and a request's is Chrome's own, so a navigation's document request
-# can seem a few ms older than the navigation.
-SKEW = 5
-# ms after the action the wait gives up. Replayed under this file's rule, 12 of the 357 waits of the bench's 2026-12-16
+# ms after the action the wait gives up. Replayed under this file's rule, 14 of the 360 waits of the bench's 2026-12-16
 # everyday run on its wait-new arm went past 5 s: most were held only by trackers and requests with no response, and
 # two pages were still drawing (a flight search's results, a video player), where the step's line says the wait stopped
 # with the page still busy.
@@ -36,12 +32,10 @@ class Settled:
     """The wait's verdict on one step. by is what ended it: quiet (the rule's own end), dialog, cap, cancel
     (queue_cancel) or end (the recorder stopped). acted is when the step's action ended and end when the rule ended the
     wait, both None when it never ran; saw says what it saw then, in design1.ts's words, or with by end why the recorder
-    stopped; given counts the requests it gave up, after NO_RESPONSE without a response; tab says whether the page
-    opened a tab; framed whether the step was taken to act in a frame."""
+    stopped; tab says whether the page opened a tab; framed whether the step was taken to act in a frame."""
 
-    def __init__(self, by, end, saw, acted=None, framed=False, given=0, tab=False):
-        self.by, self.end, self.saw, self.acted, self.framed = by, end, saw, acted, framed
-        self.given, self.tab = given, tab
+    def __init__(self, by, end, saw, acted=None, framed=False, tab=False):
+        self.by, self.end, self.saw, self.acted, self.framed, self.tab = by, end, saw, acted, framed, tab
 
 
 class _Hop:
@@ -55,20 +49,19 @@ class _Hop:
         self.done: float | None = None
 
 
-def _responded(hop):
-    return hop.response is not None and hop.response < hop.start + NO_RESPONSE
-
-
 def _open_until(hop):
-    """When a request stops holding the wait: at its response, or once it fails or NO_RESPONSE passes without one. One
-    with no response yet and not given up gives a time past now, so judge sees it hold."""
+    """When a request stops holding the wait: at its response, or, with none, once it fails. One with neither yet gives
+    a time past now, so judge sees it hold."""
     # design1.ts holds a request until it finishes. In the step records of the bench's 2026-12-16 everyday run on its
     # wait-new arm (in that arm's worktree's .run/logs, not the repo; ../../experiments/bench/README.md has the arm),
     # 99% of the 13,170 requests with a response that then finished did so within 50 ms of it, before the QUIET after it
     # ran out, and the 539 that never finished (ad trackers and their frames, sync streams) held the wait to its cap.
-    if _responded(hop):
+    # design1.ts also gives up on a request with no response 5 s after it was sent, and on a navigation whose document
+    # request is one. As CAP runs from the action, that can end a wait first only for a request sent before the action
+    # ended: replayed on the same run's waits, it ended 2 of them sooner, by 1.5 s in all.
+    if hop.response is not None:
         return hop.response
-    return min(math.inf if hop.done is None else hop.done, hop.start + NO_RESPONSE)
+    return math.inf if hop.done is None else hop.done
 
 
 class Settling:
@@ -194,7 +187,7 @@ class Settling:
         cap = acted + CAP
         requests = self._counted()
         self._take_batches(requests)
-        navigations = self._navigation_spans(requests)
+        navigations = self._navigation_spans()
         animations = [(start, end) for start, end in self._animations if start >= self.began]
         # The wait ends at the first t, from QUIET after the action, whose last QUIET ms held no counted change and
         # nothing it waits on: so the page gets QUIET ms to react to each of them letting go.
@@ -220,11 +213,11 @@ class Settling:
     def cancel(self, now):
         """The verdict of a wait queue_cancel stopped at now."""
         requests = self._counted()
-        return self._verdict("cancel", now, requests, self._navigation_spans(requests))
+        return self._verdict("cancel", now, requests, self._navigation_spans())
 
     def _verdict(self, by, end, requests, navigations):
-        saw, given, tab = self._report(end, requests, navigations)
-        return Settled(by, end, "dialog" if by == "dialog" else saw, self.acted, self.framed, given, tab)
+        saw, tab = self._report(end, requests, navigations)
+        return Settled(by, end, "dialog" if by == "dialog" else saw, self.acted, self.framed, tab)
 
     def _counted(self):
         """The hops the wait counts: of a counted type, from a main frame unless the step acted in a frame, and not a
@@ -259,11 +252,10 @@ class Settling:
                     self._churn.get((element, frozenset(kinds)), math.inf) <= at for element, kinds in batch.items()):
                 bisect.insort(self._changes, at)
 
-    def _navigation_spans(self, requests):
+    def _navigation_spans(self):
         """(start, end) of each main-frame navigation begun since the step: from when the page asked for it (a form's
         submit can start later), Chrome began it or the page opened its tab, until DOMContentLoaded of the document it
-        committed, or until it stopped without committing or its tab closed; one whose document request has no
-        response is given up with it."""
+        committed, or until it stopped without committing or its tab closed."""
         spans = []
         for at, phase, disposition, main in self._navigations:
             if at < self.began or not (phase in ("started", "opened")
@@ -275,26 +267,19 @@ class Settling:
             closed = next((when for when, step in heard if step == "closed"), math.inf)
             dom = None if commit is None else next((when for when, step in heard if step == "dcl" and when >= commit),
                                                    None)
-            document = next((hop for hop in requests if hop.nav and hop.kind == "Document" and hop.main == main
-                             and hop.start >= at - SKEW), None)
             end = dom if dom is not None else stop if stop is not None and (commit is None or stop < commit) \
                 else math.inf
-            if document is not None and not _responded(document):
-                end = min(end, document.start + NO_RESPONSE)
             spans.append((at, min(end, closed)))
         return spans
 
     def _report(self, t, requests, navigations):
-        """(saw, given, tab) at t: what the wait names, in design1.ts's words (what it still waited on, what it gave up
-        on, and what it only reports), and the parts an agent is told."""
-        given = sum(1 for hop in requests if not _responded(hop)
-                    and hop.start + NO_RESPONSE <= min(t, math.inf if hop.done is None else hop.done))
+        """(saw, tab) at t: what the wait names, in design1.ts's words (what it still waited on and what it only
+        reports), and whether the page opened a tab, which an agent is told."""
         still = sum(1 for hop in requests if hop.start <= t and _open_until(hop) > t)
         pending = any(start <= t < end for start, end in navigations)
         churning = sum(1 for at in self._churn.values() if at <= t)
         tab = any(self.began <= at <= t for at in self._tabs)
         download = any(self.began <= at <= t for at in self._downloads)
         parts = [pending and "navigation pending", still and "%d requests open" % still,
-                 given and "%d requests given up" % given, churning and "%d churning elements" % churning,
-                 tab and "new tab", download and "download"]
-        return ", ".join(part for part in parts if part) or "quiet", given, tab
+                 churning and "%d churning elements" % churning, tab and "new tab", download and "download"]
+        return ", ".join(part for part in parts if part) or "quiet", tab

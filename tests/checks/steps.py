@@ -1938,7 +1938,7 @@ def wait_offline():
         called = recorded(workdir)
         clicked = ([{"type": "text", "text": "Successfully clicked on the element"}], False)
         shot = ([{"type": "text", "text": '## Latest page snapshot\nuid=2_0 RootWebArea "Next"'}], False)
-        busy = settle.Settled("quiet", 1.0, "1 requests given up, new tab", given=1, tab=True)
+        busy = settle.Settled("quiet", 1.0, "new tab", tab=True)
         waits, fake = Waits((busy, "https://shop.example/next")), FakeDevtools([clicked, shot, shot])
         report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True},
                                              {"tool": "take_snapshot"}], called, recorder=waits)["content"])
@@ -1948,9 +1948,8 @@ def wait_offline():
               fake.calls[1] == ("take_snapshot", {"pageId": 7}) and 'RootWebArea "Next"' in report, report)
         check("a navigation the wait saw is named as chrome-devtools-mcp names one, before the snapshot",
               "Successfully clicked on the element\nPage navigated to https://shop.example/next.\n" in report, report)
-        check("and the report says what the wait gave up on and that the page opened a tab",
-              "\n--- after this step: the wait gave up on 1 request with no response after 5s; the page opened a new tab"
-              in report, report)
+        check("and the report says the page opened a tab", "\n--- after this step: the page opened a new tab" in report,
+              report)
 
         verdicts = [settle.Settled("cap", 1.0, "2 requests open"), settle.Settled("dialog", 1.0, "dialog"),
                     settle.Settled("quiet", 1.0, "quiet"), settle.Settled("end", None, "the recorder lost the tab: gone")]

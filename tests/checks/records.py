@@ -316,13 +316,6 @@ def settle_offline():
           repeat.end - A == 150, repr(vars(repeat)))
 
     made = settling()
-    made.sent("r1", "XHR", "MAIN", False, "slow", A - 150)  # sent as the step acted, so given up before the cap
-    given = judged(made)
-    check("a request with no response after NO_RESPONSE is given up, and the verdict says so",
-          (given.end - A, given.given, given.saw) == (-150 + settle.NO_RESPONSE + settle.QUIET, 1, "1 requests given up"),
-          repr(vars(given)))
-
-    made = settling()
     made.sent("r1", "Fetch", "MAIN", False, "stream", A + 10)
     made.responded("r1", A + 100)
     streamed = judged(made)
@@ -331,12 +324,9 @@ def settle_offline():
 
     made = settling()
     made.sent("r1", "XHR", "MAIN", False, "slow", A - 150)
-    # sent within QUIET after r1 is given up, so the wait goes on, and given up only after the cap
-    made.sent("r2", "XHR", "MAIN", False, "slower", A - 150 + settle.NO_RESPONSE + 20)
     capped = judged(made)
-    check("one with no response when the cap comes holds the wait to it, which says what still held it",
-          (capped.by, capped.end - A, capped.saw) == ("cap", settle.CAP, "1 requests open, 1 requests given up"),
-          repr(vars(capped)))
+    check("one with no response holds the wait to the cap, which says what still held it",
+          (capped.by, capped.end - A, capped.saw) == ("cap", settle.CAP, "1 requests open"), repr(vars(capped)))
 
     made = settling()
     made.sent("r1", "Fetch", "MAIN", False, "a", A + 10)

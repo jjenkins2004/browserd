@@ -1168,9 +1168,9 @@ def recorder_live(profile, state):
     """The page field of an action step's line: a click that fetches and renders, a navigation with a cross-site frame,
     a ticker whose recording a read-only step does not end, a new tab, a dialog, a scroll-driven animation; the lines in
     order; and a page that sees no Runtime.enable with the recorder on its tab. And the wait after each action step:
-    until the page has settled, a request given up, one whose response is still coming, a link's navigation and an
-    includeSnapshot taken after it, a tab a click opens, and changes that show nothing on the page, with
-    settle.NO_RESPONSE and settle.CAP cut to a second or so."""
+    until the page has settled, a request with no response, one whose response is still coming, a link's navigation
+    and an includeSnapshot taken after it, a tab a click opens, and changes that show nothing on the page, with
+    settle.CAP cut to a second or so."""
     if _cannot_run("recorder"):
         return
     workdir = tempfile.mkdtemp(prefix="browser-recorder-")
@@ -1178,8 +1178,7 @@ def recorder_live(profile, state):
     threading.Thread(target=pages.serve_forever, args=(SERVE_POLL,), daemon=True).start()
     base = "http://127.0.0.1:%d" % pages.server_address[1]
     after, recorder.AFTER = recorder.AFTER, 1.0
-    no_response, cap = settle.NO_RESPONSE, settle.CAP
-    settle.NO_RESPONSE, settle.CAP = 1000, 1500
+    cap, settle.CAP = settle.CAP, 1500
     devtools = Devtools(os.path.join(workdir, "tools.log"))
     try:
         allowed = steps.chrome_tools(devtools)
@@ -1279,10 +1278,10 @@ def recorder_live(profile, state):
         check("a new tab and a dialog are reported after the wait, which a dialog ends",
               "\n--- after this step: the page opened a new tab" in step[4, 2]["reply"]
               and step[5, 2]["page"].get("wait", {}).get("by") == "dialog", repr((step[4, 2], step[5, 2])))
-        check("a request with no response is given up once NO_RESPONSE has passed, and the report says so",
-              step[7, 2]["page"].get("wait", {}).get("saw") == "1 requests given up"
-              and "\n--- after this step: the wait gave up on 1 request with no response after 1s" in hung[0]
-              and step[7, 2]["took"] < HELD, repr((step[7, 2], hung[0])))
+        check("a request with no response holds the wait to the cap, and the report says what still held it",
+              step[7, 2]["page"].get("wait", {}).get("by") == "cap"
+              and "\n--- browserd stopped waiting 1s after this step, with the page still busy (1 requests open)"
+              in hung[0] and step[7, 2]["took"] < HELD, repr((step[7, 2], hung[0])))
         check("a request whose response is still coming lets the wait go at its response",
               step[8, 2]["page"].get("wait", {}).get("by") == "quiet" and "still busy" not in streamed[0]
               and step[8, 2]["took"] < settle.CAP / 1000, repr((step[8, 2], streamed[0])))
@@ -1332,7 +1331,7 @@ def recorder_live(profile, state):
               returned(probed[0]) == 0, probed[0][-300:])
     finally:
         recorder.AFTER = after
-        settle.NO_RESPONSE, settle.CAP = no_response, cap
+        settle.CAP = cap
         workers.stop_all()
         httpd.shutdown()
         httpd.server_close()

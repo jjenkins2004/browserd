@@ -883,17 +883,14 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
 
 def _waited(settled, dialog_shown):
     """The report's line for what the wait after an action step (records.settle) saw that the agent needs, or None: a
-    request it gave up on, a dialog the reply does not show already, a tab the page opened, a wait cut short at its
-    cap or by the recorder's stop. A download has the watcher's own line (_downloaded)."""
+    dialog the reply does not show already, a tab the page opened, a wait cut short at its cap or by the recorder's
+    stop. A download has the watcher's own line (_downloaded)."""
     if settled.by == "end":
         return "--- browserd could not wait for the page to settle after this step (%s)" % settled.saw
     if settled.by == "cap":
         return "--- browserd stopped waiting %ds after this step, with the page still busy (%s)" % (
             settle.CAP // 1000, settled.saw)
     parts = []
-    if settled.given:
-        parts.append("the wait gave up on %d request%s with no response after %ds" % (
-            settled.given, "" if settled.given == 1 else "s", settle.NO_RESPONSE // 1000))
     if settled.by == "dialog" and not dialog_shown:
         parts.append("a dialog opened; answer it with a handle_dialog step")
     if settled.tab:
