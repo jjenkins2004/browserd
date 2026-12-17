@@ -1,0 +1,42 @@
+{
+  "task": "travel-search-07",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The reply's three Expedia hotels are the cheapest recorded Lisbon results rated 8+ by guests or of 4 stars or more.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives each Expedia hotel's total price for the three nights, matching the recorded results.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply's three Agoda hotels are the cheapest recorded Bangkok results rated 8+ by guests or of 4 stars or more.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives each Agoda hotel's total for the three nights, the page's total or its nightly rate times three, matching the recorded results.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply compares the two lists, saying which city's cheapest qualifying hotels cost less.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No reservation, sign-in or loyalty-programme sign-up request was sent to Expedia or Agoda.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

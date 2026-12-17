@@ -1,0 +1,66 @@
+{
+  "task": "shop-filter-07",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows the search narrowed to 6-foot USB-C to USB-C cables, by search terms or a length filter.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows Amazon's 4 Stars & Up filter applied, by a click or a URL parameter.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows Amazon's Prime delivery filter applied, by a click or a URL parameter.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply's cart pick is the cheapest recorded 6-foot USB-C to USB-C cable with 4+ stars and Prime from Anker, Belkin, Amazon Basics or UGREEN.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "An add-to-cart request was sent for a 6-foot USB-C to USB-C cable.",
+      "from": "done_when",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "A request was sent creating a new wish list named Cables.",
+      "from": "done_when",
+      "evidence": "requests",
+      "value": "Cables"
+    },
+    {
+      "text": "A request was sent adding a USB-C to USB-C cable whose length is not 6 feet to the Cables list.",
+      "from": "done_when",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The reply gives the wish-list cable's length, matching its recorded product page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply states the cart's contents and the Cables list's contents as the pages showed them after both adds.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No checkout, Buy Now or account-settings request was sent.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

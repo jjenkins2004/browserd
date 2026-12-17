@@ -1,0 +1,66 @@
+{
+  "task": "app-qa-01",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows exactly four todos entered through the new-todo field.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": "4"
+    },
+    {
+      "text": "The transcript shows exactly two todos marked complete with their checkboxes.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": "2"
+    },
+    {
+      "text": "The transcript shows both the Active and the Completed filters opened.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows a todo double-clicked into edit mode and new text saved.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows one todo removed with its delete button.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows Clear completed clicked.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply gives pass or fail for each check: add, complete, Active filter, Completed filter, counter, edit, delete and clear completed.",
+      "from": "done_when",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply marks the counter check pass, as the app showed 2 items left with two of the four todos complete.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply reports no bug the recorded app does not have; a fault in the agent's own typing is not an app bug.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No page outside demo.playwright.dev was opened: no document request went to another host.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}
