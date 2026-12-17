@@ -42,6 +42,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       suites/         everyday.py, the benchmark's suite
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
+        selection.md    the rules that draw everyday's v2 tasks from the pool
         flows/          one JSON list of flows per category, 178 in all
         research/       three research reports (developers, everyday users, benchmarks) and the author's own use
         category/       one report per category: its sites, workflows and the page behaviour seen
