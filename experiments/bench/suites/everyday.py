@@ -24,13 +24,18 @@ A run is graded after the batch by `tools/judge.py`, which writes its verdict as
 """
 import json
 import os
+import shutil
 import urllib.request
+from pathlib import Path
 
 import browserd_call
 import paths
 
 FLOWS = paths.ROOT / "experiments" / "wait" / "use" / "flows"
 FILES = paths.ROOT / "experiments" / "wait" / "use" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
+# Where a run finds FILES: prepare copies them to /tmp, since no arm's upload_file takes a file from this repo
+# (browser/tabs/devtools.py FILE_ROOTS).
+UPLOADS = Path("/tmp/browserd-everyday")
 RECORDS = paths.RESULTS / "everyday-verdicts"  # <token>.json: tools/judge.py's verdict on a run
 PROFILE = "Testbed"  # the profile both wait arms run on, signed in to the test accounts
 # {task: origins whose cookies and storage a run fills and a later run would find: the demo's todos, a cart}
@@ -84,13 +89,15 @@ def load():
 
 def prompt(task, token):
     account = SIGNED_IN.format(account=task["account"].capitalize()) if task.get("account") else ""
-    return PROMPT.format(account=account, files=FILES, **{key: task[key] for key in
+    return PROMPT.format(account=account, files=UPLOADS, **{key: task[key] for key in
                                                           ("goal", "start", "gets", "done_when", "never")})
 
 
 def prepare(task, mcp_url, session, token):
-    """Clear the cookies and storage an earlier run left on the task's CLEAR origins, through the DevTools port of
-    the Chrome holding PROFILE's folder, started first by a tab in the runner's session when it is not running."""
+    """Copy FILES to UPLOADS, and clear the cookies and storage an earlier run left on the task's CLEAR origins,
+    through the DevTools port of the Chrome holding PROFILE's folder, started first by a tab in the runner's session
+    when it is not running."""
+    shutil.copytree(FILES, UPLOADS, dirs_exist_ok=True)
     origins = CLEAR.get(task["id"])
     if not origins:
         return
