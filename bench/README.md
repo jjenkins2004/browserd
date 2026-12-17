@@ -37,6 +37,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       transcripts.py  what a run did, read off its transcript: its events and content blocks, and what its presses did
       allow.py        the claudechrome arms' --permission-prompt-tool, here and in ../experiments/long-tasks/compare.py:
                       allows every permission prompt
+      coverage.md     what a benchmark here must cover (kinds of task, of action and of page behaviour) and how it picks
+                      its tasks, each line with its source
       suites/         everyday.py, the benchmark's suite
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
@@ -162,3 +164,5 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 - **An experiment's name is its identity:** running a name again resumes it, keeping its done runs from whatever
   commit made them, so a new measurement needs a new name.
 - **Never delete a run or an experiment:** set it aside in `results/_invalid/`.
+- **A new benchmark, or a new draw of `everyday`'s tasks, picks them against `coverage.md`,** the areas a benchmark
+  here must cover.
