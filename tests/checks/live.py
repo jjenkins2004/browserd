@@ -1103,6 +1103,20 @@ RECORDED = {
     "/slow": "<title>slow</title><button onclick=\"fetch('/hang')\">Hang</button>",
     "/streaming": "<title>streaming</title><button onclick=\"fetch('/stream')\">Stream</button>",
     "/link": "<title>link</title><a href='/frame'>Go</a>",
+    # two buttons that change the page every 30ms for about a second, a few elements in turn so none is churn: Shown
+    # what shows (a span's text, and two with no box of their own: a display:contents span's and an option added to a
+    # select), Plumb only what shows nothing (a hidden div's text, script tags added, every other one taken away, a data
+    # attribute)
+    "/plumbing": ("<title>plumbing</title><p><span id=a>0</span> <span id=b style='display: contents'>0</span></p>"
+                  "<select id=pick></select><div id=box>box</div>"
+                  "<div hidden><span id=c>0</span><span id=d>0</span></div><script>"
+                  "function every(each) { let n = 0; const tick = setInterval(() => { each(++n); "
+                  "if (n === 30) clearInterval(tick); }, 30); }</script>"
+                  "<button onclick=\"every((n) => { if (n % 3 === 2) pick.add(new Option(n)); "
+                  "else (n % 3 ? a : b).textContent = n; })\">Shown</button>"
+                  "<button onclick=\"every((n) => { (n % 2 ? c : d).textContent = n; box.dataset.tick = n; "
+                  "const tag = document.createElement('script'); tag.type = 'text/plain'; document.body.append(tag); "
+                  "if (n % 2) tag.remove(); })\">Plumb</button>"),
     # a button that adds an element whose animation runs on the page's scroll, so its duration is a percentage
     "/scrolled": ("<title>scrolled</title><style>@keyframes grow { to { width: 100px } } body { height: 3000px } "
                   ".bar { animation: grow linear; animation-timeline: scroll(root) }</style>"
@@ -1155,8 +1169,8 @@ def recorder_live(profile, state):
     a ticker whose recording a read-only step does not end, a new tab, a dialog, a scroll-driven animation; the lines in
     order; and a page that sees no Runtime.enable with the recorder on its tab. And the wait after each action step:
     until the page has settled, a request given up, one whose response is still coming, a link's navigation and an
-    includeSnapshot taken after it, and a tab a click opens, with settle.NO_RESPONSE and settle.CAP cut to a second or
-    so."""
+    includeSnapshot taken after it, a tab a click opens, and changes that show nothing on the page, with
+    settle.NO_RESPONSE and settle.CAP cut to a second or so."""
     if _cannot_run("recorder"):
         return
     workdir = tempfile.mkdtemp(prefix="browser-recorder-")
@@ -1205,6 +1219,8 @@ def recorder_live(profile, state):
         blank = queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Link"})
         empty = queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Blank"})
         queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Hung"})
+        queue({"tool": "navigate_page", "url": base + "/plumbing"}, {"tool": "click", "name": "Shown"})
+        queue({"tool": "navigate_page", "url": base + "/plumbing"}, {"tool": "click", "name": "Plumb"})
         opened = [t for t, info in tabs.list(mine)[0] if info.get("openerId") == opener]
         call(httpd, "tab_close", session=session, tabs=[tab] + opened)  # stops the recorder, which writes what it holds
         lines = [line for line in logged(root, mine) if line.get("tab") == tab]
@@ -1290,6 +1306,15 @@ def recorder_live(profile, state):
               step[13, 2]["page"].get("wait", {}).get("by") == "quiet", repr((step[13, 2], empty[0])))
         check("and one whose page does not commit before the cap stops the wait there",
               step[14, 2]["page"].get("wait", {}).get("by") == "cap" and step[14, 2]["took"] < HELD, repr(step[14, 2]))
+        shown, plumbed = (step[call_at, 2]["page"].get("wait", {}) for call_at in (15, 16))
+        check("changes that show on the page hold the wait; the same pace of changes that show nothing does not",
+              shown.get("by") in ("quiet", "cap") and shown["end"] - shown["acted"] >= 800
+              and plumbed.get("by") == "quiet" and plumbed["end"] - plumbed["acted"] < 300, repr((shown, plumbed)))
+        columns = step[16, 2]["page"].get("columns", {}).get("elements", [])
+        unshown = {row[1]: row[columns.index("unshown")] for group in step[16, 2]["page"].get("changes", [])
+                   for row in group.get("elements", []) if len(row) > columns.index("unshown")}
+        check("and the step's record counts, per element, the changes that showed nothing",
+              unshown.get("div", 0) >= 20 and unshown.get("body", 0) >= 20, repr(step[16, 2]["page"].get("changes")))
 
         order = {}
         for line in lines:
@@ -1301,7 +1326,8 @@ def recorder_live(profile, state):
                         8: ["asked", 1, 2, "answered"], 9: ["asked", 1, 2, "answered"],
                         10: ["asked", 1, 2, "answered"], 11: ["asked", 1, 2, "answered"],
                         12: ["asked", 1, 2, "answered"], 13: ["asked", 1, 2, "answered"],
-                        14: ["asked", 1, 2, "answered"]}, repr(order))
+                        14: ["asked", 1, 2, "answered"], 15: ["asked", 1, 2, "answered"],
+                        16: ["asked", 1, 2, "answered"]}, repr(order))
         check("the page sees no Runtime.enable with the recorder on its tab: its console calls are not serialized",
               returned(probed[0]) == 0, probed[0][-300:])
     finally:

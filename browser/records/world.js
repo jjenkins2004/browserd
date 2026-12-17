@@ -1,6 +1,7 @@
 // The recorder's script, run in an isolated world of its own in every frame (recorder.py): the page's own scripts never
-// see it, and it touches nothing of theirs. It logs every change to an element into a ring, and each CSS animation or
-// transition that starts, for read to hand over. It keeps no text and no attribute value, only names and times.
+// see it, and it touches nothing of theirs. It logs every change to an element into a ring, each marked by whether it
+// shows on the page, and each CSS animation or transition that starts, for read to hand over. It keeps no text and no
+// attribute value, only names and times.
 (() => {
   if (globalThis.browserdRecorder) return;
   // Changes a ring holds; a heavy page's first parse logs about two per element.
@@ -8,8 +9,20 @@
   const ANIMATIONS_MOST = 256;
   const NAMES_MOST = 256;  // attribute names a ring tells apart; later ones share OTHER's
   const VISIBILITY_MOST = 32;
-  // An event's kind: one of these, or ATTRIBUTE plus the attribute name's place in names.
-  const ADDED = 0, REMOVED = 1, CHILDREN = 2, TEXT = 3, STYLE = 4, ATTRIBUTE = 5;
+  // An event's kind: one of these, or ATTRIBUTE plus the attribute name's place in names; UNSHOWN more if the change
+  // shows nothing on the page.
+  const ADDED = 0, REMOVED = 1, CHILDREN = 2, TEXT = 3, STYLE = 4, ATTRIBUTE = 5, UNSHOWN = 1 << 16;
+  // A change shows on the page if it changes a drawn element (one with a box, not display:none or visibility:hidden, or
+  // one held finds drawn by what holds it; anywhere on the page, scrolled to or not): text in it, an element added to
+  // it or taken from it that is not one of UNDRAWN (added, it must be drawn too), or an attribute SHOWING names or an
+  // aria-* one, on it or on a child of it that is not one of UNDRAWN, as a change that hides an element leaves it
+  // undrawn by the time it is read. The rest, such as script tags an ad adds and takes away or data-* attributes, is
+  // the page's plumbing.
+  const UNDRAWN = new Set(['script', 'style', 'link', 'meta', 'noscript', 'template', 'base']);
+  // Attributes that can change what is drawn, or what an accessibility snapshot shows, besides aria-*.
+  const SHOWING = new Set(['class', 'style', 'hidden', 'src', 'srcset', 'value', 'checked', 'selected', 'disabled',
+    'open', 'alt', 'title', 'placeholder', 'href', 'role', 'type', 'readonly', 'required', 'inert', 'tabindex',
+    'contenteditable', 'width', 'height', 'd', 'points', 'transform', 'viewBox', 'x', 'y', 'cx', 'cy', 'r']);
   const OTHER = '(other)';
   const times = new Float64Array(RING), ids = new Int32Array(RING), kinds = new Int32Array(RING);
   let written = 0;
@@ -33,11 +46,11 @@
     }
     return found;
   };
-  const log = (time, node, kind) => {
+  const log = (time, node, kind, shown) => {
     const slot = written % RING;
     times[slot] = time;
     ids[slot] = id(node);
-    kinds[slot] = kind;
+    kinds[slot] = shown ? kind : kind + UNSHOWN;
     written++;
   };
   const attribute = (name) => {
@@ -60,26 +73,52 @@
 
   const observer = new MutationObserver((records) => {
     const now = Date.now();
+    const seen = new Map();  // element -> whether it is drawn, read once a call, as each read lays out the page
+    const drawn = (node) => {
+      if (!node) return false;
+      if (node.nodeType === 9) return true;  // the document itself
+      if (node.nodeType !== 1) return false;
+      let found = seen.get(node);
+      if (found === undefined) {
+        found = node.isConnected && (node.checkVisibility({visibilityProperty: true}) || held(node));
+        seen.set(node, found);
+      }
+      return found;
+    };
+    // Drawn by what holds it, though it has no box of its own: a display:contents element, or a closed select's option.
+    const held = (node) => {
+      if (node.localName === 'option' || node.localName === 'optgroup') return drawn(node.closest('select'));
+      const style = getComputedStyle(node);
+      return style.display === 'contents' && style.visibility === 'visible' && drawn(host(node.parentNode));
+    };
+    const content = (node) => (node.nodeType === 3 ? node.data.trim() !== ''
+                                                   : node.nodeType === 1 && !UNDRAWN.has(node.localName));
+    const added = (node) => content(node) && (node.nodeType === 3 || drawn(node));
     for (const record of records) {
       const target = host(record.target);
       if (record.type === 'childList') {
-        log(now, target, CHILDREN);
+        log(now, target, CHILDREN,
+            drawn(target) && (Array.prototype.some.call(record.addedNodes, added)
+                     || Array.prototype.some.call(record.removedNodes, content)));
         for (const node of record.addedNodes) {
           if (node.nodeType !== 1) continue;
-          log(now, node, ADDED);
+          log(now, node, ADDED, drawn(target) && added(node));
           sized(node, target);
           shadows(node);
         }
         for (const node of record.removedNodes) {
           if (node.nodeType !== 1) continue;
-          log(now, node, REMOVED);
+          log(now, node, REMOVED, drawn(target) && content(node));
           sized(node, null);
         }
       } else if (record.type === 'characterData') {
         const parent = record.target.parentNode;
-        if (parent) log(now, host(parent), TEXT);
+        if (parent) log(now, host(parent), TEXT, record.target.nodeType === 3 && drawn(host(parent)));
       } else {
-        log(now, target, record.attributeName === 'style' ? STYLE : attribute(record.attributeName));
+        const name = record.attributeName;
+        log(now, target, name === 'style' ? STYLE : attribute(name),
+            (SHOWING.has(name) || name.startsWith('aria-')) && !UNDRAWN.has(target.localName)
+            && (drawn(target) || drawn(host(target.parentNode))));
         if (target.shadowRoot) watch(target.shadowRoot);  // a custom element may have attached it since it was added
       }
     }

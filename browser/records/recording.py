@@ -19,8 +19,10 @@ NAVIGATIONS_MOST = 100
 ANIMATIONS_MOST = 100
 BUCKET = 50  # ms a count of changed elements covers
 BUCKETS_MOST = 1200  # buckets a document's count holds: a minute
-# world.js's kinds of change: one of these, or ATTRIBUTE plus the attribute name's place in the read's names.
+# world.js's kinds of change: one of these, or ATTRIBUTE plus the attribute name's place in the read's names; UNSHOWN
+# more if the change shows nothing on the page (world.js says which do).
 ADDED, REMOVED, CHILDREN, TEXT, STYLE, ATTRIBUTE = range(6)
+UNSHOWN = 1 << 16
 URL_MOST = 100  # characters of a url kept: host and path, never the query or fragment
 # A Recording's lists of dicts, whose times (at, opened, closed) and frame ids page turns as the step line has them.
 LISTS = ("tabs", "dialogs", "downloads")
@@ -29,7 +31,7 @@ LISTS = ("tabs", "dialogs", "downloads")
 COLUMNS = {
     "requests": ["type", "method", "url", "frame", "sent", "response", "status", "done", "error", "messages",
                  "redirects"],
-    "elements": ["id", "tag", "how", "kinds", "style", "first", "last", "count", "gaps", "n", "built"],
+    "elements": ["id", "tag", "how", "kinds", "style", "first", "last", "count", "gaps", "n", "built", "unshown"],
     "animations": ["frame", "id", "tag", "kind", "at", "duration", "delay", "iterations"],
 }
 
@@ -287,6 +289,7 @@ class _Changes:
     def __init__(self):
         self.times, self.kinds, self.style = [], [], 0
         self.added = self.removed = 0
+        self.unshown = 0  # of its changes, those that showed nothing on the page
         self.folded = 0  # elements added into it in the recording, whose entries it took
         self.built = None  # when the last of those was added
 
@@ -348,6 +351,9 @@ def _tally(read, began, until):
             continue
         changes = changed.setdefault(element, _Changes())
         changes.times.append(time)
+        if kind >= UNSHOWN:
+            changes.unshown += 1
+            kind -= UNSHOWN
         if kind == ADDED:
             changes.added += 1
         elif kind == REMOVED:
@@ -369,7 +375,7 @@ def _element(element, changes, meta, kinds, began):
     of the set of kinds of change it had (children, text and attribute names); style, how many times its style
     attribute changed; first and last, ms after the step began; gaps, the shortest and median ms between its changes;
     n, the elements inside it as it was added or removed, or those folded into it if more; built, when the last of
-    those was added."""
+    those was added; unshown, how many of its changes showed nothing on the page."""
     tag, _, size = meta or ["?", 0, 0]
     how = (["added"] if changes.added else []) + (["removed"] if changes.removed else [])
     times = changes.times
@@ -378,7 +384,7 @@ def _element(element, changes, meta, kinds, began):
     return _row(element, tag, " and ".join(how) or "changed", kinds,
                 changes.style, round(times[0] - began), round(times[-1] - began), len(times),
                 [round(min(gaps)), round(statistics.median(gaps))] if gaps else None, inside or None,
-                None if changes.built is None else round(changes.built - began))
+                None if changes.built is None else round(changes.built - began), changes.unshown or None)
 
 
 class _Frames:

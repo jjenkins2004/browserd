@@ -9,7 +9,7 @@ Times are ms since the epoch, as world.js's are.
 import bisect
 import math
 
-from .recording import ADDED, REMOVED
+from .recording import ADDED, REMOVED, UNSHOWN
 
 COUNTED = {"Fetch", "XHR", "Document", "Script", "Stylesheet"}  # the request types waited on, as Chrome names them
 NO_RESPONSE = 5000  # ms a counted request may go without a response before it is given up
@@ -125,11 +125,11 @@ class Settling:
         """A read of one document's changes: world.js's flat [time, element, kind, ...] events, in the order made; cross
         when the document is in a cross-site frame. The changes made in one ms are one batch, the elements it changed
         and the kinds of change each had; added and removed elements are left out, as their parent's change names
-        them."""
+        them, and so is a change that shows nothing on the page (world.js says which do)."""
         at, batch = None, {}
         for place in range(0, len(events), 3):
             time, element, kind = events[place:place + 3]
-            if kind in (ADDED, REMOVED):
+            if kind in (ADDED, REMOVED) or kind >= UNSHOWN:
                 continue
             if time != at:
                 if batch:

@@ -50,8 +50,9 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
     `messages` counts a websocket's or event stream's messages heard while the recording was open.
   - `changes`: per document, `frame`, `doc` (its token), `read` (when it was last read, only if before `until`: its
     later changes are missing), `per_50ms` (elements changed in each 50 ms), `kinds` (sets of kinds of change:
-    `children`, `text` and attribute names) and `elements` (rows; an element's `kinds` is a place in `kinds`, and
-    elements added into an element added in the same recording are folded into it, `recording._changes` says how).
+    `children`, `text` and attribute names) and `elements` (rows; an element's `kinds` is a place in `kinds`, its
+    `unshown` how many of its changes showed nothing on the page, and elements added into an element added in the same
+    recording are folded into it, `recording._changes` says how).
   - `animations` (rows): CSS animations and transitions that started; `iterations` is `"Infinity"` for a loop.
   - `tabs` the page opened (`at`, `url`, `frame`), `dialogs` (`type`, `opened`, `closed`), `downloads` (`at`, `frame`,
     `url`).
@@ -82,8 +83,9 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   `recorder.DIALOG_HOLD` for it to close, then is written without the changes of the tab's own frames.
 - **Times.** Requests and lifecycle times are Chrome's own; dialogs, tabs, downloads and moves within a document are
   from when the recorder heard them, later by however long it was busy.
-- **The wait is design1.ts's rule, its numbers as written, but for a tab the page opens and a request, which holds it
-  only until its response (`settle._open_until` says why); only how it hears differs.**
+- **The wait is design1.ts's rule, its numbers as written, but for a tab the page opens, a request, which holds it
+  only until its response (`settle._open_until` says why), and a change, which counts only if it shows on the page
+  (`world.js` says which do); only how it hears differs.**
   Elements are told apart by `world.js`'s id, not design1.ts's tag, id and class; a batch of changes is one document's
   changes in one ms, not one MutationObserver call; open shadow roots count. Whether the step acted in a frame is read
   from the focus once it acted (`recorder.FRAMED`). Watching starts as the step begins, browserd's own work before the

@@ -242,12 +242,14 @@ def recorder_offline():
         for at in range(recording.REQUESTS_MOST + 5):
             made.requests[at] = recording.Request("Image", "GET", "img.example/%d.png" % at, "MAIN", began + 0.5)
         # html (2) added with a div (3) and its p (4) inside; the span (5)'s text at 100, 200 and 500 ms and its
-        # aria-busy at 600; and a ring that says it holds every change only from 1.5 s on.
+        # aria-busy at 600; the head (6)'s children at 700, which show nothing; and a ring that says it holds every
+        # change only from 1.5 s on.
         events = [began * 1000 + 10, 2, 0, began * 1000 + 10, 3, 0, began * 1000 + 20, 4, 0,
                   began * 1000 + 100, 5, 3, began * 1000 + 200, 5, 3, began * 1000 + 500, 5, 3,
-                  began * 1000 + 600, 5, 6]
+                  began * 1000 + 600, 5, 6, began * 1000 + 700, 6, recording.CHILDREN + recording.UNSHOWN]
         read = {"frame": "MAIN", "token": "abc123", "at": began + 2.5, "events": events,
-                "elements": {"2": ["html", 1, 2], "3": ["div", 2, 1], "4": ["p", 3, 0], "5": ["span", 1, 0]},
+                "elements": {"2": ["html", 1, 2], "3": ["div", 2, 1], "4": ["p", 3, 0], "5": ["span", 1, 0],
+                             "6": ["head", 2, 0]},
                 "names": ["class", "aria-busy"],
                 "animations": [[began * 1000 + 50, 5, "animation", 1000, 0, "Infinity"]],
                 "visibility": [[began * 1000 - 5000, "visible"]], "complete": began * 1000 + 1500}
@@ -260,12 +262,16 @@ def recorder_offline():
               and len(page["requests"]) == recording.REQUESTS_MOST
               and page["dropped"] == {"requests": 6}, repr(page["requests"][:2]))
         check("elements added into an element added in the same step are folded into it",
-              set(rows) == {"html", "span"} and rows["html"][columns.index("n")] == 2
+              set(rows) == {"html", "span", "head"} and rows["html"][columns.index("n")] == 2
               and rows["html"][columns.index("built")] == 20, repr(group))
         check("an element's row gives its kinds by place, its count, and its shortest and median gaps",
               group["kinds"][rows["span"][columns.index("kinds")]] == ["text", "aria-busy"]
               and rows["span"][columns.index("count")] == 4
               and rows["span"][columns.index("gaps")] == [100, 100], repr(group))
+        unshown = columns.index("unshown")
+        check("and how many of its changes showed nothing on the page, left out when none did",
+              rows["head"][unshown:] == [1] and group["kinds"][rows["head"][columns.index("kinds")]] == ["children"]
+              and len(rows["span"]) <= unshown, repr(group))
         check("the page's visibility as the step began comes from the history, and a loop's iterations are Infinity",
               page["visible"] == "visible" and page["animations"] == [[0, 5, "span", "animation", 50, 1000, 0,
                                                                        "Infinity"]], repr(page))
@@ -344,6 +350,11 @@ def settle_offline():
     changed = judged(made)
     check("a change holds the wait QUIET past it; an added element is its parent's change",
           changed.end - A == 30 + settle.QUIET, repr(vars(changed)))
+
+    made = settling()
+    made.changed(("MAIN", "t"), False, [A + 30, 7, recording.TEXT + recording.UNSHOWN,
+                                        A + 70, 9, recording.CHILDREN + recording.UNSHOWN])
+    check("a change that shows nothing on the page holds nothing", judged(made).end - A == settle.QUIET)
 
     made = settling()
     times = [A + 20 + 30 * place for place in range(40)]
