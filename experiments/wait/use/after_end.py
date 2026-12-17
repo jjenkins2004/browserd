@@ -7,7 +7,12 @@ request open, no finite CSS animation running and no main-frame navigation short
 a url's host and path only, so requests that differ only in their query count as repeats here. pick and paste are left
 out: each makes several calls, so its action spreads over its step. With no ground truth, work after that end may be
 the action's or the page's own, so the counts are rough.
+
+It also prints when that work's effect landed, leaving out the page's own background work (TRACKERS), and the share of
+steps whose effect landed within each of DEFAULTS after the end: how long expect's default wait must be to see an
+action's late effect.
 """
+import re
 import sys
 from collections import Counter, defaultdict
 
@@ -20,10 +25,19 @@ FROM = {"fill": 200}
 FROM_OTHERS = 100
 NO_RESPONSE = 5000
 FOLLOWED = 300  # ms after a request finished in which a change counts as its effect
+DEFAULTS = (500, 1000, 2000, 3000, 5000, 10000)  # ms, the waits whose share of steps covered is printed
+# Urls of the page's own background work, not an action's effect: analytics, ads, logging, consent, bot checks and
+# web fonts.
+# Written by hand from the 12-14 run's late requests, so some ad traffic still passes.
+TRACKERS = re.compile(r"[/.-]c?log\b|initialLog|/log/|logImpressions|collect(or)?\b|analytics|doubleclick|googleads|googleadservices|"
+                      r"googletagmanager|gtag|facebook|bing\.com|teads|bid-request|beacon|bricks-co|ingest|jserror|GARecord|"
+                      r"tommy-v2-log|unagi|metrics|consent|onetrust|datadome|audioeye|contentsquare|adn\.cloud|flashb|"
+                      r"bugsnag|bug-snag|gsi/status|checkbuild|preloadassets|/waa|OneCollector|exception|events\.data|"
+                      r"gen_204|awacs|elevar|rmkt|fonts\.googleapis", re.I)
 
 
 def counted_requests(page):
-    """(sent, held until, type) of each main-frame counted request sent from the step on, leaving out repeats of a
+    """(sent, held until, type, url) of each main-frame counted request sent from the step on, leaving out repeats of a
     url (a document's never is) and holding one with no response only 5 s."""
     seen, out = set(), []
     for request in sorted(rows(page, "requests", page), key=lambda r: r.get("sent", -1)):
@@ -37,13 +51,13 @@ def counted_requests(page):
         held = float("inf") if done is None else done
         if response is None or response >= sent + NO_RESPONSE:
             held = min(held, sent + NO_RESPONSE)
-        out.append((sent, held, request["type"]))
+        out.append((sent, held, request["type"], request["url"]))
     return out
 
 
 def main(logs):
     steps, ended, changed, worked = Counter(), Counter(), Counter(), Counter()
-    delays = defaultdict(list)
+    delays, landed = defaultdict(list), defaultdict(list)
     for kind, tool, page in action_steps(logs):
         if kind not in ("click", "typing", "key") or tool in ("pick", "paste"):
             continue
@@ -55,7 +69,7 @@ def main(logs):
                 for at, n in enumerate(doc.get("per_50ms", [])):
                     buckets[at] += n
         requests = counted_requests(page)
-        documents = [(sent, held) for sent, held, rtype in requests if rtype == "Document"]
+        documents = [(sent, held) for sent, held, rtype, _ in requests if rtype == "Document"]
         navigations = []
         for nav in page.get("navigations", []):
             if nav.get("frame") != 0 or nav.get("start", -1) < 0 or nav.get("same"):
@@ -71,7 +85,7 @@ def main(logs):
                        + a["duration"] * (a.get("iterations") or 1)) for a in rows(page, "animations", page)
                       if a["at"] >= 0 and isinstance(a.get("duration"), (int, float))
                       and a.get("iterations") != "Infinity"]
-        busy = [(sent, held) for sent, held, _ in requests] + navigations + animations
+        busy = [(sent, held) for sent, held, _, _ in requests] + navigations + animations
         for at in range(FROM.get(tool, FROM_OTHERS) // BUCKET - 1, int(page["until"] // BUCKET)):
             lo, hi = at * BUCKET, (at + 1) * BUCKET
             if not buckets[at] and not any(start < hi and held > lo for start, held in busy):
@@ -82,16 +96,36 @@ def main(logs):
         ended[kind] += 1
         if any(buckets[at] for at in buckets if at * BUCKET >= end):
             changed[kind] += 1
-        # New work: a counted request sent after the end that a change followed, or a navigation begun after it.
-        starts = [sent for sent, held, _ in requests if sent >= end and held < page["until"]
-                  and any(buckets[at] for at in range(int(held // BUCKET), int((held + FOLLOWED) // BUCKET) + 1))]
-        starts += [start for start, _ in navigations if start >= end]
-        if starts:
+        # New work: a counted request sent after the end that a change followed, or a navigation begun after it, each
+        # as (when it began, when its effect landed, its url): a request's at the close of the last change bucket in
+        # FOLLOWED after it finished (none for one with no response, held only to the 5 s cap), a navigation's at its
+        # DOMContentLoaded, or its document request's finish if it never committed (never, if the record has neither).
+        work = []
+        for sent, held, _, url in requests:
+            if sent >= end and held < page["until"]:
+                after = [at for at in range(int(held // BUCKET), int((held + FOLLOWED) // BUCKET) + 1) if buckets[at]]
+                if after:
+                    work.append((sent, (after[-1] + 1) * BUCKET if held != sent + NO_RESPONSE else None, url))
+        work += [(start, held, "") for start, held in navigations if start >= end]
+        if work:
             worked[kind] += 1
-            delays[kind].append(round(min(starts) - end))
+            delays[kind].append(round(min(sent for sent, _, _ in work) - end))
+        effects = [at for _, at, url in work if at is not None and not TRACKERS.search(url)]
+        if effects:
+            landed[kind].append(max(effects) - end)
     for kind, n in steps.most_common():
         print(f"{kind}: {n} steps, an end in {ended[kind]}; after it, the page changed in {changed[kind]} "
               f"and new work began in {worked[kind]}, ms after the end: {spread(delays[kind], (25, 50, 75, 90))}")
+    landed["all"], ended["all"] = sum(landed.values(), []), sum(ended.values())
+    for kind in [*steps, "all"]:
+        times, n = landed[kind], ended[kind]
+        if not n:
+            continue
+        finite = [round(ms) for ms in times if ms != float("inf")]
+        covered = ", ".join(f"{ms / 1000:g}s {100 * (n - sum(at > ms for at in times)) / n:.1f}%" for ms in DEFAULTS)
+        print(f"{kind}: new work other than background work after the end in {len(times)} of {n} steps, its effect "
+              f"landed, ms after the end: {spread(finite, (50, 75, 90, 95))}, never in its record "
+              f"{len(times) - len(finite)}; steps covered by a wait of {covered}")
 
 
 if __name__ == "__main__":

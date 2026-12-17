@@ -75,6 +75,17 @@ request that a change followed, or a navigation. Of the steps where that end cam
 changed at all after that end in 42% of clicks, which the records cannot split into the action's effect and the page's
 own noise.
 
+The same records set how long `expect` waits for its condition by default. `after_end.py` also takes when each piece of
+that new work's effect landed, leaving out the page's own background work (analytics, ads, logging, consent, bot checks
+and web fonts) by a list of urls written by hand from these records, which some ad traffic still passes; like the
+counts above, it takes each url once, so a late repeat of a request is missed. 98 of the 804 steps with an end had such
+work; of those whose effect landed in their record, it landed a median of 0.95 s after the end, 90% within 2.2 s. A
+wait of 2 s covers 98.1% of the steps, 3 s 99.1%, 5 s 99.6% and 10 s 99.8%. Read by hand, the effects past 2 s were
+Google Flights' results after a filter (2.35 s) and a re-sort (6.05 s) and a Lever filter's new page (3.15 s); two
+Google Classroom clicks began pages that had not loaded when their records ended. The rest were ads, code loaded
+late and a sign-in token request. A request with no response counts as no effect, since its only end is the 5 s cap. 5 s is the default chosen for
+`expect`: it returns once its condition holds, so the wait is spent only on a check that fails.
+
 On the real sites, its 18 early runs were Amtrak's and Lever's suggestions, which come after a debounce; it ended 0.7
 to 1.4 s before them. The rest were four demo pages whose effect comes on a 3 to 6 s timer, which every rule but the
 hung signals ended before.
