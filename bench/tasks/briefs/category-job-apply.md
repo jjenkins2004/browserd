@@ -1,13 +1,13 @@
-# Research one category of browser-agent use: Check a web app's pages at desktop and phone widths and click through its flows (public demo apps standing in for one's own)
+# Research one category of browser-agent use: Fill an applicant-tracking form (Greenhouse, Lever, Ashby, Workday) and stop before submit
 
 This is for a study of browserd, a browser MCP server that AI agents use to drive a real Chrome. We will run
 100–200 realistic agent tasks ("flows") on real sites and record how each page behaves after each action, to design
 when an agent should consider a page ready. Earlier research found the categories of what people have browser agents
 do. Your category:
 
-**Check a web app's pages at desktop and phone widths and click through its flows (public demo apps standing in for one's own)**. The author's own use: 4.6% of his browserd steps. Use public demo apps that stand in for a developer's own app (TodoMVC, the RealWorld 'Conduit' demo, Playwright's and Cypress's demo sites, component library docs, SaaS demo sandboxes that need no sign-up).
+**Fill an applicant-tracking form (Greenhouse, Lever, Ashby, Workday) and stop before submit**. The author's own use: 10.2% of his browserd steps. Use real public job postings on Greenhouse, Lever, Ashby, Workday and SmartRecruiters boards: open the application form and note its fields and behaviour, but never type into it beyond trying one field, and never submit.
 
-Evidence so far: tech 8 sources + a log of 137,765 Playwright MCP calls; benchmarks 3 (from the research reports in experiments/wait/use/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
+Evidence so far: same sources as job-search (from the research reports in bench/tasks/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
 
 Your job: find the **sites and specific workflows** in this category, broadly, so we can write 6–10 realistic flows
 for it. Cover the big sites people use for this, plus the long tail of smaller and regional ones, and different
@@ -21,7 +21,7 @@ You work on the web through browserd, a browser MCP server (tools named mcp__bro
 "select:mcp__browserd__session_start,mcp__browserd__tab_open,mcp__browserd__queue,mcp__browserd__tab_list,mcp__browserd__tab_close,mcp__browserd__queue_wait").
 Never use WebSearch or WebFetch.
 
-- Start one browserd session: `session_start` with profile "Research" and label "category app-qa". Pass its id to
+- Start one browserd session: `session_start` with profile "Research" and label "category job-apply". Pass its id to
   every other browserd call.
 - Search: `tab_open` on `https://www.google.com/search?q=<query, URL-encoded>`, read the results, then open the
   pages worth reading. If Google shows a bot check, don't answer it: use `https://duckduckgo.com/html/?q=<query>` or
@@ -37,7 +37,7 @@ Never use WebSearch or WebFetch.
 
 ## What to write
 
-Write Markdown to `experiments/wait/use/category/app-qa.md`, then reply with a 5-line summary. The file has:
+Write Markdown to `bench/tasks/category/job-apply.md`, then reply with a 5-line summary. The file has:
 
 1. **Workflows**: 8–15 specific workflows in this category, each as a `###` heading, with:
    - **Steps:** the actions an agent takes, in order, as a person would (search X, set filter Y, open the third

@@ -1,13 +1,13 @@
-# Research one category of browser-agent use: Change account settings and profiles, and download statements or data exports, in the test accounts
+# Research one category of browser-agent use: Triage webmail: search, read, label, archive, draft; send only to the test account itself
 
 This is for a study of browserd, a browser MCP server that AI agents use to drive a real Chrome. We will run
 100–200 realistic agent tasks ("flows") on real sites and record how each page behaves after each action, to design
 when an agent should consider a page ready. Earlier research found the categories of what people have browser agents
 do. Your category:
 
-**Change account settings and profiles, and download statements or data exports, in the test accounts**. The settings need sign-in; we have Google, Microsoft, GitHub, Amazon, Notion, Slack and Reddit test accounts on another profile, which you cannot use here. Learn the workflows from help pages (where each setting or export lives, what happens after each click).
+**Triage webmail: search, read, label, archive, draft; send only to the test account itself**. The author's own use: 6.0% of his browserd steps. The sites need sign-in; we have Gmail and Outlook test accounts on another profile, which you cannot use here. Learn the workflows from help pages and public guides, and try what you can signed out.
 
-Evidence so far: benchmarks 4 (3 measured) + downloads 4; tech downloads 5; everyday 5 (from the research reports in experiments/wait/use/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
+Evidence so far: Comet email 11.2% (Gmail 70% of it); everyday 7 + 6; benchmarks 6, 2 measured; tech 4 (from the research reports in bench/tasks/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
 
 Your job: find the **sites and specific workflows** in this category, broadly, so we can write 6–10 realistic flows
 for it. Cover the big sites people use for this, plus the long tail of smaller and regional ones, and different
@@ -21,7 +21,7 @@ You work on the web through browserd, a browser MCP server (tools named mcp__bro
 "select:mcp__browserd__session_start,mcp__browserd__tab_open,mcp__browserd__queue,mcp__browserd__tab_list,mcp__browserd__tab_close,mcp__browserd__queue_wait").
 Never use WebSearch or WebFetch.
 
-- Start one browserd session: `session_start` with profile "Research" and label "category account-chores". Pass its id to
+- Start one browserd session: `session_start` with profile "Research" and label "category email". Pass its id to
   every other browserd call.
 - Search: `tab_open` on `https://www.google.com/search?q=<query, URL-encoded>`, read the results, then open the
   pages worth reading. If Google shows a bot check, don't answer it: use `https://duckduckgo.com/html/?q=<query>` or
@@ -37,7 +37,7 @@ Never use WebSearch or WebFetch.
 
 ## What to write
 
-Write Markdown to `experiments/wait/use/category/account-chores.md`, then reply with a 5-line summary. The file has:
+Write Markdown to `bench/tasks/category/email.md`, then reply with a 5-line summary. The file has:
 
 1. **Workflows**: 8–15 specific workflows in this category, each as a `###` heading, with:
    - **Steps:** the actions an agent takes, in order, as a person would (search X, set filter Y, open the third

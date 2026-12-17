@@ -34,7 +34,7 @@ or WebFetch.
 
 ## What to write
 
-Write your findings as Markdown to `experiments/wait/use/research/tech.md` (create the folder if needed), then reply with a 10-line summary.
+Write your findings as Markdown to `bench/tasks/research/tech.md` (create the folder if needed), then reply with a 10-line summary.
 The file has:
 
 1. **Candidate categories** of specific browser actions people have an agent do (not broad topics: "compare one

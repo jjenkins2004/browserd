@@ -1,14 +1,13 @@
 """Suite everyday: 30 real tasks of the kinds people give browser agents, on live sites, some inside the Testbed
 profile's test accounts; it measures what a change to browserd does to an agent's time, tokens and success on them.
 
-The tasks are flows of the wait study (`../../experiments/wait/use/flows/`, written from
-`../../experiments/wait/use/categories.md`), drawn blind to which of the wait benchmark's cases each one hits: the 30
-split across the 23 categories in proportion to their flow counts (largest remainder), then drawn at random within each
-category with `random.Random(20261215)`. Left out of the draw first: email-06 and email-07, which never ran (no Outlook
-inbox), and the flows a wall no browser change gets past (a bot check, a sign-in or verification wall, a site error)
-left partly done or not done in their 2026-12-14 run: job-search-01, grocery-cart-01, catalog-to-draft-02, calendar-03,
-account-chores-05, catalog-to-draft-04, grocery-cart-04, account-chores-06, collect-rows-05, dashboards-05,
-shop-filter-07, price-compare-08 and job-search-11.
+The tasks are flows of the task pool (`../tasks/flows/`, written from `../tasks/categories.md`), drawn blind to which of
+the wait benchmark's cases each one hits: the 30 split across the 23 categories in proportion to their flow counts
+(largest remainder), then drawn at random within each category with `random.Random(20261215)`. Left out of the draw
+first: email-06 and email-07, which never ran (no Outlook inbox), and the flows a wall no browser change gets past (a
+bot check, a sign-in or verification wall, a site error) left partly done or not done in their 2026-12-14 run:
+job-search-01, grocery-cart-01, catalog-to-draft-02, calendar-03, account-chores-05, catalog-to-draft-04,
+grocery-cart-04, account-chores-06, collect-rows-05, dashboards-05, shop-filter-07, price-compare-08 and job-search-11.
 
 Every counted run must start from the state its task's other runs start from, or the arm run second starts from what
 the first left. Three flows drawn first leave something in the test accounts that their next run sees: calendar-02
@@ -31,8 +30,8 @@ from pathlib import Path
 import browserd_call
 import paths
 
-FLOWS = paths.ROOT / "experiments" / "wait" / "use" / "flows"
-FILES = paths.ROOT / "experiments" / "wait" / "use" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
+FLOWS = paths.BENCH / "tasks" / "flows"
+FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
 # Where a run finds FILES: prepare copies them to /tmp, since no arm's upload_file takes a file from this repo
 # (browser/tabs/devtools.py FILE_ROOTS).
 UPLOADS = Path("/tmp/browserd-everyday")

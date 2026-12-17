@@ -1,13 +1,13 @@
-# Research one category of browser-agent use: Look up facts across reference pages and summarize (docs, Wikipedia, arXiv, GitHub, government data, news)
+# Research one category of browser-agent use: Read a dashboard or data page and report on it (repo insights, quotes and watchlists, status and stats pages)
 
 This is for a study of browserd, a browser MCP server that AI agents use to drive a real Chrome. We will run
 100–200 realistic agent tasks ("flows") on real sites and record how each page behaves after each action, to design
 when an agent should consider a page ready. Earlier research found the categories of what people have browser agents
 do. Your category:
 
-**Look up facts across reference pages and summarize (docs, Wikipedia, arXiv, GitHub, government data, news)**. The author's own use: 14.1% of his browserd steps.
+**Read a dashboard or data page and report on it (repo insights, quotes and watchlists, status and stats pages)**. The author's own use: 3.0% of his browserd steps.
 
-Evidence so far: benchmarks 8+ sources, 3 measured (Comet research 7.9%); Web Bench reads 64%; tech 3 (from the research reports in experiments/wait/use/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
+Evidence so far: tech 4 (from the research reports in bench/tasks/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
 
 Your job: find the **sites and specific workflows** in this category, broadly, so we can write 6–10 realistic flows
 for it. Cover the big sites people use for this, plus the long tail of smaller and regional ones, and different
@@ -21,7 +21,7 @@ You work on the web through browserd, a browser MCP server (tools named mcp__bro
 "select:mcp__browserd__session_start,mcp__browserd__tab_open,mcp__browserd__queue,mcp__browserd__tab_list,mcp__browserd__tab_close,mcp__browserd__queue_wait").
 Never use WebSearch or WebFetch.
 
-- Start one browserd session: `session_start` with profile "Research" and label "category research-lookup". Pass its id to
+- Start one browserd session: `session_start` with profile "Research" and label "category dashboards". Pass its id to
   every other browserd call.
 - Search: `tab_open` on `https://www.google.com/search?q=<query, URL-encoded>`, read the results, then open the
   pages worth reading. If Google shows a bot check, don't answer it: use `https://duckduckgo.com/html/?q=<query>` or
@@ -37,7 +37,7 @@ Never use WebSearch or WebFetch.
 
 ## What to write
 
-Write Markdown to `experiments/wait/use/category/research-lookup.md`, then reply with a 5-line summary. The file has:
+Write Markdown to `bench/tasks/category/dashboards.md`, then reply with a 5-line summary. The file has:
 
 1. **Workflows**: 8–15 specific workflows in this category, each as a `###` heading, with:
    - **Steps:** the actions an agent takes, in order, as a person would (search X, set filter Y, open the third

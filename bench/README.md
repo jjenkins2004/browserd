@@ -3,7 +3,7 @@
 ## Module TL;DR
 
 The benchmark that measures each browserd change: the `everyday` suite, real everyday tasks on live sites, some in the
-Testbed profile's test accounts, drawn by usage from the wait study's flows (30 tasks, scored by a model blind to the
+Testbed profile's test accounts, drawn by usage from the task pool in `tasks/` (30 tasks, scored by a model blind to the
 arm, reading the task, the reply and the run's calls: `tools/judge.py`). Every run is `claude -p` with every built-in
 tool off (`--tools ""`), so the browser MCP server is the only way to the web. The model, prompt and scoring stay the
 same across arms; only the server changes. The data (every run's transcript, the scores, the retired suites' benchmark
@@ -38,6 +38,13 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       allow.py        the claudechrome arms' --permission-prompt-tool, here and in ../experiments/long-tasks/compare.py:
                       allows every permission prompt
       suites/         everyday.py, the benchmark's suite
+      tasks/          the task pool everyday draws from
+        categories.md   23 categories of task, with their evidence and how many flows each gets
+        flows/          one JSON list of flows per category, 178 in all
+        research/       three research reports (developers, everyday users, benchmarks) and the author's own use
+        category/       one report per category: its sites, workflows and the page behaviour seen
+        briefs/         the prompts the research agents got
+        files/          the made-up resume the flows upload
       tools/          judge.py (everyday's grader, run before report.py), analyze.py (tool use by arm), paired.py
                       (sign tests)
       retired/        the retired suites, their local sites and the scripts only they use (retired/README.md)
@@ -61,6 +68,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   `browserd_call.py`. `token` (`run.token`) names one run, so a suite whose scoring reads what the run did on a page
   (the retired formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that run's own record. `run.SUITES`
   lists them.
+- **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites`, `goal`,
+  `gets`, `done_when`, `never`, `account` (the test account it works in: google, microsoft, github, slack, notion,
+  reddit, amazon, or `null`), `minutes`, `wait_cases` (ids of `../experiments/wait/cases.ts`'s cases, so a case keeps
+  its id and meaning) and `who` (`tech`, `everyday` or `author`: what it was modelled on). `suites/everyday.py` turns
+  one into a run's prompt.
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) the
   page URL whose Close session the run's cleanup uses and the profile its runs use, or for an arm on a Chrome profile
   of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port `run.ready` reads

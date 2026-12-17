@@ -1,13 +1,13 @@
-# Research one category of browser-agent use: Search flights and hotels for given dates and compare, never booking
+# Research one category of browser-agent use: Read product pages on marketplaces and suppliers and draft listing copy into a doc or sheet
 
 This is for a study of browserd, a browser MCP server that AI agents use to drive a real Chrome. We will run
 100–200 realistic agent tasks ("flows") on real sites and record how each page behaves after each action, to design
 when an agent should consider a page ready. Earlier research found the categories of what people have browser agents
 do. Your category:
 
-**Search flights and hotels for given dates and compare, never booking**.
+**Read product pages on marketplaces and suppliers and draft listing copy into a doc or sheet**. The author's own use: 7.7% of his browserd steps.
 
-Evidence so far: everyday 8; benchmarks 8 + 6, 3 measured each (travel leads agent spend); tech 5 (from the research reports in experiments/wait/use/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
+Evidence so far: everyday marketplaces 6; benchmarks product search 7+ (from the research reports in bench/tasks/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
 
 Your job: find the **sites and specific workflows** in this category, broadly, so we can write 6–10 realistic flows
 for it. Cover the big sites people use for this, plus the long tail of smaller and regional ones, and different
@@ -21,7 +21,7 @@ You work on the web through browserd, a browser MCP server (tools named mcp__bro
 "select:mcp__browserd__session_start,mcp__browserd__tab_open,mcp__browserd__queue,mcp__browserd__tab_list,mcp__browserd__tab_close,mcp__browserd__queue_wait").
 Never use WebSearch or WebFetch.
 
-- Start one browserd session: `session_start` with profile "Research" and label "category travel-search". Pass its id to
+- Start one browserd session: `session_start` with profile "Research" and label "category catalog-to-draft". Pass its id to
   every other browserd call.
 - Search: `tab_open` on `https://www.google.com/search?q=<query, URL-encoded>`, read the results, then open the
   pages worth reading. If Google shows a bot check, don't answer it: use `https://duckduckgo.com/html/?q=<query>` or
@@ -37,7 +37,7 @@ Never use WebSearch or WebFetch.
 
 ## What to write
 
-Write Markdown to `experiments/wait/use/category/travel-search.md`, then reply with a 5-line summary. The file has:
+Write Markdown to `bench/tasks/category/catalog-to-draft.md`, then reply with a 5-line summary. The file has:
 
 1. **Workflows**: 8–15 specific workflows in this category, each as a `###` heading, with:
    - **Steps:** the actions an agent takes, in order, as a person would (search X, set filter Y, open the third

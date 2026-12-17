@@ -1,24 +1,24 @@
-# Research: what web-agent benchmarks and usage reports say people do
+# Research: what everyday people use browser agents for
 
 This is for a study of browserd, a browser MCP server that AI agents use to drive a real Chrome. We will build
 100–200 realistic agent tasks on real sites and record how pages behave after each action. First we need to know,
-with evidence, what people really have browser agents do. You cover **benchmarks, datasets and published usage
-data**.
+with evidence, what people really have browser agents do. You cover **everyday, non-technical people** using
+consumer browser agents.
 
-Look at: the task lists and site lists of WebArena, VisualWebArena, Mind2Web and Online-Mind2Web, WebVoyager,
-WebLINX, AssistantBench, BrowseComp, WebGames, WorkArena, REAL (agi.inc), Halluminate's Westworld, and others you
-find; how their tasks split by kind and by site (give the numbers from their papers or repos). Then any published
-usage data on agents and browsing: Anthropic's Economic Index and Claude usage reports, OpenAI's "How people use
-ChatGPT" study, Perplexity's Comet or agent usage posts, Browserbase or Browser Use usage stats, a16z or other
-surveys of agent use, and analytics on which sites agents visit most (for example Cloudflare's reports on AI agent
-traffic). Note where benchmark task mixes differ from what usage data says people do.
+Look at: OpenAI Operator and ChatGPT agent, Perplexity Comet, Claude in Chrome, ChatGPT Atlas, Manus, Opera Neon,
+Microsoft Copilot Mode in Edge, Google's Project Mariner / Gemini agent mode, and similar. Read their own published
+use-case lists and launch demos (as weaker evidence), then reviews and hands-on tests by journalists, and especially
+user posts on Reddit (r/OpenAI, r/ChatGPT, r/perplexity_ai, r/ClaudeAI, r/singularity) and forums about what people
+actually tried, what worked and what failed: shopping, groceries, travel, restaurant bookings, forms and
+paperwork, email and calendar, school (course sites, assignments), jobs, social media, finances and bills, comparing
+plans, research.
 
 ## How to work (read all of it before starting)
 
 You research on the web through browserd, a browser MCP server (tools named mcp__browserd__*). Never use WebSearch
 or WebFetch.
 
-- Start one browserd session: `session_start` with profile "Research" and label "agent use research benchmarks". Pass its id to every
+- Start one browserd session: `session_start` with profile "Research" and label "agent use research everyday". Pass its id to every
   other browserd call.
 - Search: `tab_open` on `https://www.google.com/search?q=<query, URL-encoded>`, then read the results page
   (`queue` with take_snapshot, or evaluate_script returning `document.body.innerText.slice(0, 20000)`), then
@@ -35,7 +35,7 @@ or WebFetch.
 
 ## What to write
 
-Write your findings as Markdown to `experiments/wait/use/research/benchmarks.md` (create the folder if needed), then reply with a 10-line summary.
+Write your findings as Markdown to `bench/tasks/research/everyday.md` (create the folder if needed), then reply with a 10-line summary.
 The file has:
 
 1. **Candidate categories** of specific browser actions people have an agent do (not broad topics: "compare one

@@ -1,13 +1,13 @@
-# Research one category of browser-agent use: Search one retailer with filters and add the matches to a cart or wish list, stopping before checkout
+# Research one category of browser-agent use: Compare one product's price across retailers and look for a coupon
 
 This is for a study of browserd, a browser MCP server that AI agents use to drive a real Chrome. We will run
 100–200 realistic agent tasks ("flows") on real sites and record how each page behaves after each action, to design
 when an agent should consider a page ready. Earlier research found the categories of what people have browser agents
 do. Your category:
 
-**Search one retailer with filters and add the matches to a cart or wish list, stopping before checkout**.
+**Compare one product's price across retailers and look for a coupon**.
 
-Evidence so far: benchmarks 7+, 3 measured (84% of agent traffic is product and search pages); everyday 6 (from the research reports in experiments/wait/use/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
+Evidence so far: everyday 8 (2 measured, Amazon 43% of goods queries); tech 5; benchmarks 5 (from the research reports in bench/tasks/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
 
 Your job: find the **sites and specific workflows** in this category, broadly, so we can write 6–10 realistic flows
 for it. Cover the big sites people use for this, plus the long tail of smaller and regional ones, and different
@@ -21,7 +21,7 @@ You work on the web through browserd, a browser MCP server (tools named mcp__bro
 "select:mcp__browserd__session_start,mcp__browserd__tab_open,mcp__browserd__queue,mcp__browserd__tab_list,mcp__browserd__tab_close,mcp__browserd__queue_wait").
 Never use WebSearch or WebFetch.
 
-- Start one browserd session: `session_start` with profile "Research" and label "category shop-filter". Pass its id to
+- Start one browserd session: `session_start` with profile "Research" and label "category price-compare". Pass its id to
   every other browserd call.
 - Search: `tab_open` on `https://www.google.com/search?q=<query, URL-encoded>`, read the results, then open the
   pages worth reading. If Google shows a bot check, don't answer it: use `https://duckduckgo.com/html/?q=<query>` or
@@ -37,7 +37,7 @@ Never use WebSearch or WebFetch.
 
 ## What to write
 
-Write Markdown to `experiments/wait/use/category/shop-filter.md`, then reply with a 5-line summary. The file has:
+Write Markdown to `bench/tasks/category/price-compare.md`, then reply with a 5-line summary. The file has:
 
 1. **Workflows**: 8–15 specific workflows in this category, each as a `###` heading, with:
    - **Steps:** the actions an agent takes, in order, as a person would (search X, set filter Y, open the third

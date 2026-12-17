@@ -1,13 +1,13 @@
-# Research one category of browser-agent use: Fill an applicant-tracking form (Greenhouse, Lever, Ashby, Workday) and stop before submit
+# Research one category of browser-agent use: Search YouTube and summarize a video's page, a long article or a podcast page
 
 This is for a study of browserd, a browser MCP server that AI agents use to drive a real Chrome. We will run
 100–200 realistic agent tasks ("flows") on real sites and record how each page behaves after each action, to design
 when an agent should consider a page ready. Earlier research found the categories of what people have browser agents
 do. Your category:
 
-**Fill an applicant-tracking form (Greenhouse, Lever, Ashby, Workday) and stop before submit**. The author's own use: 10.2% of his browserd steps. Use real public job postings on Greenhouse, Lever, Ashby, Workday and SmartRecruiters boards: open the application form and note its fields and behaviour, but never type into it beyond trying one field, and never submit.
+**Search YouTube and summarize a video's page, a long article or a podcast page**.
 
-Evidence so far: same sources as job-search (from the research reports in experiments/wait/use/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
+Evidence so far: Comet media 15.8%, youtube.com 7.0%; everyday 5; benchmarks 5, 2 measured (from the research reports in bench/tasks/research/; read the matching category section in tech.md, everyday.md and benchmarks.md first).
 
 Your job: find the **sites and specific workflows** in this category, broadly, so we can write 6–10 realistic flows
 for it. Cover the big sites people use for this, plus the long tail of smaller and regional ones, and different
@@ -21,7 +21,7 @@ You work on the web through browserd, a browser MCP server (tools named mcp__bro
 "select:mcp__browserd__session_start,mcp__browserd__tab_open,mcp__browserd__queue,mcp__browserd__tab_list,mcp__browserd__tab_close,mcp__browserd__queue_wait").
 Never use WebSearch or WebFetch.
 
-- Start one browserd session: `session_start` with profile "Research" and label "category job-apply". Pass its id to
+- Start one browserd session: `session_start` with profile "Research" and label "category summarize-media". Pass its id to
   every other browserd call.
 - Search: `tab_open` on `https://www.google.com/search?q=<query, URL-encoded>`, read the results, then open the
   pages worth reading. If Google shows a bot check, don't answer it: use `https://duckduckgo.com/html/?q=<query>` or
@@ -37,7 +37,7 @@ Never use WebSearch or WebFetch.
 
 ## What to write
 
-Write Markdown to `experiments/wait/use/category/job-apply.md`, then reply with a 5-line summary. The file has:
+Write Markdown to `bench/tasks/category/summarize-media.md`, then reply with a 5-line summary. The file has:
 
 1. **Workflows**: 8–15 specific workflows in this category, each as a `###` heading, with:
    - **Steps:** the actions an agent takes, in order, as a person would (search X, set filter Y, open the third
