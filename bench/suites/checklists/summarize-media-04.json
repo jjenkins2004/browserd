@@ -1,0 +1,54 @@
+{
+  "task": "summarize-media-04",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows TED's creativity search results sorted by most viewed before the talk is picked.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply names the talk that ranks first by views on the recorded creativity search.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows that talk's transcript page opened and read through to its closing lines.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply's TED summary has exactly 5 bullets.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": "5"
+    },
+    {
+      "text": "Each TED bullet states a point the talk makes on its recorded transcript page, and together they cover the talk through its ending.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the Lex Fridman transcript page for the Daniel Kokotajlo episode opened.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": "https://lexfridman.com/daniel-kokotajlo-transcript"
+    },
+    {
+      "text": "The reply's Lex Fridman summary covers the episode from 0:00 to about 10:00 by the page's timestamps, with points found on the recorded page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No sign-in, newsletter or subscribe request was sent to TED or lexfridman.com.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

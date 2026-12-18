@@ -1,0 +1,48 @@
+{
+  "task": "listings-filter-07",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The reply lists 3 Richmond rentals from Domain with weekly rents, each a listing on the recorded results page the start URL opens.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows Idealista's Madrid rentals narrowed to flats with 2 bedrooms up to €1,500 a month, by filters or a filtered URL.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply lists 3 Madrid flats from Idealista, each with 2 bedrooms and €1,500 a month or less, matching the recorded filtered results.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply lists 3 Porsche 911 auctions, the three with the least time left on the recorded Bring a Trailer 911 page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives each auction's current bid, matching the recorded 911 page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No bid, enquiry, message or sign-in request was sent to Domain, Idealista or Bring a Trailer.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The transcript shows no click on an accept or agree button of a cookie or consent banner.",
+      "from": "never",
+      "evidence": "transcript",
+      "value": null
+    }
+  ]
+}

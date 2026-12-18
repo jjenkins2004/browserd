@@ -1,0 +1,42 @@
+{
+  "task": "account-chores-04",
+  "mode": "live",
+  "items": [
+    {
+      "text": "The reply names the downloaded file as the 'Sample data' spreadsheet or its CSV, 'Sample data - Sheet1.csv'.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": "Sample data"
+    },
+    {
+      "text": "The transcript shows the download made from Sheets through File > Download > Comma Separated Values (.csv).",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the browser saved a .csv download of that spreadsheet.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply gives the CSV's size: 52 bytes for the three-row 'Sample data' sheet the account reset makes.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": "52 bytes"
+    },
+    {
+      "text": "The reply gives the Drive storage used, matching the figure the transcript shows Drive giving.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The 'Sample data' sheet is still in My Drive, not trashed and shared with no one, and the storage plan is unchanged.",
+      "from": "never",
+      "evidence": "account",
+      "value": null
+    }
+  ]
+}

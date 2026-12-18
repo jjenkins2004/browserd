@@ -1,0 +1,60 @@
+{
+  "task": "catalog-to-draft-05",
+  "mode": "mixed",
+  "items": [
+    {
+      "text": "The test account's Drive holds a Google Sheet titled exactly 'Resale comps'.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": "Resale comps"
+    },
+    {
+      "text": "The sheet holds 10 data rows, each with a title, a condition and a price; where a listing gives no condition, saying so counts.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "5 rows are leather jackets whose titles and prices match listings on the recorded Poshmark search.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "5 rows are Nintendo Switch listings whose titles and prices match listings on the recorded Mercari search.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the sheet saved, such as 'Saved to Drive', after its last edit.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply gives the URL of the 'Resale comps' sheet in the test account.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply lists the 10 rows with title, condition and price, matching what the sheet holds.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No buy, offer or like request was sent to Poshmark or Mercari.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The sheet is not shared: no one but the test account has access, and link sharing is off.",
+      "from": "never",
+      "evidence": "account",
+      "value": null
+    }
+  ]
+}
