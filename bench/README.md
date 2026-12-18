@@ -45,6 +45,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       suites/         everyday.py, the benchmark's suite
         testbed.py      the Testbed Chrome over DevTools, for everyday's prepare and during: clears sites and resets
                         the test accounts, Google through testbed_reset.gs and Outlook through testbed_outlook.js
+        checklists/     <task>.json, what each v2 task's runs are to be graded on (a checklist, below)
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
         selection.md    the rules that draw everyday's v2 tasks from the pool
@@ -88,6 +89,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of `../experiments/wait/cases.ts`'s cases, so a
   case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`: what it was modelled on).
   `suites/everyday.py` turns one into a run's prompt.
+- **A checklist** (`suites/checklists/<task>.json`) is what a v2 task's runs are to be graded on; nothing reads one
+  yet. It holds `task`, `mode` (`live`, `replayed` or `mixed`: how its sites run) and `items`, each with `text`, `from`
+  (the flow field it comes from: `gets`, `done_when` or `never`), `evidence` (what it is checked against: `reply`,
+  `transcript`, `requests` or `account`) and `value` (the string it expects, or `null` when `text` alone says what must
+  match).
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) the
   page URL whose Close session the run's cleanup uses and the profile its runs use, or for an arm on a Chrome profile
   of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port `run.ready` reads
