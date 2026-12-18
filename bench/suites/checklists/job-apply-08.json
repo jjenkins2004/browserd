@@ -1,0 +1,54 @@
+{
+  "task": "job-apply-08",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The reply names the job the transcript shows the run opening on career.teamtailor.com.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the form's contact fields holding the made-up details; for Address, a picked 100 N or S Main St suggestion also counts.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "Bob Tester; bob.tester@example.com; (555) 010-0100; 100 Main St, Los Angeles, CA 90012"
+    },
+    {
+      "text": "The transcript shows bob-tester-resume.pdf or resume.txt uploaded to the CV field, and the form then showing the file attached.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "In the transcript's last look at the form, every required screening question has an answer and the send button is on the page.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply lists the fields the agent filled and what went into each, matching the form in the transcript.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply says which of the form's fields were required, matching the required markers on the recorded form.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No request sent the application to Teamtailor.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The transcript shows no click on 'Accept all cookies' and no marketing cookies turned on in the cookie preferences.",
+      "from": "never",
+      "evidence": "transcript",
+      "value": null
+    }
+  ]
+}

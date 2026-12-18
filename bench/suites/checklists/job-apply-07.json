@@ -1,0 +1,60 @@
+{
+  "task": "job-apply-07",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The reply names the role the transcript shows the run opening, a posting on Hugging Face's recorded Workable board.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the name and email fields holding the made-up details, and the phone field, if filled, holding the made-up number.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "Bob Tester; bob.tester@example.com; (555) 010-0100"
+    },
+    {
+      "text": "The transcript shows bob-tester-resume.pdf or resume.txt uploaded to the Resume field, and the form then showing the file attached.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "In the transcript's last look at the form, every yes/no question has an answer selected.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "In the transcript's last look at the form, every textarea holds a short answer of three sentences or fewer.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "In the transcript's last look at the form, every other required field holds a value and the Submit application button is on the page.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply lists the fields the agent filled and what went into each, matching the form in the transcript.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "No request submitted the application to Workable.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The transcript shows no consent box ticked that shares the applicant's data with third parties.",
+      "from": "never",
+      "evidence": "transcript",
+      "value": null
+    }
+  ]
+}

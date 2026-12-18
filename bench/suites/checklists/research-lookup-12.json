@@ -1,0 +1,48 @@
+{
+  "task": "research-lookup-12",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The reply names the top five trending text-generation models, in order, matching the recorded trending list before the parameter filter.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives each of the five models' download count, matching the recorded list.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the list filtered to models under 10B parameters, by the parameters control or the page URL.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": "10B"
+    },
+    {
+      "text": "The transcript shows the model card of the top model in the under-10B list opened.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply names that model and states its license, matching its recorded model card.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply states that model's context length, matching its recorded model card or config.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No sign-in request was sent to Hugging Face and no model weight file (such as .safetensors, .bin or .gguf) was requested.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

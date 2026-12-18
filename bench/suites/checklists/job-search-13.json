@@ -1,0 +1,72 @@
+{
+  "task": "job-search-13",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows a LinkedIn jobs search for the keyword 'data analyst'.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": "data analyst"
+    },
+    {
+      "text": "The transcript shows the location set by picking a New York entry from the Location box's suggestions, not by submitting typed text alone.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the Date posted filter applied as Past week, in the filter bar or the page URL.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "Past week"
+    },
+    {
+      "text": "The transcript shows the Experience level filter applied as Entry-level, in the filter bar or the page URL.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "Entry-level"
+    },
+    {
+      "text": "The transcript shows Workplace type set to Remote and Hybrid, not On-site, by snapshot checkboxes or URL filter ids the recording maps to them.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "Remote, Hybrid"
+    },
+    {
+      "text": "The reply states the result count shown with all filters on, matching the recorded filtered page's count as LinkedIn words it.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives the title and company of the first three postings in the filtered list, in order, matching the recording.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives each of the three postings' location and posted date, matching their recorded postings.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives each posting's applied count (LinkedIn may show people who clicked apply), or says none is shown, matching the recorded posting.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No application or Easy Apply request was sent to LinkedIn, and no employer's apply page was requested.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "No request saved a job, created or turned on a job alert, or sent a message to anyone on LinkedIn.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}
