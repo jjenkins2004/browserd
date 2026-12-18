@@ -106,7 +106,10 @@ class WebSocket:
             header += struct.pack(">Q", size)
         mask = os.urandom(4)
         header += mask
-        self._socket.sendall(bytes(header) + bytes(payload[i] ^ mask[i & 3] for i in range(size)))
+        # One integer XOR over the whole payload: a loop over its bytes takes about 40 ms a megabyte.
+        key = (mask * (size // 4 + 1))[:size]
+        masked = (int.from_bytes(payload, "little") ^ int.from_bytes(key, "little")).to_bytes(size, "little")
+        self._socket.sendall(bytes(header) + masked)
 
     def _read_frame(self):
         head = self._read(2)
