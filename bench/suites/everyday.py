@@ -1,5 +1,7 @@
-"""Suite everyday: 40 real tasks of the kinds people give browser agents, on live sites, some inside the Testbed
+"""Suite everyday: 40 real tasks of the kinds people give browser agents, on real sites, some inside the Testbed
 profile's test accounts; it measures what a change to browserd does to an agent's time, tokens and success on them.
+The test accounts' Google and Microsoft apps (`replay.LIVE`: Docs, Gmail, Calendar, Drive, Outlook) run live; every
+other site runs on a recording of it (`../replay.py`), so each arm meets the same pages at the same pace.
 
 TASKS is v2, flows of the task pool (`../tasks/flows/`, written from `../tasks/categories.md`) drawn by the rules in
 `../tasks/selection.md` with `../tasks/pick.py`, over the tags `../tasks/tag.py` wrote to `../tasks/tags.json`, with
@@ -8,21 +10,25 @@ seed 20261217. 40 is the smallest count at which the pick meets the target of ev
 category weight at random, is this file in git history before v2.
 
 Every counted run must start from the state its task's other runs start from, or the arm run second starts from what
-the first left. `prepare` clears the cookies and storage of the origins `CLEAR` lists for the task, resets the test
-Google account before a task in it (leaving one spreadsheet in Drive, which account-chores-04 finds), and resets the
-test Microsoft account before a task on Outlook (`testbed.py`). Nothing resets yet what six tasks leave on other sites:
-web-app-records-05 (Notion), web-app-records-06 (Slack), account-chores-02 (GitHub), shop-filter-07 (an Amazon cart and
-wish list), shop-filter-04 (a Walmart cart) and grocery-cart-03 (a Target cart). selection.md runs those sites on
-recordings and fakes, which are not built yet.
+the first left. `prepare` clears the cookies and storage of the task's replayed sites but those the profile is signed in
+to (`ACCOUNT_SITES`), resets the test Google account before a task in it (leaving one spreadsheet in Drive, which
+account-chores-04 finds), and resets the test Microsoft account before a task on Outlook (`testbed.py`). `during`
+replays the task's sites but `replay.LIVE`'s, or records them on run.py's `record` arm. A counted run's writes to a
+replayed site never reach it; a recording run's do, so what six tasks leave there is undone by hand between their
+recordings: web-app-records-05 (Notion), web-app-records-06 (Slack), account-chores-02 (GitHub), shop-filter-07 (an
+Amazon cart and wish list), shop-filter-04 (a Walmart cart) and grocery-cart-03 (a Target cart). Their carts run on
+the recording until selection.md's fakes are built.
 
 A run is graded after the batch by `tools/judge.py`, which writes its verdict as `<token>.json` into `RECORDS`;
 `score` reads it.
 """
+import contextlib
 import json
 import shutil
 from pathlib import Path
 
 import paths
+import replay
 from suites import testbed
 
 FLOWS = paths.BENCH / "tasks" / "flows"
@@ -30,11 +36,13 @@ FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt,
 # Where a run finds FILES: prepare copies them to /tmp, since no arm's upload_file takes a file from this repo
 # (browser/tabs/devtools.py FILE_ROOTS).
 UPLOADS = Path("/tmp/browserd-everyday")
-RECORDS = paths.RESULTS / "everyday-verdicts"  # <token>.json: tools/judge.py's verdict on a run
+# <token>.json: tools/judge.py's verdict on a run; <token>.replay.json: its replay's or recording's tally.
+RECORDS = paths.RESULTS / "everyday-verdicts"
+RECORDINGS = paths.DATA / "recordings" / "everyday-v2"  # <task id>/: replay.py's recordings of a task's sites
 PROFILE = "Testbed"  # the profile both wait arms run on, signed in to the test accounts
-# {task: origins whose cookies and storage a run fills and a later run would find: the demo's todos, a cart}
-CLEAR = {"app-qa-01": ["https://demo.playwright.dev"], "grocery-cart-02": ["https://www.walmart.com"],
-         "shop-filter-05": ["https://www.ikea.com"]}
+# The sites PROFILE is signed in to, which prepare never clears: a run would find the test account signed out.
+ACCOUNT_SITES = ("amazon.com", "github.com", "google.com", "indeed.com", "instacart.com", "linkedin.com", "live.com",
+                 "notion.so", "reddit.com", "slack.com")
 
 TASKS = ["account-chores-02", "account-chores-04", "app-qa-01", "calendar-02", "catalog-to-draft-05", "collect-rows-03",
          "coursework-03", "coursework-07", "dashboards-02", "docs-sheets-05", "docs-sheets-06", "email-03", "email-08",
@@ -89,23 +97,42 @@ def prompt(task, token):
                                                           ("goal", "start", "gets", "done_when", "never")})
 
 
+def _host(site):
+    """A flow's site, like google.com/maps, as its host."""
+    return site.split("/", 1)[0]
+
+
 def prepare(task, mcp_url, session, token):
-    """Copy FILES to UPLOADS, clear the cookies and storage an earlier run left on the task's CLEAR origins, and reset
-    the test account the task works in (Google, or Microsoft in Outlook), through the DevTools port of the Chrome
-    holding PROFILE's folder (testbed.py)."""
+    """Copy FILES to UPLOADS, and through the DevTools port of the Chrome holding PROFILE's folder, started here when it
+    is not running, so during finds it (testbed.py): clear the cookies and storage an earlier run left on the task's
+    replayed sites but ACCOUNT_SITES, and reset the test account the task works in (Google, or Microsoft in
+    Outlook)."""
     shutil.copytree(FILES, UPLOADS, dirs_exist_ok=True)
-    origins = CLEAR.get(task["id"])
-    google = task.get("account") == "google"
-    outlook = "outlook.live.com" in task["sites"]
-    if not (origins or google or outlook):
-        return
+    hosts = [_host(site) for site in task["sites"]]
+    signed_out = [host for host in hosts if not replay.LIVE.match(host) and not host.endswith(ACCOUNT_SITES)]
+    origins = ["https://" + www + host for host in signed_out for www in ("", "www.")]
     with testbed.devtools(mcp_url, session, PROFILE) as call:
         if origins:
             testbed.clear(call, origins)
-        if google:
+        if task.get("account") == "google":
             testbed.reset_google(call, task["id"])
-        if outlook:
+        if "outlook.live.com" in hosts:
             testbed.reset_outlook(call)
+
+
+@contextlib.contextmanager
+def during(task, arm, token):
+    """Keep the task's sites but the live ones (replay.LIVE) on its recording in RECORDINGS while the run's tabs are
+    open: recorded live when the arm records, else replayed; either's tally is written to RECORDS as
+    <token>.replay.json. A task whose every site is live runs untouched."""
+    if all(replay.LIVE.match(_host(site)) for site in task["sites"]):
+        yield
+        return
+    keep = replay.recording if arm.get("record") else replay.replaying
+    with keep(testbed.port(PROFILE), RECORDINGS / task["id"]) as tally:
+        yield
+    RECORDS.mkdir(parents=True, exist_ok=True)
+    (RECORDS / ("%s.replay.json" % token)).write_text(json.dumps(tally, indent=1), encoding="utf-8")
 
 
 def score(task, answer, token):

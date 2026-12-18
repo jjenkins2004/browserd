@@ -1,6 +1,6 @@
 """The Testbed profile's Chrome, driven over its DevTools port apart from the browserd under test, for everyday's
-prepare: it clears sites' cookies and storage, and resets the test accounts before a run (Google through the web app
-of testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state.
+prepare and during: it clears sites' cookies and storage, and resets the test accounts before a run (Google through
+the web app of testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state.
 
     with devtools(mcp_url, session, "Testbed") as call:
         clear(call, ["https://www.walmart.com"])
@@ -15,6 +15,8 @@ import urllib.request
 
 import browserd_call
 import paths
+from browser.chrome import cdp, profiles
+from browser.protocol.ws import WebSocket
 
 # The file holding the URL of testbed_reset.gs's web app: the test account's own, so it lives in the data folder.
 GOOGLE_RESET = paths.DATA / "testbed-google-reset.txt"
@@ -22,20 +24,27 @@ OUTLOOK_RESET = pathlib.Path(__file__).with_name("testbed_outlook.js")
 OUTLOOK = {"mail": "https://outlook.live.com/mail/0/", "calendar": "https://outlook.live.com/calendar/0/view/month"}
 
 
+def port(profile):
+    """The DevTools port of the running Chrome holding profile's folder; RuntimeError when none is."""
+    pid = cdp.owner(os.path.join(profiles.GOOGLE, profiles.PREFIX + profile))
+    if pid is None:
+        raise RuntimeError("the %s Chrome is not running" % profile)
+    found = cdp.port_of(pid)
+    if found is None:
+        raise RuntimeError("the %s Chrome has no DevTools port" % profile)
+    return found
+
+
 @contextlib.contextmanager
 def devtools(mcp_url, session, profile):
     """call(method, target_session=None, **params) on the Chrome holding profile's folder, started first by a tab in
     session when it is not running."""
-    # run.py puts the repo on the import path after it imports the suites.
-    from browser.chrome import cdp, profiles
-    from browser.protocol.ws import WebSocket
     folder = os.path.join(profiles.GOOGLE, profiles.PREFIX + profile)
     if cdp.owner(folder) is None:
         text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank", "() => true")
         if failed:
             raise RuntimeError("could not start the %s Chrome: %s" % (profile, text[:300]))
-    port = cdp.port_of(cdp.owner(folder))
-    version = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port, timeout=10).read())
+    version = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port(profile), timeout=10).read())
     # A reset is one evaluate, answered only when it ends: the Outlook reset takes up to a few minutes.
     with WebSocket(version["webSocketDebuggerUrl"], timeout=300) as ws:
         sent = 0

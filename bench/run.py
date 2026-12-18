@@ -12,7 +12,8 @@ started), each browserd session it started is closed on the browserd page, which
 starts, what an earlier attempt of it left in its suite's RECORDS (its <token>.* files) is moved to results/_invalid/. A
 suite with a prepare(task, mcp_url, session, token) sets its page up before the run, in a browserd session of the
 runner's own, and one with a collect(task, token, transcript, mcp_url) reads what the run left on its tabs first, both
-through browserd. The batch stops at the first sign that the runs are broken.
+through browserd; one with a during(task, arm, token) context holds what the run needs from claude's start until the
+run's sessions are closed. The batch stops at the first sign that the runs are broken.
 """
 import argparse
 import concurrent.futures
@@ -35,15 +36,15 @@ import browserd_call
 import paths
 import procs
 import transcripts
-from retired import (botwall, canvas, clicks, formfactory, haystack, mcpuniverse, miniwob, popups, slides, traps,
-                     webgames)
-from suites import everyday
 
-sys.path.insert(0, str(paths.ROOT))  # the repo, for browserd's DevTools connection and records
+sys.path.insert(0, str(paths.ROOT))  # the repo, for browserd's DevTools connection and records, here and in the suites
 from browser.chrome import cdp  # noqa: E402
 from browser.protocol.ws import WebSocketError  # noqa: E402
 from browser.config.paths import RUN  # noqa: E402
 from browser.records.state import State  # noqa: E402
+from retired import (botwall, canvas, clicks, formfactory, haystack, mcpuniverse, miniwob, popups, slides,  # noqa: E402
+                     traps, webgames)
+from suites import everyday  # noqa: E402
 
 SUITES = {"mcpuniverse": mcpuniverse, "webgames": webgames, "formfactory": formfactory, "botwall": botwall,
           "miniwob": miniwob, "clicks": clicks, "haystack": haystack, "canvas": canvas, "popups": popups,
@@ -87,6 +88,8 @@ ARMS = {
     # has quit.
     "wait-old": _browserd(9230, "Testbed"),
     "wait-new": _browserd(9250, "Testbed"),
+    # wait-new's browserd on the live sites, recording them for everyday's replays (everyday.during).
+    "record": dict(_browserd(9250, "Testbed"), record=True),
     # The other three arms each drive the headed Chrome of a main-server browserd profile of their own ("chrome"):
     # playwright and devtools over DevTools at "{cdp}", which ready() fills in from browserd's records as a batch
     # starts, and claudechrome through the Claude extension signed in there.
@@ -334,7 +337,8 @@ def set_aside(records, run_token):
     aside, stamp = paths.RESULTS / "_invalid" / records.name, int(time.time())
     for path in records.glob("%s.*" % run_token):
         aside.mkdir(parents=True, exist_ok=True)
-        os.replace(path, aside / ("%s-%d%s" % (run_token, stamp, path.suffix)))
+        # All that follows the token, so <token>.json and <token>.replay.json stay apart.
+        os.replace(path, aside / ("%s-%d%s" % (run_token, stamp, path.name[len(run_token):])))
 
 
 def prepare(suite, task, arm, run_token):
@@ -389,47 +393,57 @@ def run_one(suite, arm_name, arm, task_name, task, rep, model, max_turns, out):
         problem = prepare(suite, task, arm, run_token)
         if problem is not None:
             return "%s %s r%d: not run: could not prepare its page (%s)" % (arm_name, task_name, rep, problem)
+    during = contextlib.ExitStack()
+    if hasattr(suite, "during") and "profile" in arm:
+        try:
+            during.enter_context(suite.during(task, arm, run_token))
+        except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
+            return "%s %s r%d: not run: could not start what it runs beside (%s)" % (arm_name, task_name, rep, exc)
     # The transcript's name until collect and cleanup are done, so a run cut off before them runs again.
     part = path.with_suffix(".part")
     # backslashreplace writes back, as the same \uXXXX escape, a lone surrogate claude -p sent escaped (a page's text
     # cut mid-emoji); strict utf-8 would stop the copier and leave claude blocked on a full pipe.
-    with (part.open("w", encoding="utf-8", errors="backslashreplace", newline="\n") as stdout,
-          path.with_suffix(".err").open("wb") as stderr):
-        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
-                                # The data folder, as a run loads the Claude Code settings of the folder it runs in.
-                                cwd=paths.DATA, env=_env(), **procs.TREE)
-        lines = io.TextIOWrapper(typing.cast(typing.IO[bytes], proc.stdout), encoding="utf-8", errors="replace")
-        copier = threading.Thread(target=_stamped, args=(lines, stdout), daemon=True)
-        copier.start()
-        try:
-            # Bytes, so the prompt's line ends are the same on every OS. A claude that ended before reading it has
-            # closed the pipe, as communicate allowed; its exit code and .err say why.
-            with contextlib.suppress(OSError):
-                typing.cast(typing.IO[bytes], proc.stdin).write(suite.prompt(task, run_token).encode("utf-8"))
-                typing.cast(typing.IO[bytes], proc.stdin).close()
-            proc.wait(timeout=TIMEOUT)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-        finally:
-            done.set()
-            procs.stop_tree(proc.pid)
-            proc.wait()
-            copier.join(timeout=30)  # a process outside the stopped tree may still hold claude's stdout
-    out = part.read_text(encoding="utf-8", errors="replace")
-    transcript = out + path.with_suffix(".err").read_text(encoding="utf-8", errors="replace")
-    notes = []
-    if hasattr(suite, "collect") and "profile" in arm:
-        try:
-            suite.collect(task, run_token, transcript, arm["mcp"]["browserd"]["url"])
-        except (OSError, ValueError, RuntimeError) as exc:
-            notes.append("could not collect what it left on its tabs (%s)" % exc)
     try:
-        closed = close_sessions(browserd_call.SESSION.findall(transcript), arm["page"]) if "page" in arm else []
-        if closed:
-            notes.append("closed session %s" % ", ".join(closed))
-    except (OSError, ValueError) as exc:
-        stop.set()
-        notes.append("could not close its browserd sessions (%s), so the batch stops" % exc)
+        with (part.open("w", encoding="utf-8", errors="backslashreplace", newline="\n") as stdout,
+              path.with_suffix(".err").open("wb") as stderr):
+            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
+                                    # The data folder, as a run loads the Claude Code settings of the folder it runs in.
+                                    cwd=paths.DATA, env=_env(), **procs.TREE)
+            lines = io.TextIOWrapper(typing.cast(typing.IO[bytes], proc.stdout), encoding="utf-8", errors="replace")
+            copier = threading.Thread(target=_stamped, args=(lines, stdout), daemon=True)
+            copier.start()
+            try:
+                # Bytes, so the prompt's line ends are the same on every OS. A claude that ended before reading it has
+                # closed the pipe, as communicate allowed; its exit code and .err say why.
+                with contextlib.suppress(OSError):
+                    typing.cast(typing.IO[bytes], proc.stdin).write(suite.prompt(task, run_token).encode("utf-8"))
+                    typing.cast(typing.IO[bytes], proc.stdin).close()
+                proc.wait(timeout=TIMEOUT)
+            except subprocess.TimeoutExpired:
+                timed_out = True
+            finally:
+                done.set()
+                procs.stop_tree(proc.pid)
+                proc.wait()
+                copier.join(timeout=30)  # a process outside the stopped tree may still hold claude's stdout
+        out = part.read_text(encoding="utf-8", errors="replace")
+        transcript = out + path.with_suffix(".err").read_text(encoding="utf-8", errors="replace")
+        notes = []
+        if hasattr(suite, "collect") and "profile" in arm:
+            try:
+                suite.collect(task, run_token, transcript, arm["mcp"]["browserd"]["url"])
+            except (OSError, ValueError, RuntimeError) as exc:
+                notes.append("could not collect what it left on its tabs (%s)" % exc)
+        try:
+            closed = close_sessions(browserd_call.SESSION.findall(transcript), arm["page"]) if "page" in arm else []
+            if closed:
+                notes.append("closed session %s" % ", ".join(closed))
+        except (OSError, ValueError) as exc:
+            stop.set()
+            notes.append("could not close its browserd sessions (%s), so the batch stops" % exc)
+    finally:
+        # Held until the run's sessions, and so its tabs, are closed: a page still open would reach the real site.
+        during.close()
     if "chrome" in arm:
         try:
             clear_chrome(arm)

@@ -2,14 +2,15 @@
 
 ## Module TL;DR
 
-The benchmark that measures each browserd change: the `everyday` suite, real everyday tasks on live sites, some in the
-Testbed profile's test accounts, drawn by usage and by `coverage.md` from the task pool in `tasks/` (40 tasks, scored by
-a model blind to the arm, reading the task, the reply and the run's calls: `tools/judge.py`). Every run is `claude -p`
-with every built-in tool off (`--tools ""`), so the browser MCP server is the only way to the web. The model, prompt and
-scoring stay the same across arms; only the server changes. The data (every run's transcript, the scores, the retired
-suites' benchmark repos) lives in a data folder outside the repo (`paths.DATA`, below); what experiments found with it
-is written up in `../experiments/findings/`. Nothing here ships: `.gitattributes` leaves `/bench` out of release
-archives.
+The benchmark that measures each browserd change: the `everyday` suite, real everyday tasks on real sites, some in the
+Testbed profile's test accounts, drawn by usage and by `coverage.md` from the task pool in `tasks/` (40 tasks, scored
+by a model blind to the arm, reading the task, the reply and the run's calls: `tools/judge.py`). Each site but the test
+accounts' Google and Microsoft apps (Docs, Gmail, Calendar, Drive, Outlook) is replayed from a recording
+(`replay.py`). Every run is `claude -p` with every built-in tool off (`--tools ""`), so the browser MCP server is the
+only way to the web. The model, prompt and scoring stay the same across arms; only the server changes. The data
+(every run's transcript, the scores, the retired suites' benchmark repos) lives in a data folder outside the repo
+(`paths.DATA`, below); what experiments found with it is written up in `../experiments/findings/`. Nothing here ships:
+`.gitattributes` leaves `/bench` out of release archives.
 
 `retired/` holds the suites measured before `everyday` (the public benchmarks against other browser MCP servers, and
 browserd's own one-experiment suites), runnable for their write-ups but never for measuring a change
@@ -33,6 +34,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       report.py       results/<exp>/scores.json, the per-arm summary, the task-by-arm table
       nextserver.py   browserd from a worktree on 9250/9251, beside the main server
       paths.py        where the code (BENCH, ROOT) and the data (DATA, RESULTS) are
+      replay.py       records the sites a run visits, inside its Chrome, and replays them on later runs
       procs.py        a process tree started and stopped the same way on every OS; Windows' .cmd shims
       browserd_call.py  browserd tool calls from the bench's own code: a suite's prepare and collect
       transcripts.py  what a run did, read off its transcript: its events and content blocks, and what its presses did
@@ -41,8 +43,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       coverage.md     what a benchmark here must cover (kinds of task, of action and of page behaviour) and how it picks
                       its tasks, each line with its source
       suites/         everyday.py, the benchmark's suite
-        testbed.py      the Testbed Chrome over DevTools, for everyday's prepare: clears sites and resets the test
-                        accounts, Google through testbed_reset.gs and Outlook through testbed_outlook.js
+        testbed.py      the Testbed Chrome over DevTools, for everyday's prepare and during: clears sites and resets
+                        the test accounts, Google through testbed_reset.gs and Outlook through testbed_outlook.js
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
         selection.md    the rules that draw everyday's v2 tasks from the pool
@@ -63,7 +65,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       results/<exp>.log, results/chain.log      each run's line; each chain's starts, stops and ends
       results/chain-<name>.out                  a detached chain's own output
       results/_invalid/<exp>-<why>/             runs set aside (a broken setup, an outage), never deleted
-      results/everyday-verdicts/                tools/judge.py's verdict on each everyday run, <token>.json
+      results/everyday-verdicts/                tools/judge.py's verdict on each everyday run, <token>.json, and
+                                                its replay's or recording's tally, <token>.replay.json
+      recordings/everyday-v2/<task>/            replay.py's recordings of a task's sites
       wait/2026-12-14-use-run/                  logs/ and notes.md of the 2026-12-14 flow run, which tasks/tag.py reads
       bench/2026-12-17-trials/                  logs/ and outputs/ of the trial runs tasks/tag.py reads
 
@@ -75,9 +79,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   `tools/judge.py` after the batch. On an arm with a `profile`, a suite may also give `prepare(task, mcp_url, session,
   token)`, which sets its page up before the run in a browserd session of the runner's own, and `collect(task, token,
   transcript, mcp_url)`, which reads what the run left on its tabs before the runner closes its sessions, both through
-  `browserd_call.py`. `token` (`run.token`) names one run, so a suite whose scoring reads what the run did on a page
-  (the retired formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that run's own record. `run.SUITES`
-  lists them.
+  `browserd_call.py`; and `during(task, arm, token)`, a context held from claude's start until the run's sessions are
+  closed (everyday's keeps the task's sites on its recording). `token` (`run.token`) names one run, so a suite whose
+  scoring reads what the run did on a page (the retired formfactory, miniwob, clicks, traps, canvas, popups, slides)
+  finds that run's own record. `run.SUITES` lists them.
 - **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites`, `goal`,
   `gets`, `done_when`, `never`, `account` (the test account it works in: google, microsoft, github, slack, notion,
   reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of `../experiments/wait/cases.ts`'s cases, so a
@@ -114,6 +119,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     the other on the Testbed profile's Chrome folder: the main server, then a worktree with Design 1, given a Testbed
     profile by `nextserver.py --profile Testbed` and served by `nextserver.py` on 9250 once the main server's Chrome on
     that folder has quit.
+  - `record`: `wait-new`'s server with `record=True`, which `everyday.during` reads to record the live sites for its
+    replays.
 - **A run** is `run.run_one`: `claude -p` (PATH's, or `$BROWSERD_BENCH_CLAUDE`) with the arm's servers only
   (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), the suite's max turns, and its transcript
   streamed to `results/<exp>/<arm>/<task>-r<n>.part`, each line stamped `_t` (when it arrived), renamed `.jsonl` once
@@ -136,6 +143,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   `nextserver.BENCH_PORT` (9240) up, since the main server gives its own profiles the first free ports from 9223, and
   a profile it made later once took the Bench Chrome's port. A bench server beside another gives its profile a range
   of its own: `--profile <name> --from <port>`.
+- **A replay or a recording takes the whole Chrome:** `replay.py` catches every tab's requests through the browser's
+  own DevTools target, so one run at a time uses that Chrome, as the wait arms do. Record a replayed task 2 or 3 times
+  (`--arms record --k 3`), since each answer is timed by the median over its recordings; between the recordings of the
+  six tasks `suites/everyday.py` names, undo by hand what each left on its site.
 - **Start long batches detached** (`chain.py` does it itself): a batch started as a background task of a Claude Code
   session dies with that session's window, as one did on 2026-09-28.
 - **Runs start in the data folder** (`cwd=paths.DATA`): `claude -p --setting-sources project` loads the settings of
@@ -146,9 +157,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   deployment (Manage deployments), which keeps the URL.
 - **The Outlook reset clicks through Outlook's own pages** (`suites/testbed_outlook.js`), so it fails when they change.
   The five inbox messages email-07 reads were sent once from the test Gmail.
-- **A suite or local site in `suites/` or `retired/` runs only with `bench/` on the import path:** run.py and the
-  tools put it there, and `retired/sites.py` starts each local site as `python -m retired.<server>` from it, so never
-  run one as a script. `retired/`'s own scripts (`setup.py`, `sites.py`, `cheats.py`, `represses.py`, `trapcheck.py`)
+- **A suite or local site in `suites/` or `retired/` runs only with `bench/` on the import path, and one in `suites/`
+  with the repo too, for browserd's DevTools connection:** run.py puts both there, the tools `bench/`, and
+  `retired/sites.py` starts each local site as `python -m retired.<server>` from `bench/`, so never run one as a
+  script. `retired/`'s own scripts (`setup.py`, `sites.py`, `cheats.py`, `represses.py`, `trapcheck.py`)
   put it there themselves.
 - **The stops.** A batch stops at the first run that `claude -p` ended in an error before its first tool call (logged
   out, a used-up plan) or whose transcript says a browserd profile's Chrome stopped answering; such a run does not count

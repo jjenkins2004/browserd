@@ -1,0 +1,474 @@
+"""Record the sites a task visits, live, and replay them on every later run of it, inside the profile's Chrome over
+its DevTools port, so each arm's run of a task sees the same frozen web, loading at the pace it loaded live.
+
+    with recording(port, folder) as tally:    a live run; each response a tab off LIVE gets is kept in folder, with
+                                              how long it took to arrive; tally counts them
+    with replaying(port, folder) as tally:    a counted run; each request of a tab off LIVE is answered from folder
+                                              after its recorded time, and one not there fails; tally counts both
+
+A tab whose page is on LIVE (Google Docs, Gmail, Calendar, Drive, Outlook) is left alone: every request of it, its
+frames' and its workers' goes to the real site. The rest of a tab's requests are recorded or replayed, its ads and CDN
+files with them.
+
+Both catch requests with the Fetch domain of the browser itself, so each request of every tab, frame and worker reaches
+them before it starts, a tab's first included when it opens straight onto its URL. Recording asks for each response's
+body and keeps the times from request to first and to last byte. Replay holds each answer for the median of the times
+to last byte its URL took across the folder's recordings: a task recorded a few times answers at a typical pace, not
+at one run's cold server cache or slow moment. A tab's page is the exception, as a page fetches the files its HTML
+names while the HTML streams in, and Fetch.fulfillRequest gives a body only whole: its request is sent on, unseen by
+the page (Fetch.continueRequest's url), to a local server that sends the recorded headers at the median time to first
+byte and the body in even pieces up to the median time to last byte. Chrome reads 'self' in the page's
+Content-Security-Policy as that server's origin, so the server adds the page's own beside it; an iframe's page comes
+whole, since one served from the local server would fail its parent's same-origin checks. Chrome keeps Set-Cookie out
+of the headers Fetch shows, so no recorded response sets a cookie; a page's own script still sets its cookies. Both
+also attach to every page as Chrome makes it, before it runs (Target.setAutoAttach), to learn which tab each frame is
+in and to give every page off LIVE the same SCRIPT: a clock that starts at the recording's time, a seeded Math.random,
+and WebSockets that never connect (Fetch cannot answer them), so a page asks for what it asked for when recorded and
+shows what it showed. Service workers are bypassed, so no request is answered from a service worker's cache, out of
+Fetch's sight.
+
+A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL once
+VOLATILE parameters are blanked; failing that, with the same path on a host whose first label differs at most in its
+digits, but only for a STATIC file, or where every answer recorded at that path was bare: no redirect, and empty or
+under ACK bytes to a request that is no GET. Those are telemetry's acknowledgements (analytics, error and timing
+reports, which send a new payload each load). Page data (documents, API calls) never matches by path alone, so a
+search the recording never made fails instead of showing another search's results. Ad auctions and the ads after them,
+new on every load, mostly fail.
+
+The folder holds entries.jsonl (one line per response, in the order they came), bodies/<sha1> and clock.json.
+Recordings of real sites hold their content and stay in the data folder, never the repo.
+"""
+
+import base64
+import collections
+import concurrent.futures
+import contextlib
+import hashlib
+import heapq
+import http.client
+import http.server
+import itertools
+import json
+import math
+import re
+import statistics
+import threading
+import time
+import urllib.parse
+import urllib.request
+
+from browser.protocol.ws import WebSocket, WebSocketError
+
+# Hosts whose tabs run live: the apps the tasks change in the test accounts, and their sign-in pages.
+LIVE = re.compile(r"^(docs|mail|calendar|drive|accounts)\.google\.com$|^outlook\.(live|office)\.com$"
+                  r"|^login\.(live|microsoftonline)\.com$")
+# The response headers that describe a body as the network sent it, not the decoded body kept here.
+DROPPED = {"content-encoding", "content-length", "transfer-encoding"}
+# Query parameters whose values change on every load (cache busters).
+VOLATILE = re.compile(r"^(_|t|ts|cb|rnd|rand|random|nonce|cachebust|cache_bust|timestamp)$", re.I)
+# Resource types that hold no page data, so a recorded file at the same path answers for one under another query.
+STATIC = {"Script", "Stylesheet", "Image", "Font", "Media"}
+PIECE = 16384  # bytes of a streamed document sent at a time
+# Bytes under which an answer to a request that is no GET is an acknowledgement, too small to hold page content.
+ACK = 1024
+ATTACH = {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True}
+PAGES = ("page", "iframe")
+
+SCRIPT = """(() => {
+  // Live by its tab's top page, as _Tabs.live judges its requests.
+  const tops = location.ancestorOrigins;
+  if (%(live)s.test(URL.parse(tops.length ? tops[tops.length - 1] : location.href)?.hostname)) return;
+  const RealDate = Date, start = RealDate.now(), anchor = %(anchor)d;
+  const now = () => anchor + (RealDate.now() - start);
+  class FrozenDate extends RealDate {
+    constructor(...args) { if (args.length) super(...args); else super(now()); }
+    static now() { return now(); }
+  }
+  // Date() without new returns the time as a string, where a class would throw.
+  globalThis.Date = FrozenDate.prototype.constructor = new Proxy(FrozenDate, {
+    apply: () => new RealDate(now()).toString()});
+  let seed = 0x9e3779b9;
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  class Unopened extends EventTarget {
+    constructor(url) {
+      super(); this.url = String(url); this.readyState = 0; this.protocol = ''; this.bufferedAmount = 0;
+    }
+    send() {}
+    close() { this.readyState = 3; }
+  }
+  Object.assign(Unopened, {CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3});
+  globalThis.WebSocket = Unopened;
+})();"""
+
+
+class _Chrome:
+    """One browser-wide DevTools connection that many threads use: call() waits for its answer, post() does not.
+    Handlers run on the reading thread, in the order events came, so a handler that uses call() hands its work to
+    submit(): on the reading thread it would block until call() gives up, as no answer could be read meanwhile."""
+
+    def __init__(self, port, handlers):
+        version = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port, timeout=10).read())
+        self._ws = WebSocket(version["webSocketDebuggerUrl"], timeout=10)
+        # Blocking from here: a timeout bounds each send too, and would cut a large answer off mid-frame.
+        self._ws.settimeout(None)
+        self._handlers = handlers
+        self._send = threading.Lock()
+        self._ids = itertools.count(1)
+        self._waiting = {}  # id -> [Event, answer]
+        self.errors = []  # what each handler that failed raised
+        self._pool = concurrent.futures.ThreadPoolExecutor(32)
+        self._reader = threading.Thread(target=self._read, daemon=True)
+        self._reader.start()
+
+    def _read(self):
+        while True:
+            try:
+                message = json.loads(self._ws.recv())
+            except (OSError, WebSocketError):
+                break  # closed
+            if "id" in message:
+                slot = self._waiting.pop(message["id"], None)
+                if slot:
+                    slot[1] = message
+                    slot[0].set()
+            elif message.get("method") in self._handlers:
+                self._run(self._handlers[message["method"]], message.get("params", {}), message.get("sessionId"))
+
+    def _run(self, work, *args):
+        # A page's request may hold what no handler foresaw; work that fails is kept for the tally, so the run reads
+        # as broken, and the rest goes on.
+        try:
+            work(*args)
+        except Exception as exc:
+            self.errors.append("%s: %r" % (getattr(work, "__name__", work), exc))
+
+    def submit(self, work, *args):
+        """Run work(*args) on a pool thread, its failure kept in errors."""
+        self._pool.submit(self._run, work, *args)
+
+    def _message(self, method, session, params):
+        message = {"id": next(self._ids), "method": method, "params": params}
+        if session:
+            message["sessionId"] = session
+        return message
+
+    def post(self, method, session=None, **params):
+        with self._send:
+            self._ws.send(json.dumps(self._message(method, session, params)))
+
+    def call(self, method, session=None, wait=20, **params):
+        message, slot = self._message(method, session, params), [threading.Event(), None]
+        self._waiting[message["id"]] = slot
+        with self._send:
+            self._ws.send(json.dumps(message))
+        if not slot[0].wait(wait):
+            self._waiting.pop(message["id"], None)
+            raise RuntimeError("%s got no answer" % method)
+        if "error" in slot[1]:
+            raise RuntimeError("%s: %s" % (method, slot[1]["error"].get("message")))
+        return slot[1].get("result", {})
+
+    def close(self):
+        self._ws.close()  # the reader's blocked recv then fails, which ends it
+        self._reader.join(timeout=5)
+        self._pool.shutdown(wait=False, cancel_futures=True)
+        self._ws.close()
+
+
+class _Tabs:
+    """Which tab each frame is in and which page each tab shows, so a request is live or not by its tab. A tab's id is
+    its target's, which is also its top frame's."""
+
+    def __init__(self):
+        self._target = {}  # session -> its target's id
+        self._tab = {}  # frame id -> its tab's id
+        self._page = {}  # tab id -> the URL of the page it shows
+
+    def attached(self, session, target, parent):
+        self._target[session] = target
+        self._tab[target] = self._tab.get(self._target.get(parent), target) if parent else target
+
+    def framed(self, frame, parent):
+        self._tab[frame] = self._tab.get(parent, parent)
+
+    def shown(self, frame):
+        if not frame.get("parentId") and self._tab.get(frame["id"], frame["id"]) == frame["id"]:
+            self._page[frame["id"]] = frame["url"]
+
+    def top(self, frame):
+        """Whether frame is a tab's own, not an iframe's: a frame not seen yet is a new tab's."""
+        return self._tab.get(frame) in (None, frame)
+
+    def live(self, frame, kind, url):
+        """Whether a request goes to the real site: by its own URL when it loads a tab's page, else by the page its
+        tab shows."""
+        page = url if kind == "Document" and self.top(frame) else self._page.get(self._tab.get(frame), url)
+        return bool(LIVE.match(urllib.parse.urlsplit(page).hostname or ""))
+
+
+@contextlib.contextmanager
+def _watching(port, folder, paused):
+    """A connection to the Chrome on port that gives every page off LIVE the SCRIPT with folder's clock and hands
+    paused(chrome, tabs, params) each Fetch.requestPaused (a request before it starts, or its response when asked for),
+    until the block ends."""
+    script = SCRIPT % {"live": "/" + LIVE.pattern.replace("/", "\\/") + "/",
+                       "anchor": json.loads((folder / "clock.json").read_text())["anchor"]}
+    tabs = _Tabs()
+
+    def ready(session):
+        try:
+            chrome.call("Page.enable", session)
+            chrome.call("Page.addScriptToEvaluateOnNewDocument", session, source=script)
+            # The bypass holds only while the Network domain is on; its buffers are kept tiny, as nothing reads them.
+            chrome.call("Network.enable", session, maxTotalBufferSize=1, maxResourceBufferSize=1)
+            chrome.call("Network.setBypassServiceWorker", session, bypass=True)
+            chrome.call("Target.setAutoAttach", session, **ATTACH)
+        except RuntimeError:
+            pass  # closed meanwhile
+        finally:
+            chrome.post("Runtime.runIfWaitingForDebugger", session)
+
+    def attached(p, parent):
+        tabs.attached(p["sessionId"], p["targetInfo"]["targetId"], parent)
+        if p["targetInfo"]["type"] in PAGES:
+            chrome.submit(ready, p["sessionId"])
+        else:
+            chrome.post("Runtime.runIfWaitingForDebugger", p["sessionId"])
+
+    chrome = _Chrome(port, {
+        "Target.attachedToTarget": attached,
+        "Page.frameAttached": lambda p, s: tabs.framed(p["frameId"], p["parentFrameId"]),
+        "Page.frameNavigated": lambda p, s: tabs.shown(p["frame"]),
+        "Fetch.requestPaused": lambda p, s: paused(chrome, tabs, p)})
+    try:
+        chrome.call("Fetch.enable", patterns=[{"urlPattern": "*"}])
+        chrome.call("Target.setAutoAttach", **ATTACH)
+        yield chrome
+    finally:
+        with contextlib.suppress(RuntimeError, OSError, WebSocketError):
+            chrome.call("Target.setAutoAttach", autoAttach=False, waitForDebuggerOnStart=False)
+            chrome.call("Fetch.disable")
+        chrome.close()
+
+
+def _key(method, url, post):
+    # surrogatepass: Chrome passes a binary body's bytes that are no UTF-8 as lone surrogates.
+    return "%s %s %s" % (method, url, hashlib.sha1(post.encode("utf-8", "surrogatepass")).hexdigest() if post else "-")
+
+
+def _loose(url):
+    """url with its VOLATILE parameters' values blanked."""
+    parts = urllib.parse.urlsplit(url)
+    pairs = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
+    query = [(k, "" if VOLATILE.match(k) else v) for k, v in pairs]
+    return parts._replace(query=urllib.parse.urlencode(query)).geturl()
+
+
+def _path(method, url):
+    """method, url's host without the digits of its first label (CDN shards: i1, i2...) and its path."""
+    parts = urllib.parse.urlsplit(url)
+    first, _, rest = (parts.hostname or "").partition(".")
+    return "%s %s.%s%s" % (method, re.sub(r"\d", "", first), rest, parts.path)
+
+
+def _keys(method, url, post, kind, bare=True):
+    """The keys a request matches, best first, or a recorded answer is kept under; the last, "bare " and its path, only
+    where bare: an answer is kept under it only when every answer recorded at its path was bare."""
+    path = _path(method, url)
+    exact = [_key(method, url, post), _key(method, _loose(url), post)]
+    return exact + ([path] if kind in STATIC else []) + (["bare " + path] if bare else [])
+
+
+@contextlib.contextmanager
+def recording(port, folder):
+    """Keep in folder every response a tab off LIVE gets while the block runs, after what it holds already. Yields the
+    tally: {"recorded": n, "errors": [...]}, a run with errors having left requests hanging."""
+    (folder / "bodies").mkdir(parents=True, exist_ok=True)
+    clock = folder / "clock.json"
+    if not clock.exists():
+        clock.write_text(json.dumps({"anchor": int(time.time() * 1000)}) + "\n")
+    started = {}  # requestId -> when it was let go to the network, by time.monotonic
+    tally = {"recorded": 0, "errors": []}
+    lock = threading.Lock()
+    entries = (folder / "entries.jsonl").open("a", encoding="utf-8")
+
+    def save(chrome, p, answered):
+        request, status = p["request"], p["responseStatusCode"]
+        headers = [h for h in p.get("responseHeaders", []) if h["name"].lower() not in DROPPED]
+        entry = {"method": request["method"], "url": request["url"], "post": request.get("postData"),
+                 "type": p["resourceType"], "status": status, "headers": headers}
+        redirect = 300 <= status < 400 and any(h["name"].lower() == "location" for h in headers)
+        body = b""
+        if not redirect:
+            try:
+                got = chrome.call("Fetch.getResponseBody", requestId=p["requestId"], wait=60)
+                body = base64.b64decode(got["body"]) if got["base64Encoded"] else got["body"].encode("utf-8")
+            except RuntimeError:
+                entry["lost"] = True  # Chrome gave no body: replay fails this request as one it never saw
+        start = started.pop(p["requestId"])
+        entry["first"], entry["ms"] = round((answered - start) * 1000), round((time.monotonic() - start) * 1000)
+        chrome.post("Fetch.continueRequest", requestId=p["requestId"])
+        if body:
+            digest = hashlib.sha1(body).hexdigest()
+            path = folder / "bodies" / digest
+            if not path.exists():
+                path.write_bytes(body)
+            entry["body"] = digest
+        with lock:
+            entries.write(json.dumps(entry) + "\n")
+            entries.flush()
+            tally["recorded"] += 1
+
+    def paused(chrome, tabs, p):
+        if "responseStatusCode" in p:
+            chrome.submit(save, chrome, p, time.monotonic())
+        elif "responseErrorReason" in p or tabs.live(p.get("frameId"), p["resourceType"], p["request"]["url"]):
+            started.pop(p["requestId"], None)
+            chrome.post("Fetch.continueRequest", requestId=p["requestId"])
+        else:
+            started[p["requestId"]] = time.monotonic()
+            # An event stream never ends, so its body would never come: it runs unrecorded.
+            stream = p["request"]["headers"].get("Accept") == "text/event-stream"
+            chrome.post("Fetch.continueRequest", requestId=p["requestId"], interceptResponse=not stream)
+
+    try:
+        with _watching(port, folder, paused) as chrome:
+            tally["errors"] = chrome.errors
+            yield tally
+    finally:
+        entries.close()
+
+
+def _answers(folder):
+    """{key: folder's responses under it, in recorded order}, each timed by the median over its recordings."""
+    entries = [json.loads(line) for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines()]
+    took = collections.defaultdict(list)  # exact key -> its times to first and to last byte, recording by recording
+    bare = collections.defaultdict(lambda: True)  # path key -> whether every answer recorded there was bare
+    for entry in entries:
+        took[_key(entry["method"], entry["url"], entry["post"])].append((entry["first"], entry["ms"]))
+        size = (folder / "bodies" / entry["body"]).stat().st_size if entry.get("body") else 0
+        moved = any(h["name"].lower() == "location" for h in entry["headers"])  # a redirect, whose Location is data
+        small = size == 0 or (entry["method"] != "GET" and size < ACK)
+        bare[_path(entry["method"], entry["url"])] &= small and not moved
+    answers = collections.defaultdict(list)
+    for entry in entries:
+        if not entry.get("lost"):
+            times = took[_key(entry["method"], entry["url"], entry["post"])]
+            entry["first"] = statistics.median(first for first, _ in times)
+            entry["ms"] = statistics.median(ms for _, ms in times)
+            for key in dict.fromkeys(_keys(entry["method"], entry["url"], entry["post"], entry["type"],
+                                           bare[_path(entry["method"], entry["url"])])):
+                answers[key].append(entry)
+    return answers
+
+
+@contextlib.contextmanager
+def replaying(port, folder):
+    """Answer each request of a tab off LIVE from folder while the block runs, after its recorded time, and fail one
+    folder has no answer to. Yields the tally: {"served": n, "live": n, "missed": [{method, url, type, post}, ...],
+    "errors": [...]}, a run with errors having left requests hanging."""
+    answers = _answers(folder)
+    given = collections.Counter()  # key -> how many of its responses were given
+    tally = {"served": 0, "live": 0, "missed": [], "errors": []}
+    due = []  # (when, n, fulfill params): answers waiting out their recorded time
+    order = itertools.count()
+    wake = threading.Condition()
+    running = [True]
+    streams = {}  # requestId -> (the document's entry, when its request paused, by time.monotonic)
+
+    class Stream(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            entry, start = streams.pop(self.path[1:])
+            self.rfile.read(int(self.headers.get("Content-Length", 0)))
+            body = (folder / "bodies" / entry["body"]).read_bytes()
+            head = ["HTTP/1.1 %d %s" % (entry["status"], http.client.responses.get(entry["status"], "-"))]
+            origin = "%s://%s" % urllib.parse.urlsplit(entry["url"])[:2]
+            head += ["%s: %s" % (h["name"], h["value"].replace("'self'", "'self' " + origin)
+                                 if h["name"].lower().startswith("content-security-policy") else h["value"])
+                     for h in entry["headers"]]
+            head += ["Content-Length: %d" % len(body), "Connection: close", "", ""]
+            pieces = max(1, math.ceil(len(body) / PIECE))
+            try:
+                time.sleep(max(0.0, start + entry["first"] / 1000 - time.monotonic()))
+                self.wfile.write("\r\n".join(head).encode("utf-8"))
+                for k in range(pieces):
+                    due = start + (entry["first"] + (entry["ms"] - entry["first"]) * (k + 1) / pieces) / 1000
+                    time.sleep(max(0.0, due - time.monotonic()))
+                    self.wfile.write(body[k * PIECE:(k + 1) * PIECE])
+            except OSError:
+                pass  # the page closed or moved on
+
+        do_POST = do_GET
+
+        def log_message(self, format, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Stream)
+    server.daemon_threads = True
+    local = "http://127.0.0.1:%d/" % server.server_address[1]
+
+    def answer(request, kind):
+        for key in _keys(request["method"], request["url"], request.get("postData"), kind):
+            if answers[key]:
+                entry = answers[key][min(given[key], len(answers[key]) - 1)]
+                given[key] += 1
+                return entry
+        return None
+
+    def paused(chrome, tabs, p):
+        request, kind = p["request"], p["resourceType"]
+        if tabs.live(p.get("frameId"), kind, request["url"]):
+            tally["live"] += 1
+            chrome.post("Fetch.continueRequest", requestId=p["requestId"])
+            return
+        entry = answer(request, kind)
+        if entry is None:
+            tally["missed"].append({"method": request["method"], "url": request["url"], "type": kind,
+                                    "post": request.get("postData")})
+            chrome.post("Fetch.failRequest", requestId=p["requestId"], errorReason="ConnectionRefused")
+            return
+        tally["served"] += 1
+        if kind == "Document" and entry.get("body") and tabs.top(p.get("frameId")):
+            streams[p["requestId"]] = (entry, time.monotonic())
+            chrome.post("Fetch.continueRequest", requestId=p["requestId"], url=local + p["requestId"])
+            return
+        params = {"requestId": p["requestId"], "responseCode": entry["status"], "responseHeaders": entry["headers"]}
+        if entry.get("body"):
+            params["body"] = entry["body"]  # deliver reads it, off the reading thread
+        with wake:
+            heapq.heappush(due, (time.monotonic() + entry["ms"] / 1000, next(order), params))
+            wake.notify()
+
+    def deliver(chrome):
+        while True:
+            with wake:
+                while running[0] and (not due or due[0][0] > time.monotonic()):
+                    wake.wait(due[0][0] - time.monotonic() if due else None)
+                if not running[0]:
+                    return
+                _, _, params = heapq.heappop(due)
+            if "body" in params:
+                params["body"] = base64.b64encode((folder / "bodies" / params["body"]).read_bytes()).decode("ascii")
+            chrome.post("Fetch.fulfillRequest", **params)  # one the page gave up on meanwhile errs, unread
+
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with _watching(port, folder, paused) as chrome:
+            tally["errors"] = chrome.errors
+            deliverer = threading.Thread(target=deliver, args=(chrome,), daemon=True)
+            deliverer.start()
+            try:
+                yield tally
+            finally:
+                with wake:
+                    running[0] = False
+                    wake.notify()
+                deliverer.join(timeout=5)
+    finally:
+        server.shutdown()
+        server.server_close()

@@ -62,8 +62,8 @@ line no pool flow hits is written off, with its reason, in the set's record (`..
 
 Each site a task visits runs one way:
 
-- **Live:** Google Docs, Sheets, Slides, Gmail, Outlook and Google Calendar, on the real site, in the Testbed profile's
-  accounts.
+- **Live:** Google Docs, Sheets, Slides, Drive, Gmail, Outlook and Google Calendar, on the real site, in the Testbed
+  profile's accounts.
 - **Faked:** a store's cart, on a fake of it.
 - **Replayed:** every other site, on a recording of it.
 
