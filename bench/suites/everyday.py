@@ -36,7 +36,7 @@ import manifest
 import paths
 import replay
 from suites import needs, testbed
-from suites.fakes import github, slack, target, walmart
+from suites.fakes import github, notion, slack, target, walmart
 
 FLOWS = paths.BENCH / "tasks" / "flows"
 FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
@@ -48,7 +48,7 @@ UPLOADS = Path("/tmp/browserd-everyday")
 RECORDS = paths.RESULTS / "everyday-verdicts"
 # <task id>: what makes the fake (replay.replaying) of one replayed run, given the task's recording folder.
 FAKES = {"account-chores-02": github.Profile, "grocery-cart-03": target.Cart, "shop-filter-04": walmart.Cart,
-         "web-app-records-06": slack.Workspace}
+         "web-app-records-05": notion.Workspace, "web-app-records-06": slack.Workspace}
 CHECKLISTS = paths.BENCH / "suites" / "checklists"  # <task id>.json: what a run is graded on, and the task's mode
 # The browserd profiles profile() picks from; ../README.md says why REPLAY stays signed out.
 TESTBED = "Testbed"  # signed in to the test accounts

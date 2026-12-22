@@ -18,8 +18,9 @@ To write one, start from target.py (a store), slack.py (an app) or github.py (a 
   docstring what is left out. Checking out and buying are always left out.
 - An app may take one refused API call for being offline and send nothing more, as Slack does: the fake of such an app
   answers every call, those it knows nothing of too.
-- Answer a long poll only at a path that was recorded: elsewhere it comes back in replay.UNTIMED ms, the page asks
-  again at once and is never quiet, and browserd's waits, which the benchmark measures, change.
+- Give a long poll's answer a fourth item, the ms the site holds it. Without one, at a path that was never recorded, it
+  comes back in replay.UNTIMED ms, the page asks again at once and is never quiet, and browserd's waits, which the
+  benchmark measures, change.
 - A sign-in the app looks for in its cookies or storage is seeded with a made-up value (seeded). Nothing from a real
   account goes in the module: no token, cookie, email, id, ZIP code or location. What the recording holds of the
   visitor (Target's cookies) is read from it as the fake is made.
