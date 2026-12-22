@@ -13,7 +13,8 @@ the relay (`relay.ts`), a local process that Playwright connects to.
     node dev.ts 9401 node run.ts …  the same against a throwaway headless Chrome, for writing a test
 
 macOS only. `dev.ts` uses Playwright's Chrome for Testing: `npx playwright-core install chromium`. Rows h2a
-and h2b use `../wait/`'s server: `npm install` there too.
+and h2b use `../wait/`'s server: `npm install` there too. Group B builds `tests/b/front.swift` with Xcode's command
+line tools.
 
 ## Directory Layout
 
@@ -37,6 +38,7 @@ and h2b use `../wait/`'s server: `npm install` there too.
       tests/          kit.ts checks the kit itself (`kit0`); a group of unknowns.md gets a file, or several (`c4.ts`
                       has C4 to C8). Every one exports `tests`, keyed by row in lower case, with a letter for each
                       part (`c4a`)
+        b/              the watch on what this Mac shows in front, and a CDP client with no emulation of its own
         h/              browserd's recorder in Node, sharing Playwright's connection
       pages/          the pages and scripts the tests serve, a folder per group
         a/frame-extension/  not served: an extension that a3a to a3c need loaded too, as `dev.ts` does
@@ -55,7 +57,8 @@ and h2b use `../wait/`'s server: `npm install` there too.
 
 ## Agent Gotchas & Invariants (⚠️)
 
-- **These are the user's real profiles.** A test touches only the tabs it opened and the tabs those opened.
+- **These are the user's real profiles.** A test touches only the tabs it opened and the tabs those opened;
+  group B also puts the user's own tab or window back in front after a test page takes its place.
   `ClientSession` keeps a session to them, but F2 has found ways round it that `cdpPolicy.ts` does not close yet: load
   the extension in no real profile until it does. The extension looks at the user's tabs only for their ids and, in A1,
   the size of each shown page; nothing reads their pages, history or cookies (`cdpPolicy.ts` refuses the commands that

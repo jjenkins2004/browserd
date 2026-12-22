@@ -28,6 +28,7 @@ in a write-up in `../findings/`.
 | B6 | Screenshots of a tab not shown | 20 pages in each place of B5: right pixels, and the time each takes | Right, under 1 s | auto | |
 | B7 | Where a new tab goes: which window, beside what, and with no window open | Open tabs with 0, 1 and 3 windows, one of them full screen | Predictable, and never a new window over the user's work | auto | |
 | B8 | The user typing in the address bar or a page while an agent types in another tab | The user types a set paragraph as a queue runs | No key goes astray either way | user | |
+| B8a | The user's cursor in a field of their own page while an agent types and clicks in another tab | The user clicks in a box, then an agent fills, types, clicks and presses Enter beside it | The box keeps its focus and its text, and the agent's field gets all of its own | user | |
 
 ## C. What Playwright can do through the relay
 
