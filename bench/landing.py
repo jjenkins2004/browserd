@@ -19,15 +19,16 @@ import paths
 
 LANDINGS = paths.DATA / "recordings" / "landing"  # <token>/: a recording not checked yet, as replay.py writes one
 # The statuses a refusal comes with. 401 is not one: a page may say so itself, as Hugging Face's of a gated model does.
-REFUSED = {403, 429, 503}
+REFUSED = {403, 405, 429, 503}
 # The path of a bot check or a sign-in page (/checkpoint/continue, /ap/signin, /authwall) a site sends a run on to.
 WALL = re.compile(r"[/-](?:log-?in|sign-?in|authwall|checkpoint|(?:validate)?captcha|blocked)(?:/|$)", re.I)
 # The marks of a bot check or wait page that answers a page or its data call, none of them in a real answer recorded so
-# far: the scripts of Cloudflare's, Akamai's, Anubis's and AWS WAF's, the titles of others', and the JSON that has a
-# page show PerimeterX's over itself, as Walmart's and Target's do.
-CHECK = re.compile(rb"_cf_chl_opt|sec-if-cpt|/\.within\.website/x/cmd/anubis|awsWafCookieDomainList|<title[^>]*>\s*(?:"
-                   rb"attention required|access denied|robot or human|bot or not|are you a robot"
-                   rb"|pardon our interruption|security (?:check|verification|\| glassdoor))"
+# far: the scripts of Cloudflare's, Akamai's and Anubis's, a call only AWS WAF's own page makes (Booking's real pages
+# hold its script too), the titles of others', and the JSON that has a page show PerimeterX's over itself, as Walmart's
+# and Target's do.
+CHECK = re.compile(rb"_cf_chl_opt|sec-if-cpt|/\.within\.website/x/cmd/anubis|AwsWafIntegration\.saveReferrer"
+                   rb"|<title[^>]*>\s*(?:attention required|access denied|robot or human|bot or not|are you a robot"
+                   rb"|human verification|pardon our interruption|security (?:check|verification|\| glassdoor))"
                    rb'|"blockScript":', re.I)
 # Data calls no page shows the answer of, which Cloudflare refuses now and then on a page that is otherwise whole.
 UNSEEN = re.compile(r"/listing/update-cookie-search|/lwes/impression")
