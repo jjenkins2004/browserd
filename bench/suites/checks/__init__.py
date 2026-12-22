@@ -9,7 +9,8 @@ and a transcript of a run, and keep to these:
 - Work the right answer out from the recorded pages (run.pages), never write it in the script: recording the task again
   may change it. A page's own data (JSON in a script tag, an attribute or an API's answer) is steadier than its markup.
 - A task is recorded 2 or 3 times, so a page may be there in as many versions, and a run is given the first at its first
-  load, the next at its next. A reply that matches any one of them is right.
+  load, the next at its next. A reply that matches any one of them is right: grade it on each, and take the result
+  it fits best (best).
 - For what a run opened, searched or filtered, read its requests (run.answered) before its calls: every arm's requests
   look alike, while each browser server words its calls and replies its own way. The calls show what sends no request,
   such as a value typed into a field.
@@ -104,6 +105,11 @@ class Run:
 def script(task: str) -> typing.Callable[[Run], list[tuple[bool, str]]]:
     """The check of the task's script. Raises ModuleNotFoundError when it has none yet."""
     return importlib.import_module("suites.checks." + task.replace("-", "_")).check
+
+
+def best(results: typing.Iterable[list[tuple[bool, str]]]) -> list[tuple[bool, str]]:
+    """The one of results, each a grading of the same items, with the most items met."""
+    return max(results, key=lambda each: sum(met for met, _ in each))
 
 
 def sections(text: str, names: list[str]) -> dict[str, str]:

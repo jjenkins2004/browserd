@@ -30,8 +30,9 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     if by_office:
         # Graded in the direction of the last page the run went on to: an earlier sort may have been the other way.
         kept = [query for query in by_office if query in paged] or by_office
-        first_row, all_rows = _best(_employees(run.reply, order) for order in _orders(run, kept[-1]["order[0][dir]"]))
-    first_film, all_films = _best(_films(run.reply, json.loads(page)) for page in run.pages(FILMS))
+        orders = _orders(run, kept[-1]["order[0][dir]"])
+        first_row, all_rows = checks.best(_employees(run.reply, order) for order in orders)
+    first_film, all_films = checks.best(_films(run.reply, json.loads(page)) for page in run.pages(FILMS))
     return [
         (bool(by_office) and (not paged or paged[-1] in by_office),
          "asked for %d of its %d pages sorted by Office" % (len(by_office), len(asked))),
@@ -43,11 +44,6 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
         all_films,
         (not outside, "opened " + outside[0] if outside else "opened none"),
     ]
-
-
-def _best(results):
-    """The results of the recorded version the reply fits best."""
-    return max(results, key=lambda each: sum(met for met, _ in each))
 
 
 def _opened(run):
@@ -112,10 +108,10 @@ def _employees(reply, order):
     missing = [row for row in order if row not in rows]
     extra = [row for row in rows if row is None or rows.count(row) > order.count(row)]
     ordered = [row for row in rows if row in single] == single
-    return _first(reply, rows, order, find), (
+    return [_first(reply, rows, order, find), (
         not missing and not extra and ordered,
         "%d recorded rows missing, %d rows wrong or repeated%s" % (
-            len(missing), len(extra), "" if ordered or missing else ", not in the recorded order"))
+            len(missing), len(extra), "" if ordered or missing else ", not in the recorded order"))]
 
 
 def _films(reply, recorded):
@@ -129,6 +125,6 @@ def _films(reply, recorded):
     rows = _csv(reply, find)
     missing = [title for title in films if title not in rows]
     extra = [row for row in rows if row is None or rows.count(row) > 1]
-    return _first(reply, rows, list(films), find), (
+    return [_first(reply, rows, list(films), find), (
         not missing and not extra,
-        "%d of %d films missing, %d rows wrong or repeated" % (len(missing), len(films), len(extra)))
+        "%d of %d films missing, %d rows wrong or repeated" % (len(missing), len(films), len(extra)))]

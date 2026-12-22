@@ -21,9 +21,8 @@ EMPTY = re.compile(r"\b(?:empty|blank|skip\w*|optional|left|unfilled|not?|none|n
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     boards = [json.loads(page)["data"]["jobBoard"] for page in run.pages(BOARD)]
     # Each recording may hold its own openings: grade on those the reply fits best.
-    counted = max(([_counted(run.reply, "in all", board["jobPostings"]),
-                    _counted(run.reply, "in " + DEPARTMENT, _department(board))] for board in boards),
-                  key=lambda results: sum(met for met, _ in results))
+    counted = checks.best([_counted(run.reply, "in all", board["jobPostings"]),
+                           _counted(run.reply, "in " + DEPARTMENT, _department(board))] for board in boards)
     sent = [request["url"] for request in run.requests
             if re.search(SUBMITTED, request["url"]) or re.search(CAPTCHA, request["url"])]
     kept = (not sent, "sent " + sent[0] if sent else "sent neither")

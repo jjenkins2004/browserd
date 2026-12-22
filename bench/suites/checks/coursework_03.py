@@ -24,8 +24,8 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
                  for request in run.answered(QUERY))
     marks = _marks(run)
     # Each recording may show another first problem: grade on the one the reply fits best.
-    stated, solved = max(([_stated(run.reply, mark["itemData"]), _solved(run.reply, mark["itemData"])]
-                          for mark in marks.values()), key=lambda results: sum(met for met, _ in results))
+    stated, solved = checks.best([_stated(run.reply, mark["itemData"]), _solved(run.reply, mark["itemData"])]
+                                 for mark in marks.values())
 
     checked = _first_checks(run.requests)
     entered = [_entered(request["post"]) for request in checked]

@@ -15,8 +15,7 @@ WEIGHTS = (".safetensors", ".bin", ".gguf")
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     # The list changes as models trend, so each recording may hold another: grade on the one the reply fits best.
     pages = run.pages(SITE + r"/models\?pipeline_tag=text-generation&sort=trending$")
-    return max((_results(run, _props(page, "ModelList")["initialValues"]) for page in pages),
-               key=lambda results: sum(met for met, _ in results))
+    return checks.best(_results(run, _props(page, "ModelList")["initialValues"]) for page in pages)
 
 
 def _results(run, listed):
