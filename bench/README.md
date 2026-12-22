@@ -187,6 +187,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 - **A replay or a recording takes the whole Chrome:** `replay.py` catches every tab's requests through the browser's
   own DevTools target, so one run at a time uses that Chrome, as the wait arms do. A batch killed by hand leaves that
   Chrome's "Preload pages" setting off: turn it on again in chrome://settings/performance.
+- **Today's date on a replayed page** comes from what `SCRIPT` in `replay.py` leaves on the real clock: `Temporal.Now`,
+  `Intl.DateTimeFormat().format()` without a date and `document.lastModified`. Move one to the recording's time only
+  once a recorded page needs it.
 - **Record with `record.py`, never `run.py --arms record`,** whose recording stays in its landing. What a task needs
   besides its runs goes in `suites/needs/`, not in code. Commit `suites/recordings.json` after.
 - **A server that runs `everyday` needs two profiles:** Testbed, signed in to the test accounts, and Replay, signed in

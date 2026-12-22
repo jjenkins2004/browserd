@@ -137,6 +137,13 @@ SCRIPT = """(() => {
     Object.defineProperty(proto, name, {...real, get() { const at = real.get.call(this); return at && at + shift; }});
   };
   move(Performance.prototype, 'timeOrigin');
+  // Only a new File without a time gets one: a file the user picks keeps the time it has on disk.
+  globalThis.File = File.prototype.constructor = new Proxy(File, {construct(real, args, target) {
+    const given = args[2];
+    if (args.length > 1 && given?.lastModified === undefined)
+      args[2] = {type: given?.type, endings: given?.endings, lastModified: now()};
+    return Reflect.construct(real, args, target);
+  }});
   let seed = 0x9e3779b9;
   Math.random = () => {
     seed = (seed + 0x6d2b79f5) | 0;
