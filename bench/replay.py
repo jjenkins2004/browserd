@@ -89,8 +89,8 @@ SCRIPT = """(() => {
   // Live by its tab's top page, as _Tabs.live judges its requests.
   const tops = location.ancestorOrigins;
   if (%(live)s.test(URL.parse(tops.length ? tops[tops.length - 1] : location.href)?.hostname)) return;
-  const RealDate = Date, start = RealDate.now(), anchor = %(anchor)d;
-  const now = () => anchor + (RealDate.now() - start);
+  const RealDate = Date, shift = %(anchor)d - RealDate.now();
+  const now = () => RealDate.now() + shift;
   class FrozenDate extends RealDate {
     constructor(...args) { if (args.length) super(...args); else super(now()); }
     static now() { return now(); }
@@ -98,6 +98,14 @@ SCRIPT = """(() => {
   // Date() without new returns the time as a string, where a class would throw.
   globalThis.Date = FrozenDate.prototype.constructor = new Proxy(FrozenDate, {
     apply: () => new RealDate(now()).toString()});
+  // The times performance gives by the wall clock move with Date: a page subtracts one from the other.
+  const move = (proto, name) => {
+    const real = Object.getOwnPropertyDescriptor(proto, name);
+    // 0 is an event that has not happened.
+    Object.defineProperty(proto, name, {...real, get() { const at = real.get.call(this); return at && at + shift; }});
+  };
+  move(Performance.prototype, 'timeOrigin');
+  for (const name in PerformanceTiming.prototype) if (name !== 'toJSON') move(PerformanceTiming.prototype, name);
   let seed = 0x9e3779b9;
   Math.random = () => {
     seed = (seed + 0x6d2b79f5) | 0;
