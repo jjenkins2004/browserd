@@ -13,8 +13,8 @@ Rules that hold in every step:
 
 - Nothing from a real account goes in the repo: no token, cookie, email, id, ZIP code or location. Recordings stay in
   `<data>`.
-- No agent clicks or solves a bot check. Pages behind one (Amazon shows one after an automated add to cart) are
-  recorded by a person.
+- No agent clicks or solves a bot check: a person clears it. Amazon shows one after an agent's click; once it was
+  cleared, an agent could record there for about five minutes.
 - No page is made up. What was not recorded is left out, and the fake's docstring or your report says so. Checking out
   and buying stay unreachable.
 - One headless Chrome at a time, up only while you drive it: start it for a test, stop it right after, and have none
@@ -52,7 +52,7 @@ Done: every item can be decided from the reply, the transcript, the logged reque
   - What a run leaves on its site (a cart, a message): a visit undoes it where a script may, a person where it is
     removed for good.
 - After changing a route, run the command again the same day: it records only what is missing. Do the same when a bot
-  check ended one, but give the site some hours first.
+  check ended one: right after a person clears it, or some hours later if there is nothing to clear.
 
 Done: three passes and every likely route, all of one day. A recording has one clock, so once that day is over
 `record.py` adds nothing to it: `--again` sets it aside with its runs and records the task from the start.
@@ -60,14 +60,14 @@ Done: three passes and every likely route, all of one day. A recording has one c
 ## 3. Check the recording
 
 - A run's "DONE: yes" does not make a recording good. Read each transcript, then the first recorded answer of each page
-  the run used, by content and not status: a wait page can be a 403 (Cloudflare's, with a cf-mitigated header), a 202
-  that reloads with a time parameter (AWS WAF's) or a 200 of 3 to 8 KB. The word "captcha" alone means nothing; most
-  good pages contain it.
+  the run used and of its data calls, by content and not status: a wait page can be a 403 (Cloudflare's, with a
+  cf-mitigated header), a 202 that reloads with a time parameter (AWS WAF's) or a 200 of 3 to 8 KB. The word "captcha"
+  alone means nothing; most good pages contain it.
 - `record.py` sets a run aside when it finds one of the wait pages, bot checks and sign-in pages it knows. For another
   kind, add its mark to `CHECK` or `WALL` in `bench/landing.py`, fix the cause as in step 2 and record again from the
   start with `--again`: the first answer recorded is the first replayed.
 
-Done: the first answer of every page the task needs is the page itself.
+Done: the first answer of every page and data call the task needs is the real one, not a check.
 
 ## 4. Walk it on replay
 
