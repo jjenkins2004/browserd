@@ -1,7 +1,7 @@
 """The scripts that grade everyday's replayed tasks: one module per task, named after its id with underscores
 (shop_filter_04.py), whose check(run) takes a Run and returns a list of (met, why), one for each item of the task's
 checklist (../checklists/<task>.json) in its order. met is a bool; why is a short reason with the value found, such as
-"asked for at most 12B". tools/judge.py runs it, and refuses a list of any other length.
+"asked for max:12B". tools/judge.py runs it, and refuses a list of any other length.
 
 To write one, start from research_lookup_12.py, read the task's checklist, its flow (../../tasks/flows/), its recording
 and a transcript of a run, and keep to these:

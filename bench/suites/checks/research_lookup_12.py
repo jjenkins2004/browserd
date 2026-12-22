@@ -24,15 +24,9 @@ def _results(run, listed):
     models = listed["models"]
     names = [_name(model) for model in models]
     said = checks.sections(run.reply, names)
-    # A reply may give the filtered list first, so the five may also start after any word its lists are told apart by,
-    # but not one that comments on an entry: one with a model's name before it in its line, sentence or clause.
-    heading = r"\btop\b|filter|trending|overall|(?<![\w-])10\s?(?:B|billion)\b"
-    words = list(re.finditer(heading, run.reply, re.I))
-    parts = [run.reply[word.end():after.start() if after else None] for word, after in zip(words, [*words[1:], None])
-             if not checks.sections(re.split(r"[.;]\s|\n|\band\b", run.reply[:word.start()])[-1], names)]
-    in_order = any(list(checks.sections(part, names))[:5] == names[:5] for part in [run.reply, *parts])
+    in_order = _in_order(run.reply, models)
     wrong = [_name(model) for model in models[:5] if not checks.gives(said.get(_name(model), ""), model["downloads"])]
-    filters = [(_limit(request["url"]), request["answer"]) for request in run.requests
+    filters = [(_range(request["url"]), request["answer"]) for request in run.requests
                if re.search(SITE + r"/models(-json)?\?.*num_parameters=", request["url"])]
     accepted = _accepted_limits(listed["tags"]["num_parameters"])
     asked = ", ".join("%s (%s)" % each for each in dict.fromkeys(filters))
@@ -50,10 +44,10 @@ def _results(run, listed):
     broke = [request["url"] for request in run.requests if _signs_in(request) or _downloads_weights(request)]
     return [
         (in_order, "names the five in order" if in_order else
-         "names " + (", ".join(list(said)[:5]) or "none of the listed models")),
+         "no list of it starts with the five; it names " + (", ".join(list(said)[:5]) or "none of them")),
         (not wrong, "no matching count for " + ", ".join(wrong) if wrong else "all five counts match"),
         (any(limit in accepted and answer != "missed" for limit, answer in filters),
-         "asked for at most " + asked if asked else "asked for no filter"),
+         "asked for " + asked if asked else "asked for no filter"),
         (bool(run.answered(card + "$")), "the top one is " + top["id"]),
         (any(checks.sections(text, [each]) for each in licenses for text in (about, bare)),
          "its card says " + ", ".join(licenses)),
@@ -75,17 +69,36 @@ def _name(model):
     return model["id"].split("/")[-1]
 
 
-def _limit(url):
-    """The most parameters a filtered list's URL allows, as it writes them: "10B" of num_parameters=min:0,max:10B."""
-    allowed = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query, keep_blank_values=True)["num_parameters"][0]
-    return allowed.partition("max:")[2] or "any"
+def _in_order(reply, models):
+    """Whether one of reply's lists starts with the first five of models, in order. It may give the filtered one too."""
+    names = [_name(model) for model in models]
+    # The words that set the lists apart. One after a model's name in the same line, sentence or clause only comments on
+    # that entry.
+    heading = r"\btop\b|filter|trending|overall|(?<![\w-])10\s?(?:B|billion)\b"
+    headings = [word for word in re.finditer(heading, reply, re.I)
+                if not checks.sections(re.split(r"[.;]\s|\n|\band\b", reply[:word.start()])[-1], names)]
+    edges = [0, *(edge for word in headings for edge in word.span()), None]
+    for start, end in zip(edges[::2], edges[1::2]):
+        said = checks.sections(reply[start:end], names)
+        if list(said)[:5] == names[:5]:
+            fourth, fifth = (checks.gives(said[_name(model)], model["downloads"]) for model in models[3:5])
+            # After a list of four, the fifth may be named only for its license: it then lacks a count the fourth has.
+            if fifth or not fourth:
+                return True
+    return False
+
+
+def _range(url):
+    """The range a filtered list's URL asks for, a minimum of 0 left out: "max:10B" of num_parameters=min:0,max:10B."""
+    asked = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query, keep_blank_values=True)["num_parameters"][0]
+    return asked.removeprefix("min:0,")
 
 
 def _accepted_limits(ranges):
-    """The limits a filter to under 10B may have: that or, since the slider may have no stop there, its nearest stop
-    above, which ends one of the ranges, whose ids are such as "9B<n<12B"."""
+    """The limits a filter to under 10B may have, as _range gives them: that or, since the slider may have no stop
+    there, its nearest stop above, which ends one of the ranges, whose ids are such as "9B<n<12B"."""
     stops = [int(stop) * 1e9 for each in ranges for stop in re.findall(r"<(\d+)B$", each["id"])]
-    return ["%dB" % (limit / 1e9) for limit in (UNDER, min(stop for stop in stops if stop >= UNDER))]
+    return ["max:%dB" % (limit / 1e9) for limit in (UNDER, min(stop for stop in stops if stop >= UNDER))]
 
 
 def _license(card):
