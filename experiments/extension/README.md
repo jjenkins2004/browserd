@@ -12,7 +12,8 @@ the relay (`relay.ts`), a local process that Playwright connects to.
     node run.ts kit0                whether the kit works in every connected browser; other rows by name (run.ts's head)
     node dev.ts 9401 node run.ts …  the same against a throwaway headless Chrome, for writing a test
 
-macOS only. `dev.ts` uses Playwright's Chrome for Testing: `npx playwright-core install chromium`.
+macOS only. `dev.ts` uses Playwright's Chrome for Testing: `npx playwright-core install chromium`. Rows h2a
+and h2b use `../wait/`'s server: `npm install` there too.
 
 ## Directory Layout
 
@@ -35,6 +36,7 @@ macOS only. `dev.ts` uses Playwright's Chrome for Testing: `npx playwright-core 
       tests/          kit.ts checks the kit itself (`kit0`); a group of unknowns.md gets a file, or several (`c4.ts`
                       has C4 to C8). Every one exports `tests`, keyed by row in lower case, with a letter for each
                       part (`c4a`)
+        h/              browserd's recorder in Node, sharing Playwright's connection
       pages/          the pages and scripts the tests serve, a folder per group
 
 ## Core Abstractions & Shared Pieces

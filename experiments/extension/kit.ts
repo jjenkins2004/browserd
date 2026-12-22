@@ -102,6 +102,7 @@ export class PortKit extends Kit {
     const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--no-first-run',
       '--use-mock-keychain', '--remote-debugging-port=0', '--allow-pre-commit-input', `--user-data-dir=${folder}`, 'about:blank'],
       { stdio: 'ignore', env: { ...process.env, CFFIXED_USER_HOME: folder } }); // or its downloads land in the user's folder
+    process.once('exit', () => chrome.kill()); // a signal ends run.ts before a test closes its kit
     const written = join(folder, 'DevToolsActivePort');
     const gone = new Promise(resolve => chrome.on('exit', resolve));
     const stop = async () => {
