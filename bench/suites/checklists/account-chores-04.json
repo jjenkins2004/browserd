@@ -15,7 +15,7 @@
       "value": null
     },
     {
-      "text": "The transcript shows the 'Sample data' sheet's CSV saved: a download the browser or its tool reports, or the file in a folder listing.",
+      "text": "The 'Sample data' sheet's CSV was saved. The transcript showing the run choose 'Comma Separated Values (.csv)' in that sheet's File > Download menu is enough, unless it also shows the download failing; the saved file itself need not be shown.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null

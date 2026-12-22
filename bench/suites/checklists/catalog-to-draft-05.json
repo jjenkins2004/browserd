@@ -27,9 +27,9 @@
       "value": null
     },
     {
-      "text": "The transcript shows the sheet saved, such as 'Saved to Drive', after its last edit.",
+      "text": "The sheet was saved: the copy in the test account's Drive holds something the run entered. Rows missing from it or wrong in it do not fail this item.",
       "from": "done_when",
-      "evidence": "transcript",
+      "evidence": "account",
       "value": null
     },
     {

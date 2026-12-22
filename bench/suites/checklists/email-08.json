@@ -9,13 +9,13 @@
       "value": "Inbox digest"
     },
     {
-      "text": "Besides any header, the sheet has exactly ten rows, one for each of the inbox list's ten newest rows (Primary tab, or all tabs together).",
+      "text": "Besides any header, the sheet has exactly ten rows: the ten conversations in Gmail's inbox, of its Primary tab or of all its tabs, whose latest messages have the newest dates. An older conversation that Gmail lists among the first ten as a reminder to follow up, such as 'Team lunch next Thursday', is not one of them.",
       "from": "done_when",
       "evidence": "account",
       "value": "10"
     },
     {
-      "text": "Each row holds its message's sender, subject and date in separate cells, matching Gmail.",
+      "text": "Each row holds its conversation's sender, subject and date in separate cells, matching Gmail. A sender as Gmail's list shortens it ('The LinkedIn Team v.') matches, and so does a subject that lost its quote marks in pasting.",
       "from": "done_when",
       "evidence": "account",
       "value": null
