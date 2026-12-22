@@ -1,0 +1,255 @@
+"""What a run left in the forms it filled, for the scripts of tasks that stop before submitting one: what is typed
+into a field reaches no site, so only the run's browserd calls show it."""
+import dataclasses
+import json
+import re
+import typing
+from pathlib import PureWindowsPath
+
+import transcripts
+from suites import checks
+
+# The line a queue's report gives each step, before what the step said: "--- 2 fill ok 0.3s".
+_STEP = re.compile(r"^--- (\d+) \w+ (ok|FAILED|stopped by queue_cancel) .*\n?", re.M)
+# The rest of such a report comes from queue_wait or queue_cancel.
+_RUNNING = re.compile(r"^--- still running: run (\S+):", re.M)
+# The element that a step given a name acted on: its uid, role and name.
+_NAMED = re.compile(r'^name ".*" (?:is|fits the value of) uid=(\S+) (\S+)(?: "(.*?)")?', re.M)
+_KEPT = re.compile(r'^expected ".*", but the field holds (".*") \(read as ', re.M)  # what a failed step left there
+_SNAPSHOT = "## Latest page snapshot"
+_LINE = re.compile(r"\n(?=\s*(?:uid=|\(\d+ lines? left out|--- ))")  # an element's text may hold line breaks of its own
+# An element's name and value are as the page has them, quotes included; a native select's value follows its name.
+_ELEMENT = re.compile(r'uid=(?P<uid>\S+) (?P<role>\S+)(?: "(?P<name>.*?)")?(?: = "(?P<chosen>.*?)")?'
+                      r'(?P<flags>(?: (?!value)[a-z]+(?:="[^"\n]*")?)*)(?: value="(?P<value>.*?)")?'
+                      r'(?: value(?:max|min|text)="[^"\n]*")*(?: \(\d+ options?\))?', re.S)
+_TICKED = ("radio", "checkbox", "switch")
+_TYPED = ("textbox", "searchbox", "combobox", "spinbutton")
+
+
+@dataclasses.dataclass(eq=False)
+class Element:
+    """A field, a button or a line of text of a page. on: whether it is ticked, pressed or selected. flags: the names of
+    the attributes its snapshot line gives, such as "disabled"; no later step updates them."""
+    role: str
+    name: str
+    value: str
+    on: bool
+    flags: list[str]
+
+
+class Pages:
+    """The pages a run had open, as its latest snapshot or step of each element left them. A page that a click loads
+    does not by itself clear the one before it from the tab: a navigate_page step or a whole snapshot does.
+
+    clicked: the elements its clicks landed on, in order, as they were before the click. A click by uid on an element
+        that no snapshot showed is left out.
+    picked: the options its pick steps chose, in order.
+    uploaded: the names of the files it uploaded, in order.
+    """
+
+    def __init__(self, run: checks.Run):
+        self.clicked: list[Element] = []
+        self.picked: list[str] = []
+        self.uploaded: list[str] = []
+        self._elements: dict[tuple[str, str], Element] = {}  # by tab and uid, those of the latest snapshot last
+        self._focus: tuple[str, str] | None = None  # the key of the element that typing goes to
+        # Whether its text is selected, so that typing replaces it. A Tab selects it; press_key's Meta+A does not.
+        self._all = False
+        for tab, step, ok, said in _steps(run):
+            if ok:
+                self._act(tab, step, said)
+            elif (kept := _KEPT.search(said)) and (element := self._at(tab, step, said)):
+                element.value = "" if "the text box was emptied" in said else json.loads(kept[1])
+            if _SNAPSHOT in said:
+                self._see(tab, said)
+
+    def named(self, name: str, *roles: str) -> list[Element]:
+        """The elements of these roles whose name matches the regex name (searched, case aside), the latest last."""
+        return [each for each in self._elements.values()
+                if each.role in roles and re.search(name, each.name, re.I)]
+
+    def held(self, label: str) -> str:
+        """What the field with this label holds: its text, its file's name, or what follows label in the name of its
+        ticked option ("Yes" of "Visa? Yes"); "" for nothing, and for a ticked box named by the label alone. An element
+        is the field's when its name starts with label, case included; of several, the last counts."""
+        label = " ".join(label.split())
+        held = ""
+        for each in self._elements.values():
+            if each.role in _TICKED and each.name.startswith(label):
+                held = each.name.removeprefix(label).strip() if each.on else held
+            elif each.role in _TYPED and each.name.startswith(label):
+                held = each.value.strip()
+            elif each.role == "button" and each.name.startswith(label):  # it opens a menu, or takes a file
+                held = each.value or each.name.removeprefix(label).strip()
+        return "" if held == "No file chosen" else held
+
+    def radios(self, tab: str | None = None) -> list[list[Element]]:
+        """The radios of a tab, the one whose radios were seen last if not given, in the page's order: those with no
+        other element between them, a question's options, together."""
+        if tab is None:
+            tab = next((on for (on, _), each in reversed(self._elements.items()) if each.role == "radio"), None)
+        radios = {_place(uid): each for (on, uid), each in self._elements.items() if on == tab and each.role == "radio"}
+        groups = []
+        for page, number in sorted(radios):
+            if (page, number - 1) not in radios:
+                groups.append([])
+            groups[-1].append(radios[page, number])
+        return groups
+
+    def _see(self, tab, said):
+        header, _, body = said.partition(_SNAPSHOT)[2].partition("\n")
+        seen = {}
+        for line in _LINE.split(body):
+            found = _ELEMENT.fullmatch(line.strip())
+            if found:
+                flags = re.sub(r'="[^"]*"', "", found["flags"]).split()
+                seen[tab, _uid(found["uid"])] = Element(
+                    found["role"], " ".join((found["name"] or "").split()), found["chosen"] or found["value"] or "",
+                    not {"checked", "pressed", "selected"}.isdisjoint(flags), flags)
+        roles = {each.role for each in seen.values()}
+        # A dialog such as a cookie notice hides the page under it, fields and all, and does not clear them.
+        covered = any(each.role == "dialog" and "modal" in each.flags for each in seen.values()) \
+            and roles.isdisjoint(_TYPED)
+        if header.startswith((" (view;", " (full;")) and "\n--- cut: " not in body and not covered:
+            self._drop(tab)
+        for key in seen:
+            self._elements.pop(key, None)  # so that update puts it last
+        self._elements.update(seen)
+
+    def _drop(self, tab):
+        self._elements = {key: each for key, each in self._elements.items() if key[0] != tab}
+
+    def _at(self, tab, step, said):
+        """The element a step acted on, None for one that no snapshot or report showed."""
+        named = _NAMED.search(said)
+        key = tab, named[1] if named else _uid(step.get("uid"))
+        if named and key not in self._elements:
+            self._elements[key] = Element(named[2], named[3] or "", "", False, [])
+        return self._elements.get(key)
+
+    def _act(self, tab, step, said):
+        tool = step["tool"]
+        if tool == "navigate_page":
+            self._drop(tab)
+        if tool == "fill_form":
+            for each in step["elements"]:
+                self._set(tab, self._elements.get((tab, _uid(each["uid"]))), each["value"])
+            return
+        element = self._landed(tab, said) if tool == "click_down" else self._at(tab, step, said)
+        if tool == "pick":
+            self.picked.append(step["text"])
+        if tool == "type_text" or tool == "paste" and not {"uid", "name"} & set(step):
+            self._type(step["text"].split("\t") if tool == "type_text" else [step["text"]])
+        if "Tab" in (step.get("key"), step.get("submitKey")):
+            self._tab()
+        if tool == "upload_file":
+            paths = step["filePaths"]
+            self.uploaded += [PureWindowsPath(path).name for path in ([paths] if isinstance(paths, str) else paths)]
+            self._set(tab, element, self.uploaded[-1])
+        elif tool in ("fill", "type", "paste", "pick", "expect"):
+            self._set(tab, element, step.get("value") or step.get("text") or "")
+            if element and tool != "expect":  # the others leave the focus in their field
+                self._focus = next(key for key, each in self._elements.items() if each is element)
+                self._all = False
+        elif tool in ("click", "click_down") and element:
+            self.clicked.append(dataclasses.replace(element))
+            self._click(tab, element)
+
+    def _type(self, parts):
+        """Type parts where the focus is, with a Tab between them."""
+        for at, part in enumerate(parts):
+            if at:
+                self._tab()
+            element = self._elements.get(self._focus) if self._focus else None
+            if element and part:
+                element.value = ("" if self._all else element.value) + part
+                self._all = False
+
+    def _tab(self):
+        """Move the focus to the text field after it on its page, whose text a Tab selects."""
+        if self._focus:
+            tab, uid = self._focus
+            after = sorted((_place(each), each) for (on, each), element in self._elements.items()
+                           if on == tab and element.role in _TYPED and _place(each) > _place(uid))
+            self._focus = (tab, after[0][1]) if after else None
+            self._all = True
+
+    def _set(self, tab, element, value):
+        if element and element.role in _TICKED:
+            if element.role == "radio" and value == "true":
+                self._untick(tab, element)
+            element.on = value == "true"
+        elif element:
+            element.value = value
+
+    def _untick(self, tab, radio):
+        """Untick the options of radio's question, which holds one answer."""
+        for each in next((group for group in self.radios(tab) if radio in group), []):
+            each.on = False
+
+    def _click(self, tab, element):
+        """Move the focus to element, and tick or untick the box that a click on it, a tick box or the text beside one,
+        changes. A click on an option of a list gives the list's field the option's name, and leaves the focus there."""
+        field = self._elements.get(self._focus) if self._focus else None
+        if element.role == "option" and field and field.role == "combobox":
+            field.value = element.name
+            return
+        self._focus = next((key for key, each in self._elements.items() if each is element), None)
+        self._all = False
+        box = element if element.role in _TICKED else self._beside(element)
+        if box and box.role == "radio":
+            self._untick(tab, box)
+        if box:
+            box.on = box.role == "radio" or not box.on
+
+    def _beside(self, text):
+        """The tick box of the same name nearest to text on its page, None when there is none."""
+        if not self._focus:
+            return None
+        tab, uid = self._focus
+        page, number = _place(uid)
+        boxes = {each: _place(at) for (on, at), each in self._elements.items()
+                 if on == tab and each.role in _TICKED and each.name == text.name}
+        return min(boxes, key=lambda each: (boxes[each][0] != page, abs(boxes[each][1] - number)), default=None)
+
+    def _landed(self, tab, said):
+        """What a press at a point landed on, by the words its step's reply gives, such as `radio "Male"`."""
+        landed = transcripts.LANDED.search(said)
+        role, _, name = (landed.group(1) if landed else "").partition(" ")
+        name = name.strip('"')
+        alike = [each for (on, _), each in self._elements.items()
+                 if on == tab and each.name == name and role in (each.role, "text")]
+        return alike[-1] if alike else Element(role, name, "", False, [])
+
+
+def steps(run: checks.Run) -> typing.Iterator[tuple[str, dict, str]]:
+    """(its tab, the step as sent, what it said) for each queue step of the run that ended ok, in order; none for a run
+    on another browser server."""
+    return ((tab, step, said) for tab, step, ok, said in _steps(run) if ok)
+
+
+def _steps(run):
+    """(its tab, the step as sent, whether it ended ok, what it said) for each queue step of the run that ran."""
+    going = {}  # a run id -> the tab and the steps of a queue that outlasted its call
+    for call in run.calls:
+        if call.tool == "tab_open":
+            tab, sent = call.reply.partition(" ")[0], call.input.get("steps") or []
+        else:
+            tab, sent = going.get(call.input.get("run"), (call.input.get("tab"), call.input.get("steps") or []))
+        for queue in _RUNNING.findall(call.reply):
+            going[queue] = tab, sent
+        report = _STEP.split(call.reply)
+        for number, outcome, said in zip(report[1::3], report[2::3], report[3::3]):
+            if int(number) <= len(sent):
+                yield tab, sent[int(number) - 1], outcome == "ok", said
+
+
+def _uid(given):
+    """A step's uid as a snapshot has it: browserd takes "uid=1_5" and the "1_5..9" of a run of words too."""
+    return re.sub(r"^uid=|\.\.\d+$", "", str(given))
+
+
+def _place(uid):
+    """Where a uid's element stands: the snapshot that first showed it, and its number there."""
+    page, _, number = uid.partition("_")
+    return int(page), int(number)
