@@ -2,9 +2,16 @@
 its DevTools port, so each arm's run of a task sees the same frozen web, loading at the pace it loaded live.
 
     with recording(port, folder) as tally:    a live run; each response a tab off LIVE gets is kept in folder, with
-                                              how long it took to arrive; tally counts them
+                                              how long it took to arrive
     with replaying(port, folder) as tally:    a counted run; each request of a tab off LIVE is answered from folder
-                                              after its recorded time, and one not there fails; tally counts both
+                                              after its recorded time, and one not there fails; given a fake, such as
+                                              a store's cart, each is offered to it first
+
+Either's tally holds "requests", every request a tab made while the block ran, in order: {"method", "url", "post",
+"type", "answer"}. post is the body as text, None when there is none and incomplete where it is binary, such as an
+uploaded file; type is DevTools' resource type (Document, Script, XHR, which fetch() calls are too, Fetch, which is a
+prefetch, ...); answer is "live" (a request of a tab on LIVE, its post left out), or else "recorded" in recording and
+"served" (from folder), "missed" (failed) or "fake" in replaying.
 
 A tab whose page is on LIVE (Google Docs, Gmail, Calendar, Drive, Outlook) is left alone: every request of it, its
 frames' and its workers' goes to the real site. The rest of a tab's requests are recorded or replayed, its ads and CDN
@@ -27,13 +34,13 @@ and WebSockets that never connect (Fetch cannot answer them), so a page asks for
 shows what it showed. Service workers are bypassed, so no request is answered from a service worker's cache, out of
 Fetch's sight.
 
-A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL once
-VOLATILE parameters are blanked; failing that, with the same path on a host whose first label differs at most in its
-digits, but only for a STATIC file, or where every answer recorded at that path was bare: no redirect, and empty or
-under ACK bytes to a request that is no GET. Those are telemetry's acknowledgements (analytics, error and timing
-reports, which send a new payload each load). Page data (documents, API calls) never matches by path alone, so a
-search the recording never made fails instead of showing another search's results. Ad auctions and the ads after them,
-new on every load, mostly fail.
+A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL and body
+once VOLATILE parameters are blanked and a YouTube API call's body is cut to what it asks for; failing that, with the
+same path on a host whose first label differs at most in its digits, but only for a STATIC file, or where every answer
+recorded at that path was bare: no redirect, and empty or under ACK bytes to a request that is no GET. Those are
+telemetry's acknowledgements (analytics, error and timing reports, which send a new payload each load). Page data
+(documents, API calls) never matches by path alone, so a search the recording never made fails instead of showing
+another search's results. Ad auctions and the ads after them, new on every load, mostly fail.
 
 The folder holds entries.jsonl (one line per response, in the order they came), bodies/<sha1> and clock.json.
 Recordings of real sites hold their content and stay in the data folder, never the repo.
@@ -56,6 +63,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import zlib
 
 from browser.protocol.ws import WebSocket, WebSocketError
 
@@ -71,6 +79,7 @@ STATIC = {"Script", "Stylesheet", "Image", "Font", "Media"}
 PIECE = 16384  # bytes of a streamed document sent at a time
 # Bytes under which an answer to a request that is no GET is an acknowledgement, too small to hold page content.
 ACK = 1024
+UNTIMED = 200  # ms a faked answer takes where nothing was recorded at its path
 ATTACH = {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True}
 PAGES = ("page", "iframe")
 
@@ -256,8 +265,20 @@ def _watching(port, folder, paused):
         chrome.close()
 
 
+def _request(p):
+    """The request of a Fetch.requestPaused, as the tally, a recording and a fake hold it."""
+    request = p["request"]
+    post = request.get("postData")
+    # postData leaves out the bytes that are no UTF-8, so a gzipped body (YouTube's API) is read from its raw bytes.
+    raw = b"".join(base64.b64decode(part.get("bytes", "")) for part in request.get("postDataEntries", []))
+    if raw.startswith(b"\x1f\x8b\x08"):
+        # A decompressobj also reads a gzip cut short, such as the first piece of an upload.
+        post = zlib.decompressobj(zlib.MAX_WBITS | 16).decompress(raw).decode("utf-8", "replace")
+    return {"method": request["method"], "url": request["url"], "post": post, "type": p["resourceType"]}
+
+
 def _key(method, url, post):
-    # surrogatepass: Chrome passes a binary body's bytes that are no UTF-8 as lone surrogates.
+    # surrogatepass: a binary body's postData can hold lone surrogates.
     return "%s %s %s" % (method, url, hashlib.sha1(post.encode("utf-8", "surrogatepass")).hexdigest() if post else "-")
 
 
@@ -267,6 +288,20 @@ def _loose(url):
     pairs = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
     query = [(k, "" if VOLATILE.match(k) else v) for k, v in pairs]
     return parts._replace(query=urllib.parse.urlencode(query)).geturl()
+
+
+def _loose_post(url, post):
+    """A YouTube API call's post without what is new on every load: its context (client ids, times) and its proof that
+    the browser is real, which is all an att/ call sends. Any other post as it is."""
+    if "/youtubei/" not in url or not post or not post.startswith("{"):
+        return post
+    if "/att/" in url:
+        return None
+    body = json.loads(post)
+    body.pop("context", None)
+    for part in (body, body.get("playerRequest", {})):
+        part.pop("serviceIntegrityDimensions", None)
+    return json.dumps(body)
 
 
 def _path(method, url):
@@ -280,28 +315,29 @@ def _keys(method, url, post, kind, bare=True):
     """The keys a request matches, best first, or a recorded answer is kept under; the last, "bare " and its path, only
     where bare: an answer is kept under it only when every answer recorded at its path was bare."""
     path = _path(method, url)
-    exact = [_key(method, url, post), _key(method, _loose(url), post)]
+    exact = [_key(method, url, post), _key(method, _loose(url), _loose_post(url, post))]
     return exact + ([path] if kind in STATIC else []) + (["bare " + path] if bare else [])
 
 
 @contextlib.contextmanager
 def recording(port, folder):
     """Keep in folder every response a tab off LIVE gets while the block runs, after what it holds already. Yields the
-    tally: {"recorded": n, "errors": [...]}, a run with errors having left requests hanging."""
+    tally: {"recorded": n, "requests": [...], "errors": [...]}, a run with errors having left requests hanging.
+    recorded counts the responses kept; a request marked "recorded" has none kept if it failed or was an event
+    stream."""
     (folder / "bodies").mkdir(parents=True, exist_ok=True)
     clock = folder / "clock.json"
     if not clock.exists():
         clock.write_text(json.dumps({"anchor": int(time.time() * 1000)}) + "\n")
     started = {}  # requestId -> when it was let go to the network, by time.monotonic
-    tally = {"recorded": 0, "errors": []}
+    tally = {"recorded": 0, "requests": [], "errors": []}
     lock = threading.Lock()
     entries = (folder / "entries.jsonl").open("a", encoding="utf-8")
 
     def save(chrome, p, answered):
-        request, status = p["request"], p["responseStatusCode"]
+        status = p["responseStatusCode"]
         headers = [h for h in p.get("responseHeaders", []) if h["name"].lower() not in DROPPED]
-        entry = {"method": request["method"], "url": request["url"], "post": request.get("postData"),
-                 "type": p["resourceType"], "status": status, "headers": headers}
+        entry = {**_request(p), "status": status, "headers": headers}
         redirect = 300 <= status < 400 and any(h["name"].lower() == "location" for h in headers)
         body = b""
         if not redirect:
@@ -327,11 +363,15 @@ def recording(port, folder):
     def paused(chrome, tabs, p):
         if "responseStatusCode" in p:
             chrome.submit(save, chrome, p, time.monotonic())
-        elif "responseErrorReason" in p or tabs.live(p.get("frameId"), p["resourceType"], p["request"]["url"]):
+        elif "responseErrorReason" in p:
             started.pop(p["requestId"], None)
+            chrome.post("Fetch.continueRequest", requestId=p["requestId"])
+        elif tabs.live(p.get("frameId"), p["resourceType"], p["request"]["url"]):
+            tally["requests"].append({**_request(p), "post": None, "answer": "live"})
             chrome.post("Fetch.continueRequest", requestId=p["requestId"])
         else:
             started[p["requestId"]] = time.monotonic()
+            tally["requests"].append({**_request(p), "answer": "recorded"})
             # An event stream never ends, so its body would never come: it runs unrecorded.
             stream = p["request"]["headers"].get("Accept") == "text/event-stream"
             chrome.post("Fetch.continueRequest", requestId=p["requestId"], interceptResponse=not stream)
@@ -345,47 +385,78 @@ def recording(port, folder):
 
 
 def _answers(folder):
-    """{key: folder's responses under it, in recorded order}, each timed by the median over its recordings."""
+    """{key: folder's responses under it, in recorded order}, each timed by the median over its recordings, and {exact
+    key or path key: the median times to first and to last byte of the responses under it}."""
     entries = [json.loads(line) for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines()]
-    took = collections.defaultdict(list)  # exact key -> its times to first and to last byte, recording by recording
+    took = collections.defaultdict(list)  # exact key or path key -> its times to first and to last byte
     bare = collections.defaultdict(lambda: True)  # path key -> whether every answer recorded there was bare
     for entry in entries:
-        took[_key(entry["method"], entry["url"], entry["post"])].append((entry["first"], entry["ms"]))
+        exact, path = _key(entry["method"], entry["url"], entry["post"]), _path(entry["method"], entry["url"])
+        for key in (exact, path):
+            took[key].append((entry["first"], entry["ms"]))
         size = (folder / "bodies" / entry["body"]).stat().st_size if entry.get("body") else 0
         moved = any(h["name"].lower() == "location" for h in entry["headers"])  # a redirect, whose Location is data
         small = size == 0 or (entry["method"] != "GET" and size < ACK)
-        bare[_path(entry["method"], entry["url"])] &= small and not moved
+        bare[path] &= small and not moved
+    times = {key: [statistics.median(column) for column in zip(*rows)] for key, rows in took.items()}
     answers = collections.defaultdict(list)
     for entry in entries:
         if not entry.get("lost"):
-            times = took[_key(entry["method"], entry["url"], entry["post"])]
-            entry["first"] = statistics.median(first for first, _ in times)
-            entry["ms"] = statistics.median(ms for _, ms in times)
+            entry["first"], entry["ms"] = times[_key(entry["method"], entry["url"], entry["post"])]
             for key in dict.fromkeys(_keys(entry["method"], entry["url"], entry["post"], entry["type"],
                                            bare[_path(entry["method"], entry["url"])])):
                 answers[key].append(entry)
-    return answers
+    return answers, times
 
 
 @contextlib.contextmanager
-def replaying(port, folder):
+def replaying(port, folder, fake=None):
     """Answer each request of a tab off LIVE from folder while the block runs, after its recorded time, and fail one
-    folder has no answer to. Yields the tally: {"served": n, "live": n, "missed": [{method, url, type, post}, ...],
-    "errors": [...]}, a run with errors having left requests hanging."""
-    answers = _answers(folder)
+    folder has no answer to. Yields the tally: {"served": n, "live": n, "requests": [...], "errors": [...]}, a run with
+    errors having left requests hanging.
+
+    fake stands in for a part of a site that a recording cannot hold, such as a store's cart, whose pages depend on what
+    the run did. Each request off LIVE, of every host, is offered to it first, as fake.answer(request, recorded):
+
+    - request is {"method", "url", "post", "type"}, as in the tally.
+    - recorded(method, url, post, type) gives the answer the recordings hold for such a request, as (status, headers,
+      body), or None: headers a list of {"name", "value"}, body the decoded bytes. Where they hold several, it gives the
+      next in turn, and the last again once all were given; the turn moves on when answer returns a triple or the
+      recordings answer the request. recorded(**request) is this request's own. What it gives is the fake's to change.
+    - answer returns such a triple (its body bytes, never str), which is sent, or None, which leaves the request to the
+      recordings. A redirect is a status of 302 or 303, a Location header and an empty body. A body goes with a
+      Content-Type header, its charset included, and no Content-Length or Content-Encoding. Set-Cookie works on any
+      answer but a tab's page with a body, which the local server sends: such a page sets its cookies by script.
+    - A page's call to another host, such as www.target.com's to carts.target.com, can come after a preflight: an
+      OPTIONS request of the same URL with no post, which changes nothing. The call never comes unless its preflight is
+      answered too, by the fake or the recordings. Both answers need Access-Control-Allow-Origin (the page's origin)
+      and Access-Control-Allow-Credentials headers, and the preflight's Access-Control-Allow-Methods and
+      Access-Control-Allow-Headers: copy them from recorded ones.
+
+    The calls come one at a time, in the order of the requests, and every other request waits meanwhile, so a fake keeps
+    its state (what is in the cart) in plain attributes, needs no lock and must be quick. It holds one run's state: give
+    each run a new one. An answer waits as long as those recorded at its method and path took, or UNTIMED where there
+    are none, so a fake never sleeps. One that raises leaves its request hanging and out of the tally's requests; what
+    it raised goes to errors."""
+    answers, times = _answers(folder)
     given = collections.Counter()  # key -> how many of its responses were given
-    tally = {"served": 0, "live": 0, "missed": [], "errors": []}
-    due = []  # (when, n, fulfill params): answers waiting out their recorded time
+    tally = {"served": 0, "live": 0, "requests": [], "errors": []}
+    due = []  # (when, n, requestId, entry): answers waiting out their recorded time
     order = itertools.count()
     wake = threading.Condition()
     running = [True]
     streams = {}  # requestId -> (the document's entry, when its request paused, by time.monotonic)
 
+    def content(entry):
+        """entry's body, empty where it has none: a fake's own bytes, or the recorded file's."""
+        body = entry.get("body") or b""
+        return body if isinstance(body, bytes) else (folder / "bodies" / body).read_bytes()
+
     class Stream(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
             entry, start = streams.pop(self.path[1:])
             self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            body = (folder / "bodies" / entry["body"]).read_bytes()
+            body = content(entry)
             head = ["HTTP/1.1 %d %s" % (entry["status"], http.client.responses.get(entry["status"], "-"))]
             origin = "%s://%s" % urllib.parse.urlsplit(entry["url"])[:2]
             head += ["%s: %s" % (h["name"], h["value"].replace("'self'", "'self' " + origin)
@@ -412,36 +483,61 @@ def replaying(port, folder):
     server.daemon_threads = True
     local = "http://127.0.0.1:%d/" % server.server_address[1]
 
-    def answer(request, kind):
-        for key in _keys(request["method"], request["url"], request.get("postData"), kind):
+    def find(method, url, post, type):
+        """The key such a request matches and the entry next in turn under it, or None."""
+        for key in _keys(method, url, post, type):
             if answers[key]:
-                entry = answers[key][min(given[key], len(answers[key]) - 1)]
-                given[key] += 1
-                return entry
+                return key, answers[key][min(given[key], len(answers[key]) - 1)]
         return None
 
+    def faked(request):
+        """The fake's answer to request as an entry, or None."""
+        if fake is None:
+            return None
+        used = set()  # keys that move on only if the fake answers: if it declines, the request itself takes their turn
+
+        def recorded(method, url, post, type):
+            found = find(method, url, post, type)
+            if found is None:
+                return None
+            key, entry = found
+            used.add(key)
+            return entry["status"], [dict(h) for h in entry["headers"]], content(entry)
+
+        triple = fake.answer(dict(request), recorded)
+        if triple is None:
+            return None
+        given.update(used)
+        status, headers, body = triple
+        first, ms = times.get(_path(request["method"], request["url"]), (UNTIMED, UNTIMED))
+        return {"url": request["url"], "status": status, "headers": headers, "body": bytes(body), "first": first,
+                "ms": ms}
+
     def paused(chrome, tabs, p):
-        request, kind = p["request"], p["resourceType"]
-        if tabs.live(p.get("frameId"), kind, request["url"]):
+        start, request = time.monotonic(), _request(p)
+        if tabs.live(p.get("frameId"), request["type"], request["url"]):
             tally["live"] += 1
+            tally["requests"].append({**request, "post": None, "answer": "live"})
             chrome.post("Fetch.continueRequest", requestId=p["requestId"])
             return
-        entry = answer(request, kind)
+        entry, how = faked(request), "fake"
         if entry is None:
-            tally["missed"].append({"method": request["method"], "url": request["url"], "type": kind,
-                                    "post": request.get("postData")})
-            chrome.post("Fetch.failRequest", requestId=p["requestId"], errorReason="ConnectionRefused")
-            return
-        tally["served"] += 1
-        if kind == "Document" and entry.get("body") and tabs.top(p.get("frameId")):
-            streams[p["requestId"]] = (entry, time.monotonic())
+            found = find(**request)
+            if found is None:
+                tally["requests"].append({**request, "answer": "missed"})
+                chrome.post("Fetch.failRequest", requestId=p["requestId"], errorReason="ConnectionRefused")
+                return
+            key, entry = found
+            given[key] += 1
+            tally["served"] += 1
+            how = "served"
+        tally["requests"].append({**request, "answer": how})
+        if request["type"] == "Document" and entry.get("body") and tabs.top(p.get("frameId")):
+            streams[p["requestId"]] = (entry, start)
             chrome.post("Fetch.continueRequest", requestId=p["requestId"], url=local + p["requestId"])
             return
-        params = {"requestId": p["requestId"], "responseCode": entry["status"], "responseHeaders": entry["headers"]}
-        if entry.get("body"):
-            params["body"] = entry["body"]  # deliver reads it, off the reading thread
         with wake:
-            heapq.heappush(due, (time.monotonic() + entry["ms"] / 1000, next(order), params))
+            heapq.heappush(due, (start + entry["ms"] / 1000, next(order), p["requestId"], entry))
             wake.notify()
 
     def deliver(chrome):
@@ -451,9 +547,10 @@ def replaying(port, folder):
                     wake.wait(due[0][0] - time.monotonic() if due else None)
                 if not running[0]:
                     return
-                _, _, params = heapq.heappop(due)
-            if "body" in params:
-                params["body"] = base64.b64encode((folder / "bodies" / params["body"]).read_bytes()).decode("ascii")
+                _, _, request_id, entry = heapq.heappop(due)
+            params = {"requestId": request_id, "responseCode": entry["status"], "responseHeaders": entry["headers"]}
+            if entry.get("body"):
+                params["body"] = base64.b64encode(content(entry)).decode("ascii")
             chrome.post("Fetch.fulfillRequest", **params)  # one the page gave up on meanwhile errs, unread
 
     threading.Thread(target=server.serve_forever, daemon=True).start()
