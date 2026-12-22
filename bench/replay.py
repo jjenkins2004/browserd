@@ -203,6 +203,7 @@ class _Chrome:
         self._send = threading.Lock()
         self._ids = itertools.count(1)
         self._waiting = {}  # id -> [Event, answer]
+        self._closing = False
         self.errors = []  # what each handler that failed raised
         self._pool = concurrent.futures.ThreadPoolExecutor(32)
         self._reader = threading.Thread(target=self._read, daemon=True)
@@ -221,6 +222,9 @@ class _Chrome:
                     slot[0].set()
             elif message.get("method") in self._handlers:
                 self._run(self._handlers[message["method"]], message.get("params", {}), message.get("sessionId"))
+        self._ws.close()  # else the first send to a Chrome that died succeeds, and its call waits in vain
+        for slot in list(self._waiting.values()):
+            slot[0].set()  # its answer won't come, and a pool thread that waits for one keeps the process alive
 
     def _run(self, work, *args):
         # A page's request may hold what no handler foresaw; work that fails is kept for the tally, so the run reads
@@ -228,7 +232,8 @@ class _Chrome:
         try:
             work(*args)
         except Exception as exc:
-            self.errors.append("%s: %r" % (getattr(work, "__name__", work), exc))
+            if not self._closing:  # what close() cut off did not fail
+                self.errors.append("%s: %r" % (getattr(work, "__name__", work), exc))
 
     def submit(self, work, *args):
         """Run work(*args) on a pool thread, its failure kept in errors."""
@@ -249,14 +254,16 @@ class _Chrome:
         self._waiting[message["id"]] = slot
         with self._send:
             self._ws.send(json.dumps(message))
-        if not slot[0].wait(wait):
-            self._waiting.pop(message["id"], None)
+        slot[0].wait(wait)
+        self._waiting.pop(message["id"], None)
+        if slot[1] is None:
             raise RuntimeError("%s got no answer" % method)
         if "error" in slot[1]:
             raise RuntimeError("%s: %s" % (method, slot[1]["error"].get("message")))
         return slot[1].get("result", {})
 
     def close(self):
+        self._closing = True
         self._ws.close()  # the reader's blocked recv then fails, which ends it
         self._reader.join(timeout=5)
         self._pool.shutdown(wait=False, cancel_futures=True)
@@ -461,9 +468,7 @@ def _keys(method, url, post, kind, bare=True):
 @contextlib.contextmanager
 def recording(port, folder):
     """Keep in folder every response a tab off LIVE gets while the block runs, after what it holds already. Yields the
-    tally: {"recorded": n, "requests": [...], "errors": [...]}, a run with errors having left requests hanging.
-    recorded counts the responses kept; a request marked "recorded" has none kept if it failed or was an event
-    stream."""
+    tally: {"recorded": n, "requests": [...], "errors": [...]}, a run with errors having left requests hanging."""
     (folder / "bodies").mkdir(parents=True, exist_ok=True)
     clock = folder / "clock.json"
     if not clock.exists():
