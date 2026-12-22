@@ -45,8 +45,7 @@ UPLOADS = Path("/tmp/browserd-everyday")
 RECORDS = paths.RESULTS / "everyday-verdicts"
 RECORDINGS = paths.DATA / "recordings" / "everyday-v2"  # <task id>/: replay.py's recordings of a task's sites
 # <task id>: what makes the fake (replay.replaying) of one replayed run, given the task's recording folder.
-FAKES = {"account-chores-02": github.Profile, "grocery-cart-03": target.Cart,
-         "shop-filter-04": lambda folder: walmart.Cart()}
+FAKES = {"account-chores-02": github.Profile, "grocery-cart-03": target.Cart, "shop-filter-04": walmart.Cart}
 PROFILE = "Testbed"  # the profile both wait arms run on, signed in to the test accounts
 # The sites PROFILE is signed in to, which prepare never clears: a run would find the test account signed out.
 ACCOUNT_SITES = ("amazon.com", "github.com", "google.com", "indeed.com", "instacart.com", "linkedin.com", "live.com",

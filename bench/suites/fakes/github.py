@@ -3,9 +3,10 @@ shows it on the recorded settings and public profile pages. The rest of GitHub i
 """
 
 import html
-import json
 import re
 import urllib.parse
+
+from suites import fakes
 
 SETTINGS = "/settings/profile"
 # The bio's field, on both pages; a browser drops the line break right after its tag.
@@ -23,15 +24,14 @@ class Profile:
         self.just_saved = False  # True from a save on the settings page to its next load, which confirms the save
         self.form = None  # the path both pages post a bio to, /users/<login>
         before, after = {}, {}  # path -> the first page recorded there before the save, and after it: headers, text
-        for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines():
-            entry = json.loads(line)
+        for entry in fakes.entries(folder):
             url = urllib.parse.urlsplit(entry["url"])
             if url.hostname != "github.com" or entry["type"] != "Document":
                 continue
             if entry["method"] == "POST" and url.path.startswith("/users/"):
                 self.form, self.redirect = url.path, (entry["status"], entry["headers"], b"")
-            elif entry["status"] == 200 and "body" in entry:
-                text = (folder / "bodies" / entry["body"]).read_text(encoding="utf-8")
+            elif entry["status"] == 200 and entry.get("body"):
+                text = fakes.body(folder, entry).decode("utf-8")
                 (after if self.form else before).setdefault(url.path, (entry["headers"], text))
         assert self.form, f"{folder} saves no bio"
         self.public = self.form.removeprefix("/users")
@@ -54,7 +54,7 @@ class Profile:
         return None
 
     def _save(self, request):
-        fields = _fields(request["post"])
+        fields = fakes.fields(request["post"])
         if "user[profile_bio]" not in fields:
             return None
         self.bio = html.escape(fields["user[profile_bio]"])
@@ -69,14 +69,6 @@ class Profile:
         if recorded := _bio(text):
             return text.replace(recorded, self.bio)
         return FIELD.sub(lambda field: field[1] + self.bio + "</textarea>", text)
-
-
-def _fields(post):
-    """A posted form's fields: the settings page posts them URL-encoded, the public profile's own form as multipart."""
-    if post.startswith("--"):
-        boundary = re.escape(post.partition("\r\n")[0])
-        return dict(re.findall(r'name="([^"]*)"\r\n\r\n(.*?)\r\n' + boundary, post, re.S))
-    return dict(urllib.parse.parse_qsl(post, keep_blank_values=True))
 
 
 def _bio(text):

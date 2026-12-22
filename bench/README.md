@@ -14,7 +14,8 @@ experiments found with it is written up in `../experiments/findings/`. Nothing h
 
 `retired/` holds the suites measured before `everyday` (the public benchmarks against other browser MCP servers, and
 browserd's own one-experiment suites), runnable for their write-ups but never for measuring a change
-(`retired/README.md`); `../.claude/skills/benchmark/SKILL.md` walks an agent through a rerun of them.
+(`retired/README.md`); `../.claude/skills/benchmark/SKILL.md` walks an agent through a rerun of them, and
+`../.claude/skills/benchmark-task/SKILL.md` through adding a task or a site to `everyday`.
 
     python bench/nextserver.py --tree <tree>   browserd from a worktree of its own, on 9250, for the next arm
     python bench/chain.py <name> <arms> "<suite>[:<run.py args>]"...     suites one after another, detached
@@ -54,7 +55,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
         checks/         the scripts that grade replayed tasks' runs on their checklists, one per task
                         (research_lookup_12.py); __init__.py has what they share and says how to write one
         fakes/          one module per faked site, for the part that depends on what the run did (github.py: the bio it
-                        saves). replaying() in replay.py takes one as its fake, and its docstring says how to write one
+                        saves). __init__.py has what they share and says how to write one
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
         selection.md    the rules that draw everyday's v2 tasks from the pool

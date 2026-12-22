@@ -11,6 +11,8 @@ import re
 import urllib.parse
 import uuid
 
+from suites import fakes
+
 API = "/web_checkouts/v1/"
 
 
@@ -24,25 +26,21 @@ class Cart:
         self.changes = 0  # changes asked for so far, which number the lines and date the cart
         self.template = {}
         self.products = {}  # tcin (Target's product id) -> the product, as the searches give it
-        self.redsky = {}  # _loose(url) -> url, of the recorded calls to redsky, Target's product API
         self.cookies = None  # those of the first recorded page that names any, for the cart page, which names none
-        for text in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines():
-            entry = json.loads(text)
-            if entry["status"] != 200 or "body" not in entry:  # empty, or lost while recording
-                continue
-            method, url, body = entry["method"], urllib.parse.urlsplit(entry["url"]), folder / "bodies" / entry["body"]
-            if url.hostname == "redsky.target.com":
-                self.redsky.setdefault(_loose(entry["url"]), entry["url"])
-            elif url.hostname == "www.target.com" and entry["type"] == "Document":
-                self.cookies = self.cookies or _cookies(body.read_text(encoding="utf-8"))
+        recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
+        self.redsky = fakes.known_urls(recorded, _loose)  # read only for calls to redsky, Target's product API
+        for entry in recorded:
+            method, url = entry["method"], urllib.parse.urlsplit(entry["url"])
+            if url.hostname == "www.target.com" and entry["type"] == "Document":
+                self.cookies = self.cookies or _cookies(fakes.body(folder, entry).decode("utf-8"))
             elif (method, url.path) == ("OPTIONS", API + "cart_items"):
                 self.preflight = entry["headers"]
             elif (method, url.path) == ("PUT", API + "cart") and not self.template:
-                cart = json.loads(body.read_bytes())
+                cart = json.loads(fakes.body(folder, entry))
                 if {line["fulfillment"]["type"] for line in cart.get("cart_items", [])} == {"PICKUP"}:
                     self.template, self.headers = cart, entry["headers"]
             elif "/pages/slp" in url.path:
-                self._learn(json.loads(body.read_bytes()))
+                self._learn(json.loads(fakes.body(folder, entry)))
 
     def answer(self, request, recorded):
         url = urllib.parse.urlsplit(request["url"])
@@ -57,13 +55,12 @@ class Cart:
     def _page(self, answer):
         """A recorded page, made to set by script the cookies Target's server set with it: without them its scripts ask
         for another visitor's and ZIP code's data, which was never recorded, and searches show nothing."""
-        if answer is None:
-            return None
-        status, headers, body = answer
-        text = body.decode("utf-8")
-        script = (f"<script>for (const pair of {json.dumps(_cookies(text) or self.cookies)}) "
-                  "document.cookie = pair + '; domain=.target.com; path=/; secure'</script>")
-        return status, headers, text.replace("<head>", "<head>" + script, 1).encode("utf-8")
+        if answer is None or not answer[2]:
+            return answer
+        status, headers, page = answer
+        script = (f"for (const pair of {json.dumps(_cookies(page.decode('utf-8')) or self.cookies)}) "
+                  "document.cookie = pair + '; domain=.target.com; path=/; secure'")
+        return status, headers, fakes.seeded(page, script)
 
     def _learn(self, value):
         """Keep each product in value, part of a search's answer, that can be added. A result shown as a choice of sizes

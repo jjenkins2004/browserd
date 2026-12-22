@@ -1,0 +1,83 @@
+"""The fakes: classes that answer for a replayed site where a recording cannot, because its pages depend on what the run
+did (a store's cart, a saved profile, a posted message) or an app's requests never match a recorded one. One module per
+site (target.py). A fake is made with one argument, the task's recording folder, a Path, and answers requests as
+../../replay.py's replaying() says: read that docstring and the module's first, they are the contract.
+
+To write one, start from target.py (a store) or github.py (a saved setting), and keep to these:
+
+- Take what the site says from the recording (entries, body), never write it in the module: recording the task again
+  may change it. Where the recording lacks what the fake cannot do without, raise in __init__, before the run starts.
+- Find every request that shows the state (a count in the header, the cart page's call, the update) and answer them all
+  from one state. Answer with a recorded answer edited to match, its headers kept, and unedited while the run's state is
+  the recorded one: it holds offers and plans that nobody can work out for another product.
+- To learn which fields of an answer a page reads, take out one at a time, then click through as well as load: one that
+  looked unused at load gave "Items (NaN)" on a click. A missing field and a null can differ. A page may also need a
+  time that moves on with each change (Target's updated_at), or it goes back to what it showed before.
+- Serve an app's shell page at every address of the app: it is recorded at one, and a reload or a link asks for others.
+- Never make up a page or a value no recording shows: return None, so that the request fails, and say in the module's
+  docstring what is left out. Checking out and buying are always left out.
+- An app may take one refused API call for being offline and send nothing more, as Slack does: the fake of such an app
+  answers every call, those it knows nothing of too.
+- Answer a long poll only at a path that was recorded: elsewhere it comes back in replay.UNTIMED ms, the page asks
+  again at once and is never quiet, and browserd's waits, which the benchmark measures, change.
+- A sign-in the app looks for in its cookies or storage is seeded with a made-up value (seeded). Nothing from a real
+  account goes in the module: no token, cookie, email, id, ZIP code or location. What the recording holds of the
+  visitor (Target's cookies) is read from it as the fake is made.
+
+Try one with ../../tools/replaychrome.py, whose replayed() takes a fake, with days=30: every write of the task with
+words or products no run recorded, by every way the site offers (a button in the header, the page's own URL, a form on
+another page), the same steps in another order, two of something and taking it back, then what the fake should refuse.
+After each step read the tally as well as the page: a page can show a message it never sent. Watch the page for some
+seconds, since it can show the right count and then go back.
+
+../../../.claude/skills/benchmark-task/SKILL.md prints these docstrings as it loads. Add a helper here once a third fake
+needs it; its docstring's first sentence says what it does, the next when to reach for it.
+"""
+import json
+import re
+import urllib.parse
+
+
+def entries(folder):
+    """The responses recorded in folder, in order, as dicts: "method", "url", "post" and "type" as in a request, then
+    "status", "headers" and, unless the answer was empty or lost while recording, "body" (a file's name: read it with
+    body). For whatever a fake learns from the recording as it is made."""
+    return [json.loads(line) for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+def body(folder, entry):
+    """The decoded bytes of an entry's answer, b"" where it has none."""
+    return (folder / "bodies" / entry["body"]).read_bytes() if entry.get("body") else b""
+
+
+def fields(post):
+    """A posted form's fields, {name: value}, from a request's "post", whether URL-encoded or multipart. For any form or
+    API call that is not JSON: a page may post one form both ways, as GitHub does the bio."""
+    if post.startswith("--"):
+        boundary = re.escape(post.partition("\r\n")[0])
+        return dict(re.findall(r'name="([^"]*)"\r\n\r\n(.*?)\r\n' + boundary, post, re.S))
+    return dict(urllib.parse.parse_qsl(post, keep_blank_values=True))
+
+
+def known_urls(recorded, key):
+    """{key(url): url} of the entries in recorded with status 200 and a body, the first of each key; key gives None for
+    a URL to leave out. For a request whose URL differs from the recorded one in parts that do not change the answer,
+    such as the page it came from: key drops those parts, and answer's own recorded(), called as recorded(**{**request,
+    "url": <the known URL>}), then finds the answer. A part that is new on every load of any site belongs in replay.py's
+    VOLATILE instead."""
+    known = {}
+    for entry in recorded:
+        if entry["status"] == 200 and entry.get("body") and (found := key(entry["url"])) is not None:
+            known.setdefault(found, entry["url"])
+    return known
+
+
+def seeded(page, script):
+    """page, an HTML document's bytes, with script (JavaScript) run before any of its own. For what a page looks for as
+    it starts and a replay's Chrome lacks: the cookies the site's server set, or an app's sign-in in localStorage.
+    Raises ValueError when the page has no <head>."""
+    text, found = re.subn(r"<head\b[^>]*>", lambda head: head[0] + "<script>" + script + "</script>",
+                          page.decode("utf-8"), count=1)
+    if not found:
+        raise ValueError("the page has no <head> to seed")
+    return text.encode("utf-8")

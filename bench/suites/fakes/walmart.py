@@ -79,10 +79,11 @@ def _listed(data):
 
 
 class Cart:
-    """One run's cart, empty at first: replay.replaying's fake for a recording of walmart.com. Cart() takes no
-    arguments; make a new one for each run. A run recorded there must have opened the cart page, or that page fails."""
+    """One run's cart, empty at first: replay.replaying's fake for a recording of walmart.com. Cart(folder) takes
+    the task's recording folder, as every fake does, and reads nothing there: it learns from the pages the run opens. A
+    run recorded there must have opened the cart page, or that page fails."""
 
-    def __init__(self):
+    def __init__(self, folder):
         self._products = {}  # offer id -> _Product, as the last page that listed it showed it
         self._quantities = {}  # offer id -> how many are in the cart, in the order they were added
         self._template = None  # the recorded cart that answers are made from: its headers and the cart
