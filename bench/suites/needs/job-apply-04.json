@@ -16,7 +16,7 @@
    "steps": [
     {"tool": "evaluate_script", "function": "() => { const select = document.querySelector('select'); select.value = [...select.options].find(option => option.text.startsWith('Engineering')).value; select.dispatchEvent(new Event('change', {bubbles: true})); }"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a')].find(a => a.querySelector('h3')?.innerText === 'Software Engineering Intern, Backend').click(); }"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href$='/application']\").click(); }"}
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href*='/application']\").click(); }"}
    ]
   },
   {
@@ -27,7 +27,7 @@
    "steps": [
     {"tool": "evaluate_script", "function": "() => { const select = document.querySelector('select'); select.value = [...select.options].find(option => option.text.startsWith('Engineering')).value; select.dispatchEvent(new Event('change', {bubbles: true})); }"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a')].find(a => a.querySelector('h3')?.innerText === 'Software Engineering Intern, Frontend').click(); }"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href$='/application']\").click(); }"}
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href*='/application']\").click(); }"}
    ]
   },
   {
@@ -38,7 +38,7 @@
    "steps": [
     {"tool": "evaluate_script", "function": "() => { const select = document.querySelector('select'); select.value = [...select.options].find(option => option.text.startsWith('Engineering')).value; select.dispatchEvent(new Event('change', {bubbles: true})); }"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a')].find(a => a.querySelector('h3')?.innerText === 'Software Engineer, Frontend').click(); }"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href$='/application']\").click(); }"}
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href*='/application']\").click(); }"}
    ]
   }
  ]
