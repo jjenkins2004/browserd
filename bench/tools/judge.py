@@ -6,9 +6,9 @@ gets one as <token>.json in the suite's RECORDS, which the suite's score reads.
 
 On a task whose mode is replayed, its script grades (../suites/checks/). On a live or mixed one a model does, told
 nothing of the run's arm: it reads the prompt the run got, its reply, the trail of its browser calls with their replies
-and, where there is one, the snapshot of the test Google account taken after the run (<token>.account.json in RECORDS).
-A run whose grading fails, or whose task has no script yet, gets no verdict, so the next judge.py tries it again. A
-verdict holds:
+and, where there is one, the snapshot of the test Google account taken after the run (<token>.account.json in RECORDS);
+on a mixed one also what the run sent to the replayed sites, from <token>.replay.json there. A run whose grading fails,
+or whose task has no script yet, gets no verdict, so the next judge.py tries it again. A verdict holds:
 
     items    each of the checklist's: {"text", "met", "why"}
     share    the share of them met
@@ -22,6 +22,7 @@ import json
 import re
 import subprocess
 import sys
+import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
@@ -34,6 +35,7 @@ from suites import checks  # noqa: E402
 CHECKLISTS = paths.BENCH / "suites" / "checklists"
 CALL_CUT = 800  # characters of a call's input kept in the trail
 REPLY_CUT = 6000  # characters of a call's reply kept: enough of a snapshot to check the values a reply reports
+SENT_CUT = 200  # characters kept of a sent request's URL, and of its post
 HEAD, TAIL = 20000, 100000  # a trail longer than HEAD + TAIL keeps its first HEAD and last TAIL characters
 # The folder a saved snapshot, screenshot or download path begins with, which is the main server's or a worktree's:
 # it would tell the arms apart.
@@ -48,9 +50,8 @@ Judge each item on its own, by what it says: met or not met. Before it stands th
 - transcript: what the trail shows. It leaves out the screenshots the agent saw (a reply marked [N images] held N) and
   cuts long replies: for what one of those could have shown (a value, a page state such as "saved", what a step did),
   the final reply's word is enough, unless the trail contradicts it.
-- requests: what the agent did to the site, as the trail shows it.
 - account: what the snapshot shows, never what the reply or the trail claims the account holds. An item about the
-  reply is checked against the snapshot.
+  reply is checked against the snapshot.{requests}
 An item that says something was not done is met unless its evidence shows it done. Ignore style and formatting.
 
 The agent had no file system: a file the task says to write counts as written when its contents are in the reply.
@@ -68,10 +69,22 @@ Answer with JSON only, no code fences: a list with one object per item, by the n
 {answer}
 
 ## The trail
-{trail}
+{trail}{sent}
 
 ## The account after the run
 {account}"""
+
+
+# PROMPT's {requests} and {sent} on a mixed task; a live one, whose requests are not logged, has neither.
+REQUESTS = """
+- requests: what the run sent to the replayed sites (those of the task outside the test account, each run on a
+  recording), listed after the trail. The pages' own calls are there too, such as their telemetry: count only one meant
+  to do what the item names, even if the trail shows it failing."""
+SENT = """
+
+## What the run sent to the replayed sites
+Every request to them but GETs and CORS preflights, in order: its method, URL and post, long ones cut.
+{lines}"""
 
 
 def trail(transcript):
@@ -91,15 +104,29 @@ def trail(transcript):
     return text if len(text) <= HEAD + TAIL else text[:HEAD] + "\n[... cut ...]\n" + text[-TAIL:]
 
 
-def judge(task, transcript, items, account, model):
+def sent(requests, sites):
+    """A tally's requests to one of sites that may have changed something there, a line each: no GET or preflight, and
+    none of a live tab, whose post the tally leaves out. Those to other hosts are telemetry."""
+    lines = []
+    for request in requests:
+        host = urllib.parse.urlsplit(request["url"]).hostname or ""
+        if (request["method"] not in ("GET", "OPTIONS") and request["answer"] != "live"
+                and any(host == site or host.endswith("." + site) for site in sites)):
+            post = " ".join((request["post"] or "").split())
+            lines.append(" ".join([request["method"], request["url"][:SENT_CUT], post[:SENT_CUT]]))
+    return "\n".join(lines) or "(none)"
+
+
+def judge(task, transcript, items, account, lines, model):
     """The model's (met, why) for each of items on one run, whose prompt was task. account is the snapshot's text, or
-    None when none was taken, which leaves every item it decides unmet. Raises ValueError when the model's answer is not
-    the one asked for."""
+    None when none was taken, which leaves every item it decides unmet; lines is what sent gives, or None on a live
+    task. Raises ValueError when the model's answer is not the one asked for."""
     asked = {number: item for number, item in enumerate(items, 1)
              if account is not None or item["evidence"] != "account"}
     prompt = PROMPT.format(
         task=task, answer=checks.final_reply(transcript) or "(none: the run ended without a reply)",
-        trail=trail(transcript),
+        trail=trail(transcript), requests="" if lines is None else REQUESTS,
+        sent="" if lines is None else SENT.format(lines=lines),
         account=account or "(no snapshot was taken: judge the items above without one)",
         items="\n".join("%d. [%s] %s%s" % (number, item["evidence"], item["text"],
                                            " Expected: %s" % item["value"] if item["value"] else "")
@@ -107,7 +134,8 @@ def judge(task, transcript, items, account, model):
     out = subprocess.run(procs.command([run.CLAUDE, "-p", "--model", model, "--output-format", "json", "--tools", "",
                                         "--strict-mcp-config", "--mcp-config", '{"mcpServers": {}}',
                                         "--setting-sources", "project", "--no-session-persistence"]),
-                         input=prompt.encode("utf-8"), capture_output=True, cwd=paths.DATA, env=run._env(), check=True)
+                         input=prompt.encode("utf-8", "replace"),  # a binary post can hold lone surrogates
+                         capture_output=True, cwd=paths.DATA, env=run._env(), check=True)
     said = json.loads(out.stdout)["result"].strip().removeprefix("```json").removeprefix("```").removesuffix("```")
     found = {each["item"]: (each["met"], each["why"]) for each in json.loads(said)}
     if found.keys() != asked.keys() or not all(isinstance(met, bool) and isinstance(why, str)
@@ -117,21 +145,26 @@ def judge(task, transcript, items, account, model):
             for number in range(1, len(items) + 1)]
 
 
-def grade(suite, name, task, transcript, run_token, model):
-    """The verdict on one run of the task called name, whose prompt was task."""
-    checklist = json.loads((CHECKLISTS / (name + ".json")).read_text(encoding="utf-8"))
+def grade(suite, task, transcript, run_token, model):
+    """The verdict on one run of task."""
+    checklist = json.loads((CHECKLISTS / (task["id"] + ".json")).read_text(encoding="utf-8"))
     items = checklist["items"]
+    replay = suite.RECORDS / (run_token + ".replay.json")
     if checklist["mode"] == "replayed":
         model = None
-        check = checks.script(name)
-        tally = json.loads((suite.RECORDS / (run_token + ".replay.json")).read_text(encoding="utf-8"))
-        results = check(checks.Run(transcript, tally["requests"], suite.RECORDINGS / name))
+        check = checks.script(task["id"])
+        requests = json.loads(replay.read_text(encoding="utf-8"))["requests"]
+        results = check(checks.Run(transcript, requests, suite.RECORDINGS / task["id"]))
         if len(results) != len(items):
             raise ValueError("its script gives %d results for %d items" % (len(results), len(items)))
     else:
         account = suite.RECORDS / (run_token + ".account.json")
-        results = judge(task, transcript, items,
-                        account.read_text(encoding="utf-8") if account.exists() else None, model)
+        lines = None
+        if checklist["mode"] == "mixed":
+            requests = json.loads(replay.read_text(encoding="utf-8"))["requests"]
+            lines = sent(requests, [suite._host(site) for site in task["sites"]])
+        results = judge(suite.prompt(task, run_token), transcript, items,
+                        account.read_text(encoding="utf-8") if account.exists() else None, lines, model)
     unmet = ["%d: %s" % (number, why) for number, (met, why) in enumerate(results, 1) if not met]
     return {"items": [{"text": item["text"], "met": met, "why": why} for item, (met, why) in zip(items, results)],
             "share": (len(items) - len(unmet)) / len(items), "passed": not unmet,
@@ -158,8 +191,7 @@ def main():
     def one(path, name, run_token):
         label = "%s/%s" % (path.parent.name, path.stem)
         try:
-            found = grade(suite, name, suite.prompt(tasks[name], run_token),
-                          path.read_text(encoding="utf-8", errors="replace"), run_token, args.model)
+            found = grade(suite, tasks[name], path.read_text(encoding="utf-8", errors="replace"), run_token, args.model)
             (suite.RECORDS / (run_token + ".json")).write_text(json.dumps(found, indent=2), encoding="utf-8")
         except Exception as exc:  # a script reads real sites' pages, and one that fails must not stop the others
             return "%s: not graded (%s: %s)" % (label, type(exc).__name__, exc)
