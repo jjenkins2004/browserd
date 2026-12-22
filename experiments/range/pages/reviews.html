@@ -4,16 +4,15 @@
 <title>Reviews</title>
 <style>
   body { font: 15px/1.5 system-ui; margin: 12px; color: #1d2430; }
-  article { border-bottom: 1px solid #d8dce3; padding: 8px 0; } p { margin: 4px 0; }
-  button { font: inherit; padding: 4px 10px; border: 1px solid #b9c0cc; border-radius: 6px; background: #fff; }
 </style>
 <div id="reviews"></div>
 <script src="/save.js"></script>
 <script>
 const DATA = __DATA__, slug = location.pathname.split("/").pop();
+const root = document.getElementById("reviews").attachShadow({ mode: "open" });
 let helpful = DATA.state.helpful;
 function draw() {
-  document.getElementById("reviews").replaceChildren(...DATA.reviews.map(([who, date, words]) => {
+  root.replaceChildren(...DATA.reviews.map(([who, date, words]) => {
     const card = document.createElement("article"), button = document.createElement("button"), mark = `${slug} ${who}`;
     card.innerHTML = `<strong>${who}</strong> · ${date}<p>${words}</p>`;
     button.textContent = helpful.includes(mark) ? "Marked helpful" : "Helpful";

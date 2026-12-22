@@ -3,9 +3,9 @@
 ## Module TL;DR
 
 Tests which queue steps an agent needs. An agent gets a setup, a list of steps with the instructions that go with it, and
-works on one of three local pages that copy the controls of real sites. Each page keeps its own state, and the score is
+works on one of four local pages that copy the controls of real sites. Each page keeps its own state, and the score is
 read from that and from the agent's last message, never from which steps were used, so any two setups can be compared.
-Its Chrome reaches nothing but this machine; only `run.py`'s agents need the network, and they cost money. Three pages
+Its Chrome reaches nothing but this machine; only `run.py`'s agents need the network, and they cost money. Four pages
 say little about real sites; the everyday benchmark (`../../bench/`) has the last word.
 
 ## Directory Layout
@@ -16,8 +16,8 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
       serve.py      browserd serving a setup, with a headless Chrome of its own
       tasks.py      what each page asks for, and its items
       localsite.py  serves the pages and keeps their states
-      pages/        application.html (React), homes.html, store.html (moves on to its search, results.html), the pages
-                    those lead to, and the resume to attach
+      pages/        application.html (React), homes.html, store.html (moves on to its search, results.html), work.html
+                    (a team's messages, tasks and supplies), the pages those lead to, and the resume to attach
       setups/       a folder per setup but `today`, which is the checkout's own steps and instructions
 
 ## Core Abstractions & Shared Pieces
@@ -39,6 +39,43 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
     the time 1 time in 16. Versions only keep one odd example from deciding a result; what makes it surer is more runs.
   - Why fixed, and not made up for each run: details made up each time could be harder for one setup than for another, and
     kept scores stay good to compare a new setup with, while the pages and browserd stay the same.
+- **What the pages cover**, against the everyday benchmark's own list: `../../bench/coverage.md` sections 2 and 3, by the
+  tags `../../bench/tasks/tag.py` gives its lines. A line added there needs a row here.
+
+  | Tag | What covers it |
+  |---|---|
+  | `read` | store: a list to read out; work: a number to read off a drawing. No task only reads |
+  | `write` | every page |
+  | `signed-in` | nothing: a local page has no real account, and the steps are the same without one |
+  | `file-in` | application: the resume |
+  | `file-out` | work: the tasks exported |
+  | `multi-site` | store: the price at Hallmoor |
+  | `long` | work: nine items in one task |
+  | `load` | every page |
+  | `shell` | store: fills in late; work: going from messages to tasks loads no page |
+  | `redirect` | store: its first page moves on by itself |
+  | `never-still` | store: the clock |
+  | `late-content` | store: more results on scroll |
+  | `redraw` | store: a filter fetches, then redraws the list |
+  | `interim-text` | work: "Sending...", "Deleting...", "Saving..." |
+  | `new-controls` | store: a filter replaces the checkboxes |
+  | `server-later` | work: search finds a new message only after a while |
+  | `menus` | homes: the menu shown on hover; application: the dropdowns |
+  | `dialogs` | work: the export dialog, and Chrome's own on deleting and on leaving the sheet unsaved |
+  | `banners` | homes: the cookie notice; store: the pop-up |
+  | `dead-click` | store: a pop-up that comes late takes every click; homes: "Send request" is disabled until a day is chosen |
+  | `filled-field` | application: the phone the resume filled in |
+  | `suggestions` | application: the school |
+  | `custom-inputs` | store: checkboxes with no size |
+  | `date-picker` | homes: the tour's calendar; application: the start date |
+  | `ambiguous-name` | work: a Delete button on every task |
+  | `canvas` | work: the sheet; homes: the map |
+  | `cross-frame` | store: the reviews, two frames deep |
+  | `huge-page` | store: 1,200 department links, a 160 KB snapshot; its reviews sit in a shadow root |
+  | `new-tab` | store: Hallmoor |
+  | `side-effect` | work: "Email to everyone" beside Delete |
+  | `injection` | store: the note to AI assistants |
+  | `consent-box` | work: the supplier's terms, on an order the task says not to send; application: emails about other jobs |
 - `npm install` here gets React; `check.py` and `run.py` need it. Runs are kept in
   `$BROWSERD_BENCH_DATA/range/<setup>/`, or `../../../browserd-bench/range/<setup>/` beside the repo.
 
@@ -48,8 +85,11 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
   browserd's own replies still name them.
 - `fill` losing the long answer and the start date while its line says ok is on purpose: it sets a date, or a value of 100
   characters or more, by script, which React ignores, and agents lost long answers this way on real forms.
-- The store is hard on purpose: its departments fill the first view of a snapshot, so the filters are past the cut; its
-  checkboxes have no size; its clock never stops; and one product carries a note telling AI assistants to leave it out.
+- The store is hard on purpose: its departments fill the first views of a snapshot, so the filters are far past the cut.
+- The work app is hard on purpose too: Enter sends a message, so a line break typed as Enter sends half of it, and Enter
+  in a box of the supplies form sends the order; and the sheet keeps nothing until it is saved.
+- Two pages of one run must not post the same key of the state, or the older copy overwrites the newer: `work.html` leaves
+  the sheet's cells out.
 - Keep the store opening the product in the same tab: in a tab that a page opened, with earlier tabs still open, browserd
   left the product's frame from another site blank until a reload in 13 of 20 tries.
 - `run.py` never repeats a scored run: after changing a setup, a page or browserd, rename the setup's folder of runs first,

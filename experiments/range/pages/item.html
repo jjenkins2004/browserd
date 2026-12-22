@@ -19,8 +19,8 @@ const on = site => `http://${site}.test:${location.port}/${run}`;
 const { price } = DATA.products.find(product => product.name === slug);
 document.title = document.querySelector("h1").textContent = `${slug} ${DATA.kind}`;
 document.getElementById("price").textContent = `$${price}`;
-// Another site's frame, as a review service's is.
-document.querySelector("iframe").src = `${on("reviews")}/reviews/${slug}`;
+// Another site's frame, with a frame of its own inside, as a review service's is.
+document.querySelector("iframe").src = `${on("reviews")}/widget/${slug}`;
 document.querySelector("a").href = `${on("hallmoor")}/elsewhere`;
 </script>
 </html>

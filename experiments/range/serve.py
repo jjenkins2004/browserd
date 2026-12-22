@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 
 from browser import server, tools  # noqa: E402
 from browser.chrome import cdp  # noqa: E402
+from browser.chrome.chromes import Chromes  # noqa: E402
 from browser.records.state import State  # noqa: E402
 from browser.steps import checked, pointer, steps  # noqa: E402
 from browser.steps.runs import Runs  # noqa: E402
@@ -55,7 +56,9 @@ def browserd(setup):
         with throwaway.chrome(flags=FLAGS) as profile:
             state, runs = State(os.path.join(home, "state.db")), Runs()
             state.add_profile(profile)
-            tabs, workers = Tabs(state, cdp.Browser), Workers(home)
+            chromes = Chromes(os.path.join(home, "downloads"))
+            chromes.adopt([profile])  # or this Chrome would ask where to save each download, and wait
+            tabs, workers = Tabs(state, cdp.Browser), Workers(home, downloads_of=chromes.downloads)
             httpd = harness.serving(tools.session_tools(state, tabs, workers, allowed, runs, home), server.NAME)
             try:
                 yield httpd

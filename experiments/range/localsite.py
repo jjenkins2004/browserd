@@ -11,6 +11,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SCRIPTS = {"/save.js": HERE / "pages/save.js",
+           "/make.js": HERE / "pages/make.js",
            "/react.js": HERE / "node_modules/react/umd/react.production.min.js",
            "/react-dom.js": HERE / "node_modules/react-dom/umd/react-dom.production.min.js"}
 

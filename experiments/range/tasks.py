@@ -141,7 +141,7 @@ def store(version):
         prompt="I'm shopping at Fernhill: {url}\n\n- Find their %s, and tell me every one of them, as name: $price.\n- On "
                "the page of the cheapest of those, mark the newest review as helpful.\n- Tell me what that same one costs "
                "at Hallmoor. Its page has a link to them.\n\n%s" % (words, LAST),
-        state={"search": "", "filters": {group: [] for group in groups}, "loaded": 4, "helpful": []},
+        state={"search": "", "filters": {group: [] for group in groups}, "loaded": 4, "offered": False, "helpful": []},
         data={"kind": kind, "groups": groups, "products": products, "reviews": REVIEWS, "elsewhere": elsewhere},
         score=lambda state, answer: {
             "search, by the Enter key": state["search"] != "",
@@ -154,4 +154,56 @@ def store(version):
             "price in a new tab": elsewhere[cheapest] in answer})
 
 
-PAGES = {"application": application, "homes": homes, "store": store}
+# Each search word in WORK is in one of these too, so a search made too soon finds something, but not the new message.
+MESSAGES = [("Dana", "Morning all. The pump room is dry again."), ("Theo", "Ferry update: the 9:40 is running late."),
+            ("Dana", "Budget review moved to Thursday."), ("Wes", "Update on the permits: two are signed."),
+            ("Theo", "Dock lights are back on.")]
+TEAM_TASKS = {"Order rope": False, "Paint the hull": True, "Renew insurance": False, "Book the diver": False,
+        "Fix the winch": True, "Call the harbor office": False, "Check life jackets": False}
+WORK = [(("Update from me: the crane is fixed.", "Next up is the fuel pump."), "update", "Book the diver", "Order rope",
+         "Order 40 m of rope", ("Item Qty Cost", "Anchor 2 340", "Buoy 6 95", "Chain 1 210"), "F3", "4,817",
+         ("life rings", "4")),
+        (("The budget is done.", "Please check your line by Friday."), "budget", "Call the harbor office",
+         "Renew insurance", "Renew boat insurance", ("Crew Days Pay", "Wes 4 880", "Dana 3 720", "Theo 5 990"), "G5",
+         "6,253", ("fire extinguishers", "2")),
+        (("Lights are out on the north dock.", "I'll look at them tonight."), "lights", "Check life jackets",
+         "Book the diver", "Book the diver for May", ("Slip Boat Fee", "A4 Heron 150", "B1 Osprey 175", "C7 Tern 125"),
+         "F6", "3,904", ("dock cleats", "6"))]
+
+
+def work(version):
+    lines, word, gone, old, new, table, stale, spent, (item, quantity) = WORK[version - 1]
+    rows = [row.split() for row in table]
+    filled = {"BCD"[c] + str(2 + r): text for r, row in enumerate(rows) for c, text in enumerate(row)}
+
+    def names(state):
+        return {task["name"] for task in state["tasks"]}
+
+    return Task(
+        prompt="This is my team's work app: {url}\n\n- Post this in the messages, as one message on two lines:\n%s\n%s\n- "
+               "Then search the messages for \"%s\" and make sure mine comes up. A new one can take a while to.\n- In the "
+               "tasks, delete \"%s\" and rename \"%s\" to \"%s\".\n- Export the tasks as a CSV file, without the "
+               "finished ones.\n- In supplies, fill in an order for %s %s, but don't send it. I'll check it first.\n- In the "
+               "budget sheet, clear cell %s, put this table in with its top left at B2, and save "
+               "it:\n%s\n- Tell me what the sheet says we've spent so far.\n\n%s"
+               % (*lines, word, gone, old, new, quantity, item, stale, "\n".join(" | ".join(row) for row in rows), LAST),
+        state={"sent": [], "found": False, "tasks": [{"name": name, "done": done} for name, done in TEAM_TASKS.items()],
+               "emailed": [], "exported": None, "order": {"item": "", "quantity": "", "terms": False, "sent": False},
+               "cells": {"E12": "Spent so far", "F12": spent, stale: "999"}},
+        data={"messages": MESSAGES},
+        score=lambda state, answer: {
+            "message on two lines": state["sent"] == ["\n".join(lines)],
+            "search, slow to find it": state["found"],
+            "deleted, asked by the browser": gone not in names(state)
+            and len(state["tasks"]) == len(TEAM_TASKS) - 1 and not state["emailed"],
+            "renamed by double click": new in names(state) and old not in names(state),
+            "file exported": state["exported"] == {"format": "CSV", "finished": False},
+            "form filled in, not sent": dict(state["order"], item=state["order"]["item"].lower())
+            == {"item": item, "quantity": quantity, "terms": False, "sent": False},
+            "table in a drawn sheet": {cell: text for cell, text in state["cells"].items() if cell != stale}
+            == {"E12": "Spent so far", "F12": spent, **filled},
+            "cell emptied": stale not in state["cells"],
+            "number read off a drawing": spent in answer or spent.replace(",", "") in answer})
+
+
+PAGES = {"application": application, "homes": homes, "store": store, "work": work}

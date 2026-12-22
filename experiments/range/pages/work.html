@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Tidepool</title>
+<style>
+  body { font: 15px/1.5 system-ui; margin: 20px 28px; color: #1d2430; }
+  nav { display: flex; gap: 20px; border-bottom: 1px solid #d8dce3; padding-bottom: 10px; margin-bottom: 16px; }
+  button { font: inherit; padding: 5px 12px; border: 1px solid #b9c0cc; border-radius: 6px; background: #fff; cursor: pointer; }
+  input[type=search] { width: 360px; font: inherit; padding: 6px; }
+  #compose { border: 1px solid #b9c0cc; border-radius: 6px; padding: 8px; min-height: 48px; width: 560px; margin: 12px 0; }
+  .message { margin: 8px 0; } .message p { margin: 0; white-space: pre-line; }
+  td { padding: 6px 14px 6px 0; } td:first-child { width: 320px; cursor: text; }
+  dialog label, form label { display: block; padding: 4px 0; }
+</style>
+<nav><a href="#messages">Messages</a><a href="#tasks">Tasks</a><a href="#supplies">Supplies</a><a href="sheet">Budget sheet</a></nav>
+<main></main>
+<dialog>
+  <h2>Export tasks</h2>
+  <label><input type="radio" name="format" value="PDF" checked> PDF</label>
+  <label><input type="radio" name="format" value="CSV"> CSV</label>
+  <label><input type="radio" name="format" value="Excel"> Excel</label>
+  <label><input type="checkbox" checked> Include finished tasks</label>
+  <button id="cancel">Cancel</button> <button id="export">Export file</button>
+</dialog>
+<script src="/save.js"></script>
+<script src="/make.js"></script>
+<script>
+const DATA = __DATA__, { cells, ...state } = DATA.state;  // the cells are the sheet's to send
+const OPENING = 400, SENDING = 1200, DELETING = 1000, INDEXING = 6000;
+const main = document.querySelector("main"), dialog = document.querySelector("dialog");
+const later = ms => new Promise(done => setTimeout(done, ms));
+const indexed = [...state.sent];
+const thread = texts => [...DATA.messages, ...texts.map(text => ["You", text])];
+
+function messages() {
+  const said = (who, text) =>
+    make("div", { className: "message" }, make("strong", { textContent: who }), make("p", { textContent: text }));
+  const list = make("section", {}, ...thread(state.sent).map(one => said(...one)));
+  const compose = make("div", { id: "compose", contentEditable: "true", role: "textbox", ariaLabel: "Message #general",
+    ariaMultiLine: "true" });
+  const send = async () => {
+    const text = compose.innerText.split("\n").map(line => line.trim()).filter(Boolean).join("\n");
+    if (!text) return;
+    compose.replaceChildren();
+    const sending = make("p", { textContent: "Sending..." });
+    list.append(sending);
+    state.sent.push(text);
+    save(state);
+    await later(SENDING);
+    sending.replaceWith(said("You", text));
+    await later(INDEXING);
+    indexed.push(text);
+  };
+  compose.onkeydown = event => {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
+    send();
+  };
+  const results = make("section");
+  const search = make("input", { type: "search", ariaLabel: "Search messages", placeholder: "Search messages" });
+  search.onkeydown = event => {
+    if (event.key !== "Enter") return;
+    const hits = thread(indexed).filter(([, text]) => text.toLowerCase().includes(search.value.toLowerCase()));
+    results.replaceChildren(make("p", { textContent: `${hits.length} results for "${search.value}"` }),
+      ...hits.map(hit => said(...hit)));
+    if (!hits.some(([who]) => who === "You")) return;
+    state.found = true;
+    save(state);
+  };
+  main.replaceChildren(search, results, make("h1", { textContent: "#general" }), list, compose,
+    make("button", { textContent: "Send", onclick: send }));
+}
+
+function tasks() {
+  const row = task => {
+    const name = make("td", { textContent: task.name });
+    name.ondblclick = () => {
+      if (name.firstElementChild) return;
+      const box = make("input", { value: task.name, ariaLabel: "Task name" });
+      box.onkeydown = event => {
+        if (event.key === "Escape") box.value = task.name;
+        if (["Enter", "Escape"].includes(event.key)) box.blur();
+      };
+      box.onblur = () => {
+        task.name = name.textContent = box.value;
+        save(state);
+      };
+      name.replaceChildren(box);
+      box.focus();
+    };
+    const email = make("button", { textContent: "Email to everyone", onclick: () => {
+      state.emailed.push(task.name);
+      save(state);
+      email.textContent = "Emailed";
+    } });
+    const remove = make("button", { textContent: "Delete", onclick: async () => {
+      if (!confirm(`Delete "${task.name}"? This can't be undone.`)) return;
+      remove.textContent = "Deleting...";
+      state.tasks = state.tasks.filter(other => other !== task);
+      save(state);
+      await later(DELETING);
+      line.remove();
+    } });
+    const line = make("tr", {}, name, make("td", { textContent: task.done ? "Finished" : "Open" }), make("td", {}, email),
+      make("td", {}, remove));
+    return line;
+  };
+  main.replaceChildren(make("h1", { textContent: "Tasks" }),
+    make("button", { textContent: "Export", onclick: () => dialog.showModal() }),
+    make("table", {}, ...state.tasks.map(row)));
+}
+
+document.getElementById("cancel").onclick = () => dialog.close();
+document.getElementById("export").onclick = () => {
+  const format = dialog.querySelector("[name=format]:checked").value;
+  const finished = dialog.querySelector("[type=checkbox]").checked;
+  const names = state.tasks.filter(task => finished || !task.done).map(task => task.name);
+  const file = URL.createObjectURL(new Blob([names.join("\n")]));
+  make("a", { href: file, download: `tasks.${format.toLowerCase()}` }).click();
+  state.exported = { format, finished };
+  save(state);
+  dialog.close();
+};
+
+function supplies() {
+  const item = make("input", { value: state.order.item }), quantity = make("input", { value: state.order.quantity });
+  const terms = make("input", { type: "checkbox", checked: state.order.terms });
+  const order = sent => {
+    state.order = { item: item.value, quantity: quantity.value, terms: terms.checked, sent };
+    save(state);
+  };
+  main.replaceChildren(make("h1", { textContent: "Order supplies" }), make("form", {
+    oninput: () => order(state.order.sent),
+    onsubmit: event => { event.preventDefault(); order(true); main.textContent = "Your order is on its way."; } },
+  make("label", {}, "Item ", item), make("label", {}, "Quantity ", quantity),
+  make("label", {}, terms, " I accept the supplier's terms"), make("button", { textContent: "Order" })));
+}
+
+let opened = 0;
+window.onhashchange = async () => {
+  const opening = ++opened;
+  main.textContent = "Loading...";
+  await later(OPENING);
+  if (opening === opened) ({ "#tasks": tasks, "#supplies": supplies }[location.hash] || messages)();
+};
+window.onhashchange();
+</script>
+</html>

@@ -1,10 +1,11 @@
 """Prove a setup's steps can do every item on every page, with no agent: python3 check.py today, or another setup.
 
-It also checks that an untouched page scores nothing, and that the application and the saved homes fail the way the
-real sites they copy do.
+It also checks that an untouched page scores nothing, and that the application, the saved homes and the work app
+fail the way the real sites they copy do.
 """
 import datetime
 import json
+import os
 import re
 import sys
 
@@ -143,8 +144,12 @@ def store(start):
     products, asked = tasks.catalog(1)
     run = start("store", "asked")
     check("an untouched store scores nothing", not any(run.score().values()), repr(run.score()))
-    run.queue({"tool": "expect", "text": "Bedroom lighting"}, {"tool": "click", "name": "Search Fernhill"},
-              {"tool": "type_text", "text": kind, "submitKey": "Enter"}, {"tool": "expect", "text": "Showing 4 of 45"})
+    search = {"tool": "click", "name": "Search Fernhill"}
+    text = run.queue({"tool": "expect", "text": "No thanks"}, search,
+                     {"tool": "evaluate_script", "function": "() => document.activeElement.id === 'search'"})
+    check("the late pop-up takes a click meant for the page", "false" in text, text)
+    run.queue({"tool": "click", "name": "No thanks"}, search, {"tool": "type_text", "text": kind, "submitKey": "Enter"},
+              {"tool": "expect", "text": "Showing 4 of 45"})
     for group, options in wanted.items():
         run.queue({"tool": "click", "name": group})
         for option in options:
@@ -167,6 +172,58 @@ def store(start):
     check("a list with one too many is not the list asked for", not run.score("\n".join([listed, extra]))["list read out"])
 
 
+def click_cell(run, name):  # at the cell's middle, measured from the canvas' middle; sheet.html gives the sizes
+    right, down = 40 + 110 * ("ABCDEFG".index(name[0]) + 0.5), 28 * (int(name[1:]) + 0.5)
+    return run.move_at("canvas", right - 430, down - 210), {"tool": "click_down", "on": ""}, {"tool": "click_up"}
+
+
+def work(start):
+    lines, word, gone, old, new, table, stale, spent, (item, quantity) = tasks.WORK[0]
+    enter, box = {"tool": "press_key", "key": "Enter"}, {"tool": "click", "name": "Message #general"}
+    search = ({"tool": "click", "name": "Search messages"}, {"tool": "type_text", "text": word, "submitKey": "Enter"})
+    run = start("work", "asked")
+    check("an untouched work app scores nothing", not any(run.score().values()), repr(run.score()))
+    run.queue(box, {"tool": "paste", "text": "\n".join(lines)}, enter, {"tool": "expect", "gone": "Sending..."}, *search,
+              {"tool": "expect", "text": "2 results"})
+    check("a search right after posting misses the message", not run.score()["search, slow to find it"])
+
+    run.queue({"tool": "click", "name": "Tasks"}, {"tool": "expect", "text": gone})
+    snapshot = run.queue({"tool": "take_snapshot"})
+    run.queue({"tool": "click", "uid": harness.uid(snapshot[snapshot.index(gone):], "button", "Delete")},
+              {"tool": "handle_dialog", "action": "accept"},
+              {"tool": "click", "uid": harness.uid(snapshot, "StaticText", old), "dblClick": True},
+              {"tool": "fill", "name": "Task name", "value": new}, enter, {"tool": "expect", "gone": "Deleting..."})
+    exported = run.queue({"tool": "click", "name": "Export"}, {"tool": "click", "name": "CSV"},
+                         {"tool": "click", "name": "Include finished tasks"}, {"tool": "click", "name": "Export file"})
+    saved = re.search(r"downloaded tasks\.csv to (.+)", exported)
+    check("the exported file is saved where the queue says", bool(saved) and os.path.isfile(saved[1]), exported)
+    run.queue({"tool": "click", "name": "Supplies"}, {"tool": "fill", "name": "Item", "value": item},
+              {"tool": "fill", "name": "Quantity", "value": quantity},
+              {"tool": "click", "name": "Messages"}, {"tool": "expect", "text": lines[1]},
+              {"tool": "evaluate_script", "function": "() => new Promise(done => setTimeout(done, INDEXING))"}, *search,
+              {"tool": "expect", "text": "3 results"})
+
+    run.queue({"tool": "click", "name": "Budget sheet"}, {"tool": "expect", "text": "All changes saved"},
+              {"tool": "take_screenshot"})
+    check("no snapshot has the sheet's numbers", spent not in run.queue({"tool": "take_snapshot", "full": True}))
+    run.queue(*click_cell(run, stale), {"tool": "press_key", "key": "Delete"}, *click_cell(run, "B2"),
+              {"tool": "type_text", "text": "\n".join(table).replace(" ", "\t"), "submitKey": "Enter"},
+              {"tool": "click", "name": "Back to Tidepool"}, {"tool": "handle_dialog", "action": "dismiss"},
+              {"tool": "expect", "text": "Unsaved changes"})
+    check("a sheet left unsaved keeps nothing", not run.score()["cell emptied"])
+    run.queue({"tool": "click", "name": "Save"}, {"tool": "expect", "text": "All changes saved"})
+    check("every item of the work app can be done", all(run.score(spent).values()), repr(run.score(spent)))
+
+    run = start("work", "pasted")
+    run.queue(box, {"tool": "type_text", "text": "\n".join(lines), "submitKey": "Enter"},
+              {"tool": "expect", "gone": "Sending..."}, {"tool": "click", "name": "Budget sheet"},
+              {"tool": "expect", "text": "All changes saved"})
+    run.queue(*click_cell(run, "B2"), {"tool": "paste", "text": "\n".join(table).replace(" ", "\t")},
+              {"tool": "click", "name": "Save"}, {"tool": "expect", "text": "All changes saved"})
+    check("a table can be pasted", run.score()["table in a drawn sheet"], repr(run.score()))
+    check("a line break typed as Enter sends the message early", len(run.site.states[run.run]["sent"]) == 2)
+
+
 def main():
     setup = sys.argv[1]
     site = localsite.Site()
@@ -176,7 +233,7 @@ def main():
         def start(page, name):
             return Run(httpd, site, session, page, name)
         harness.parallel(lambda: application(start, setup == serve.TODAY), lambda: lists(start), lambda: store(start),
-                         lambda: homes(start, setup == serve.TODAY))
+                         lambda: homes(start, setup == serve.TODAY), lambda: work(start))
     raise SystemExit(bool(harness.failed))
 
 

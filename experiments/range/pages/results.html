@@ -6,6 +6,8 @@
   body { font: 15px/1.5 system-ui; margin: 20px 28px; color: #1d2430; }
   #departments { height: 90px; overflow: auto; border: 1px solid #d8dce3; padding: 6px 10px; font-size: 13px; }
   #departments a { margin-right: 14px; }
+  #offer { position: fixed; inset: 0; background: #0006; display: flex; align-items: center; justify-content: center; }
+  #offer div { background: #fff; padding: 24px; border-radius: 10px; width: 360px; }
   #search { width: 420px; font: inherit; padding: 8px; margin: 14px 0; border: 1px solid #b9c0cc; border-radius: 6px; }
   main { display: flex; gap: 32px; } aside { width: 200px; }
   aside button { width: 100%; font: inherit; padding: 8px; text-align: left; border: 1px solid #b9c0cc; background: #fff; margin-top: 8px; }
@@ -18,17 +20,14 @@
 </style>
 <div id="root">Loading...</div>
 <script src="/save.js"></script>
+<script src="/make.js"></script>
 <script>
-const DATA = __DATA__, { search, filters, loaded } = DATA.state, state = { search, filters, loaded };
-const FILLING = 800, FETCHING = 600, PAGE = 4;
+const DATA = __DATA__, { search, filters, loaded, offered } = DATA.state, state = { search, filters, loaded, offered };
+const FILLING = 800, FETCHING = 600, OFFERING = 3000, PAGE = 4;
+const KINDS = ["", "Small ", "Large ", "New ", "Used ", "Outlet "];
 const ROOMS = "Bedroom Kitchen Office Garden Hallway Bathroom Nursery Garage Dining Laundry".split(" ");
 const THINGS = ("lighting storage tables stools rugs mirrors shelves curtains tools paint hooks clocks baskets frames " +
   "textiles hardware plants bins benches cabinets").split(" ");
-const make = (tag, props = {}, ...children) => {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-};
 const opened = new Set();
 let fetching = null;
 
@@ -85,17 +84,24 @@ function submit(event) {
   fetchResults();
 }
 
+function offer() {
+  const close = make("button", { textContent: "No thanks", onclick: () => { state.offered = true; save(state); popup.remove(); } });
+  const popup = make("div", { id: "offer" }, make("div", {}, make("h2", { textContent: "Take 10% off your first order" }), close));
+  document.body.append(popup);
+}
+
 // The page a store sends is empty, and fills in later.
 setTimeout(() => {
   const left = () => `Sale ends in ${((Date.UTC(2100, 0) - Date.now()) / 1000 % 86400).toFixed(1)} seconds`;
   const clock = make("span", { textContent: left() });  // empty at first, it would push the page down under a click
   setInterval(() => { clock.textContent = left(); }, 100);
   document.getElementById("root").replaceChildren(make("h1", { textContent: "Fernhill" }), clock,
-    make("nav", { id: "departments", ariaLabel: "Departments" }, ...ROOMS.flatMap(room => THINGS.map(thing =>
-      make("a", { href: "store", textContent: `${room} ${thing}` })))),
+    make("nav", { id: "departments", ariaLabel: "Departments" }, ...KINDS.flatMap(kind => ROOMS.flatMap(room => THINGS.map(thing =>
+      make("a", { href: "store", textContent: `${kind}${room} ${thing}` }))))),
     make("input", { id: "search", type: "search", ariaLabel: "Search Fernhill", placeholder: "Search Fernhill", value: state.search, onkeydown: submit }),
     make("p", { id: "count" }), make("main", {}, make("aside"), make("section", { id: "list" })));
   if (state.search) { filterPanel(); draw(); }
+  if (!state.offered) setTimeout(offer, OFFERING);
 }, FILLING);
 </script>
 </html>
