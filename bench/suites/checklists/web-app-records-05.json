@@ -15,7 +15,7 @@
       "value": null
     },
     {
-      "text": "A request saved a changed property value on that row.",
+      "text": "A request saved a changed property value on that row, and no request changed a property of any other row.",
       "from": "done_when",
       "evidence": "requests",
       "value": null

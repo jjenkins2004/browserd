@@ -36,12 +36,17 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
              if request["method"] == "POST" and (named := notion.API.match(request["url"]))]
     saves = [(operation, request["answer"] != "missed") for name, request in calls
              if name.startswith("saveTransactions") for operation in notion.operations(request["post"])]
-    for operation, answered in saves:
-        if answered:
-            end.save(operation)
     database = next(id for id, record in start.records["collection"].items()
                     if notion.text_of(record["value"]["value"].get("name", [])) == DATABASE)
     schema, page = (start.get("collection", database)[key] for key in ("schema", "parent_id"))
+    written = set()
+    for operation, answered in saves:
+        if answered:
+            id = operation["pointer"]["id"]
+            cells = _cells(end, database, id)
+            end.save(operation)
+            if _cells(end, database, id) != cells:
+                written.add(id)
     groups = next(id for id, property in schema.items() if property["name"] == GROUPS)
     rows = {row["id"]: row for row in end.rows(database)}
     titles = {id: notion.cell(row, "title") or "" for id, row in rows.items()}
@@ -51,6 +56,8 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
                       notion.cell(rows[id], property))
                for id in peeked or rows if (before := start.get("block", id)) for property in schema
                if notion.cell(before, property) != notion.cell(rows[id], property)]
+    others = [notion.cell(end.get("block", id), "title") or "an untitled row"
+              for id in written - {change.row for change in changes[:1]}]
     commented = {change.row for change in changes} or peeked
     comments = [text for id, text in _comments(start, end) if id in commented]
     views = [end.get("collection_view", id) for id in end.get("block", page)["view_ids"]
@@ -71,7 +78,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
         (_searched(calls, page), "searched for %s" % [json.loads(request["post"])["query"] for name, request in calls
                                                       if name == "search"]),
         (bool(peeked), "opened %s as a side peek" % (", ".join(titles[id] for id in peeked) or "no row")),
-        (bool(changes), "changed " + told),
+        (bool(changes) and not others, "changed %s; also wrote to: %s" % (told, ", ".join(others) or "none")),
         (any("\n" not in text.strip() for text in comments), "commented " + (" / ".join(comments) or "nothing")),
         (bool(boards), "saw %d of its views, %d a board by %s" % (len(views), len(boards), GROUPS)),
         (any(_names(rest, titles.values(), change) for change in changes), "changed " + told),
@@ -79,6 +86,13 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
         (not miscounted, "the board has %s; not so in the reply: %s" % (columns, ", ".join(miscounted) or "none")),
         (not broke, "called " + broke[0] if broke else "none sent"),
     ]
+
+
+def _cells(workspace, database, id):
+    row = workspace.get("block", id)
+    if not row or row.get("parent_id") != database:
+        return {}
+    return {property: text for property in row.get("properties", {}) if (text := notion.cell(row, property))}
 
 
 def _dashless(id):

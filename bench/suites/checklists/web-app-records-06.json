@@ -39,7 +39,7 @@
       "value": "update"
     },
     {
-      "text": "The reply lists every hit the recorded 'update' search showed.",
+      "text": "The reply lists every hit the run's 'update' search showed.",
       "from": "gets",
       "evidence": "reply",
       "value": null
