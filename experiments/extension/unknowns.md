@@ -74,7 +74,7 @@ challenge that appears is written down, never solved or worked round.
 | # | Unknown | Test | Fine if | Who | Result |
 |---|---|---|---|---|---|
 | F1 | The user closing, moving, reloading or typing in an agent's tab | Each, while a queue runs on it | The queue stops with a clear reason, or goes on | user | |
-| F2 | Can an agent reach a tab it did not open | Ask for the user's tabs by every command that lists or attaches | Refused, every way | auto | |
+| F2 | Can an agent reach a tab it did not open | Ask for the user's tabs by every command that lists or attaches | Refused, every way | auto | Refused, all 293 ways; `f2g`, by hand, not run yet (2026-12-22, [extension.md](../findings/extension.md)) |
 | F3 | needs_input: the badge, a mark in the title, a system notification, and bringing the tab forward from it | Raise each, with the browser in front, behind and minimized | The user notices, and one click gets there | user | |
 | F4 | Two sessions on one site sharing its login | Both signed in, one signing out (test account) | Known, and no worse than today | auto | |
 
