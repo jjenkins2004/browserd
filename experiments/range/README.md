@@ -30,13 +30,13 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
   post their parts of the state to `localsite.Site` as they change (`pages/save.js`), which merges them, and the task's
   `score` reads the merged state and the agent's last message.
 - **Every page has three versions**, the same page with other details to fill in, and every setup gets the same three.
-  - **3 runs a page, each version once, is a quick look at a setup.** It is what `run.py` does, and enough to see a step
-    that agents can't do without: a problem that hits half the time gets past 3 runs 1 time in 8.
-  - **12 runs a page, each version four times, comes before a step is dropped**, since a rarer problem gets past a quick
-    look: one that hits 1 time in 4 gets past 3 runs 42% of the time, and past 12 runs 3%. `run.py` can't repeat a
-    version yet.
-  - Why three and not four: a quick look costs a quarter less, and four runs would still miss a problem that hits half
-    the time 1 time in 16. Versions only keep one odd example from deciding a result; what makes it surer is more runs.
+  - **`run.py <setup>` runs each version once**, 3 runs a page: a quick look while trying out setups, and enough to see a
+    step that agents can't do without. A problem that hits half the time gets past 3 runs 1 time in 8.
+  - **`run.py <setup> --final` runs each version three times**, 9 runs a page, and counts those already run. Use it before
+    a step is dropped, to rule out luck: an agent doesn't do the same thing every time. A problem that hits 1 time in 4
+    gets past 3 runs 42% of the time, and past 9 runs 8%.
+  - Why three and not four, of versions and of times: four costs a third more, and still misses the problem that hits half
+    the time 1 time in 16, and 3% of the time the one that hits 1 time in 4.
   - Why fixed, and not made up for each run: details made up each time could be harder for one setup than for another, and
     kept scores stay good to compare a new setup with, while the pages and browserd stay the same.
 - **What the pages cover**, against the everyday benchmark's own list: `../../bench/coverage.md` sections 2 and 3, by the

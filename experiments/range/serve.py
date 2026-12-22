@@ -26,8 +26,10 @@ from tests import harness, throwaway  # noqa: E402
 SETUPS = HERE / "setups"
 TODAY = "today"  # the setup with no folder: the checkout's own steps and instructions
 # No host resolves, not even localhost, but 127.0.0.1 and *.test, the pages' stand-ins for other sites; and a window of a
-# usual size, since headless Chrome's own is 800 by 600.
-FLAGS = ("--host-resolver-rules=MAP *.test 127.0.0.1 , MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "--window-size=1280,900")
+# usual size, since headless Chrome's own is 800 by 600. The last flag replaces launch.py's, so it repeats SmartRestart;
+# MacAppCodeSignClone has each Chrome copy itself, and one starting beside others ran from such a copy and crashed.
+FLAGS = ("--host-resolver-rules=MAP *.test 127.0.0.1 , MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "--window-size=1280,900",
+         "--disable-features=SmartRestart,MacAppCodeSignClone")
 
 
 def _apply(setup, allowed):

@@ -20,6 +20,10 @@ MIDDLE = """() => {
   const box = document.querySelector(%s).getBoundingClientRect();
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }"""
+# Ends once the page's last save.js request has; the store's first page and Hallmoor's load no save.js.
+SAVED = """async () => {
+  while (typeof sending !== "undefined" && sending) await new Promise(done => setTimeout(done, 50));
+}"""
 
 
 class Run:
@@ -48,6 +52,7 @@ class Run:
         return {"tool": "move_at", "x": at["x"] + right, "y": at["y"] + down}
 
     def score(self, answer=""):
+        self.queue({"tool": "evaluate_script", "function": SAVED})
         return self.task.score(self.site.states[self.run], answer)
 
 
@@ -192,7 +197,7 @@ def work(start):
     run.queue({"tool": "click", "uid": harness.uid(snapshot[snapshot.index(gone):], "button", "Delete")},
               {"tool": "handle_dialog", "action": "accept"},
               {"tool": "click", "uid": harness.uid(snapshot, "StaticText", old), "dblClick": True},
-              {"tool": "fill", "name": "Task name", "value": new}, enter, {"tool": "expect", "gone": "Deleting..."})
+              {"tool": "fill", "name": "Task name", "value": new}, enter)
     exported = run.queue({"tool": "click", "name": "Export"}, {"tool": "click", "name": "CSV"},
                          {"tool": "click", "name": "Include finished tasks"}, {"tool": "click", "name": "Export file"})
     saved = re.search(r"downloaded tasks\.csv to (.+)", exported)

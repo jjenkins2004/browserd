@@ -1,22 +1,27 @@
-"""Run one agent on each version of each page on a setup, then print a table of every setup run so far:
-python3 run.py today, or another setup. A run whose score is kept is skipped, not run again."""
+"""Run agents on a setup, one on each version of each page, then print a table of every setup run so far:
+python3 run.py today, or another setup. With --final, three on each version.
+A run whose score is kept is skipped, not run again."""
+import argparse
 import concurrent.futures
 import json
 import os
+import re
 import subprocess
-import sys
+import time
 from pathlib import Path
 
 import localsite
 import serve  # before browser: it puts the checkout on the import path
 import tasks
+from browser.chrome import cdp
 from browser.protocol import mcp
 
 DATA = Path(os.environ.get("BROWSERD_BENCH_DATA", serve.HERE.parents[2] / "browserd-bench")).expanduser().resolve() / "range"
 MODEL = "claude-sonnet-5-5"
 SYSTEM = ("You are an agent for browser automation, doing a task for a person who asked for it. "
           "Your browser is browserd; its profile is Check.")
-AT_ONCE = 2
+AT_ONCE = 6  # each takes about 2 GB: an agent, a browserd and a Chrome
+FREE = 15  # percent of memory; under it a run waits to start, since other work shares this Mac
 MAX_TURNS = 60
 # The same as _env in ../../bench/run.py, which says why.
 ENV = dict({key: value for key, value in os.environ.items() if not key.startswith(("CLAUDE", "MCP_CONNECTION"))},
@@ -40,18 +45,36 @@ def agent_result(prompt, endpoint, transcript):
     return next((event for event in events if event["type"] == "result"), None)
 
 
-def attempt(folder, site, endpoint, page, version):
-    run = "%s-%d" % (page, version)
+def wait_for_memory():
+    while int(re.findall(r"(\d+)%", subprocess.check_output(["memory_pressure", "-Q"], text=True))[0]) < FREE:
+        time.sleep(10)
+
+
+def attempt(setup, page, number):
+    folder, run = DATA / setup, "%s-%d" % (page, number)
     scored = folder / ("%s.json" % run)
     if scored.exists():
         return "%s: already done" % run
-    task = tasks.PAGES[page](version)
-    result = agent_result(task.prompt.format(url=site.add(run, page, task)), endpoint, folder / ("%s.jsonl" % run))
+    wait_for_memory()
+    site, task = localsite.Site(), tasks.PAGES[page](tasks.VERSIONS[(number - 1) % len(tasks.VERSIONS)])
+    prompt = task.prompt.format(url=site.add(run, page, task))
+    result = None
+    try:
+        with serve.browserd(setup) as httpd:
+            endpoint = "http://127.0.0.1:%d%s" % (httpd.server_address[1], mcp.PATH)
+            result = agent_result(prompt, endpoint, folder / ("%s.jsonl" % run))
+    except cdp.CdpError as exc:  # its Chrome did not start, or did not quit once the agent was done
+        print("%s: %s" % (run, exc), flush=True)
     if result is None or (result["is_error"] and result["subtype"] != "error_max_turns"):
         return "%s: not scored (%s); runs again next time" % (run, (result or {}).get("result", "cut off"))
     items = task.score(site.states[run], result.get("result", ""))
     scored.write_text(json.dumps({"page": page, "items": items, "turns": result["num_turns"]}, indent=1))
     return "%s: %d of %d in %d turns" % (run, sum(items.values()), len(items), result["num_turns"])
+
+
+def in_its_own_process(job):
+    with concurrent.futures.ProcessPoolExecutor(1) as process:
+        return process.submit(attempt, *job).result()
 
 
 def cells(runs):
@@ -74,14 +97,16 @@ def table():
 
 
 def main():
-    setup = sys.argv[1]
-    folder = DATA / setup
-    site = localsite.Site()
-    with serve.browserd(setup) as httpd, concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
-        folder.mkdir(parents=True, exist_ok=True)
-        endpoint = "http://127.0.0.1:%d%s" % (httpd.server_address[1], mcp.PATH)
-        jobs = [(page, version) for version in tasks.VERSIONS for page in tasks.PAGES]
-        for line in pool.map(lambda job: attempt(folder, site, endpoint, *job), jobs):
+    parser = argparse.ArgumentParser(description=__doc__)
+    setups = sorted(steps.parent.name for steps in serve.SETUPS.glob("*/steps.md"))
+    parser.add_argument("setup", choices=[serve.TODAY, *setups])
+    parser.add_argument("--final", action="store_true", help="three runs on each version, to rule out luck")
+    args = parser.parse_args()
+    (DATA / args.setup).mkdir(parents=True, exist_ok=True)
+    numbers = range(1, len(tasks.VERSIONS) * (3 if args.final else 1) + 1)
+    jobs = [(args.setup, page, number) for number in numbers for page in tasks.PAGES]
+    with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
+        for line in pool.map(in_its_own_process, jobs):
             print(line, flush=True)
     print(table())
 
