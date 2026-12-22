@@ -19,6 +19,8 @@ const listeners = new ChromeListeners();
 const registry = new TabRegistry(listeners);
 const sessions = new Set<ClientSession>();
 let control: WebSocket | undefined;
+let retries = 0;
+let retry: ReturnType<typeof setTimeout> | undefined;
 
 // Each profile is its own browser to the relay, by a random id it keeps.
 async function identity(): Promise<{ id: string }> {
@@ -66,11 +68,19 @@ const answers: { [name: string]: (request: any) => Promise<unknown> } = {
 };
 
 function connect(): void {
+  clearTimeout(retry); // or an alarm during the retries starts a second chain of them
   if (control)
     return;
   const socket = control = new WebSocket(`${ADDRESS}/control?token=${TOKEN}`);
-  socket.onopen = async () => socket.send(JSON.stringify({ hello: await identity() }));
-  socket.onclose = () => control = undefined;
+  socket.onopen = async () => {
+    retries = 25;
+    socket.send(JSON.stringify({ hello: await identity() }));
+  };
+  socket.onclose = () => {
+    control = undefined;
+    if (retries-- > 0)
+      retry = setTimeout(connect, 1000); // a relay that restarts is found at once; one that stays away is left to the alarm
+  };
   socket.onmessage = async event => {
     const request = JSON.parse(event.data);
     try {
@@ -83,5 +93,7 @@ function connect(): void {
 
 // Chrome stops an idle service worker and wakes it for an alarm, so this also finds a relay that started later.
 chrome.alarms.onAlarm.addListener(connect);
+// Chrome starts the worker with the browser only if something listens for this.
+chrome.runtime.onStartup.addListener(connect);
 void chrome.alarms.create('connect', { periodInMinutes: 0.5 });
 connect();

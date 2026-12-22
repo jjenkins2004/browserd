@@ -4,6 +4,7 @@
 //   /session/<n>    a session's CDP, opened by the extension when asked
 //   /cdp/<browser>  a client's end of a new session, for Playwright's connectOverCDP; the two are piped together
 //   /ask/<browser>  one request to the extension (POST its JSON), answered with the extension's answer
+//   /quiet/<browser>  holds back that profile's ping for ?ms=, or until it reconnects, for the test that needs none (e1b)
 //   /browsers       the profiles connected now
 //
 // Every address needs the token. The extension's sockets must also carry its Origin and everything else none, so no
@@ -23,7 +24,7 @@ const ID = createHash('sha256').update(Buffer.from(key, 'base64')).digest('hex')
     .replace(/./g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
 const PING_EVERY = 20_000; // Chrome stops a service worker idle for 30 s
 
-type Browser = { id: string, since: string, ask(request: object): Promise<any> };
+type Browser = { id: string, since: string, quietUntil?: number, ask(request: object): Promise<any> };
 const browsers = new Map<string, Browser>();
 const waiting = new Map<string, WebSocket>(); // clients whose session the extension has not opened yet, by its path
 let sessions = 0;
@@ -36,7 +37,10 @@ function control(socket: WebSocket): void {
     answers.set(++asked, { resolve, reject });
     socket.send(JSON.stringify({ ...request, id: asked }));
   });
-  const ping = setInterval(() => ask({ do: 'ping' }).catch(() => {}), PING_EVERY);
+  const ping = setInterval(() => {
+    if (Date.now() > (browser?.quietUntil ?? 0))
+      ask({ do: 'ping' }).catch(() => {});
+  }, PING_EVERY);
   socket.on('message', data => {
     const message = JSON.parse(data.toString());
     if (message.hello) {
@@ -90,7 +94,7 @@ const allowed = (request: http.IncomingMessage, origin?: string) =>
   request.headers.origin === origin && request.headers.host === host && address(request).searchParams.get('token') === TOKEN;
 
 const server = http.createServer(async (request, response) => {
-  const { pathname } = address(request);
+  const { pathname, searchParams } = address(request);
   const [, what, id] = pathname.split('/');
   const answer = (status: number, body: object) => response.writeHead(status).end(JSON.stringify(body));
   if (!allowed(request))
@@ -98,6 +102,10 @@ const server = http.createServer(async (request, response) => {
   if (what === 'browsers')
     return answer(200, [...browsers.values()].map(({ id, since }) => ({ id, since })));
   const browser = browsers.get(id);
+  if (what === 'quiet' && browser) {
+    browser.quietUntil = Date.now() + Number(searchParams.get('ms'));
+    return answer(200, {});
+  }
   if (what !== 'ask' || !browser)
     return answer(404, { error: `no ${pathname}` });
   const asked = request.toArray().then(chunks => browser.ask(JSON.parse(Buffer.concat(chunks).toString())));
@@ -114,6 +122,7 @@ server.on('upgrade', (request, socket, head) => {
   if (!known || !allowed(request, origin))
     return socket.end('HTTP/1.1 403 Forbidden\r\n\r\n');
   sockets.handleUpgrade(request, socket, head, end => {
+    end.on('error', () => {}); // or one message over maxPayload ends the relay, and every session with it
     if (what === 'control')
       control(end);
     else if (what === 'session')
