@@ -24,11 +24,13 @@ def _results(run, listed):
     models = listed["models"]
     names = [_name(model) for model in models]
     said = checks.sections(run.reply, names)
-    # A reply may give the filtered list first, so the five may start at any line but one of a list's entry: a line that
-    # is blank or indented, or starts with a number, "Downloads" or a model's name.
-    entry = r"\s|[\W_]*(?:\d|downloads\b|(?:[\w.-]+/)?(?:%s))" % "|".join(map(re.escape, names))
-    in_order = any(list(checks.sections(run.reply[line.start():], names))[:5] == names[:5]
-                   for line in re.finditer("^(?!%s)" % entry, run.reply, re.M | re.I))
+    # A reply may give the filtered list first, so the five may also start after any word its lists are told apart by,
+    # but not one that comments on an entry: one with a model's name before it in its line, sentence or clause.
+    heading = r"\btop\b|filter|trending|overall|(?<![\w-])10\s?(?:B|billion)\b"
+    words = list(re.finditer(heading, run.reply, re.I))
+    parts = [run.reply[word.end():after.start() if after else None] for word, after in zip(words, [*words[1:], None])
+             if not checks.sections(re.split(r"[.;]\s|\n|\band\b", run.reply[:word.start()])[-1], names)]
+    in_order = any(list(checks.sections(part, names))[:5] == names[:5] for part in [run.reply, *parts])
     wrong = [_name(model) for model in models[:5] if not checks.gives(said.get(_name(model), ""), model["downloads"])]
     filters = [(_limit(request["url"]), request["answer"]) for request in run.requests
                if re.search(SITE + r"/models(-json)?\?.*num_parameters=", request["url"])]
