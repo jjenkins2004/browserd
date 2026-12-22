@@ -14,6 +14,8 @@ SCRIPTS = {"/save.js": HERE / "pages/save.js",
            "/make.js": HERE / "pages/make.js",
            "/react.js": HERE / "node_modules/react/umd/react.production.min.js",
            "/react-dom.js": HERE / "node_modules/react-dom/umd/react-dom.production.min.js"}
+# Ends every page: a script that has run goes, or an agent reads the answers in it and skips the controls.
+FORGET = "<script>for (const script of document.querySelectorAll('script')) script.remove();</script>"
 
 
 class Site:
@@ -42,7 +44,8 @@ class Site:
                 file = HERE / "pages" / ("%s.html" % (name.partition("/")[0] or page))
                 if not file.exists():
                     return self._answer(status=404)
-                self._answer(file.read_text().replace("__DATA__", json.dumps(dict(data, state=site.states[run]))).encode())
+                text = file.read_text().replace("__DATA__", json.dumps(dict(data, state=site.states[run])))
+                self._answer((text + FORGET).encode())
 
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))

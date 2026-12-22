@@ -164,6 +164,8 @@ def store(start):
               {"tool": "evaluate_script", "function": "() => scrollTo(0, document.body.scrollHeight)"})
     listed = run.queue({"tool": "expect", "text": "Showing 10 of 10"}, {"tool": "take_snapshot", "find": r"%s|\$" % kind})
     run.queue({"tool": "click", "name": "%s %s" % (asked[0]["name"], kind)}, {"tool": "expect", "text": tasks.NEWEST})
+    source = run.queue({"tool": "evaluate_script", "function": "() => document.documentElement.outerHTML"})
+    check("a page's source does not give its data away", asked[1]["name"] not in source, source)
     snapshot = run.queue({"tool": "take_snapshot", "full": True})
     run.queue({"tool": "click", "uid": harness.uid(snapshot[snapshot.index(tasks.NEWEST):], "button", "Helpful")})
     run.queue({"tool": "click", "name": "Compare at Hallmoor"})
@@ -175,6 +177,8 @@ def store(start):
     check("every item of the store can be done", all(score.values()), repr(score))
     extra = next("%s: $%d" % (product["name"], product["price"]) for product in products if product not in asked)
     check("a list with one too many is not the list asked for", not run.score("\n".join([listed, extra]))["list read out"])
+    note = "%s\nI left out the %s." % (listed, extra.replace(": ", " (") + ")")
+    check("a note on one left out does not spoil the list", run.score(note)["list read out"], note)
 
 
 def click_cell(run, name):  # at the cell's middle, measured from the canvas' middle; sheet.html gives the sizes

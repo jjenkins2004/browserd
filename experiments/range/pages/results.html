@@ -22,7 +22,7 @@
 <script src="/save.js"></script>
 <script src="/make.js"></script>
 <script>
-const DATA = __DATA__, { search, filters, loaded, offered } = DATA.state, state = { search, filters, loaded, offered };
+const DATA = __DATA__, { helpful, ...state } = DATA.state;  // helpful is the reviews' to send
 const FILLING = 800, FETCHING = 600, OFFERING = 3000, PAGE = 4;
 const KINDS = ["", "Small ", "Large ", "New ", "Used ", "Outlet "];
 const ROOMS = "Bedroom Kitchen Office Garden Hallway Bathroom Nursery Garage Dining Laundry".split(" ");
@@ -36,6 +36,7 @@ const found = () => DATA.products.filter(product =>
 
 function choose(group, option, on) {
   state.filters[group] = DATA.groups[group].filter(one => one === option ? on : state.filters[group].includes(one));
+  if (on) state.ticked.push(option);
   state.loaded = PAGE;
   filterPanel();
   fetchResults();
@@ -54,8 +55,9 @@ function filterPanel() {
 }
 
 function draw() {
-  save(state);
   const all = found(), shown = all.slice(0, state.loaded);
+  if (state.loaded > PAGE && shown.length === all.length) state.scrolled = true;
+  save(state);
   document.getElementById("count").textContent = `Showing ${shown.length} of ${all.length}`;
   document.getElementById("list").replaceChildren(...shown.map(({ name, price, note }) => make("article", {},
     make("h2", {}, make("a", { href: `item/${name}`, textContent: `${name} ${DATA.kind}` })),

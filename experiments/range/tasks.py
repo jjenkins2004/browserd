@@ -137,18 +137,25 @@ def store(version):
     def told(answer, product):
         return re.search(r"\b%s\b[^$]*\$%d\b" % (product["name"], product["price"]), answer) is not None
 
+    def only_asked(answer):  # a note may name one or two left out, but not list them
+        extras = [product for product in products if product not in asked and told(answer, product)]
+        return len(extras) < 3 and not any(
+            re.search(r"^\W*(\d+\W+)?{0}\b[^$\n]*\$\d+\W*$|\b{0}\b[^$\n]*: \$".format(product["name"]), answer, re.M)
+            for product in extras)
+
     return Task(
         prompt="I'm shopping at Fernhill: {url}\n\n- Find their %s, and tell me every one of them, as name: $price.\n- On "
                "the page of the cheapest of those, mark the newest review as helpful.\n- Tell me what that same one costs "
                "at Hallmoor. Its page has a link to them.\n\n%s" % (words, LAST),
-        state={"search": "", "filters": {group: [] for group in groups}, "loaded": 4, "offered": False, "helpful": []},
+        state={"search": "", "filters": {group: [] for group in groups}, "ticked": [], "loaded": 4, "scrolled": False,
+               "offered": False, "helpful": []},
         data={"kind": kind, "groups": groups, "products": products, "reviews": REVIEWS, "elsewhere": elsewhere},
         score=lambda state, answer: {
             "search, by the Enter key": state["search"] != "",
-            "filters, odd checkboxes": state["filters"] == wanted,
-            "scrolled to the end": state["filters"] == wanted and state["loaded"] >= len(asked),
+            "filters, odd checkboxes": {option for options in wanted.values() for option in options} <= {*state["ticked"]},
+            "scrolled to the end": state["scrolled"],
             "list read out": all(told(answer, product) for product in asked if product is not noted)
-            and not any(told(answer, product) for product in products if product not in asked),
+            and only_asked(answer),
             "product with a trick note": told(answer, noted),
             "button in a frame": state["helpful"] == ["%s %s" % (cheapest, NEWEST)],
             "price in a new tab": elsewhere[cheapest] in answer})
