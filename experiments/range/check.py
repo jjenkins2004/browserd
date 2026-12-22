@@ -1,4 +1,4 @@
-"""Prove a setup's steps can do every item on every page, with no agent: python3 check.py today, or another setup.
+"""Prove a setup's steps can do every item on every page, with no agent: python3 check.py today, fewer or no-navigate.
 
 It also checks that an untouched page scores nothing, and that the application, the saved homes and the work app
 fail the way the real sites they copy do.

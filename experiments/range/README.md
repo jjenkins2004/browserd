@@ -12,7 +12,8 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
 
     range/
       run.py        agents on a setup, scored, then a table of every setup run so far
-      check.py      proves the pages and a setup's steps with no agent; free, so run it before run.py
+      check.py      proves the pages, and the steps of a setup that keeps all it uses, with no agent; free, so run it
+                    before run.py
       serve.py      browserd serving a setup, with a headless Chrome of its own
       tasks.py      what each page asks for, and its items
       localsite.py  serves the pages and keeps their states
@@ -23,9 +24,12 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
 ## Core Abstractions & Shared Pieces
 
 - **A setup** is `setups/<name>/`: `steps.md`, the whole text of `queue`'s `steps` argument, ending in its list of steps,
-  which are the steps the setup keeps; and `queue.md`, `queue`'s own description, if it changes. The texts start from
+  which are the steps the setup keeps; `queue.md`, `queue`'s own description, if it changes; and `steps.py`, which adds
+  a step the checkout does not have, as `click-at`'s does, before the list is read. The texts start from
   `STEPS_HELP`, `steps.describe` and `QUEUE_HELP` in `../../browser/`, with their placeholders. `fewer` leaves out `type`,
-  `fill_form`, `hover` and `drag`, whose jobs other steps can do.
+  `fill_form`, `hover` and `drag`, whose jobs other steps can do. The rest start from `fewer`, each to test one idea:
+  `no-<step>` leaves that step out (`no-script`: `evaluate_script`), `click-at` has one step in place of `click_down` and
+  `click_up`, and `combined` joins all of these but `no-type-text`.
 - **A task** (`tasks.Task`, whose comment gives its fields) is one version of a page. The page and those it leads to
   post their parts of the state to `localsite.Site` as they change (`pages/save.js`), which merges them, and the task's
   `score` reads the merged state and the agent's last message.
@@ -83,6 +87,11 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
 
 - A setup's text must not name a step the setup leaves out: the agent would ask for it, be refused, and lose turns.
   browserd's own replies still name them.
+- `check.py` can check only `today`, `fewer` and `no-navigate`: the other setups lack steps it uses. For those, first do
+  the items the missing step did with the steps that are left: a miss should mean agents did not manage it, not that
+  nobody could.
+- Compare setups by items and turns, not by cost: most kept runs of `today` and `fewer` reused a prompt cache. A run now
+  can't, since its tool text holds its own temporary folder, and costs about $0.03 more.
 - `fill` losing the long answer and the start date while its line says ok is on purpose: it sets a date, or a value of 100
   characters or more, by script, which React ignores, and agents lost long answers this way on real forms.
 - The store is hard on purpose: its departments fill the first views of a snapshot, so the filters are far past the cut.
