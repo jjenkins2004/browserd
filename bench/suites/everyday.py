@@ -147,6 +147,10 @@ def during(task, arm, token):
 
 
 def score(task, answer, token):
-    """tools/judge.py's verdict on the run; report.py stops at a run it has not judged."""
-    verdict = json.loads((RECORDS / ("%s.json" % token)).read_text(encoding="utf-8"))
-    return {"passed": verdict["passed"], "why": verdict["why"]}
+    """tools/judge.py's verdict on the run. passed is None when the run is not graded yet; share is None when its
+    verdict is from before the checklists, which holds none."""
+    path = RECORDS / ("%s.json" % token)
+    if not path.exists():
+        return {"passed": None, "why": "not graded"}
+    verdict = json.loads(path.read_text(encoding="utf-8"))
+    return {"passed": verdict["passed"], "share": verdict.get("share"), "why": verdict["why"]}
