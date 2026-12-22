@@ -35,12 +35,12 @@ shows what it showed. Service workers are bypassed, so no request is answered fr
 Fetch's sight.
 
 A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL and body
-once VOLATILE parameters are blanked and a YouTube API call's body is cut to what it asks for; failing that, with the
-same path on a host whose first label differs at most in its digits, but only for a STATIC file, or where every answer
-recorded at that path was bare: no redirect, and empty or under ACK bytes to a request that is no GET. Those are
-telemetry's acknowledgements (analytics, error and timing reports, which send a new payload each load). Page data
-(documents, API calls) never matches by path alone, so a search the recording never made fails instead of showing
-another search's results. Ad auctions and the ads after them, new on every load, mostly fail.
+once VOLATILE parameters and TIMER fields are blanked and a YouTube API call's body is cut to what it asks for; failing
+that, with the same path on a host whose first label differs at most in its digits, but only for a STATIC file, or
+where every answer recorded at that path was bare: no redirect, and empty or under ACK bytes to a request that is no
+GET. Those are telemetry's acknowledgements (analytics, error and timing reports, which send a new payload each load).
+Page data (documents, API calls) never matches by path alone, so a search the recording never made fails instead of
+showing another search's results. Ad auctions and the ads after them, new on every load, mostly fail.
 
 The folder holds entries.jsonl (one line per response, in the order they came), bodies/<sha1> and clock.json.
 Recordings of real sites hold their content and stay in the data folder, never the repo.
@@ -74,6 +74,8 @@ LIVE = re.compile(r"^(docs|mail|calendar|drive|accounts)\.google\.com$|^outlook\
 DROPPED = {"content-encoding", "content-length", "transfer-encoding"}
 # Query parameters whose values change on every load (cache busters).
 VOLATILE = re.compile(r"^(_|t|ts|cb|rnd|rand|random|nonce|cachebust|cache_bust|timestamp)$", re.I)
+# JSON fields that count how long the user took (timeTaken in Khan Academy's answer check), and their number.
+TIMER = re.compile(r'("(?:time_?taken|elapsed\w*)"\s*:\s*)[\d.]+', re.I)
 # Resource types that hold no page data, so a recorded file at the same path answers for one under another query.
 STATIC = {"Script", "Stylesheet", "Image", "Font", "Media"}
 PIECE = 16384  # bytes of a streamed document sent at a time
@@ -291,8 +293,9 @@ def _loose(url):
 
 
 def _loose_post(url, post):
-    """A YouTube API call's post without what is new on every load: its context (client ids, times) and its proof that
-    the browser is real, which is all an att/ call sends. Any other post as it is."""
+    """post without what is new on every load: the numbers of its TIMER fields, and a YouTube API call's context (client
+    ids, times) and proof that the browser is real, which is all an att/ call sends."""
+    post = post and TIMER.sub(r"\g<1>0", post)
     if "/youtubei/" not in url or not post or not post.startswith("{"):
         return post
     if "/att/" in url:
