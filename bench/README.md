@@ -99,7 +99,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                                                 account after it, <token>.account.json
       recordings/everyday-v2/<task>/            a task's recording: replay.py's files, landed.txt (what record.py
                                                 added to it) and, for some tasks, texts/ (pagetexts.py)
-      recordings/landing/<token>/               what a run or route recorded, until record.py has checked it
+      recordings/landing/<token>/               what a run or a page of a route recorded, until record.py has checked it
       wait/2026-12-14-use-run/                  logs/ and notes.md of the 2026-12-14 flow run, which tasks/tag.py reads
       bench/2026-12-17-trials/                  logs/ and outputs/ of the trial runs tasks/tag.py reads
 

@@ -36,7 +36,7 @@ Done: every item can be decided from the reply, the transcript, the logged reque
 ## 2. Record it
 
 - `python bench/record.py --tasks <task>`, in a terminal, with the Testbed profile served by `nextserver.py` on 9250 and
-  no one else using its Chrome. It makes three passes, records the routes, checks each run and route as it lands, and
+  no one else using its Chrome. It makes three passes, records the routes, checks each as it lands, and
   lists the recording. Its docstring says the rest: read it. Quit that Chrome first: the command then
   starts it with no other tab and with pages of 1200x836, the size replays run at, which some requests carry (Google
   Maps'). It refuses to record at another size or while a site is open in a tab.
@@ -51,7 +51,8 @@ Done: every item can be decided from the reply, the transcript, the logged reque
     channel list, Notion's rows): clear its databases and caches, which leaves its sign-in.
   - What a run leaves on its site (a cart, a message): a visit undoes it where a script may, a person where it is
     removed for good.
-- After changing a route, run the command again the same day: it records only what is missing.
+- After changing a route, run the command again the same day: it records only what is missing. Do the same when a bot
+  check ended one, but give the site some hours first.
 
 Done: three passes and every likely route, all of one day. A recording has one clock, so once that day is over
 `record.py` adds nothing to it: `--again` sets it aside with its runs and records the task from the start.

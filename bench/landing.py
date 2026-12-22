@@ -1,7 +1,7 @@
 """Where a run's or a route's recording is kept until it is checked, so that nothing cut off or bad ever reaches the
 task's recording (manifest.RECORDINGS), which replays answer from.
 
-    folder = start(task_id, token)          what the run or route named token records goes here
+    folder = start(task_id, token)          what the run or route's page named token records goes here
     walls(folder, hosts)                    the bot checks, sign-in pages and refused pages in it
     add(task_id, token)                     checked: into the task's recording, after what that holds
     landed(task_id)                         the tokens of all that was added to it
@@ -48,7 +48,8 @@ def start(task_id, token):
 
 def walls(folder, hosts):
     found = []
-    for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines():
+    # Up to the last line's end: a recording under way may have written only part of the next one.
+    for line in (folder / "entries.jsonl").read_text(encoding="utf-8").split("\n")[:-1]:
         entry = json.loads(line)
         url = urllib.parse.urlsplit(entry["url"])
         if entry["type"] not in ("Document", "XHR", "Fetch") or UNSEEN.search(url.path) or not any(

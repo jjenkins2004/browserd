@@ -6,24 +6,30 @@
 Each pass has an agent do each task once on the live sites, one at a time (run.py's `record` arm, through chain.py): a
 task is recorded a few times, as a replay times each answer by the median over its recordings. The routes no agent run
 is sure to take are visited and recorded too (suites/needs/, which holds all a task takes besides its runs), most after
-the passes. Each run and route is checked before it joins the task's recording, and a bad one is set aside in
-results/_invalid/ with the reason (landing.py). Then the texts of pages some check scripts read are saved into the
-recordings (pagetexts.py), and last the recordings' rows in the list counted runs are held to (manifest.py) are written,
-for a commit.
+the passes. Each run and each page of a route (a URL it opens, with the route's steps run on it) is checked before it
+joins the task's recording, and a bad one is set aside in results/_invalid/ with the reason (landing.py). A route ends
+at the first bot check, wait page, sign-in page or refusal it meets: the pages before it are kept, and no other route
+opens that site until the next start. Then the texts of pages some check scripts read are saved into the recordings
+(pagetexts.py), and last the recordings' rows in the list counted runs are held to (manifest.py) are written, for a
+commit.
 
 Run it in a terminal, with the Testbed profile served by nextserver.py on 9250 and no one else using its Chrome. Before
 each pass it waits there for a person to undo in the test accounts what a script may not; with no terminal, the tasks
 that need one are left out. Stopped at any point and started again, it does what is missing: a task's runs up to
---passes, those set aside, and the routes not in its recording, one whose pages or steps changed included. It fails
-when something is still missing at the end, and says what.
+--passes, those set aside, and each page of a route not in its recording, one whose URL or steps changed included. It
+fails when something is still missing at the end, and says what.
 
 A task's recording is of one day, since its pages take the day of its first run for today: once that day is over,
 nothing more is added to it, and --again sets it aside with its runs, to record the tasks named from the start.
 """
 import argparse
+import contextlib
 import datetime
 import json
+import signal
+import threading
 import time
+import urllib.parse
 
 import run  # first, as it puts the repo on the import path, for replay.py
 import browserd_call
@@ -41,6 +47,7 @@ CHAIN, SUITE, ARM = "v2rec", "everyday", "record"
 EXP = "%s-%s" % (CHAIN, SUITE)  # the experiment chain.py runs them as
 LOG = paths.RESULTS / (EXP + ".log")
 MODEL = measure.MODEL  # the counted runs' model, so that the ways recorded are the ones it takes
+stop = threading.Event()  # set by a signal while routes are recorded
 SETTLE = 3  # seconds a visited page gets, once open and after each step, to fetch what it loads late
 
 
@@ -64,9 +71,18 @@ def closed(task_id):
     return None
 
 
-def visit(entry, label):
-    """Open each page of a needs visit and run its steps there, in a browserd session of its own; why that failed, or
-    None."""
+def walls(task, token):
+    # An app may run on a host its site only leads to, as Notion's does.
+    hosts = everyday.hosts(task) + needs.load(task["id"])["clear_app_data"]
+    return landing.walls(landing.LANDINGS / token, hosts)
+
+
+def end_if_stopped():
+    if stop.is_set():
+        raise SystemExit("stopped by a signal")
+
+
+def visit(entry, label, reasons_to_stop=lambda: []):
     arm = run.ARMS[ARM]
     endpoint = arm["url"]
     try:
@@ -74,12 +90,18 @@ def visit(entry, label):
         try:
             testbed.start(endpoint, session, arm["profile"])  # at the right page size, if it is not running
             for url in entry["open"]:
+                end_if_stopped()
+                if reasons := reasons_to_stop():
+                    return "; ".join(reasons)
                 text, failed = browserd_call.call(endpoint, "tab_open", {"session": session, "url": url})
                 if failed:
                     return "%s did not open: %s" % (url, text[:300])
                 tab = text.split()[0]
                 time.sleep(SETTLE)
                 for step in entry["steps"]:  # each a queue of its own, as one of over 50s answers before it is done
+                    end_if_stopped()
+                    if reasons := reasons_to_stop():
+                        return "; ".join(reasons)
                     text, failed = browserd_call.call(endpoint, "queue", {"session": session, "tab": tab,
                                                                           "steps": [step]})
                     if failed:
@@ -100,9 +122,7 @@ def land(task, token, name, why, *files):
     tally = everyday.RECORDS / (token + ".replay.json")
     if why is None:
         hanging = json.loads(tally.read_text(encoding="utf-8"))["errors"]
-        # An app may run on a host its site only leads to, as Notion's does.
-        hosts = everyday.hosts(task) + needs.load(task["id"])["clear_app_data"]
-        why = "; ".join(landing.walls(folder, hosts) + hanging) or None
+        why = "; ".join(walls(task, token) + hanging) or None
     if why is None:
         landing.add(task["id"], token)
         return None
@@ -178,36 +198,71 @@ def agent_pass(tasks, passes):
     return wrong
 
 
-def record_route(task, route):
-    # Named by what it does, so that a route is recorded again once that is changed, and not when its why is reworded.
-    token = run.token(EXP, "route", task["id"] + json.dumps({**route, "why": ""}, sort_keys=True), 1)
-    if token in landing.landed(task["id"]):
+def pages(task_id, route):
+    found = {}
+    for n, url in enumerate(route["open"], 1):
+        page = {**route, "why": "", "open": [url]}
+        # Named by what it does, to be recorded again once that is changed, and not when its why is reworded.
+        does = task_id + json.dumps(page, sort_keys=True)
+        found[run.token(EXP, "route", does, route["open"][:n].count(url))] = page
+    return found
+
+
+def opened_hosts(visits):
+    return {urllib.parse.urlsplit(url).hostname for entry in visits for url in entry["open"]}
+
+
+def record_route(task, route, checked):
+    asked, landed = pages(task["id"], route), landing.landed(task["id"])
+    due = {token: page for token, page in asked.items() if token not in landed}
+    if not due:
         return None
-    begun = (manifest.RECORDINGS / task["id"]).exists()
-    if route.get("first") and begun:
-        return "the route it has to begin with is not in it; --again sets the recording aside"
-    if not begun and not route.get("first"):
+    if route.get("first") and set(landed) - asked.keys():
+        return "the route it has to begin with is not all in it; --again sets the recording aside"
+    if not route.get("first") and not (manifest.RECORDINGS / task["id"]).exists():
         return "not recorded, as the task has no agent run yet"
-    if why := make_ready(task):
-        return why
+    if met := opened_hosts([route, *needs.load(task["id"])["before"]]) & checked:
+        return "%s left for the next start, as a route met a bot check on %s" % (route["open"][0], ", ".join(met))
     arm = run.ARMS[ARM]
-    problem = run.prepare(everyday, task, arm, token)
-    if problem is None:
+    if why := make_ready(task) or run.prepare(everyday, task, arm, next(iter(due))):
+        return why
+    for token, page in due.items():
         with everyday.during(task, arm, token):
-            problem = visit(route, "route of " + task["id"])
-    problem = land(task, token, "%s-%s-route" % (EXP, task["id"]), problem)
-    print("%s, the route from %s: %s" % (task["id"], route["open"][0], problem or "recorded"), flush=True)
-    return problem
+            problem = visit(page, "route of " + task["id"], lambda: walls(task, token))
+        if walls(task, token):
+            checked |= opened_hosts([route])
+        problem = land(task, token, "%s-%s-route" % (EXP, task["id"]), problem)
+        print("%s, the route's page %s: %s" % (task["id"], page["open"][0], problem or "recorded"), flush=True)
+        if problem:
+            return problem
+    return None
 
 
-def record_routes(tasks, first):
+@contextlib.contextmanager
+def stoppable():
+    # Noted, to stop before the next page or step: raising at once could leave Chrome's settings as recording has them.
+    # SIGINT too, as a command that a shell started in the background ignores it.
+    before = {sig: signal.signal(sig, lambda *_: stop.set()) for sig in (signal.SIGINT, signal.SIGTERM)}
+    try:
+        yield
+    finally:
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
+    end_if_stopped()
+
+
+@stoppable()
+def record_routes(tasks, first, checked):
     """Record the routes of tasks that come first in a recording, or the others: {task id: what went wrong}."""
     wrong = {}
     for task_id, task in tasks.items():
-        problems = [problem for route in needs.load(task_id)["routes"] if route.get("first", False) == first
-                    and (problem := record_route(task, route))]
+        problems = []
+        for route in needs.load(task_id)["routes"]:
+            end_if_stopped()
+            if route.get("first", False) == first and (problem := record_route(task, route, checked)):
+                problems.append("a route: " + problem)
         if problems:
-            wrong[task_id] = "; ".join("a route: " + problem for problem in problems)
+            wrong[task_id] = "; ".join(problems)
     return wrong
 
 
@@ -242,12 +297,13 @@ def main():
                     and (landing.LANDINGS / token).exists()):
                 land_run(task, rep)
 
-    unbegun = record_routes(tasks, first=True)
+    checked = set()  # the hosts where a route met a bot check in this start
+    unbegun = record_routes(tasks, first=True, checked=checked)
     begun = {task_id: task for task_id, task in tasks.items() if task_id not in unbegun}
     left = {}
     for _ in range(args.passes):  # a task that failed is left for the next start: its site may need time or a person
         left |= agent_pass({task_id: task for task_id, task in begun.items() if task_id not in left}, args.passes)
-    found = [unbegun, left, record_routes(begun, first=False)]
+    found = [unbegun, left, record_routes(begun, first=False, checked=checked)]
     recorded = [task_id for task_id in tasks if (manifest.RECORDINGS / task_id).exists()]
     found.append({task_id: "; ".join(problems) for task_id in recorded
                   if (problems := pagetexts.save(task_id, needs.load(task_id)["texts"]))})
