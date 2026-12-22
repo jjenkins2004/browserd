@@ -38,6 +38,7 @@ and h2b use `../wait/`'s server: `npm install` there too.
                       part (`c4a`)
         h/              browserd's recorder in Node, sharing Playwright's connection
       pages/          the pages and scripts the tests serve, a folder per group
+        a/frame-extension/  not served: an extension that a3a to a3c need loaded too, as `dev.ts` does
 
 ## Core Abstractions & Shared Pieces
 
@@ -55,13 +56,14 @@ and h2b use `../wait/`'s server: `npm install` there too.
 
 - **These are the user's real profiles.** A test touches only the tabs it opened and the tabs those opened.
   `ClientSession` keeps a session to them, but F2 has found ways round it that `cdpPolicy.ts` does not close yet: load
-  the extension in no real profile until it does. The extension looks at the user's tabs only for `screen`'s ids;
-  nothing reads their pages, history or cookies (`cdpPolicy.ts` refuses the commands that read cookies), and nothing on
-  a signed-in site is sent, bought, changed or deleted. A bot check that appears is written down, never solved.
+  the extension in no real profile until it does. The extension looks at the user's tabs only for their ids and, in A1,
+  the size of each shown page; nothing reads their pages, history or cookies (`cdpPolicy.ts` refuses the commands that
+  read cookies), and nothing on a signed-in site is sent, bought, changed or deleted. A bot check that appears is
+  written down, never solved.
 - **A file taken from Playwright keeps its header**, and one that is changed says so in a line under it, as its license
   asks.
 - **`dist/` holds the token and is not committed.** The browser runs the extension from it, so deleting it breaks every
   profile that loaded it.
-- **A throwaway Chrome only shows that the kit runs.** It has no other extensions, logins, settings or windows in use,
+- **A throwaway Chrome only shows that the kit runs.** It has none of the user's extensions, logins, settings or windows,
   which are most of what `unknowns.md` asks about, so no row is answered from one; `--compare`'s (`PortKit`) is only a
   baseline.

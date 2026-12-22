@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "browserd test: another extension's frame",
+  "version": "1",
+  "description": "Stands in for a password manager. Runs only on this Mac's own local pages, and only acts on those that ask it to.",
+  "content_scripts": [
+    {
+      "matches": ["http://127.0.0.1/*", "http://localhost/*"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["frame.html"],
+      "matches": ["http://127.0.0.1/*", "http://localhost/*"]
+    }
+  ]
+}

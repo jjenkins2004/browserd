@@ -29,7 +29,10 @@ const chosen = tests.filter(([row, { longest }]) =>
 const DATA = process.env.BROWSERD_BENCH_DATA ?? join(import.meta.dirname, '../../../browserd-bench');
 const results = join(DATA, 'extension', new Date().toISOString().replace(/:/g, '-').slice(0, 19));
 
+let running: Kit | undefined;
+
 async function run(row: string, test: Test, kit: Kit, round: number): Promise<void> {
+  running = kit;
   const { target } = kit;
   if (test.user) {
     console.log(`${target.brand}  ${row}  FOR YOU: ${test.user}`);
@@ -55,7 +58,7 @@ if (!chosen.length || !browsers.length)
   console.log(`nothing to run in a connected browser: ${chosen.length} tests chosen, ${browsers.length} browsers match`);
 const starting = values.compare ? PortKit.start() : undefined;
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
-  process.on(signal, () => void Promise.resolve(starting).then(port => port?.stop()).finally(() => process.exit(1)));
+  process.on(signal, () => void Promise.resolve(running?.close()).then(() => starting).then(port => port?.stop()).finally(() => process.exit(1)));
 const port = await starting;
 for (let round = 1; round <= Number(values.times); round++) {
   for (const [row, test] of chosen) {

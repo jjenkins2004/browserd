@@ -24,6 +24,7 @@ const HERE = import.meta.dirname;
 const [chrome] = globSync(join(homedir(), 'Library/Caches/ms-playwright/chromium-*/*/*.app/Contents/MacOS/*')).sort().reverse();
 const folder = mkdtempSync(join(tmpdir(), 'browserd-extension-'));
 const dist = join(folder, 'dist');
+const loaded = `${dist},${join(HERE, 'pages/a/frame-extension')}`;
 const env = { ...process.env, EXTENSION_DIST: dist, NODE_NO_WARNINGS: '1' };
 
 spawnSync('node', [join(HERE, 'build.ts'), dist, port], { env, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -33,7 +34,7 @@ const connected = new Promise<void>((resolve, reject) => {
   relay.stdout.on('data', data => {
     if (String(data).includes(' on ws:'))
       browser = spawn(chrome, ['--headless=new', '--no-first-run', '--use-mock-keychain', `--user-data-dir=${join(folder, 'profile')}`,
-        `--load-extension=${dist}`, `--disable-extensions-except=${dist}`, 'about:blank'],
+        `--load-extension=${loaded}`, `--disable-extensions-except=${loaded}`, 'about:blank'],
         { stdio: 'ignore', env: { ...process.env, CFFIXED_USER_HOME: folder } }); // or its downloads land in the user's folder
     if (String(data).includes(' connected '))
       resolve();
