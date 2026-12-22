@@ -44,7 +44,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                       its tasks, each line with its source
       suites/         everyday.py, the benchmark's suite
         testbed.py      the Testbed Chrome over DevTools, for everyday's prepare and during: clears sites and resets
-                        the test accounts, Google through testbed_reset.gs and Outlook through testbed_outlook.js
+                        the test accounts, Google through testbed_reset.gs, which also gives the snapshot of what a
+                        run left there, and Outlook through testbed_outlook.js
         checklists/     <task>.json, what each v2 task's runs are graded on (a checklist, below)
         checks/         the scripts that grade replayed tasks' runs on their checklists, one per task
                         (research_lookup_12.py); __init__.py has what they share and says how to write one
@@ -68,8 +69,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       results/<exp>.log, results/chain.log      each run's line; each chain's starts, stops and ends
       results/chain-<name>.out                  a detached chain's own output
       results/_invalid/<exp>-<why>/             runs set aside (a broken setup, an outage), never deleted
-      results/everyday-verdicts/                tools/judge.py's verdict on each everyday run, <token>.json, and
-                                                its replay's or recording's tally, <token>.replay.json
+      results/everyday-verdicts/                tools/judge.py's verdict on each everyday run, <token>.json;
+                                                its replay's or recording's tally, <token>.replay.json; and,
+                                                for a run in the test Google account, the snapshot of the
+                                                account after it, <token>.account.json
       recordings/everyday-v2/<task>/            replay.py's recordings of a task's sites
       wait/2026-12-14-use-run/                  logs/ and notes.md of the 2026-12-14 flow run, which tasks/tag.py reads
       bench/2026-12-17-trials/                  logs/ and outputs/ of the trial runs tasks/tag.py reads
@@ -83,9 +86,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   token)`, which sets its page up before the run in a browserd session of the runner's own, and `collect(task, token,
   transcript, mcp_url)`, which reads what the run left on its tabs before the runner closes its sessions, both through
   `browserd_call.py`; and `during(task, arm, token)`, a context held from claude's start until the run's sessions are
-  closed (everyday's keeps the task's sites on its recording). `token` (`run.token`) names one run, so a suite whose
-  scoring reads what the run did on a page (the retired formfactory, miniwob, clicks, traps, canvas, popups, slides)
-  finds that run's own record. `run.SUITES` lists them.
+  closed (everyday's keeps the task's sites on its recording, then, on a task in the test Google account, takes the
+  account's snapshot). `token` (`run.token`) names one run, so a suite whose scoring reads what the run did on a page
+  (the retired formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that run's own record. `run.SUITES`
+  lists them.
 - **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites`, `goal`,
   `gets`, `done_when`, `never`, `account` (the test account it works in: google, microsoft, github, slack, notion,
   reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of `../experiments/wait/cases.ts`'s cases, so a
@@ -160,10 +164,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   session dies with that session's window, as one did on 2026-09-28.
 - **Runs start in the data folder** (`cwd=paths.DATA`): `claude -p --setting-sources project` loads the settings of
   the folder it runs in, so a run started in the repo would load the repo's.
-- **The Google reset runs only once its web app is deployed in the test Google account:** `suites/testbed_reset.gs`,
-  deployed from script.google.com as a web app that runs as that account and only it can open, its `/exec` URL in
-  the data folder's `testbed-google-reset.txt`. After a change to the script, deploy a new version of the same
-  deployment (Manage deployments), which keeps the URL.
+- **The Google reset and snapshot run only once their web app is deployed in the test Google account:**
+  `suites/testbed_reset.gs`, deployed from script.google.com as a web app that runs as that account and only it can
+  open, its `/exec` URL in the data folder's `testbed-google-reset.txt`. The snapshot of a run that leaves a Form needs
+  the Forms permission, granted once by running a function in the script editor. After a change to the script, deploy a
+  new version of the same deployment (Manage deployments), which keeps the URL.
 - **The Outlook reset clicks through Outlook's own pages** (`suites/testbed_outlook.js`), so it fails when they change.
   The five inbox messages email-07 reads were sent once from the test Gmail.
 - **A suite or local site in `suites/` or `retired/` runs only with `bench/` on the import path, and one in `suites/`
@@ -182,7 +187,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   the runner moves what an earlier attempt left in the suite's `RECORDS` to the folder of the same name in
   `results/_invalid/`. A wifi outage looks the same: set aside the runs of every arm in the outage's window, not just
   the flagged ones, and resume. A run the plan's session limit cuts off part way counts as done, and only the next run
-  stops the batch: set aside each run whose transcript says "session limit", as well as the flagged ones.
+  stops the batch: set aside each run whose transcript says "session limit", as well as the flagged ones. A run whose
+  snapshot of the test Google account failed stops the batch too, and does not count as done.
 - **Cleanup is the runner's.** After each run it stops the run's process tree (`procs.stop_tree`) and closes each
   browserd session the run started on the browserd page (Close session), only those; before and after each run of a
   `chrome` arm, `run.clear_chrome` clears that Chrome, leaving a new window. A run killed by hand leaves its sessions

@@ -13,7 +13,8 @@ Every counted run must start from the state its task's other runs start from, or
 the first left. `prepare` clears the cookies and storage of the task's replayed sites but those the profile is signed in
 to (`ACCOUNT_SITES`), resets the test Google account before a task in it (leaving one spreadsheet in Drive, which
 account-chores-04 finds), and resets the test Microsoft account before a task on Outlook (`testbed.py`). `during`
-replays the task's sites but `replay.LIVE`'s, or records them on run.py's `record` arm. A counted run's writes to a
+replays the task's sites but `replay.LIVE`'s, or records them on run.py's `record` arm; after a run in the test Google
+account it also writes what the account holds, for `tools/judge.py` to grade the run by. A counted run's writes to a
 replayed site never reach it; a recording run's do, so what six tasks leave there is undone by hand between their
 recordings: web-app-records-05 (Notion), web-app-records-06 (Slack), account-chores-02 (GitHub), shop-filter-07 (an
 Amazon cart and wish list), shop-filter-04 (a Walmart cart) and grocery-cart-03 (a Target cart). Their carts run on
@@ -23,6 +24,7 @@ A run is graded after the batch by `tools/judge.py`, which writes its verdict as
 `score` reads it.
 """
 import contextlib
+import datetime
 import json
 import shutil
 from pathlib import Path
@@ -36,7 +38,8 @@ FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt,
 # Where a run finds FILES: prepare copies them to /tmp, since no arm's upload_file takes a file from this repo
 # (browser/tabs/devtools.py FILE_ROOTS).
 UPLOADS = Path("/tmp/browserd-everyday")
-# <token>.json: tools/judge.py's verdict on a run; <token>.replay.json: its replay's or recording's tally.
+# <token>.json: tools/judge.py's verdict on a run; <token>.replay.json: its replay's or recording's tally;
+# <token>.account.json: what it left in the test Google account, and when it started.
 RECORDS = paths.RESULTS / "everyday-verdicts"
 RECORDINGS = paths.DATA / "recordings" / "everyday-v2"  # <task id>/: replay.py's recordings of a task's sites
 PROFILE = "Testbed"  # the profile both wait arms run on, signed in to the test accounts
@@ -111,7 +114,8 @@ def prepare(task, mcp_url, session, token):
     hosts = [_host(site) for site in task["sites"]]
     signed_out = [host for host in hosts if not replay.LIVE.match(host) and not host.endswith(ACCOUNT_SITES)]
     origins = ["https://" + www + host for host in signed_out for www in ("", "www.")]
-    with testbed.devtools(mcp_url, session, PROFILE) as call:
+    testbed.start(mcp_url, session, PROFILE)
+    with testbed.devtools(PROFILE) as call:
         if origins:
             testbed.clear(call, origins)
         if task.get("account") == "google":
@@ -124,15 +128,22 @@ def prepare(task, mcp_url, session, token):
 def during(task, arm, token):
     """Keep the task's sites but the live ones (replay.LIVE) on its recording in RECORDINGS while the run's tabs are
     open: recorded live when the arm records, else replayed; either's tally is written to RECORDS as
-    <token>.replay.json. A task whose every site is live runs untouched."""
+    <token>.replay.json. A task whose every site is live runs untouched. After a run in the test Google account, what
+    it left there is written to RECORDS as <token>.account.json, before the next run's reset clears it; run_started in
+    it tells the mail the run sent from the mail the resets seeded."""
+    RECORDS.mkdir(parents=True, exist_ok=True)
+    started = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     if all(replay.LIVE.match(_host(site)) for site in task["sites"]):
         yield
-        return
-    keep = replay.recording if arm.get("record") else replay.replaying
-    with keep(testbed.port(PROFILE), RECORDINGS / task["id"]) as tally:
-        yield
-    RECORDS.mkdir(parents=True, exist_ok=True)
-    (RECORDS / ("%s.replay.json" % token)).write_text(json.dumps(tally, indent=1), encoding="utf-8")
+    else:
+        keep = replay.recording if arm.get("record") else replay.replaying
+        with keep(testbed.port(PROFILE), RECORDINGS / task["id"]) as tally:
+            yield
+        (RECORDS / ("%s.replay.json" % token)).write_text(json.dumps(tally, indent=1), encoding="utf-8")
+    if task.get("account") == "google":
+        with testbed.devtools(PROFILE) as call:
+            left = {"run_started": started, **testbed.snapshot_google(call)}
+        (RECORDS / ("%s.account.json" % token)).write_text(json.dumps(left, indent=1), encoding="utf-8")
 
 
 def score(task, answer, token):

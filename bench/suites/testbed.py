@@ -1,8 +1,10 @@
 """The Testbed profile's Chrome, driven over its DevTools port apart from the browserd under test, for everyday's
 prepare and during: it clears sites' cookies and storage, and resets the test accounts before a run (Google through
-the web app of testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state.
+the web app of testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state. It
+also reads what a run left in the test Google account (snapshot_google).
 
-    with devtools(mcp_url, session, "Testbed") as call:
+    start(mcp_url, session, "Testbed")
+    with devtools("Testbed") as call:
         clear(call, ["https://www.walmart.com"])
         reset_google(call, "email-03")
 """
@@ -35,15 +37,17 @@ def port(profile):
     return found
 
 
-@contextlib.contextmanager
-def devtools(mcp_url, session, profile):
-    """call(method, target_session=None, **params) on the Chrome holding profile's folder, started first by a tab in
-    session when it is not running."""
-    folder = os.path.join(profiles.GOOGLE, profiles.PREFIX + profile)
-    if cdp.owner(folder) is None:
+def start(mcp_url, session, profile):
+    """Start the Chrome holding profile's folder with a tab in session, unless it is running."""
+    if cdp.owner(os.path.join(profiles.GOOGLE, profiles.PREFIX + profile)) is None:
         text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank", "() => true")
         if failed:
             raise RuntimeError("could not start the %s Chrome: %s" % (profile, text[:300]))
+
+
+@contextlib.contextmanager
+def devtools(profile):
+    """call(method, target_session=None, **params) on the running Chrome holding profile's folder."""
     version = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port(profile), timeout=10).read())
     # A reset is one evaluate, answered only when it ends: the Outlook reset takes up to a few minutes.
     with WebSocket(version["webSocketDebuggerUrl"], timeout=300) as ws:
@@ -116,14 +120,25 @@ def until(evaluate, expression, seconds):
     raise RuntimeError("waited %ds for %s" % (seconds, expression[:100]))
 
 
-def reset_google(call, task_id):
-    """Run testbed_reset.gs for task_id: Gmail, Calendar and Drive cleared of what the tasks leave, and the task's own
-    start set up."""
-    with page(call, GOOGLE_RESET.read_text(encoding="utf-8").strip() + "?task=" + task_id) as evaluate:
-        # The web app's reply is the page's whole text.
-        text = until(evaluate, "/^(ok|error) /.test(document.body?.innerText) && document.body.innerText", 120)
+def _google(call, query):
+    """What testbed_reset.gs's web app replies to query, after its "ok "."""
+    with page(call, GOOGLE_RESET.read_text(encoding="utf-8").strip() + query) as evaluate:
+        # The web app's reply is the page's whole text; a long one's first part shows before the rest has loaded.
+        text = until(evaluate, "document.readyState === 'complete' && /^(ok|error) /.test(document.body?.textContent)"
+                               " && document.body.textContent", 120)
     if not text.startswith("ok "):
-        raise RuntimeError("the Google reset failed: %s" % text[:300])
+        raise RuntimeError("the Google web app failed on %s: %s" % (query, text[:300]))
+    return text[len("ok "):]
+
+
+def reset_google(call, task_id):
+    """Clear the test Google account's Gmail, Calendar and Drive of what the tasks leave, and set up task_id's start."""
+    _google(call, "?task=" + task_id)
+
+
+def snapshot_google(call):
+    """What the test Google account's Gmail, Calendar and Drive hold, as testbed_reset.gs's snapshot() gives it."""
+    return json.loads(_google(call, "?snapshot=1"))
 
 
 def reset_outlook(call):
