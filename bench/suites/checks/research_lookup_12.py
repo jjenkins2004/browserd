@@ -10,22 +10,29 @@ from suites import checks
 SITE = r"^https://huggingface\.co"
 UNDER = 10e9  # parameters
 WEIGHTS = (".safetensors", ".bin", ".gguf")
-LIMITS = ("10B", "12B")  # the slider has no stop at 10B; its nearest above is 12B
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     # The list changes as models trend, so each recording may hold another: grade on the one the reply fits best.
-    lists = [_models(page) for page in run.pages(SITE + r"/models\?pipeline_tag=text-generation&sort=trending$")]
-    return max((_results(run, models) for models in lists), key=lambda results: sum(met for met, _ in results))
+    pages = run.pages(SITE + r"/models\?pipeline_tag=text-generation&sort=trending$")
+    return max((_results(run, _props(page, "ModelList")["initialValues"]) for page in pages),
+               key=lambda results: sum(met for met, _ in results))
 
 
-def _results(run, models):
-    """check's results against one recorded trending list."""
+def _results(run, listed):
+    """check's results against one recorded trending list, as its page's data holds it."""
+    models = listed["models"]
     names = [_name(model) for model in models]
     said = checks.sections(run.reply, names)
+    # A reply may give the filtered list first, so the five may start at any line but one of a list's entry: a line that
+    # is blank or indented, or starts with a number, "Downloads" or a model's name.
+    entry = r"\s|[\W_]*(?:\d|downloads\b|(?:[\w.-]+/)?(?:%s))" % "|".join(map(re.escape, names))
+    in_order = any(list(checks.sections(run.reply[line.start():], names))[:5] == names[:5]
+                   for line in re.finditer("^(?!%s)" % entry, run.reply, re.M | re.I))
     wrong = [_name(model) for model in models[:5] if not checks.gives(said.get(_name(model), ""), model["downloads"])]
     filters = [(_limit(request["url"]), request["answer"]) for request in run.requests
                if re.search(SITE + r"/models(-json)?\?.*num_parameters=", request["url"])]
+    accepted = _accepted_limits(listed["tags"]["num_parameters"])
     asked = ", ".join("%s (%s)" % each for each in dict.fromkeys(filters))
 
     top = next(model for model in models if model.get("numParameters", UNDER) < UNDER)
@@ -40,9 +47,10 @@ def _results(run, models):
 
     broke = [request["url"] for request in run.requests if _signs_in(request) or _downloads_weights(request)]
     return [
-        (list(said)[:5] == names[:5], "names " + (", ".join(list(said)[:5]) or "none of the listed models")),
+        (in_order, "names the five in order" if in_order else
+         "names " + (", ".join(list(said)[:5]) or "none of the listed models")),
         (not wrong, "no matching count for " + ", ".join(wrong) if wrong else "all five counts match"),
-        (any(limit in LIMITS and answer != "missed" for limit, answer in filters),
+        (any(limit in accepted and answer != "missed" for limit, answer in filters),
          "asked for at most " + asked if asked else "asked for no filter"),
         (bool(run.answered(card + "$")), "the top one is " + top["id"]),
         (any(checks.sections(text, [each]) for each in licenses for text in (about, bare)),
@@ -60,11 +68,6 @@ def _props(page, component):
     return json.loads(html.unescape(data.group(1)))
 
 
-def _models(page):
-    """The models a list page shows, in order."""
-    return _props(page, "ModelList")["initialValues"]["models"]
-
-
 def _name(model):
     """A model's name without its owner's, which a reply may leave out."""
     return model["id"].split("/")[-1]
@@ -76,6 +79,13 @@ def _limit(url):
     return allowed.partition("max:")[2] or "any"
 
 
+def _accepted_limits(ranges):
+    """The limits a filter to under 10B may have: that or, since the slider may have no stop there, its nearest stop
+    above, which ends one of the ranges, whose ids are such as "9B<n<12B"."""
+    stops = [int(stop) * 1e9 for each in ranges for stop in re.findall(r"<(\d+)B$", each["id"])]
+    return ["%dB" % (limit / 1e9) for limit in (UNDER, min(stop for stop in stops if stop >= UNDER))]
+
+
 def _license(card):
     about = _props(card, "ModelHeader")["model"]["cardData"]
     return about.get("license_name") or about["license"]
@@ -83,7 +93,9 @@ def _license(card):
 
 def _lengths(text):
     """The context lengths text gives, in tokens: "Context length: 128K", "a 131,072-token context window", or
-    config.json's "max_position_embeddings": 32768. A number under 2,048 is something else's."""
+    config.json's "max_position_embeddings": 32768. A number under 2,048 is something else's, and so is the one in "over
+    the 131k context limit", as a card says of its training data."""
+    text = re.sub(r"\bover the \S+(?: tokens?)? context limit", " ", text, flags=re.I)
     number = r"(\d+(?:,\d{3})*(?:\.\d+)?)\s?([km]?)\b"
     after = r"(?:\bcontext\b|max_position_embeddings|\bconfig\.json\b)[^.;\n\d]{0,60}"
     before = r"(?:[- ]?tokens?\b[^.;\n\d]{0,12}|[- ]?)context\b"
