@@ -95,7 +95,8 @@ def _arrival(sentences, versions):
     """The shipping or pickup item's result. versions are the recorded ones of the monitor sentences report."""
     text = re.sub(LABEL, "", "\n".join(sentences), flags=re.I)
     text = re.sub(r"\bno (?:shipping|delivery) (?:fee|cost|charge)s?\b", "free shipping", text, flags=re.I)
-    clauses = re.split(r"\n|[.;,()]\s|\bbut\b|\band (?=(?:no|not|is|isn|does|can|has)\b)", text)
+    clauses = re.split(r"\n|[.;,()]\s|\bbut\b"
+                       r"|\band (?=(?:no|not|is|isn|does|can|has)\b|cannot be picked up\b)", text)
     ships, pickup = (any(re.search(way, clause, re.I) and not checks.says_none(clause) for clause in clauses)
                      for way in (SHIPS, shops.PICKUP))
     refused = any(re.search(shops.PICKUP, clause, re.I) and checks.says_none(clause) for clause in clauses)
