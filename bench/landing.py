@@ -2,7 +2,7 @@
 task's recording (manifest.RECORDINGS), which replays answer from.
 
     folder = start(task_id, token)          what the run or route named token records goes here
-    walls(folder, hosts)                    what stands in it where a page should be
+    walls(folder, hosts)                    the bot checks, sign-in pages and refused pages in it
     add(task_id, token)                     checked: into the task's recording, after what that holds
     landed(task_id)                         the tokens of all that was added to it
     set_aside(name, why, *files)            bad: out of the way, with the reason, never deleted
@@ -22,11 +22,15 @@ LANDINGS = paths.DATA / "recordings" / "landing"  # <token>/: a recording not ch
 REFUSED = {403, 429, 503}
 # The path of a bot check or a sign-in page (/checkpoint/continue, /ap/signin, /authwall) a site sends a run on to.
 WALL = re.compile(r"[/-](?:log-?in|sign-?in|authwall|checkpoint|(?:validate)?captcha|blocked)(?:/|$)", re.I)
-# What a bot check or wait page served at the page's own URL holds, and no real page recorded so far does: the scripts
-# of Cloudflare's, Akamai's, Anubis's and AWS WAF's, and the titles of others'.
+# The marks of a bot check or wait page that answers a page or its data call, none of them in a real answer recorded so
+# far: the scripts of Cloudflare's, Akamai's, Anubis's and AWS WAF's, the titles of others', and the JSON that has a
+# page show PerimeterX's over itself, as Walmart's and Target's do.
 CHECK = re.compile(rb"_cf_chl_opt|sec-if-cpt|/\.within\.website/x/cmd/anubis|awsWafCookieDomainList|<title[^>]*>\s*(?:"
                    rb"attention required|access denied|robot or human|bot or not|are you a robot"
-                   rb"|pardon our interruption|security (?:check|verification))", re.I)
+                   rb"|pardon our interruption|security (?:check|verification|\| glassdoor))"
+                   rb'|"blockScript":', re.I)
+# Data calls no page shows the answer of, which Cloudflare refuses now and then on a page that is otherwise whole.
+UNSEEN = re.compile(r"/listing/update-cookie-search|/lwes/impression")
 
 
 def start(task_id, token):
@@ -43,17 +47,18 @@ def start(task_id, token):
 
 
 def walls(folder, hosts):
-    """What stands in folder where a page of hosts should: a line for each bot check, sign-in page or refusal."""
     found = []
     for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines():
         entry = json.loads(line)
         url = urllib.parse.urlsplit(entry["url"])
-        if entry["type"] != "Document" or not any(
+        if entry["type"] not in ("Document", "XHR", "Fetch") or UNSEEN.search(url.path) or not any(
                 url.hostname == host or (url.hostname or "").endswith("." + host) for host in hosts):
             continue
         body = (folder / "bodies" / entry["body"]).read_bytes() if entry.get("body") else b""
-        # A redirect to a sign-in page may come straight back signed in, as YouTube's does.
-        if entry["status"] in REFUSED or CHECK.search(body) or (entry["status"] == 200 and WALL.search(url.path)):
+        # A redirect to a sign-in page may come straight back signed in, as YouTube's does. A data call may be refused,
+        # or have a sign-in path, in normal use.
+        if CHECK.search(body) or entry["type"] == "Document" and (
+                entry["status"] in REFUSED or (entry["status"] == 200 and WALL.search(url.path))):
             found.append("a bot check, sign-in page or refusal at %s (%d)" % (entry["url"][:200], entry["status"]))
     return found
 
