@@ -42,12 +42,12 @@ LIVE, a GET the old page sends while it is left goes out, as nothing in it tells
 caught.
 
 A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL and body
-once VOLATILE parameters and TIMER fields are blanked and a YouTube API call's body is cut to what it asks for; failing
-that, with the same path on a host whose first label differs at most in its digits, but only for a STATIC file, or
-where every answer recorded at that path was bare: no redirect, and empty or under ACK bytes to a request that is no
-GET. Those are telemetry's acknowledgements (analytics, error and timing reports, which send a new payload each load).
-Page data (documents, API calls) never matches by path alone, so a search the recording never made fails instead of
-showing another search's results. Ad auctions and the ads after them, new on every load, mostly fail.
+once what is new on every load is out of them (SITES, VOLATILE and TIMER); failing that, with the same path on a host
+whose first label differs at most in its digits, but only for a STATIC file, or where every answer recorded at that
+path was bare: no redirect, and empty or under ACK bytes to a request that is no GET. Those are telemetry's
+acknowledgements (analytics, error and timing reports, which send a new payload each load). Page data (documents, API
+calls) never matches by path alone, so a search the recording never made fails instead of showing another search's
+results. Ad auctions and the ads after them, new on every load, mostly fail.
 
 The folder holds entries.jsonl (one line per response, in the order they came), bodies/<sha1> and clock.json.
 Recordings of real sites hold their content and stay in the data folder, never the repo.
@@ -85,6 +85,24 @@ REPORTING = {"reporting-endpoints", "report-to", "nel"}
 VOLATILE = re.compile(r"^(_|t|ts|cb|rnd|rand|random|nonce|cachebust|cache_bust|timestamp)$", re.I)
 # JSON fields that count how long the user took (timeTaken in Khan Academy's answer check), and their number.
 TIMER = re.compile(r'("(?:time_?taken|elapsed\w*)"\s*:\s*)[\d.]+', re.I)
+# What a site makes new on every load, left out once a request matches no recorded one exactly: (its URLs, from the host
+# on; the names dropped from the query and, at any depth, from a JSON body; a pattern cut from the URL and the body, for
+# what has no name of its own).
+SITES = [
+    (r"www\.linkedin\.com/", {"parentSpanId"}, ""),  # a tracing id
+    # The ids of a search and a request, the time to the millisecond, and the random names of a query's fragments.
+    (r"www\.agoda\.com/", {"searchId", "requestId", "bookingDate"}, r"(?<=\bFrag)\w{16,24}\b"),
+    # The page's id with the time, and a count of its calls that starts from the time of day.
+    (r"www\.google\.com/", {"psi", "_reqid"}, ""),
+    # The count of what Maps has shown, which follows the page's id.
+    (r"www\.google\.com/(maps/|(s|search)\?tbm=map)", set(), r"(?<=[\w-]{22})(:|%3A)\d+"),
+    # A results page loads again by itself with themeRefresh, a link to a video carries the search that led to it (pp)
+    # and where to start it (t), and captions carry proof that the browser is real (pot).
+    (r"www\.youtube\.com/(results|watch|api/timedtext)", {"themeRefresh", "pp", "t", "pot"}, ""),
+    # Client ids and times, and that proof, which is all an att/ call sends.
+    (r"[\w.-]+/youtubei/", {"context", "serviceIntegrityDimensions"}, ""),
+    (r"[\w.-]+/youtubei/v1/att/", set(), r"(?s)^\{.*"),
+]
 # Resource types that hold no page data, so a recorded file at the same path answers for one under another query.
 STATIC = {"Script", "Stylesheet", "Image", "Font", "Media"}
 PIECE = 16384  # bytes of a streamed document sent at a time
@@ -392,27 +410,27 @@ def _key(method, url, post):
     return "%s %s %s" % (method, url, hashlib.sha1(post.encode("utf-8", "surrogatepass")).hexdigest() if post else "-")
 
 
-def _loose(url):
-    """url with its VOLATILE parameters' values blanked."""
+def _without(value, names):
+    """A JSON value without the fields in names, at any depth."""
+    if isinstance(value, dict):
+        return {k: _without(v, names) for k, v in value.items() if k not in names}
+    return [_without(v, names) for v in value] if isinstance(value, list) else value
+
+
+def _loose(url, post):
+    """url and post without what is new on every load: what SITES names, the values of VOLATILE parameters and the
+    numbers of TIMER fields."""
+    dropped = set()
+    for site, names, new in SITES:
+        if re.match(site, url.partition("://")[2]):
+            dropped |= names
+            if names and post and post.startswith("{"):
+                post = json.dumps(_without(json.loads(post), names))
+            url, post = re.sub(new, "", url), post and re.sub(new, "", post)
     parts = urllib.parse.urlsplit(url)
     pairs = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-    query = [(k, "" if VOLATILE.match(k) else v) for k, v in pairs]
-    return parts._replace(query=urllib.parse.urlencode(query)).geturl()
-
-
-def _loose_post(url, post):
-    """post without what is new on every load: the numbers of its TIMER fields, and a YouTube API call's context (client
-    ids, times) and proof that the browser is real, which is all an att/ call sends."""
-    post = post and TIMER.sub(r"\g<1>0", post)
-    if "/youtubei/" not in url or not post or not post.startswith("{"):
-        return post
-    if "/att/" in url:
-        return None
-    body = json.loads(post)
-    body.pop("context", None)
-    for part in (body, body.get("playerRequest", {})):
-        part.pop("serviceIntegrityDimensions", None)
-    return json.dumps(body)
+    query = [(k, "" if VOLATILE.match(k) else v) for k, v in pairs if k not in dropped]
+    return parts._replace(query=urllib.parse.urlencode(query)).geturl(), post and TIMER.sub(r"\g<1>0", post)
 
 
 def _path(method, url):
@@ -426,7 +444,7 @@ def _keys(method, url, post, kind, bare=True):
     """The keys a request matches, best first, or a recorded answer is kept under; the last, "bare " and its path, only
     where bare: an answer is kept under it only when every answer recorded at its path was bare."""
     path = _path(method, url)
-    exact = [_key(method, url, post), _key(method, _loose(url), _loose_post(url, post))]
+    exact = [_key(method, url, post), _key(method, *_loose(url, post))]
     return exact + ([path] if kind in STATIC else []) + (["bare " + path] if bare else [])
 
 

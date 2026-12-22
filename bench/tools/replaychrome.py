@@ -48,8 +48,8 @@ from browser import system  # noqa: E402
 PORT = 9342
 SETTLE = 3  # seconds the command gives a loaded page to fetch what it loads late
 # Chrome reaches no name or address but 127.0.0.1, where replay.py's own server hands it a tab's page, and WebRTC sends
-# nothing. What replay.py answers needs no more than that, so this stops only what it leaves alone: a tab on
-# replay.LIVE, or what it does not catch, such as a worker's WebSocket.
+# nothing. What replay.py answers needs no more than that, so this stops only what it leaves alone: a page on
+# replay.LIVE, or a GET a replayed page sends as its tab leaves it for one.
 OFFLINE = ("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
            "--webrtc-ip-handling-policy=disable_non_proxied_udp")
 # The user agent of the Chrome that made the recordings: a headless Chrome's own says it is one, and a site's script may
