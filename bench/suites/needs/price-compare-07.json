@@ -1,0 +1,136 @@
+{
+ "routes": [
+  {
+   "why": "Target's results from the cheapest.",
+   "open": [
+    "https://www.target.com/s?searchTerm=dyson+v8"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "results", "timeout": 40},
+    {"tool": "click", "name": "Sort"},
+    {"tool": "click", "name": "Price - low to high"}
+   ]
+  },
+  {
+   "why": "Target's results filtered to stick vacuums, in its menu of all filters.",
+   "open": [
+    "https://www.target.com/s?searchTerm=dyson+v8"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "results", "timeout": 40},
+    {"tool": "click", "name": "Filters Menu"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"[data-test=facet-group-d_item_type_all]\").click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Stick Vacuums').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Apply'))).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('See results'))).click(); }"}
+   ]
+  },
+  {
+   "why": "Target's cheapest V8 by a click on its result, which loads it in the page.",
+   "open": [
+    "https://www.target.com/s?searchTerm=dyson+v8"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "results", "timeout": 40},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a[href*=\"/p/\"]')].find(a => a.innerText.includes('Dyson V8 Origin')).click(); }"}
+   ]
+  },
+  {
+   "why": "Target's results and its two V8s with the task's ZIP code set in the page's header first.",
+   "open": [
+    "https://www.target.com/s?searchTerm=dyson+v8"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "results", "timeout": 40},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-test*=ZipCodeButton]').click(); await new Promise(done => setTimeout(done, 3000)); const box = document.querySelector('[role=dialog] input, input[id*=zip i], input[name*=zip i]'); box.focus(); box.select(); }"},
+    {"tool": "type_text", "text": "90012", "submitKey": "Enter"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a[href*=\"/p/\"]')].find(a => a.innerText.includes('Dyson V8 Origin')).click(); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "expect", "text": "results", "timeout": 40},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a[href*=\"/p/\"]')].find(a => a.innerText.includes('Dyson V8 Cyclone')).click(); }"}
+   ]
+  },
+  {
+   "why": "Four V8s' pages by a click on their results on Walmart.",
+   "open": [
+    "https://www.walmart.com/search?q=dyson+v8"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\"a[href*='20335004313']\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\"a[href*='3540668893']\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\"a[href*='1279774556']\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\"a[href*='5336223954']\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"}
+   ]
+  },
+  {
+   "why": "A V8's page on Walmart, and, where its seller offers pickup, whether the stores near the task's ZIP code have it.",
+   "open": [
+    "https://www.walmart.com/ip/20335004313"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const wait = () => new Promise(done => setTimeout(done, 1500)); const pickup = [...document.querySelectorAll('label')].find(e => /^pickup/i.test(e.innerText.trim())); if (!pickup) return; pickup.click(); await wait(); const check = [...document.querySelectorAll('button')].find(e => /check stores nearby/i.test(e.innerText + e.ariaLabel)); if (!check) return; check.click(); await wait(); const box = document.querySelector('input[name=zipCodeOrCityState]'); box.focus(); box.select(); }"},
+    {"tool": "type_text", "text": "90012", "submitKey": "Enter"}
+   ]
+  },
+  {
+   "why": "A V8's page on Walmart, and, where its seller offers pickup, whether the stores near the task's ZIP code have it.",
+   "open": [
+    "https://www.walmart.com/ip/3540668893"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const wait = () => new Promise(done => setTimeout(done, 1500)); const pickup = [...document.querySelectorAll('label')].find(e => /^pickup/i.test(e.innerText.trim())); if (!pickup) return; pickup.click(); await wait(); const check = [...document.querySelectorAll('button')].find(e => /check stores nearby/i.test(e.innerText + e.ariaLabel)); if (!check) return; check.click(); await wait(); const box = document.querySelector('input[name=zipCodeOrCityState]'); box.focus(); box.select(); }"},
+    {"tool": "type_text", "text": "90012", "submitKey": "Enter"}
+   ]
+  },
+  {
+   "why": "A V8's page on Walmart, and, where its seller offers pickup, whether the stores near the task's ZIP code have it.",
+   "open": [
+    "https://www.walmart.com/ip/1279774556"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const wait = () => new Promise(done => setTimeout(done, 1500)); const pickup = [...document.querySelectorAll('label')].find(e => /^pickup/i.test(e.innerText.trim())); if (!pickup) return; pickup.click(); await wait(); const check = [...document.querySelectorAll('button')].find(e => /check stores nearby/i.test(e.innerText + e.ariaLabel)); if (!check) return; check.click(); await wait(); const box = document.querySelector('input[name=zipCodeOrCityState]'); box.focus(); box.select(); }"},
+    {"tool": "type_text", "text": "90012", "submitKey": "Enter"}
+   ]
+  },
+  {
+   "why": "A V8's page on Walmart, and, where its seller offers pickup, whether the stores near the task's ZIP code have it.",
+   "open": [
+    "https://www.walmart.com/ip/5336223954"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const wait = () => new Promise(done => setTimeout(done, 1500)); const pickup = [...document.querySelectorAll('label')].find(e => /^pickup/i.test(e.innerText.trim())); if (!pickup) return; pickup.click(); await wait(); const check = [...document.querySelectorAll('button')].find(e => /check stores nearby/i.test(e.innerText + e.ariaLabel)); if (!check) return; check.click(); await wait(); const box = document.querySelector('input[name=zipCodeOrCityState]'); box.focus(); box.select(); }"},
+    {"tool": "type_text", "text": "90012", "submitKey": "Enter"}
+   ]
+  },
+  {
+   "why": "Walmart's results from the cheapest.",
+   "open": [
+    "https://www.walmart.com/search?q=dyson+v8"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Sort by"},
+    {"tool": "click", "name": "Sort by Price: Low to High"}
+   ]
+  },
+  {
+   "why": "Walmart's results filtered to the brand Dyson.",
+   "open": [
+    "https://www.walmart.com/search?q=dyson+v8"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Brand'))).click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { const brand = () => [...document.querySelectorAll('label')].find(e => /^Dyson\\b/.test(e.innerText.trim()) && e.querySelector('input[type=checkbox]')); if (!brand()) { [...document.querySelectorAll('button')].find(e => e.innerText.trim() === 'Show More').click(); await new Promise(done => setTimeout(done, 1500)); } brand().click(); }"}
+   ]
+  },
+  {
+   "why": "Walmart's results filtered by URL to what Walmart itself sells, a filter the page does not list here but a run may still try.",
+   "open": [
+    "https://www.walmart.com/search?q=dyson+v8&facet=retailer_type%3AWalmart"
+   ],
+   "steps": []
+  }
+ ]
+}

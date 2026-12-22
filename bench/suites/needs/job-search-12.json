@@ -22,6 +22,34 @@
    "steps": []
   },
   {
+   "why": "The last week's postings by Reed's Date posted filter, and page 2.",
+   "open": [
+    "https://www.reed.co.uk/jobs/accountant-jobs-in-manchester"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { const select = document.querySelector('#dateCreatedOffSet'); select.value = 'lastweek'; select.dispatchEvent(new Event('change', {bubbles: true})); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a')].find(a => a.innerText.trim() === '2').click(); }"}
+   ]
+  },
+  {
+   "why": "The postings of today by Reed's Date posted filter.",
+   "open": [
+    "https://www.reed.co.uk/jobs/accountant-jobs-in-manchester"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { const select = document.querySelector('#dateCreatedOffSet'); select.value = 'today'; select.dispatchEvent(new Event('change', {bubbles: true})); }"}
+   ]
+  },
+  {
+   "why": "The postings of the last three days by Reed's Date posted filter.",
+   "open": [
+    "https://www.reed.co.uk/jobs/accountant-jobs-in-manchester"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { const select = document.querySelector('#dateCreatedOffSet'); select.value = 'lastthreedays'; select.dispatchEvent(new Event('change', {bubbles: true})); }"}
+   ]
+  },
+  {
    "why": "Naukri's start page, sorted by date with its own control, and page 2.",
    "open": [
     "https://www.naukri.com/data-analyst-jobs-in-bengaluru"

@@ -1,47 +1,55 @@
 {
  "routes": [
   {
-   "why": "The listings of the first 18 cards, advertised ones included, which a run opens for a detail its card lacks.",
+   "why": "Five of the listings among the first 18 cards of a recorded page of results, which a run opens for a detail its card lacks. By their URLs, as each load of the page shuffles its cards.",
    "open": [
-    "https://www.yellowpages.com/search?search_terms=plumber&geo_location_terms=Los+Angeles%2C+CA"
+    "https://www.yellowpages.com/los-angeles-ca/mip/real-plumbers-inc-547837854?lid=1002194073897",
+    "https://www.yellowpages.com/los-angeles-ca/mip/santi-plumbing-583160790?lid=1002195867917",
+    "https://www.yellowpages.com/los-angeles-ca/mip/2r-plumbing-inc-578684406?lid=1002194012407",
+    "https://www.yellowpages.com/los-angeles-ca/mip/ritz-plumbing-heating-air-electrical-9270807?lid=1002162876577",
+    "https://www.yellowpages.com/los-angeles-ca/mip/emergency-rooter-542379108?lid=1002116238752"
    ],
    "steps": [
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[0].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[1].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[2].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[3].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[4].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[5].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[6].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[7].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[8].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[9].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[10].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[11].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[12].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[13].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[14].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[15].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[16].click(); }"},
-    {"tool": "navigate_page", "type": "back"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.business-name\")[17].click(); }"},
-    {"tool": "navigate_page", "type": "back"}
+    {"tool": "expect", "text": "Terms of Use", "timeout": 40}
+   ]
+  },
+  {
+   "why": "Five of the listings among the first 18 cards of a recorded page of results, which a run opens for a detail its card lacks. By their URLs, as each load of the page shuffles its cards.",
+   "open": [
+    "https://www.yellowpages.com/los-angeles-ca/mip/anawalt-lumber-13945594?lid=1002108313121",
+    "https://www.yellowpages.com/los-angeles-ca/mip/rooter-star-546734508?lid=1002194168683",
+    "https://www.yellowpages.com/los-angeles-ca/mip/all-star-plumbing-heating-air-inc-521626005?lid=1002071301012",
+    "https://www.yellowpages.com/los-angeles-ca/mip/real-plumbers-inc-547837854?lid=1002194073897",
+    "https://www.yellowpages.com/los-angeles-ca/mip/heflin-son-plumbing-12275738?lid=1002193469913"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "Terms of Use", "timeout": 40}
+   ]
+  },
+  {
+   "why": "Five of the listings among the first 18 cards of a recorded page of results, which a run opens for a detail its card lacks. By their URLs, as each load of the page shuffles its cards.",
+   "open": [
+    "https://www.yellowpages.com/los-angeles-ca/mip/santi-plumbing-583160790?lid=1002195867917",
+    "https://www.yellowpages.com/los-angeles-ca/mip/2r-plumbing-inc-578684406?lid=1002194012407",
+    "https://www.yellowpages.com/los-angeles-ca/mip/roto-rooter-plumbing-water-cleanup-566706763?lid=1002194268958",
+    "https://www.yellowpages.com/los-angeles-ca/mip/roto-rooter-plumbing-water-cleanup-566715959?lid=1002194271158",
+    "https://www.yellowpages.com/los-angeles-ca/mip/rooter-ex-543752707?lid=1002193307609"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "Terms of Use", "timeout": 40}
+   ]
+  },
+  {
+   "why": "Five of the listings among the first 18 cards of a recorded page of results, which a run opens for a detail its card lacks. By their URLs, as each load of the page shuffles its cards.",
+   "open": [
+    "https://www.yellowpages.com/huntington-park-ca/mip/cap-plumbing-inc-151326?lid=1002195566073",
+    "https://www.yellowpages.com/corona-ca/mip/rightime-home-services-riverside-580246286?lid=1002195671577",
+    "https://www.yellowpages.com/anaheim-ca/mip/rapid-plumbing-462365817?lid=1002177552423",
+    "https://www.yellowpages.com/los-angeles-ca/mip/ritz-plumbing-heating-air-electrical-9270807?lid=1001664366983",
+    "https://www.yellowpages.com/nationwide/mip/teague-plumbing-583130072?lid=1002195864254"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "Terms of Use", "timeout": 40}
    ]
   },
   {

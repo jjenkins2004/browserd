@@ -12,5 +12,42 @@
     {"tool": "expect", "text": "Weekly Downloads", "timeout": 40}
    ]
   }
+ ],
+ "routes": [
+  {
+   "why": "The three repositories' releases and issues, and the last two's latest release.",
+   "open": [
+    "https://github.com/jackwener/OpenCLI/releases",
+    "https://github.com/jackwener/OpenCLI/issues",
+    "https://github.com/browseros-ai/BrowserOS/releases",
+    "https://github.com/browseros-ai/BrowserOS/issues",
+    "https://github.com/seleniumbase/SeleniumBase/releases",
+    "https://github.com/seleniumbase/SeleniumBase/issues",
+    "https://github.com/browseros-ai/BrowserOS/releases/latest",
+    "https://github.com/seleniumbase/SeleniumBase/releases/latest"
+   ],
+   "steps": []
+  },
+  {
+   "why": "Whether the three have a package on npm.",
+   "open": [
+    "https://www.npmjs.com/search?q=browseros",
+    "https://www.npmjs.com/search?q=seleniumbase",
+    "https://www.npmjs.com/search?q=opencli",
+    "https://www.npmjs.com/package/browseros",
+    "https://www.npmjs.com/package/seleniumbase"
+   ],
+   "steps": []
+  },
+  {
+   "why": "GitHub's search by best match, then by stars with its own control.",
+   "open": [
+    "https://github.com/search?q=browser+automation+mcp&type=repositories"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Sort by'))).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('[role=menuitemradio]')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Most stars'))).click(); }"}
+   ]
+  }
  ]
 }

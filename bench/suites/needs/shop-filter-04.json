@@ -6,15 +6,16 @@
     "https://www.walmart.com/search?q=air+fryer"
    ],
    "steps": [
-    {"tool": "click", "name": "Capacity"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Capacity'))).click(); }"},
     {"tool": "click", "name": "3 - 5 qt, changing this filter will reload the page"},
-    {"tool": "click", "name": "Capacity"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Capacity'))).click(); }"},
     {"tool": "click", "name": "6 - 8 qt, changing this filter will reload the page"},
-    {"tool": "click", "name": "Capacity"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Capacity'))).click(); }"},
     {"tool": "click", "name": "9 - 11 qt, changing this filter will reload the page"},
-    {"tool": "click", "name": "Capacity"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Capacity'))).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => e.innerText.trim() === 'Show More').click(); }"},
     {"tool": "click", "name": "12 - 25 qt, changing this filter will reload the page"},
-    {"tool": "click", "name": "Retailer"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Retailer'))).click(); }"},
     {"tool": "click", "name": "Walmart, changing this filter will reload the page"},
     {"tool": "click", "name": "Sort by"},
     {"tool": "click", "name": "Sort by Highly Rated"}
@@ -26,15 +27,16 @@
     "https://www.walmart.com/search?q=air+fryer"
    ],
    "steps": [
-    {"tool": "click", "name": "Retailer"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Retailer'))).click(); }"},
     {"tool": "click", "name": "Walmart, changing this filter will reload the page"},
-    {"tool": "click", "name": "Capacity"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Capacity'))).click(); }"},
     {"tool": "click", "name": "3 - 5 qt, changing this filter will reload the page"},
-    {"tool": "click", "name": "Capacity"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Capacity'))).click(); }"},
     {"tool": "click", "name": "6 - 8 qt, changing this filter will reload the page"},
-    {"tool": "click", "name": "Capacity"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Capacity'))).click(); }"},
     {"tool": "click", "name": "9 - 11 qt, changing this filter will reload the page"},
-    {"tool": "click", "name": "Capacity"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Capacity'))).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => e.innerText.trim() === 'Show More').click(); }"},
     {"tool": "click", "name": "12 - 25 qt, changing this filter will reload the page"},
     {"tool": "click", "name": "Sort by"},
     {"tool": "click", "name": "Sort by Highly Rated"}
