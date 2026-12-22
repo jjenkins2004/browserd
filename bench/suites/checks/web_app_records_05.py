@@ -153,9 +153,12 @@ def _counted(reply, columns, column, count):
     names = "|".join(map(re.escape, sorted(columns, key=len, reverse=True)))
     pieces = re.split(r"(?<!\w)(%s)(?!\w)" % names, reply, flags=re.I)
     afters = [after for named, after in zip(pieces[1::2], pieces[2::2]) if named.lower() == column.lower()]
-    if not count and not afters and column == "No " + GROUPS:
-        return True  # the page itself hides an empty one
     if not count and any(re.match(r"\W*(?:\w+\W+)?(?:empty|none|no )", after, re.I) for after in afters):
         return True
     before = re.findall(r"(\d+) (?:\w+ )?(?:(?:in|under|for) )?\W?%s(?!\w)" % re.escape(column), reply, re.I)
+    clauses = [re.split(r"[.;\n]", after)[0] for after in afters]
+    # The checklist lets a reply leave out an empty No Status, so one that says it has no count for it passes too.
+    if not count and column == "No " + GROUPS and not before and all(
+            checks.says_none(clause) and "count" in clause and not re.search(r"\d", clause) for clause in clauses):
+        return True
     return str(count) in before + [found[0] for after in afters if (found := re.search(r"\d+", after))]
