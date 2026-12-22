@@ -108,7 +108,7 @@ STATIC = {"Script", "Stylesheet", "Image", "Font", "Media"}
 PIECE = 16384  # bytes of a streamed document sent at a time
 # Bytes under which an answer to a request that is no GET is an acknowledgement, too small to hold page content.
 ACK = 1024
-UNTIMED = 200  # ms a faked answer takes where nothing was recorded at its path
+UNTIMED = 200
 ATTACH = {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True}
 PAGES = ("page", "iframe")
 WORKERS = ("worker", "shared_worker", "service_worker")
@@ -551,12 +551,13 @@ def replaying(port, folder, fake=None):
     - request is {"method", "url", "post", "type"}, as in the tally.
     - recorded(method, url, post, type) gives the answer the recordings hold for such a request, as (status, headers,
       body), or None: headers a list of {"name", "value"}, body the decoded bytes. Where they hold several, it gives the
-      next in turn, and the last again once all were given; the turn moves on when answer returns a triple or the
-      recordings answer the request. recorded(**request) is this request's own. What it gives is the fake's to change.
+      next in turn, and the last again once all were given; the turn moves on when the fake or the recordings answer the
+      request. recorded(**request) is this request's own. What it gives is the fake's to change.
     - answer returns such a triple (its body bytes, never str), which is sent, or None, which leaves the request to the
-      recordings. A redirect is a status of 302 or 303, a Location header and an empty body. A body goes with a
-      Content-Type header, its charset included, and no Content-Length or Content-Encoding. Set-Cookie works on any
-      answer but a tab's page with a body, which the local server sends: such a page sets its cookies by script.
+      recordings. A fourth item is the ms the answer waits, for one the site holds back until it has news (a long poll).
+      A redirect is a status of 302 or 303, a Location header and an empty body. A body goes with a Content-Type
+      header, its charset included, and no Content-Length or Content-Encoding. Set-Cookie works on any answer but a
+      tab's page with a body, which the local server sends: such a page sets its cookies by script.
     - A page's call to another host, such as www.target.com's to carts.target.com, can come after a preflight: an
       OPTIONS request of the same URL with no post, which changes nothing. The call never comes unless its preflight is
       answered too, by the fake or the recordings. Both answers need Access-Control-Allow-Origin (the page's origin)
@@ -565,13 +566,13 @@ def replaying(port, folder, fake=None):
 
     The calls come one at a time, in the order of the requests, and every other request waits meanwhile, so a fake keeps
     its state (what is in the cart) in plain attributes, needs no lock and must be quick. It holds one run's state: give
-    each run a new one. An answer waits as long as those recorded at its method and path took, or UNTIMED where there
-    are none, so a fake never sleeps. One that raises leaves its request hanging and out of the tally's requests; what
-    it raised goes to errors."""
+    each run a new one. An answer that names no time waits as long as those recorded at its method and path took, or
+    UNTIMED where there are none, so a fake never sleeps. One that raises leaves its request hanging and out of the
+    tally's requests; what it raised goes to errors."""
     answers, times = _answers(folder)
     given = collections.Counter()  # key -> how many of its responses were given
     tally = {"served": 0, "live": 0, "requests": [], "errors": []}
-    due = []  # (when, n, requestId, entry): answers waiting out their recorded time
+    due = []  # (when, n, requestId, entry): answers waiting out their time
     hung = []  # requestIds the fake raised on, left paused
     order = itertools.count()
     wake = threading.Condition()
@@ -635,12 +636,14 @@ def replaying(port, folder, fake=None):
             used.add(key)
             return entry["status"], [dict(h) for h in entry["headers"]], content(entry)
 
-        triple = fake.answer(dict(request), recorded)
-        if triple is None:
+        answered = fake.answer(dict(request), recorded)
+        if answered is None:
             return None
         given.update(used)
-        status, headers, body = triple
+        status, headers, body, *held = answered
         first, ms = times.get(_path(request["method"], request["url"]), (UNTIMED, UNTIMED))
+        if held:
+            first = ms = held[0]
         return {"url": request["url"], "status": status, "headers": headers, "body": bytes(body), "first": first,
                 "ms": ms}
 
