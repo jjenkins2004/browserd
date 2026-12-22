@@ -17,7 +17,7 @@ API = "/web_checkouts/v1/"
 class Cart:
     """One run's cart, empty at first. Cart(folder) takes the task's recording folder, a Path. A run recorded there must
     have opened the cart page with products in it, all for pickup: the first such cart is the template for this one's.
-    The products the recorded searches show with a price can be added; any other fails."""
+    The products the recorded searches show in stock for pickup or shipping can be added; any other fails."""
 
     def __init__(self, folder):
         self.lines = []  # in the order they were added, as Target lists them
@@ -41,9 +41,8 @@ class Cart:
                 cart = json.loads(body.read_bytes())
                 if {line["fulfillment"]["type"] for line in cart.get("cart_items", [])} == {"PICKUP"}:
                     self.template, self.headers = cart, entry["headers"]
-            elif method == "GET" and "/pages/slp" in url.path:
-                # data_source_modules lists the same products again, without the handling a cart line needs.
-                self._learn(json.loads(body.read_bytes()).get("layout"))
+            elif "/pages/slp" in url.path:
+                self._learn(json.loads(body.read_bytes()))
 
     def answer(self, request, recorded):
         url = urllib.parse.urlsplit(request["url"])
@@ -67,10 +66,11 @@ class Cart:
         return status, headers, text.replace("<head>", "<head>" + script, 1).encode("utf-8")
 
     def _learn(self, value):
-        """Keep each product in value, a search's layout, that can be added. One shown as a choice of sizes holds the
-        size its button adds, and a parent for them all, which can't be."""
+        """Keep each product in value, part of a search's answer, that can be added. A result shown as a choice of sizes
+        holds the size its button adds, and a parent for them all, which can't be; a recommendation, only the parent."""
         if isinstance(value, dict):
-            if "fulfillment" in value and "current_retail" in value.get("price", {}):
+            # A search's answer lists its results twice, once without the handling a cart line needs.
+            if "fulfillment" in value and "current_retail" in value.get("price", {}) and "handling" in value["item"]:
                 self.products.setdefault(value["tcin"], value)
             value = list(value.values())
         if isinstance(value, list):
