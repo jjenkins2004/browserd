@@ -1,1 +1,206 @@
-{}
+{
+ "account-chores-02": {
+  "checksum": "7fbafa5cee66d8578edeb131faf11b54dcd22c7e1a12067ff13da8d8210eafc0",
+  "entries": 4277,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "app-qa-01": {
+  "checksum": "81dc3fc0953da07dd19471f67b839e876fb4cb3084b871e5b0272145e5cb94d7",
+  "entries": 16,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "catalog-to-draft-05": {
+  "checksum": "312a18818903f0150966a2ca310af957717cb61e0aaafbb35eb6e638df486aec",
+  "entries": 3721,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "collect-rows-03": {
+  "checksum": "f4a87b42c1dd016bb1a2224faf719165ae4597abe91d455941250a07451d2857",
+  "entries": 205,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "coursework-03": {
+  "checksum": "b9dc4be7e8b73300497c104153c878d9c476aa1575ae0dc3c66c8ca0e7884dfd",
+  "entries": 4184,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "coursework-07": {
+  "checksum": "f5dfed1a0256f42728658a734a41eb8947a5a0807666ee555199139fc995a28f",
+  "entries": 2443,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "dashboards-02": {
+  "checksum": "3564b02f5b77c04ba7aa28214a9417d4e07c56ab13d1eaac9c5b29708025122e",
+  "entries": 3037,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "grocery-cart-03": {
+  "checksum": "c3f371a557d9154c2343f4c81ccc94a6adac266470080b2e16b1ad34f7032d56",
+  "entries": 49286,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "job-apply-04": {
+  "checksum": "3f9f8e53a80ac672954996e8b372dd2c3171807e2cad46054f317faf47064eae",
+  "entries": 293,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "job-apply-07": {
+  "checksum": "9fc82072942403dd8172f278307dfad915574a7452cb3096b97a451336b8ca59",
+  "entries": 1076,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "job-apply-08": {
+  "checksum": "7c97cbe76c06cedcb89ba6314a4e98b1f5c5d110647230bd336fc38509f3c37f",
+  "entries": 686,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "job-search-06": {
+  "checksum": "95d6b335d3aab08356cda4b414f8e8cf5162b70db0c708b0e8428024229ec471",
+  "entries": 1301,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "job-search-12": {
+  "checksum": "2294b500248d7e1f06d12283d32571f639b3a27239ea82679a84ec6a6beb3883",
+  "entries": 4756,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "job-search-13": {
+  "checksum": "f21fe4dfcb7acaa27f4e6609d007199e6ec7f75330a298a909543817500777bd",
+  "entries": 4102,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "lead-research-01": {
+  "checksum": "ac4e29090348d803e47b1cd0ee690157ba8e8fecb8a3a2efb0b1bc43a69aedaa",
+  "entries": 1828,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "lead-research-09": {
+  "checksum": "36ee22b84ab057d693824b446da9bc8ac75cde929920471c491855ea1a672764",
+  "entries": 3638,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "listings-filter-07": {
+  "checksum": "46a388fe6a4579512e64ac6f20b29353756b610b1351b19655c3cacbe190b909",
+  "entries": 6012,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "long-forms-01": {
+  "checksum": "a7141679f12d635b4393424a5dece156df20165d425f862b247bd44e9c562752",
+  "entries": 472,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "maps-places-01": {
+  "checksum": "0e860f62a82c7b1bbdd47ae5d0b9c12ff4ab0ea4fa996dd96bf4dab88d55eecd",
+  "entries": 3703,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "maps-places-02": {
+  "checksum": "345ab816419de773b2a938f389f435921063fba976a844c447e3b8b4f5380f88",
+  "entries": 6250,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "price-compare-03": {
+  "checksum": "d88fe17f0f6318b85ef590ae50deff1553a1f6aeef180ac4d93f2b18f9859705",
+  "entries": 10318,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "price-compare-07": {
+  "checksum": "a1990b6321bf282c8872bb6ea2b31a790add994d998cb6b52a954cce1f26b23f",
+  "entries": 6466,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "research-lookup-01": {
+  "checksum": "8dbc7a05708023a86287cb64e48945559b7f541212bda963794a1cf1c6326461",
+  "entries": 7790,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "research-lookup-07": {
+  "checksum": "e92d603cf39720c24c90a9450e205638c27d65a4c211447baa827f28694ad155",
+  "entries": 1192,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "research-lookup-12": {
+  "checksum": "dacf32c1839e4eb2a4d92cf5981be1d80156b87fb5203cf2386cc09acf422efa",
+  "entries": 1859,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "shop-filter-04": {
+  "checksum": "3750dbb2241c78a0aa0336778b7944d38976deaa6ba8f69f4b474f52f5bf63b5",
+  "entries": 10242,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "shop-filter-07": {
+  "checksum": "cf70e05cbec158d6582c7222f04b6c1035e40bd70374c741f7a33af4bdb1f948",
+  "entries": 5840,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "social-read-draft-04": {
+  "checksum": "85e9b4d9652f33b2856f6b50c645d77b601b9e01f180b253db7bd7e870adb28e",
+  "entries": 1259,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "social-read-draft-05": {
+  "checksum": "861ce5e9f229233acd1c3bd341f510cf227b0ab11a45357f63adf5b59b6e9946",
+  "entries": 1644,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "summarize-media-04": {
+  "checksum": "c601320ef2b28b8eedd5fb105ac2da8e69e6b985769c0048222a7ef9e9b778e0",
+  "entries": 5590,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "travel-search-04": {
+  "checksum": "97f45145d3cd5737e72be4420c63460ca020e2e22661a878056a33e76b61cc6e",
+  "entries": 7344,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "travel-search-07": {
+  "checksum": "f71f7136609d61223d8f1343113f3166d5486ac5a3d63d23ddab7ee7626b5051",
+  "entries": 18006,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "web-app-records-05": {
+  "checksum": "2d6395cc82f84bf3dc4a659eb22e6775261fc07dd02662e8c1f9fbc9bb0521eb",
+  "entries": 2054,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ },
+ "web-app-records-06": {
+  "checksum": "723c47b75e6df988741355d0eeb16def1d91e3317fe6748e29692367e18044ec",
+  "entries": 1638,
+  "first_recorded": "2026-12-22",
+  "last_recorded": "2026-12-22"
+ }
+}
