@@ -96,9 +96,9 @@ def _arrival(sentences, versions):
     text = re.sub(LABEL, "", "\n".join(sentences), flags=re.I)
     text = re.sub(r"\bno (?:shipping|delivery) (?:fee|cost|charge)s?\b", "free shipping", text, flags=re.I)
     clauses = re.split(r"\n|[.;,()]\s|\bbut\b|\band (?=(?:no|not|is|isn|does|can|has)\b)", text)
-    ships, pickup = (any(re.search(way, clause, re.I) and not shops.denies(clause) for clause in clauses)
+    ships, pickup = (any(re.search(way, clause, re.I) and not checks.says_none(clause) for clause in clauses)
                      for way in (SHIPS, shops.PICKUP))
-    refused = any(re.search(shops.PICKUP, clause, re.I) and shops.denies(clause) for clause in clauses)
+    refused = any(re.search(shops.PICKUP, clause, re.I) and checks.says_none(clause) for clause in clauses)
     fees = {float(fee) for pair in re.findall(
         r"\$(\d+\.\d\d) (?:for )?(?:shipping|delivery)|(?:shipping|delivery)(?: is| costs?|:)? \$(\d+\.\d\d)", text,
         re.I) for fee in pair if fee}

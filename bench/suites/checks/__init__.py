@@ -38,7 +38,8 @@ from pathlib import Path
 import transcripts
 
 _LABEL = re.compile(r"^\W*(RESULT|DONE|BLOCKED):", re.M)
-_NONE = re.compile(r"\b(?:not?|none|n/a|missing|un(?:available|known|stated|specified|reported))\b|n['’]t\b", re.I)
+_NONE = re.compile(r"\b(?:not?|cannot|none|n/a|missing|un(?:available|known|stated|specified|reported))\b|n['’]t\b",
+                   re.I)
 # A number, its decimals, and the scale it is written with.
 _NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?"
                      r"(\s?(?:thousand|million|billion|trillion)|(?:[kmbt]|bn|tn)(?![a-z]))?(?!\d|[.,]\d)", re.I)
@@ -155,5 +156,5 @@ def gives(text: str, value: float) -> bool:
 
 
 def says_none(text: str) -> bool:
-    """Whether text says a value is missing, as "none", "not shown", "N/A" and "isn't stated" do."""
+    """Whether text denies something or says a value is missing, as "cannot ship", "none", "not shown" and "N/A" do."""
     return _NONE.search(text) is not None

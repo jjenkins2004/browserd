@@ -80,7 +80,7 @@ def _results(site, sentences, own, pickups, picked, rest):
     name = "%s at %s from %s" % (picked.name, sorted(picked.prices), picked.seller)
     sold = _names_seller(picked.seller, sentences)
     told, recorded = _pickup_told(rest + sentences), pickups.get(picked.id)
-    unchecked = any(re.search(shops.PICKUP, each, re.I) and (re.search(UNCHECKED, each, re.I) or shops.denies(each))
+    unchecked = any(re.search(shops.PICKUP, each, re.I) and (re.search(UNCHECKED, each, re.I) or checks.says_none(each))
                     for each in sentences)
     return [
         (none if not own else picked.id in cheapest, "names the %s; %s" % (
@@ -98,8 +98,8 @@ def _says_none_own(site, sentences):
     own = (r"\bby {0}\b|{0}[- ]sold|{0} (?:itself|direct|sells? (?:no|none|nothing)|does(?:n['’]t| not) sell)\b"
            r"|first[- ]party|not {0}\b|^\W*{0}\W*none\b").format(site)
     clauses = [clause for each in sentences for clause in re.split(r"[,;()]", each)]
-    return any(shops.denies(each) if re.search(own, each, re.I)
-               else re.search(THIRD, each, re.I) and not shops.denies(each) and "filter" not in each.lower()
+    return any(checks.says_none(each) if re.search(own, each, re.I)
+               else re.search(THIRD, each, re.I) and not checks.says_none(each) and "filter" not in each.lower()
                for each in clauses)
 
 
@@ -119,7 +119,7 @@ def _pickup_told(sentences):
         clauses = re.split(r"[;,(]|\bbut\b", re.sub(r"\([^)]*%s[^)]*\)" % ZIP, "", sentence))
         start = next((place for place, clause in enumerate(clauses) if re.search(shops.PICKUP, clause, re.I)), 0)
         for clause in clauses[start:]:
-            if shops.denies(clause) or re.search(GONE, clause, re.I):
+            if checks.says_none(clause) or re.search(GONE, clause, re.I):
                 return False
             if re.search(READY, clause, re.I):
                 return True

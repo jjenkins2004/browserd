@@ -115,11 +115,6 @@ def cheapest(listings: list) -> list:
     return found
 
 
-def denies(text: str) -> bool:
-    """checks.says_none, which "cannot" meets too."""
-    return checks.says_none(text) or re.search(r"\bcannot\b", text, re.I) is not None
-
-
 def days(text: str) -> set[tuple[int, int]]:
     """The (month, day) of each date text gives, such as "Dec 31"."""
     return {(datetime.datetime.strptime(month, "%b").month, int(day)) for month, day in re.findall(

@@ -177,8 +177,8 @@ def _ways_told(reply, picked):
             ways[kind] |= dates
     told = {kind for kind, words in (("shipping", SHIPPED), ("delivery", r"deliver"), ("pickup", shops.PICKUP))
             for clause in re.split(r"[.;,|()\n]|\bbut\b", reply)
-            if re.search(words, clause, re.I) and not shops.denies(clause)}
-    refused = any(re.search(shops.PICKUP, sentence, re.I) and shops.denies(sentence)
+            if re.search(words, clause, re.I) and not checks.says_none(clause)}
+    refused = any(re.search(shops.PICKUP, sentence, re.I) and checks.says_none(sentence)
                   for sentence in re.split(r"[.;\n]", reply))
     recorded = {(day.month, day.day) for dates in ways.values() for day in dates}
     days = shops.days(reply)

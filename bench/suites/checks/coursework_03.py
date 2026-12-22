@@ -124,7 +124,7 @@ def _told(reply):
     right"."""
     told = set()
     # "No sign-in needed" says nothing of the mark.
-    unsigned = re.sub(r"(?:\b(?:no|not|never)\b|n['’]t\b)(?:\s+(?!without\b|because\b|since\b)\w+){0,3}?"
+    unsigned = re.sub(r"(?:\b(?:no|not|cannot|never)\b|n['’]t\b)(?:\s+(?!without\b|because\b|since\b)\w+){0,3}?"
                       r"\s+(?:(?:sign|log)\w*[ -]?(?:in|up|on)\b|account)", " ", reply, flags=re.I)
     for clause in re.split(r"[.;!,()\n]|\b(?:and|but)\b", unsigned):
         right = RIGHT.search(clause)
