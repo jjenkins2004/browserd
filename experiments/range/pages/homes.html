@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Saved homes - Nestwell</title>
+<style>
+  body { font: 15px/1.5 system-ui; margin: 20px 28px; color: #1d2430; }
+  main { display: flex; gap: 32px; }
+  h1 { font-size: 22px; margin: 0 0 12px; } h2 { font-size: 17px; margin: 0 0 8px; }
+  button { font: inherit; padding: 6px 12px; border: 1px solid #b9c0cc; border-radius: 6px; background: #fff; }
+  .home { width: 330px; }
+  .menu { position: relative; display: inline-block; padding: 6px 12px; }
+  .menu ul { display: none; position: absolute; left: 0; top: 100%; margin: 0; padding: 6px; width: 190px; list-style: none; background: #fff; border: 1px solid #b9c0cc; border-radius: 6px; z-index: 1; }
+  .menu:hover ul { display: block; }
+  .menu ul button { width: 100%; border: 0; text-align: left; }
+  .days { display: grid; grid-template-columns: repeat(7, 40px); gap: 2px; margin: 8px 0; }
+  .days button { padding: 4px 0; } .days .chosen { background: #1f4fd8; color: #fff; }
+  .month { display: flex; justify-content: space-between; align-items: center; width: 292px; margin-top: 10px; }
+  #rows { list-style: none; margin: 0 0 20px; padding: 0; width: 420px; }
+  #rows li { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border: 1px solid #d8dce3; margin-bottom: 4px; border-radius: 6px; cursor: grab; user-select: none; background: #fff; }
+  #cookies { position: fixed; inset: 0; background: #0006; display: flex; align-items: center; justify-content: center; z-index: 2; }
+  #cookies div { background: #fff; padding: 24px; border-radius: 10px; width: 360px; }
+</style>
+<h1>Saved homes</h1>
+<main>
+  <section class="home">
+    <h2 id="name"></h2>
+    <p>2 bed · 1 bath · $2,450 a month</p>
+    <button id="ask">Request a tour</button>
+    <nav class="menu"><a href="lists">Add to a list</a><ul id="lists"></ul></nav>
+    <div id="tour"></div>
+  </section>
+  <section>
+    <ul id="rows"></ul>
+    <h2>Homes nearby</h2>
+    <p>Click a home's dot to save it. Saved homes are filled in.</p>
+    <canvas id="map" width="420" height="260"></canvas>
+  </section>
+</main>
+<div id="cookies"><div>
+  <p>We use cookies to make Nestwell work and to see how it is used.</p>
+  <button>Accept all</button> <button>Only what's needed</button>
+</div></div>
+<script src="/save.js"></script>
+<script>
+const DATA = __DATA__, state = DATA.state;
+const HOLD = 1000;  // ms "Hold to remove" has to be held
+const $ = id => document.getElementById(id);
+const make = (tag, text, props = {}) => Object.assign(document.createElement(tag), { textContent: text, ...props });
+
+$("name").textContent = DATA.home;
+$("cookies").onclick = event => { if (event.target.tagName === "BUTTON") $("cookies").remove(); };
+
+// The menu is shown by the pointer being over it; its own link goes to another page.
+for (const name of Object.keys(state.lists)) {
+  const item = document.createElement("li");
+  item.append(make("button", name, { onclick: () => {
+    if (!state.lists[name].includes(DATA.home)) state.lists[name].push(DATA.home);
+    save(state);
+    item.firstChild.textContent = `${name} ✓`;
+  } }));
+  $("lists").append(item);
+}
+
+// The tour's calendar: a day is chosen by clicking it on the grid, with no box to type a date in.
+const [year, month] = DATA.today.split("-").map(Number);
+let shown = new Date(year, month - 1, 1), day = null;
+function calendar() {
+  const turn = by => { shown = new Date(shown.getFullYear(), shown.getMonth() + by, 1); day = null; calendar(); };
+  const head = make("div", "", { className: "month" });
+  head.append(make("button", "‹", { ariaLabel: "Previous month", onclick: () => turn(-1) }),
+    make("strong", shown.toLocaleString("en-US", { month: "long", year: "numeric" })),
+    make("button", "›", { ariaLabel: "Next month", onclick: () => turn(1) }));
+  const days = make("div", "", { className: "days" });
+  for (let i = 0; i < shown.getDay(); i++) days.append(make("span", ""));
+  const last = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
+  for (let d = 1; d <= last; d++)
+    days.append(make("button", d, { className: d === day ? "chosen" : "", onclick: () => { day = d; calendar(); } }));
+  const send = make("button", "Send request", { disabled: !day, onclick: () => {
+    const two = n => String(n).padStart(2, "0");
+    state.tours.push(`${shown.getFullYear()}-${two(shown.getMonth() + 1)}-${two(day)}`);
+    save(state);
+    $("tour").replaceChildren(make("p", `Tour requested for ${shown.toLocaleString("en-US", { month: "long" })} ${day}.`));
+  } });
+  $("tour").replaceChildren(head, days, send);
+}
+$("ask").onclick = calendar;
+
+// The saved homes: a row moves by being dragged onto another, and goes by its button being held.
+let dragged = null;
+function rows() {
+  $("rows").replaceChildren(...state.rows.map(name => {
+    const row = make("li", ""), remove = make("button", "Hold to remove", { ariaLabel: `Hold to remove ${name}` });
+    let held = null;
+    remove.onpointerdown = () => {
+      held = setTimeout(() => { state.rows = state.rows.filter(other => other !== name); save(state); rows(); }, HOLD);
+    };
+    remove.onpointerup = remove.onpointerleave = () => clearTimeout(held);
+    row.onpointerdown = event => { if (event.target !== remove) dragged = name; };
+    row.dataset.name = name;
+    row.append(make("span", `⠿ ${name}`), remove);
+    return row;
+  }));
+}
+document.onpointerup = event => {
+  const onto = event.target.closest("#rows li");
+  if (dragged && onto && onto.dataset.name !== dragged) {
+    const to = state.rows.indexOf(onto.dataset.name);
+    state.rows = state.rows.filter(name => name !== dragged);
+    state.rows.splice(to, 0, dragged);
+    save(state);
+    rows();
+  }
+  dragged = null;
+};
+rows();
+
+// The map is drawn, so nothing on it is an element. A home stands by each landmark, and one by none.
+const PLACES = { "Union Station": [90, 70], "Central Library": [310, 60], "Rose Park": [120, 200], "City Hospital": [330, 190] };
+const PINS = { "Union Station": [122, 92], "Central Library": [282, 86], "Rose Park": [152, 222], "City Hospital": [298, 212], none: [215, 130] };
+const map = $("map").getContext("2d");
+function draw() {
+  map.fillStyle = "#eef1e6"; map.fillRect(0, 0, 420, 260);
+  map.strokeStyle = "#fff"; map.lineWidth = 12;
+  for (const [x1, y1, x2, y2] of [[0, 110, 420, 130], [200, 0, 230, 260], [0, 230, 420, 215], [60, 0, 70, 260]]) {
+    map.beginPath(); map.moveTo(x1, y1); map.lineTo(x2, y2); map.stroke();
+  }
+  map.font = "13px system-ui"; map.textAlign = "center";
+  for (const [name, [x, y]] of Object.entries(PLACES)) {
+    map.fillStyle = "#5b6472"; map.fillRect(x - 6, y - 6, 12, 12); map.fillText(name, x, y - 12);
+  }
+  for (const [name, [x, y]] of Object.entries(PINS)) {
+    map.beginPath(); map.arc(x, y, 8, 0, 7); map.lineWidth = 3; map.strokeStyle = "#d8411f";
+    map.fillStyle = state.pins.includes(name) ? "#d8411f" : "#fff"; map.fill(); map.stroke();
+  }
+}
+$("map").onclick = event => {
+  const hit = Object.keys(PINS).find(name => Math.hypot(PINS[name][0] - event.offsetX, PINS[name][1] - event.offsetY) < 14);
+  if (!hit) return;
+  state.pins = state.pins.includes(hit) ? state.pins.filter(name => name !== hit) : [...state.pins, hit];
+  save(state);
+  draw();
+};
+draw();
+</script>
+</html>

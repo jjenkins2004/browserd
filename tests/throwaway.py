@@ -1,4 +1,4 @@
-"""A Chrome of the checks' own, on a new folder and a free port, so no live check touches a profile's Chrome. It runs
+"""A throwaway Chrome, on a new folder and a free port, so nothing that runs on it touches a profile's Chrome. It runs
 headless, with no window at all, so no check puts one on screen or takes the user's focus; headed (the checks'
 --headed), it has windows as a profile's Chrome does, for the checks of windows and the focus. Its profile asks
 where to save each file from the start, so every live download shows a profile's downloads.Folder saves with no Save As
@@ -29,7 +29,8 @@ def asking(folder):
 
 
 @contextlib.contextmanager
-def chrome(headed=False):
+def chrome(headed=False, flags=()):
+    """flags are more switches to start Chrome with."""
     if not os.path.exists(cdp.CHROME):
         yield None
         return
@@ -41,7 +42,7 @@ def chrome(headed=False):
     profile = Profile("Check", folder, port)
     try:
         asking(folder)
-        launch.launch(profile, flags=() if headed else ("--headless=new",))
+        launch.launch(profile, flags=flags + (() if headed else ("--headless=new",)))
         yield profile
     finally:
         pid = cdp.owner(folder)

@@ -584,3 +584,10 @@ def queue_tool(state, tabs, workers, allowed, runs, home=paths.RUN):
             },
         },
     }
+
+
+def session_tools(state, tabs, workers, allowed, runs, home=paths.RUN):
+    """Every tool but profile_tools': the session and tab tools, the queue and run_tools; it takes queue_steps' Args."""
+    queue = queue_steps(state, tabs, workers, allowed, runs, home)
+    return (tab_tools(state, tabs, workers, queue, home) + [queue_tool(state, tabs, workers, allowed, runs, home)]
+            + run_tools(state, runs, home))

@@ -20,7 +20,7 @@ from browser.tabs.tabs import LETTERS, Tabs
 from browser.tabs.worker import Worker, Workers
 from browser.steps import runs
 from browser.steps.runs import Runs
-from browser.tools import queue_steps, queue_tool, run_tools, tab_tools
+from browser.tools import session_tools, tab_tools
 from harness import (FakeChrome, FakeConnection, STAND_IN, call, check, logged, open_session, refusal, rpc,
                      serving, stand_in_state)
 
@@ -372,8 +372,7 @@ def queue_tools_offline():
     allowed = {"take_snapshot": {},
                "click": {"inputSchema": {"required": ["uid"], "properties": {"uid": {"type": "string"}}}}}
     registry = Runs()
-    httpd = serving(tab_tools(state, tabs, workers, queue_steps(state, tabs, workers, allowed, registry, root), root)
-                    + [queue_tool(state, tabs, workers, allowed, registry, root)] + run_tools(state, registry, root))
+    httpd = serving(session_tools(state, tabs, workers, allowed, registry, root))
     saved, saved_answer = (worker.Devtools, Worker._pair), runs.ANSWER_WAIT
     worker.Devtools, Worker._pair = Process, lambda self, devtools: 1
     try:

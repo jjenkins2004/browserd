@@ -14,6 +14,7 @@ recordings) lives outside the repo, since it holds the user's own browsing.
                   their real profiles
       findings/   what each experiment found, one write-up per experiment
       long-tasks/ long, bounded tasks on real sites in the user's own Chrome, for a demo video, with answer keys
+      range/      which queue steps an agent needs: agents given different steps and instructions, on local pages
       steps/      how agents read the step interface: blind agents plan a scenario's calls against a checkout's tools,
                   with none run
       wait/       when a page is ready after an action: wait rules scored against pages that record when their effect
@@ -22,7 +23,7 @@ recordings) lives outside the repo, since it holds the user's own browsing.
 ## Core Abstractions & Shared Pieces
 
 - Code here that imports browserd's own modules puts the checkout root on the import path itself (long-tasks'
-  scripts).
+  scripts, range's `serve.py`).
 - Write-ups in `findings/` name the code they measured by path, from the repo root or relative to `findings/`.
 
 ## Agent Gotchas & Invariants (⚠️)

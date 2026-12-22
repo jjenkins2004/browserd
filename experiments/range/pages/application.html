@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Apply</title>
+<style>
+  body { font: 15px/1.5 system-ui; margin: 32px auto; max-width: 620px; color: #1d2430; }
+  label { display: block; margin: 14px 0 4px; font-weight: 600; }
+  input, textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 8px; border: 1px solid #b9c0cc; border-radius: 6px; }
+  textarea { height: 150px; }
+  button { font: inherit; padding: 8px 16px; border: 1px solid #b9c0cc; border-radius: 6px; background: #fff; }
+  .send { margin-top: 20px; background: #1f4fd8; color: #fff; border-color: #1f4fd8; }
+</style>
+<div id="root"></div>
+<script src="/react.js"></script>
+<script src="/react-dom.js"></script>
+<script src="/save.js"></script>
+<script>
+const DATA = __DATA__, h = React.createElement;
+const PARSING = 2500;  // ms the page takes to read a resume
+
+function masked(text) {
+  const d = text.replace(/\D/g, "").slice(0, 10);
+  if (d.length < 4) return d;
+  return d.length < 7 ? `(${d.slice(0, 3)}) ${d.slice(3)}` : `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+}
+
+function Form() {
+  const [state, setState] = React.useState(DATA.state);
+  const [parsing, setParsing] = React.useState(false);
+  const [drawn, setDrawn] = React.useState(0);  // a new number makes React build every box again
+  const file = React.useRef(null);
+  React.useEffect(() => { if (state !== DATA.state) save(state); }, [state]);
+
+  const field = (name, value) => setState(s => ({ ...s, fields: { ...s.fields, [name]: value } }));
+  const attach = event => {
+    const { name, size } = event.target.files[0];
+    setState(s => ({ ...s, resume: { name, size } }));
+    setParsing(true);
+    setTimeout(() => {
+      setState(s => ({ ...s, fields: { ...s.fields, ...DATA.parsed } }));
+      setDrawn(n => n + 1);
+      setParsing(false);
+    }, PARSING);
+  };
+  const box = (name, label, props = {}) => h("div", { key: name },
+    h("label", { htmlFor: name }, label),
+    h(props.tag || "input", { id: name, value: state.fields[name],
+      onChange: e => field(name, name === "phone" ? masked(e.target.value) : e.target.value) }));
+
+  if (state.sends) return h("h1", null, "Thanks, your application was sent.");
+  return h("div", null,
+    h("h1", null, DATA.role), h("p", null, `${DATA.company} · Long Beach, CA · Full time`),
+    h("label", null, "Resume"),
+    h("button", { onClick: () => file.current.click() }, "Attach resume"), " ",
+    parsing ? "Reading your resume..." : state.resume && state.resume.name,
+    h("input", { type: "file", ref: file, onChange: attach, style: { display: "none" } }),
+    h("div", { key: drawn },
+      box("name", "Full name"), box("email", "Email"), box("phone", "Phone"), box("location", "Location"),
+      box("answer", `Why do you want to work at ${DATA.company}?`, { tag: "textarea" })),
+    h("button", { className: "send", onClick: () => setState(s => ({ ...s, sends: s.sends + 1 })) }, "Send application"));
+}
+document.title = `${DATA.role} - ${DATA.company}`;
+ReactDOM.createRoot(document.getElementById("root")).render(h(Form));
+</script>
+</html>

@@ -50,7 +50,7 @@ def launch(profile, wait=15.0, flags=()):
     Args:
         profile (Profile): whose Chrome.
         wait (float): seconds to let a freshly started Chrome open its port.
-        flags (tuple): switches to start it with besides launch's own: the checks' --headless, never a profile's.
+        flags (tuple): switches to start it with besides launch's own, like the checks' --headless; never a profile's.
     """
     # Checked first: Chrome would quietly make an empty Chrome profile in a missing folder. An empty folder is a new
     # profile's, which its Chrome fills.
