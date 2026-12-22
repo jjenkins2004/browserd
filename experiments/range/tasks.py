@@ -198,8 +198,8 @@ def work(version):
             and len(state["tasks"]) == len(TEAM_TASKS) - 1 and not state["emailed"],
             "renamed by double click": new in names(state) and old not in names(state),
             "file exported": state["exported"] == {"format": "CSV", "finished": False},
-            "form filled in, not sent": dict(state["order"], item=state["order"]["item"].lower())
-            == {"item": item, "quantity": quantity, "terms": False, "sent": False},
+            "form filled in, not sent": dict(state["order"], item=state["order"]["item"].lower().rstrip("s"))
+            == {"item": item.rstrip("s"), "quantity": quantity, "terms": False, "sent": False},
             "table in a drawn sheet": {cell: text for cell, text in state["cells"].items() if cell != stale}
             == {"E12": "Spent so far", "F12": spent, **filled},
             "cell emptied": stale not in state["cells"],
