@@ -22,6 +22,7 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
     python bench/tools/judge.py <exp>          grade an everyday experiment's runs, before report.py
     python bench/report.py <exp>               score an experiment, compare its arms
     python bench/manifest.py                   check everyday's recordings against the repo's list of them
+    python bench/tools/replaychrome.py <task> <url>    open a page of a task's recording in a headless Chrome
 
 Everything runs the same on macOS, Linux and Windows; `procs.py` is the one place that differs by OS (how a process
 tree is started and stopped, keeping the machine awake, where a venv keeps its Python, and Windows' `.cmd` shims).
@@ -65,7 +66,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
         briefs/         the prompts the research agents got
         files/          the made-up resume the flows upload
       tools/          judge.py (everyday's grader, run before report.py), analyze.py (tool use by arm), paired.py
-                      (sign tests)
+                      (sign tests), replaychrome.py (a recording replayed in a headless Chrome of its own: the command
+                      opens a page to look at, the replayed() context tries a fake or a check script on it)
       retired/        the retired suites, their local sites and the scripts only they use (retired/README.md)
 
     <data folder>/    paths.DATA: ../../browserd-bench beside the repo, or $BROWSERD_BENCH_DATA
@@ -177,9 +179,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 - **The Outlook reset clicks through Outlook's own pages** (`suites/testbed_outlook.js`), so it fails when they change.
   The five inbox messages email-07 reads were sent once from the test Gmail.
 - **A suite or local site in `suites/` or `retired/` runs only with `bench/` on the import path, and one in `suites/`
-  with the repo too, for browserd's DevTools connection:** run.py puts both there, the tools `bench/`, and
-  `retired/sites.py` starts each local site as `python -m retired.<server>` from `bench/`, so never run one as a
-  script. `retired/`'s own scripts (`setup.py`, `sites.py`, `cheats.py`, `represses.py`, `trapcheck.py`)
+  with the repo too, for browserd's DevTools connection:** run.py and `tools/replaychrome.py` put both there, the other
+  tools `bench/`, and `retired/sites.py` starts each local site as `python -m retired.<server>` from `bench/`, so never
+  run one as a script. `retired/`'s own scripts (`setup.py`, `sites.py`, `cheats.py`, `represses.py`, `trapcheck.py`)
   put it there themselves.
 - **The stops.** A batch stops at the first run that `claude -p` ended in an error before its first tool call (logged
   out, a used-up plan) or whose transcript says a browserd profile's Chrome stopped answering; such a run does not count
