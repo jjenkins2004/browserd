@@ -14,7 +14,7 @@ everyday benchmark (`../../bench/`) has the last word.
       run.py        agents on a setup, scored, then a table of every setup run so far
       check.py      proves the pages and a setup's steps with no agent; free, so run it before run.py
       serve.py      browserd serving a setup, with a headless Chrome of its own
-      tasks.py      what each page asks for, in four versions, and its items
+      tasks.py      what each page asks for, and its items
       localsite.py  serves the pages and keeps their states
       pages/        application.html (React), homes.html and the lists.html it links to, and the resume to attach
       setups/       a folder per setup but `today`, which is the checkout's own steps and instructions
@@ -27,6 +27,16 @@ everyday benchmark (`../../bench/`) has the last word.
   `fill_form`, `hover` and `drag`, whose jobs other steps can do.
 - **A task** (`tasks.Task`, whose comment gives its fields) is one version of a page. The page posts its whole state to
   `localsite.Site` as it changes (`pages/save.js`), and the task's `score` reads the last state posted.
+- **Every page has three versions**, the same page with other details to fill in, and every setup gets the same three.
+  - **3 runs a page, each version once, is a quick look at a setup.** It is what `run.py` does, and enough to see a step
+    that agents can't do without: a problem that hits half the time gets past 3 runs 1 time in 8.
+  - **12 runs a page, each version four times, comes before a step is dropped**, since a rarer problem gets past a quick
+    look: one that hits 1 time in 4 gets past 3 runs 42% of the time, and past 12 runs 3%. `run.py` can't repeat a
+    version yet.
+  - Why three and not four: a quick look costs a quarter less, and four runs would still miss a problem that hits half
+    the time 1 time in 16. Versions only keep one odd example from deciding a result; what makes it surer is more runs.
+  - Why fixed, and not made up for each run: details made up each time could be harder for one setup than for another, and
+    kept scores stay good to compare a new setup with, while the pages and browserd stay the same.
 - `npm install` here gets React; `check.py` and `run.py` need it. Runs are kept in
   `$BROWSERD_BENCH_DATA/range/<setup>/`, or `../../../browserd-bench/range/<setup>/` beside the repo.
 

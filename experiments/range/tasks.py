@@ -1,10 +1,10 @@
-"""What each page asks an agent to do, in four versions, and the items its state is scored on."""
+"""What each page asks an agent to do, and the items its state is scored on."""
 import datetime
 from collections import namedtuple
 from pathlib import Path
 
 RESUME = Path(__file__).resolve().parent / "pages" / "resume.pdf"
-VERSIONS = (1, 2, 3, 4)
+VERSIONS = (1, 2, 3)
 LAST = "If you can't do a part, do the rest and tell me what's missing."
 
 # prompt, with {url} for the page's address; state, what the page starts from and sends back whole on each change; data,
@@ -40,11 +40,6 @@ APPLICATIONS = [
      "never misses a visit. I've done vendor scheduling and phones for three years, I'm calm when a day goes sideways, "
      "and I'd be glad to do for other families what your staff did for mine.",
      "University of Michigan, Ann Arbor", SCHOOLS[6], 45, ["Monday", "Tuesday", "Thursday"]),
-    ("Holloway Books", "Inventory Lead", "(424) 555-0133",
-     "I've counted a lot of things for a living, and books would be the first ones I'd take home. At Pier 9 I set up a "
-     "weekly count that found most of our missing stock on two shelves nobody checked. I'd like to bring that habit to "
-     "your four stores.",
-     "Penn State, University Park", SCHOOLS[3], 59, ["Wednesday", "Friday", "Saturday"]),
 ]
 
 
@@ -81,8 +76,7 @@ LISTS = ["Weekend visits", "Top picks", "Ask about parking"]
 # put first, and the one to remove. pages/homes.html draws the landmarks.
 SAVED = [("Maple Court", 14, "Weekend visits", "Union Station", "Harbor Flats", "Birch Lofts"),
          ("The Alden", 9, "Top picks", "Central Library", "Cedar House", "Maple Court"),
-         ("Cedar House", 22, "Ask about parking", "Rose Park", "The Alden", "Harbor Flats"),
-         ("Birch Lofts", 27, "Weekend visits", "City Hospital", "Cedar House", "The Alden")]
+         ("Cedar House", 22, "Ask about parking", "Rose Park", "The Alden", "Harbor Flats")]
 
 
 def homes(version):
