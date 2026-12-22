@@ -1,0 +1,64 @@
+# extension
+
+## Module TL;DR
+
+Can browserd run as an extension in the browser the user already has, in place of a Chrome per profile? This folder
+answers that by testing each unknown (`unknowns.md`) in the user's real profiles, Google Chrome's and Vivaldi's. The
+extension, cut down from Playwright's own (Apache 2.0), opens tabs in the background, attaches `chrome.debugger` to
+them, and passes their CDP to the relay (`relay.ts`), a local process that Playwright connects to.
+
+    npm install && node build.ts    builds dist/, the folder to load unpacked
+    node relay.ts                   the relay; leave it running
+    node run.ts kit0                whether the kit works in every connected browser; other rows by name (run.ts's head)
+    node dev.ts 9401 node run.ts …  the same against a throwaway headless Chrome, for writing a test
+
+macOS only. `dev.ts` uses Playwright's Chrome for Testing: `npx playwright-core install chromium`.
+
+## Directory Layout
+
+    extension/
+      unknowns.md     every risk and unknown, how each is tested, and its result
+      extension/      the extension's source
+        manifest.json   its key fixes the extension id, so the relay can tell it from any other
+        src/background.ts   browserd's own: the control socket, and a session for each client the relay names
+        src/probes-*.ts     what each group of tests asks of the extension beyond that
+        src/config.d.ts     what build.ts writes into dist/config.js
+        src/*.ts            the rest is Playwright's, at microsoft/playwright 3e38e4b
+        LICENSE, NOTICE     Playwright's
+      build.ts        strips the types into dist/, and writes dist/config.js (the address, and a token made once)
+      relay.ts        the relay; its head lists its addresses
+      config.ts       which build is in use, and its address and token
+      kit.ts          Kit, what a test is given: sessions, tabs, a local site, the screen; PortKit, the same over a
+                      debugging port; and the shape of a test
+      run.ts          runs tests by row, as many rounds as asked, and writes their results outside the repo
+      dev.ts          a throwaway Chrome, extension build and relay for one command, all gone when it ends
+      tests/          kit.ts checks the kit itself (`kit0`); each group of unknowns.md gets its own file. Every one
+                      exports `tests`, keyed by row in lower case (`b3`)
+
+## Core Abstractions & Shared Pieces
+
+- **A browser** is one profile with the extension loaded: a random id it keeps in its storage, and `chrome` or
+  `vivaldi`. `GET /browsers` lists the ones connected.
+- **A session** is one client: `connectOverCDP` on `/cdp/<browser>` makes the relay ask the extension for a second
+  socket, and the two are piped together with nothing read or changed. To Playwright it is a browser that holds only
+  that session's tabs. When the client leaves, its tabs close.
+- **`/ask/<browser>`** sends the extension one request: `screen` (which window has the focus and which tab each shows,
+  by id) or `reload` (load the extension again from `dist/`, so a change to it needs no click from the user). It also
+  reaches a test group's probes (`probes-*.ts`), which have the whole `chrome.*` API, so each must keep to the test's
+  own tabs itself.
+
+## Agent Gotchas & Invariants (⚠️)
+
+- **These are the user's real profiles.** A test touches only the tabs it opened and the tabs those opened.
+  `ClientSession` keeps a session to them, but F2 has found ways round it that `cdpPolicy.ts` does not close yet: load
+  the extension in no real profile until it does. The extension looks at the user's tabs only for `screen`'s ids and for
+  the field that marks Vivaldi; nothing reads their pages, history or cookies (`cdpPolicy.ts` refuses the commands that
+  read cookies), and nothing on a signed-in site is sent, bought, changed or deleted. A bot check that appears is
+  written down, never solved.
+- **A file taken from Playwright keeps its header**, and one that is changed says so in a line under it, as its license
+  asks.
+- **`dist/` holds the token and is not committed.** The browser runs the extension from it, so deleting it breaks every
+  profile that loaded it.
+- **A throwaway Chrome only shows that the kit runs.** It has no other extensions, logins, settings or windows in use,
+  which are most of what `unknowns.md` asks about, so no row is answered from one; `--compare`'s (`PortKit`) is only a
+  baseline.
