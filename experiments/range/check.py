@@ -49,62 +49,61 @@ class Run:
         return self.task.score(self.site.states[self.run])
 
 
+UPLOAD = ({"tool": "upload_file", "name": "Attach resume", "filePaths": [str(tasks.RESUME)]},
+          {"tool": "expect", "gone": "Reading your resume", "timeout": 10})
+SEND = {"tool": "click", "name": "Send application"}
+
+
 def application(start, today):
-    phone, answer = tasks.APPLICATIONS[0][2:]
-    upload = ({"tool": "upload_file", "name": "Attach resume", "filePaths": [str(tasks.RESUME)]},
-              {"tool": "expect", "gone": "Reading your resume", "timeout": 10})
-    correct, send = {"tool": "fill", "name": "Phone", "value": phone}, {"tool": "click", "name": "Send application"}
+    _, _, phone, answer, _, listed, wait, days = tasks.APPLICATIONS[0]
+    day = datetime.date.today() + datetime.timedelta(days=wait)
+    correct = {"tool": "fill", "name": "Phone", "value": phone}
     question = "Why do you want to work at Larkfield Supply?"
 
     for step in ("paste", "type") if today else ("paste",):
         run = start("application", step)
         check("an untouched application scores nothing", not any(run.score().values()), repr(run.score()))
-        run.queue(*upload, correct)
-        run.queue({"tool": step, "uid": run.uid("textbox", question), "text": answer}, send)
+        run.queue(*UPLOAD, correct)
+        snapshot = run.queue({"tool": "take_snapshot"})
+        run.queue({"tool": "pick", "uid": harness.uid(snapshot, "combobox", "Country"), "text": "United States +1",
+                   "search": "United States"},
+                  {"tool": "pick", "uid": harness.uid(snapshot, "combobox", "School"), "text": listed,
+                   "search": "California State"},
+                  {"tool": "fill", "name": "State", "value": "California"},
+                  {"tool": "click", "name": "Earliest start date"}, {"tool": "type_text", "text": day.strftime("%m%d%Y")},
+                  {"tool": "click", "uid": harness.uid(snapshot, "radio", "Yes")},
+                  {"tool": "click", "uid": harness.uid(snapshot[snapshot.index("sponsor"):], "radio", "No")},
+                  *({"tool": "click", "name": name} for name in (*days, "Email me about other jobs")),
+                  {"tool": step, "uid": harness.uid(snapshot, "textbox", question), "text": answer}, SEND)
         check("every item of the application can be done, its answer by %s" % step, all(run.score().values()),
               repr(run.score()))
 
     run = start("application", "fill")
-    run.queue(*upload, correct, {"tool": "fill", "name": question, "value": answer}, send)
-    check("fill loses the long answer and nothing else, though its line says ok",
-          [item for item, done in run.score().items() if not done] == ["long answer"], repr(run.score()))
+    run.queue(*UPLOAD, correct, {"tool": "fill", "name": question, "value": answer},
+              {"tool": "fill", "name": "Earliest start date", "value": day.isoformat()}, SEND)
+    check("fill loses the long answer and the date, though its lines say ok",
+          [item for item, done in run.score().items() if done] == ["resume", "phone", "sent once"], repr(run.score()))
 
     run = start("application", "early")
-    run.queue(correct, *upload)
+    run.queue(correct, *UPLOAD)
     check("the resume overwrites a phone filled in before it", not run.score()["phone"], repr(run.score()))
 
 
-def form(start):
-    _, _, state, asked, listed, wait, days = tasks.FORMS[0]
-    day = datetime.date.today() + datetime.timedelta(days=wait)
-    send = {"tool": "click", "name": "Send application"}
-
-    run = start("form", "picked")
-    check("an untouched form scores nothing", not any(run.score().values()), repr(run.score()))
-    run.queue({"tool": "pick", "uid": run.uid("combobox", "Country"), "text": "United States +1", "search": "United States"},
-              {"tool": "pick", "uid": run.uid("combobox", "School"), "text": listed, "search": "California State"},
-              {"tool": "fill", "name": "State", "value": state},
-              {"tool": "click", "name": "Earliest start date"}, {"tool": "type_text", "text": day.strftime("%m%d%Y")})
-    snapshot = run.queue({"tool": "take_snapshot"})
-    run.queue({"tool": "click", "uid": harness.uid(snapshot, "radio", "Yes")},
-              {"tool": "click", "uid": harness.uid(snapshot[snapshot.index("sponsor"):], "radio", "No")},
-              *({"tool": "click", "name": name} for name in (*days, "Email me about other jobs")), send)
-    check("every item of the form can be done, its lists by pick", all(run.score().values()), repr(run.score()))
-
-    run = start("form", "keys")
-    enter = {"tool": "press_key", "key": "Enter"}
+def lists(start):
+    _, _, _, _, asked, listed, _, _ = tasks.APPLICATIONS[0]
+    press = {"tool": "press_key", "key": "Enter"}
+    run = start("application", "keys")
+    run.queue({"tool": "expect", "text": "Send application"})
     run.queue({"tool": "click", "uid": run.uid("StaticText", "Select...")}, {"tool": "type_text", "text": "United S"},
-              {"tool": "expect", "text": "United States +1"}, dict(enter, key="Tab"))
+              {"tool": "expect", "text": "United States +1"}, dict(press, key="Tab"))
     run.queue({"tool": "click", "uid": run.uid("StaticText", "Select...")}, {"tool": "type_text", "text": "Long Beach"},
-              dict(enter, key="ArrowDown"), {"tool": "expect", "text": listed}, enter)
+              dict(press, key="ArrowDown"), {"tool": "expect", "text": listed}, press)
     done = [item for item, did in run.score().items() if did]
     check("both lists take a choice by keys", done == ["country, typed to find", "school, slow to load"], repr(done))
-    run.queue({"tool": "fill", "name": "Earliest start date", "value": day.isoformat()})
-    check("fill loses the date too, though its line says ok", not run.score()["start date"], repr(run.score()))
 
-    run = start("form", "typed")
+    run = start("application", "typed")
     run.queue({"tool": "click", "name": "School"}, {"tool": "type_text", "text": asked},
-              {"tool": "expect", "text": "No options"}, send)
+              {"tool": "expect", "text": "No options"}, SEND)
     sent = run.site.states[run.run]
     check("the school's asked words list nothing, and are not kept", sent["sends"] == 1 and not sent["school"], repr(sent))
 
@@ -146,7 +145,7 @@ def main():
 
         def start(page, name):
             return Run(httpd, site, session, page, name)
-        harness.parallel(lambda: application(start, setup == serve.TODAY), lambda: form(start),
+        harness.parallel(lambda: application(start, setup == serve.TODAY), lambda: lists(start),
                          lambda: homes(start, setup == serve.TODAY))
     raise SystemExit(bool(harness.failed))
 

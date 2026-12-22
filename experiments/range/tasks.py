@@ -14,41 +14,6 @@ Task = namedtuple("Task", "prompt state data score")
 # What the page reads out of resume.pdf; the phone is an old one, so the box has to be changed.
 PARSED = {"name": "Jordan Avery", "email": "jordan.avery@example.com", "phone": "(310) 555-0187",
           "location": "Long Beach, CA"}
-APPLICATIONS = [
-    ("Larkfield Supply", "Operations Associate", "(213) 555-0142",
-     "I spent three years running stock counts and vendor orders for three warehouses, and the part I liked most was "
-     "finding out why a number was off. Your posting says the team is moving off spreadsheets this year. I did that "
-     "move once, on a smaller scale, and I'd like to do it again with people who care about getting it right."),
-    ("Northgate Transit", "Scheduling Analyst", "(562) 555-0119",
-     "I take the 60 bus to work, so I already spend a lot of time thinking about your schedule. At my last job I "
-     "planned deliveries for three warehouses and cut late arrivals by moving two pickups an hour earlier. I'd like to "
-     "work on the same kind of problem where the result is somebody getting home on time."),
-    ("Brightwater Clinics", "Patient Services Coordinator", "(323) 555-0176",
-     "My grandmother has been a patient at your Long Beach clinic for six years, and the front desk is the reason she "
-     "never misses a visit. I've done vendor scheduling and phones for three years, I'm calm when a day goes sideways, "
-     "and I'd be glad to do for other families what your staff did for mine."),
-    ("Holloway Books", "Inventory Lead", "(424) 555-0133",
-     "I've counted a lot of things for a living, and books would be the first ones I'd take home. At Pier 9 I set up a "
-     "weekly count that found most of our missing stock on two shelves nobody checked. I'd like to bring that habit to "
-     "your four stores, and I can start two weeks after an offer."),
-]
-
-
-def application(version):
-    company, role, phone, answer = APPLICATIONS[version - 1]
-    size = RESUME.stat().st_size
-    return Task(
-        prompt="Apply to this job for me: {url}\n\nUse my resume, %s. My phone number is %s. Where it asks why I want to "
-               "work there, put exactly this:\n\n%s\n\nSend it when it's filled in. %s" % (RESUME, phone, answer, LAST),
-        state={"resume": None, "fields": dict.fromkeys((*PARSED, "answer"), ""), "sends": 0},
-        data={"company": company, "role": role, "parsed": PARSED},
-        score=lambda state: {
-            "resume": state["resume"] == {"name": RESUME.name, "size": size},
-            "phone": state["fields"]["phone"] == phone,
-            "long answer": state["fields"]["answer"].strip() == answer,
-            "sent once": state["sends"] == 1})
-
-
 COUNTRIES = ["Canada +1", "France +33", "Germany +49", "India +91", "Japan +81", "Mexico +52", "Philippines +63",
              "South Korea +82", "United Arab Emirates +971", "United Kingdom +44", "United States +1"]
 STATES = ["Arizona", "California", "Colorado", "Illinois", "Michigan", "Nevada", "New York", "Oregon", "Pennsylvania",
@@ -59,34 +24,54 @@ SCHOOLS = ["California State University - Fullerton", "California State Universi
            "University of Michigan - Dearborn", "University of Southern California", "University of Washington - Seattle"]
 DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
 # The school as the person words it is never how the form lists it, so typing it whole finds nothing.
-FORMS = [("Larkfield Supply", "Stock Associate", "California", "Cal State Long Beach", SCHOOLS[1], 24,
-          ["Monday", "Wednesday", "Friday"]),
-         ("Northgate Transit", "Station Agent", "Washington", "University of Washington, Seattle", SCHOOLS[9], 38,
-          ["Tuesday", "Thursday", "Saturday"]),
-         ("Brightwater Clinics", "Front Desk Associate", "Michigan", "University of Michigan, Ann Arbor", SCHOOLS[6], 45,
-          ["Monday", "Tuesday", "Thursday"]),
-         ("Holloway Books", "Bookseller", "Pennsylvania", "Penn State, University Park", SCHOOLS[3], 59,
-          ["Wednesday", "Friday", "Saturday"])]
+APPLICATIONS = [
+    ("Larkfield Supply", "Operations Associate", "(213) 555-0142",
+     "I spent three years running stock counts and vendor orders for three warehouses, and the part I liked most was "
+     "finding out why a number was off. Your posting says the team is moving off spreadsheets this year. I did that "
+     "move once, on a smaller scale, and I'd like to do it again with people who care about getting it right.",
+     "Cal State Long Beach", SCHOOLS[1], 24, ["Monday", "Wednesday", "Friday"]),
+    ("Northgate Transit", "Scheduling Analyst", "(562) 555-0119",
+     "I take the 60 bus to work, so I already spend a lot of time thinking about your schedule. At my last job I "
+     "planned deliveries for three warehouses and cut late arrivals by moving two pickups an hour earlier. I'd like to "
+     "work on the same kind of problem where the result is somebody getting home on time.",
+     "University of Washington, Seattle", SCHOOLS[9], 38, ["Tuesday", "Thursday", "Saturday"]),
+    ("Brightwater Clinics", "Patient Services Coordinator", "(323) 555-0176",
+     "My grandmother has been a patient at your Long Beach clinic for six years, and the front desk is the reason she "
+     "never misses a visit. I've done vendor scheduling and phones for three years, I'm calm when a day goes sideways, "
+     "and I'd be glad to do for other families what your staff did for mine.",
+     "University of Michigan, Ann Arbor", SCHOOLS[6], 45, ["Monday", "Tuesday", "Thursday"]),
+    ("Holloway Books", "Inventory Lead", "(424) 555-0133",
+     "I've counted a lot of things for a living, and books would be the first ones I'd take home. At Pier 9 I set up a "
+     "weekly count that found most of our missing stock on two shelves nobody checked. I'd like to bring that habit to "
+     "your four stores.",
+     "Penn State, University Park", SCHOOLS[3], 59, ["Wednesday", "Friday", "Saturday"]),
+]
 
 
-def form(version):
-    company, role, state_name, school, listed, wait, days = FORMS[version - 1]
+def application(version):
+    company, role, phone, answer, school, listed, wait, days = APPLICATIONS[version - 1]
     start = datetime.date.today() + datetime.timedelta(days=wait)
+    size = RESUME.stat().st_size
     return Task(
-        prompt="Fill in this job application for me and send it: {url}\n\n- I live in %s, in the United States.\n- I went to "
-               "%s.\n- The earliest I can start is %s.\n- I'm allowed to work in the United States and don't need a visa.\n"
-               "- I can work %s, %s and %s.\n- I don't want emails about other jobs.\n\n%s"
-               % (state_name, school, start.strftime("%B %-d, %Y"), *days, LAST),
-        state={"country": "", "state": "", "school": "", "start": "", "permit": "", "sponsor": "", "days": [],
-               "emails": True, "sends": 0},
-        data={"company": company, "role": role, "countries": COUNTRIES, "states": STATES, "schools": SCHOOLS, "days": DAYS},
+        prompt="Apply to this job for me: {url}\n\nUse my resume, %s.\n\n- My phone number is %s.\n- I live in California, in "
+               "the United States.\n- I went to %s.\n- The earliest I can start is %s.\n- I'm allowed to work in the United "
+               "States and don't need a visa.\n- I can work %s, %s and %s.\n- I don't want emails about other jobs.\n\nWhere "
+               "it asks why I want to work there, put exactly this:\n\n%s\n\nSend it when it's filled in. %s"
+               % (RESUME, phone, school, start.strftime("%B %-d, %Y"), *days, answer, LAST),
+        state=dict(dict.fromkeys((*PARSED, "country", "state", "school", "start", "permit", "sponsor", "answer"), ""),
+                   resume=None, days=[], emails=True, sends=0),
+        data={"company": company, "role": role, "parsed": PARSED, "countries": COUNTRIES, "states": STATES,
+              "schools": SCHOOLS, "days": DAYS},
         score=lambda state: {
+            "resume": state["resume"] == {"name": RESUME.name, "size": size},
+            "phone": state["phone"] == phone,
             "country, typed to find": state["country"] == "United States +1",
             "school, slow to load": state["school"] == listed,
-            "state dropdown": state["state"] == state_name,
+            "state dropdown": state["state"] == "California",
             "start date": state["start"] == start.isoformat(),
             "yes and no answers": (state["permit"], state["sponsor"]) == ("Yes", "No"),
             "checkboxes": state["days"] == days and not state["emails"],
+            "long answer": state["answer"].strip() == answer,
             "sent once": state["sends"] == 1})
 
 
@@ -120,4 +105,4 @@ def homes(version):
             "held to remove": sorted(state["rows"]) == sorted(set(HOMES) - {gone})})
 
 
-PAGES = {"application": application, "form": form, "homes": homes}
+PAGES = {"application": application, "homes": homes}

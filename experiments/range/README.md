@@ -3,9 +3,9 @@
 ## Module TL;DR
 
 Tests which queue steps an agent needs. An agent gets a setup, a list of steps with the instructions that go with it, and
-works on one of three local pages that copy the controls of real sites. Each page keeps its own state, and the score is
+works on one of two local pages that copy the controls of real sites. Each page keeps its own state, and the score is
 read from that, never from which steps were used, so any two setups can be compared. Its Chrome reaches nothing but this
-machine; only `run.py`'s agents need the network, and they cost money. Three pages say little about real sites; the
+machine; only `run.py`'s agents need the network, and they cost money. Two pages say little about real sites; the
 everyday benchmark (`../../bench/`) has the last word.
 
 ## Directory Layout
@@ -16,8 +16,7 @@ everyday benchmark (`../../bench/`) has the last word.
       serve.py      browserd serving a setup, with a headless Chrome of its own
       tasks.py      what each page asks for, in four versions, and its items
       localsite.py  serves the pages and keeps their states
-      pages/        application.html and form.html (React), homes.html and the lists.html it links to, and the resume to
-                    attach
+      pages/        application.html (React), homes.html and the lists.html it links to, and the resume to attach
       setups/       a folder per setup but `today`, which is the checkout's own steps and instructions
 
 ## Core Abstractions & Shared Pieces
