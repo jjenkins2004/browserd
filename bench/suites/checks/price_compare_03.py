@@ -67,9 +67,8 @@ def _site(sentences, pages):
         known = listings.get(each.id, each)
         listings[each.id] = each._replace(prices=each.prices | known.prices)
     cheapest = {each.id: each for page in pages for each in shops.cheapest([each for each in page if _fits(each)])}
-    return max((_results(sentences, picked, rest, pages, cheapest)
-                for picked, rest in shops.reported(sentences, list(listings.values()))),
-               key=lambda results: sum(met for met, _ in results))
+    return checks.best(_results(sentences, picked, rest, pages, cheapest)
+                       for picked, rest in shops.reported(sentences, list(listings.values())))
 
 
 def _results(sentences, picked, rest, pages, cheapest):

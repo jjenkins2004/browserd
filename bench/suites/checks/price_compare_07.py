@@ -67,9 +67,8 @@ def _filtered(run):
 def _site(site, sentences, vacuums, pickups):
     """The results of one site's three items: the vacuum sentences report, its price and seller, its pickup."""
     own = [each for each in vacuums if each.seller == site]
-    return max((_results(site, sentences, own, pickups, picked, rest)
-                for picked, rest in shops.reported(sentences, vacuums)),
-               key=lambda results: sum(met for met, _ in results))
+    return checks.best(_results(site, sentences, own, pickups, picked, rest)
+                       for picked, rest in shops.reported(sentences, vacuums))
 
 
 def _results(site, sentences, own, pickups, picked, rest):
