@@ -56,6 +56,10 @@ OFFLINE = ("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
 # then act another way.
 AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
          "Chrome/159.0.0.0 Safari/537.36")
+# innerWidth and innerHeight of the tabs the recordings were made in. Some requests carry them, such as Google Maps'
+# directions, and can be missed when the size differs. browserd opens its windows without giving a size, so it has no
+# constant to import here.
+INNER = {"width": 1200, "height": 836}
 
 
 class Page:
@@ -143,8 +147,8 @@ def chrome(port):
     folder = tempfile.mkdtemp(prefix="replaychrome-")
     holder = subprocess.Popen(
         [sys.executable, "-c", "import sys, replaychrome; replaychrome._hold(*sys.argv[1:])", folder, "--headless=new",
-         "--remote-debugging-port=%d" % port, "--user-agent=" + AGENT, "--window-size=1280,900", "--no-first-run",
-         "--no-default-browser-check", "--use-mock-keychain", "--mute-audio", *OFFLINE, "about:blank"],
+         "--remote-debugging-port=%d" % port, "--user-agent=" + AGENT, "--no-first-run", "--no-default-browser-check",
+         "--use-mock-keychain", "--mute-audio", *OFFLINE, "about:blank"],
         cwd=Path(__file__).parent, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, **procs.TREE)
     try:
         for _ in range(200):
@@ -161,7 +165,7 @@ def chrome(port):
 
 @contextlib.contextmanager
 def tab(port, tally):
-    """A Page on a new tab of the Chrome on port."""
+    """A Page on a new tab of the Chrome on port, INNER in size."""
     connection = replay._Chrome(port, {})
     try:
         target = connection.call("Target.createTarget", url="about:blank")["targetId"]
@@ -169,6 +173,9 @@ def tab(port, tally):
         page = Page(connection, session, tally)
         page.call("Page.enable")
         page.call("Emulation.setFocusEmulationEnabled", enabled=True)
+        window = page.call("Browser.getWindowForTarget")["windowId"]
+        page.call("Browser.setContentsSize", windowId=window, **INNER)
+        page.wait("innerWidth === %(width)d && innerHeight === %(height)d" % INNER)
         yield page
     finally:
         connection.close()
