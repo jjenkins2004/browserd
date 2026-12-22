@@ -3,14 +3,14 @@
 ## Module TL;DR
 
 The benchmark that measures each browserd change: the `everyday` suite, real everyday tasks on real sites, some in the
-Testbed profile's test accounts, drawn by usage and by `coverage.md` from the task pool in `tasks/` (40 tasks, scored
-by a model blind to the arm, reading the task, the reply and the run's calls: `tools/judge.py`). Each site but the test
-accounts' Google and Microsoft apps (Docs, Gmail, Calendar, Drive, Outlook) is replayed from a recording
-(`replay.py`). Every run is `claude -p` with every built-in tool off (`--tools ""`), so the browser MCP server is the
-only way to the web. The model, prompt and scoring stay the same across arms; only the server changes. The data
-(every run's transcript, the scores, the retired suites' benchmark repos) lives in a data folder outside the repo
-(`paths.DATA`, below); what experiments found with it is written up in `../experiments/findings/`. Nothing here ships:
-`.gitattributes` leaves `/bench` out of release archives.
+Testbed profile's test accounts, drawn by usage and by `coverage.md` from the task pool in `tasks/` (40 tasks, each run
+scored by the share of its task's checklist it meets: `tools/judge.py`). Each site but the test accounts' Google and
+Microsoft apps (Docs, Gmail, Calendar, Drive, Outlook) is replayed from a recording (`replay.py`). Every run is
+`claude -p` with every built-in tool off (`--tools ""`), so the browser MCP server is the only way to the web. The
+model, prompt and scoring stay the same across arms; only the server changes. The data (every run's transcript, the
+scores, the retired suites' benchmark repos) lives in a data folder outside the repo (`paths.DATA`, below); what
+experiments found with it is written up in `../experiments/findings/`. Nothing here ships: `.gitattributes` leaves
+`/bench` out of release archives.
 
 `retired/` holds the suites measured before `everyday` (the public benchmarks against other browser MCP servers, and
 browserd's own one-experiment suites), runnable for their write-ups but never for measuring a change
@@ -45,7 +45,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       suites/         everyday.py, the benchmark's suite
         testbed.py      the Testbed Chrome over DevTools, for everyday's prepare and during: clears sites and resets
                         the test accounts, Google through testbed_reset.gs and Outlook through testbed_outlook.js
-        checklists/     <task>.json, what each v2 task's runs are to be graded on (a checklist, below)
+        checklists/     <task>.json, what each v2 task's runs are graded on (a checklist, below)
+        checks/         the scripts that grade replayed tasks' runs on their checklists, one per task
+                        (research_lookup_12.py); __init__.py has what they share and says how to write one
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
         selection.md    the rules that draw everyday's v2 tasks from the pool
@@ -89,11 +91,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of `../experiments/wait/cases.ts`'s cases, so a
   case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`: what it was modelled on).
   `suites/everyday.py` turns one into a run's prompt.
-- **A checklist** (`suites/checklists/<task>.json`) is what a v2 task's runs are to be graded on; nothing reads one
-  yet. It holds `task`, `mode` (`live`, `replayed` or `mixed`: how its sites run) and `items`, each with `text`, `from`
-  (the flow field it comes from: `gets`, `done_when` or `never`), `evidence` (what it is checked against: `reply`,
-  `transcript`, `requests` or `account`) and `value` (the string it expects, or `null` when `text` alone says what must
-  match).
+- **A checklist** (`suites/checklists/<task>.json`) is what `tools/judge.py` grades a v2 task's runs on; its docstring
+  says how. It holds `task`, `mode` (`live`, `replayed` or `mixed`: how its sites run, which decides what grades it) and
+  `items`, each with `text`, `from` (the flow field it comes from: `gets`, `done_when` or `never`), `evidence` (what it
+  is checked against: `reply`, `transcript`, `requests` or `account`) and `value` (the string it expects, or `null` when
+  `text` alone says what must match).
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) the
   page URL whose Close session the run's cleanup uses and the profile its runs use, or for an arm on a Chrome profile
   of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port `run.ready` reads

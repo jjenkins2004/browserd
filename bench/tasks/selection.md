@@ -73,8 +73,8 @@ flow step 3 would pick next from its category.
 ## Checklists, review and freeze
 
 - Each task gets a checklist of 3 to 12 items, written from its `gets`, `done_when` and `never`; a run scores the
-  share of items met. On a task with no live site a script checks the items against the run's reply, transcript and
-  requests; on a task with one, `../tools/judge.py` does, once it grades checklists.
+  share of items met. On a task with no live site a script (`../suites/checks/`) checks the items against the run's
+  reply, transcript and requests; on a task with one, a model does. `../tools/judge.py` runs both.
 - The author reviews the set before it is frozen, and every swap is recorded with its reason.
 - v2 is the set with its count, seed, the script that drew it, swaps and written-off lines, kept in its suite,
   `../suites/everyday.py`, as v1's tasks and seed were, plus its recordings, fakes and checklists. Changing any of them

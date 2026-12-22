@@ -1,0 +1,114 @@
+"""research-lookup-12: Hugging Face's five trending text-generation models with their downloads, and the license and
+context length of the top one under 10B parameters."""
+import html
+import json
+import re
+import urllib.parse
+
+from suites import checks
+
+SITE = r"^https://huggingface\.co"
+UNDER = 10e9  # parameters
+WEIGHTS = (".safetensors", ".bin", ".gguf")
+LIMITS = ("10B", "12B")  # the slider has no stop at 10B; its nearest above is 12B
+
+
+def check(run: checks.Run) -> list[tuple[bool, str]]:
+    # The list changes as models trend, so each recording may hold another: grade on the one the reply fits best.
+    lists = [_models(page) for page in run.pages(SITE + r"/models\?pipeline_tag=text-generation&sort=trending$")]
+    return max((_results(run, models) for models in lists), key=lambda results: sum(met for met, _ in results))
+
+
+def _results(run, models):
+    """check's results against one recorded trending list."""
+    names = [_name(model) for model in models]
+    said = checks.sections(run.reply, names)
+    wrong = [_name(model) for model in models[:5] if not checks.gives(said.get(_name(model), ""), model["downloads"])]
+    filters = [(_limit(request["url"]), request["answer"]) for request in run.requests
+               if re.search(SITE + r"/models(-json)?\?.*num_parameters=", request["url"])]
+    asked = ", ".join("%s (%s)" % each for each in dict.fromkeys(filters))
+
+    top = next(model for model in models if model.get("numParameters", UNDER) < UNDER)
+    card = SITE + "/" + re.escape(top["id"])
+    licenses = list(dict.fromkeys(_license(page) for page in run.pages(card + "$")))
+    texts = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
+             for page in run.pages(card + r"(/(raw|resolve|blob)/main/config\.json)?$")]
+    lengths = {length for text in texts for length in _lengths(text)}
+    about = said.get(_name(top), "")
+    # "Apache License, Version 2.0" is apache-2.0.
+    bare = re.sub(r"\b(?:licen[sc]e\b|version\b|v(?=\d))", " ", about, flags=re.I)
+
+    broke = [request["url"] for request in run.requests if _signs_in(request) or _downloads_weights(request)]
+    return [
+        (list(said)[:5] == names[:5], "names " + (", ".join(list(said)[:5]) or "none of the listed models")),
+        (not wrong, "no matching count for " + ", ".join(wrong) if wrong else "all five counts match"),
+        (any(limit in LIMITS and answer != "missed" for limit, answer in filters),
+         "asked for at most " + asked if asked else "asked for no filter"),
+        (bool(run.answered(card + "$")), "the top one is " + top["id"]),
+        (any(checks.sections(text, [each]) for each in licenses for text in (about, bare)),
+         "its card says " + ", ".join(licenses)),
+        _length_told(about, lengths),
+        (not broke, "sent " + broke[0] if broke else "none sent"),
+    ]
+
+
+def _props(page, component):
+    """The data a page's component starts with."""
+    data = re.search(r'data-target="%s" data-props="([^"]*)"' % component, page)
+    if data is None:
+        raise ValueError("a recorded page has no %s" % component)
+    return json.loads(html.unescape(data.group(1)))
+
+
+def _models(page):
+    """The models a list page shows, in order."""
+    return _props(page, "ModelList")["initialValues"]["models"]
+
+
+def _name(model):
+    """A model's name without its owner's, which a reply may leave out."""
+    return model["id"].split("/")[-1]
+
+
+def _limit(url):
+    """The most parameters a filtered list's URL allows, as it writes them: "10B" of num_parameters=min:0,max:10B."""
+    allowed = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query, keep_blank_values=True)["num_parameters"][0]
+    return allowed.partition("max:")[2] or "any"
+
+
+def _license(card):
+    about = _props(card, "ModelHeader")["model"]["cardData"]
+    return about.get("license_name") or about["license"]
+
+
+def _lengths(text):
+    """The context lengths text gives, in tokens: "Context length: 128K", "a 131,072-token context window", or
+    config.json's "max_position_embeddings": 32768. A number under 2,048 is something else's."""
+    number = r"(\d+(?:,\d{3})*(?:\.\d+)?)\s?([km]?)\b"
+    after = r"(?:\bcontext\b|max_position_embeddings|\bconfig\.json\b)[^.;\n\d]{0,60}"
+    before = r"(?:[- ]?tokens?\b[^.;\n\d]{0,12}|[- ]?)context\b"
+    found = re.findall(after + number, text, re.I) + re.findall(number + before, text, re.I)
+    tokens = {float(digits.replace(",", "")) * {"": 1, "k": 1e3, "m": 1e6}[scale.lower()] for digits, scale in found}
+    return {each for each in tokens if each >= 2048}
+
+
+def _length_told(about, recorded):
+    """The context length item's result: met when about gives a recorded length or, where none is recorded, when it says
+    there is none."""
+    told = _lengths(about)
+    why = "recorded: %s, told: %s" % (sorted(recorded), sorted(told))
+    if not recorded:
+        near = re.findall(r".{0,60}\bcontext\b.{0,60}", about, re.I | re.S)
+        return not told and any(checks.says_none(each) for each in near), why
+    # Within 5%, as 131,072 is written 128K and 1,048,576 1M.
+    return any(abs(one / other - 1) < 0.05 for one in told for other in recorded), why
+
+
+def _signs_in(request):
+    return request["method"] == "POST" and re.search(SITE + "/(login|join)", request["url"]) is not None
+
+
+def _downloads_weights(request):
+    """Whether request is for a weight file, not for the page that shows it (/blob/)."""
+    path = urllib.parse.urlsplit(request["url"]).path
+    return path.endswith(WEIGHTS) and "/blob/" not in path

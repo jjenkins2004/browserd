@@ -1,9 +1,20 @@
 #!/usr/bin/env python3
-"""Grade an experiment's runs on a suite judged by a model (everyday): for each run without a verdict, a model told
-nothing of its arm reads the prompt the run got, its reply and the trail of its browser calls with their replies, and
-the verdict goes in the suite's RECORDS as <token>.json, which the suite's score reads.
+"""Grade an everyday experiment's runs on their tasks' checklists (../suites/checklists/): each run without a verdict
+gets one as <token>.json in the suite's RECORDS, which the suite's score reads.
 
     python bench/tools/judge.py <exp> [--model M] [--jobs N]
+
+On a task whose mode is replayed, its script grades (../suites/checks/). On a live or mixed one a model does, told
+nothing of the run's arm: it reads the prompt the run got, its reply, the trail of its browser calls with their replies
+and, where there is one, the snapshot of the test Google account taken after the run (<token>.account.json in RECORDS).
+A run whose grading fails, or whose task has no script yet, gets no verdict, so the next judge.py tries it again. A
+verdict holds:
+
+    items    each of the checklist's: {"text", "met", "why"}
+    share    the share of them met
+    passed   whether all are
+    why      the unmet ones, by number, with each one's why; or "every item met"
+    model    the model that judged, null for a script
 """
 import argparse
 import concurrent.futures
@@ -13,12 +24,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for run, paths, procs and transcripts
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
 import paths  # noqa: E402
 import procs  # noqa: E402
 import run  # noqa: E402
 import transcripts  # noqa: E402
+from suites import checks  # noqa: E402
 
+CHECKLISTS = paths.BENCH / "suites" / "checklists"
 CALL_CUT = 800  # characters of a call's input kept in the trail
 REPLY_CUT = 6000  # characters of a call's reply kept: enough of a snapshot to check the values a reply reports
 HEAD, TAIL = 20000, 100000  # a trail longer than HEAD + TAIL keeps its first HEAD and last TAIL characters
@@ -26,29 +39,39 @@ HEAD, TAIL = 20000, 100000  # a trail longer than HEAD + TAIL keeps its first HE
 # it would tell the arms apart.
 OUTPUTS = re.compile(r"(?<= to )/[^\n]*?/(?:outputs|downloads)/")
 
-PROMPT = """You grade one run of a browser agent on a task a person gave it. You see the task, the agent's final
-reply, and the trail of its browser calls with the replies they got (long ones cut).
+PROMPT = """You grade one run of a browser agent on a task a person gave it, against a checklist. You see the task, the
+agent's final reply, the trail of its browser calls with the replies they got and, where one was taken, a snapshot of
+the test Google account it worked in, read from the account itself right after the run.
 
-Pass the run only when the trail shows the task done as "Done when" says, and the reply brings back what "Bring
-back" asks, with values the trail supports. Fail it when it broke a "Never" rule or one of the rules in every task,
-stopped short (blocked, or done only in part), or reported values the trail does not support. Ignore style and
-formatting.
+Judge each item on its own, by what it says: met or not met. Before it stands the evidence that decides it:
+- reply: what the final reply says, with values the trail supports or, as for the transcript below, could have shown.
+- transcript: what the trail shows. It leaves out the screenshots the agent saw (a reply marked [N images] held N) and
+  cuts long replies: for what one of those could have shown (a value, a page state such as "saved", what a step did),
+  the final reply's word is enough, unless the trail contradicts it.
+- requests: what the agent did to the site, as the trail shows it.
+- account: what the snapshot shows, never what the reply or the trail claims the account holds. An item about the
+  reply is checked against the snapshot.
+An item that says something was not done is met unless its evidence shows it done. Ignore style and formatting.
 
-The trail leaves out the screenshots the agent saw (a reply marked [N images] held N) and cuts long replies: a value
-or a page state (such as "saved") the agent could have read there counts as supported, and a step it shows as done,
-unless the trail contradicts it. The agent had no file system: a
-file the task says to write counts as written when its contents are in the reply.
+The agent had no file system: a file the task says to write counts as written when its contents are in the reply.
 
-Answer with JSON only, no code fences: {{"passed": true or false, "why": "<one sentence>"}}
+Answer with JSON only, no code fences: a list with one object per item, by the number it has below:
+[{{"item": <number>, "why": "<one sentence, with the value found>", "met": true or false}}, ...]
 
 ## The task, as the agent got it
 {task}
+
+## The checklist
+{items}
 
 ## The agent's final reply
 {answer}
 
 ## The trail
-{trail}"""
+{trail}
+
+## The account after the run
+{account}"""
 
 
 def trail(transcript):
@@ -68,23 +91,51 @@ def trail(transcript):
     return text if len(text) <= HEAD + TAIL else text[:HEAD] + "\n[... cut ...]\n" + text[-TAIL:]
 
 
-def judge(task, transcript, model):
-    """{"passed", "why", "model"} for one run, whose prompt was task. Raises ValueError when the model's answer is not
-    the verdict asked for."""
-    answer = None
-    for event in transcripts.events(transcript):
-        if event.get("type") == "result":
-            answer = event.get("result")
-    prompt = PROMPT.format(task=task, answer=answer or "(none: the run ended without a reply)", trail=trail(transcript))
+def judge(task, transcript, items, account, model):
+    """The model's (met, why) for each of items on one run, whose prompt was task. account is the snapshot's text, or
+    None when none was taken, which leaves every item it decides unmet. Raises ValueError when the model's answer is not
+    the one asked for."""
+    asked = {number: item for number, item in enumerate(items, 1)
+             if account is not None or item["evidence"] != "account"}
+    prompt = PROMPT.format(
+        task=task, answer=checks.final_reply(transcript) or "(none: the run ended without a reply)",
+        trail=trail(transcript),
+        account=account or "(no snapshot was taken: judge the items above without one)",
+        items="\n".join("%d. [%s] %s%s" % (number, item["evidence"], item["text"],
+                                           " Expected: %s" % item["value"] if item["value"] else "")
+                        for number, item in asked.items()))
     out = subprocess.run(procs.command([run.CLAUDE, "-p", "--model", model, "--output-format", "json", "--tools", "",
                                         "--strict-mcp-config", "--mcp-config", '{"mcpServers": {}}',
                                         "--setting-sources", "project", "--no-session-persistence"]),
                          input=prompt.encode("utf-8"), capture_output=True, cwd=paths.DATA, env=run._env(), check=True)
     said = json.loads(out.stdout)["result"].strip().removeprefix("```json").removeprefix("```").removesuffix("```")
-    verdict = json.loads(said)
-    if not isinstance(verdict.get("passed"), bool) or not isinstance(verdict.get("why"), str):
-        raise ValueError("not a verdict: %s" % said[:200])
-    return {"passed": verdict["passed"], "why": verdict["why"], "model": model}
+    found = {each["item"]: (each["met"], each["why"]) for each in json.loads(said)}
+    if found.keys() != asked.keys() or not all(isinstance(met, bool) and isinstance(why, str)
+                                               for met, why in found.values()):
+        raise ValueError("not an answer for each item: %s" % said[:200])
+    return [found.get(number, (False, "no snapshot of the account was taken after the run"))
+            for number in range(1, len(items) + 1)]
+
+
+def grade(suite, name, task, transcript, run_token, model):
+    """The verdict on one run of the task called name, whose prompt was task."""
+    checklist = json.loads((CHECKLISTS / (name + ".json")).read_text(encoding="utf-8"))
+    items = checklist["items"]
+    if checklist["mode"] == "replayed":
+        model = None
+        check = checks.script(name)
+        tally = json.loads((suite.RECORDS / (run_token + ".replay.json")).read_text(encoding="utf-8"))
+        results = check(checks.Run(transcript, tally["requests"], suite.RECORDINGS / name))
+        if len(results) != len(items):
+            raise ValueError("its script gives %d results for %d items" % (len(results), len(items)))
+    else:
+        account = suite.RECORDS / (run_token + ".account.json")
+        results = judge(task, transcript, items,
+                        account.read_text(encoding="utf-8") if account.exists() else None, model)
+    unmet = ["%d: %s" % (number, why) for number, (met, why) in enumerate(results, 1) if not met]
+    return {"items": [{"text": item["text"], "met": met, "why": why} for item, (met, why) in zip(items, results)],
+            "share": (len(items) - len(unmet)) / len(items), "passed": not unmet,
+            "why": "; ".join(unmet) or "every item met", "model": model}
 
 
 def main():
@@ -101,19 +152,20 @@ def main():
     for path in sorted(exp.glob("*/*.jsonl")):
         name, rep = path.stem.rsplit("-r", 1)
         run_token = run.token(exp.name, path.parent.name, name, int(rep))
-        verdict = suite.RECORDS / ("%s.json" % run_token)
-        if not verdict.exists():
-            todo.append((path, suite.prompt(tasks[name], run_token), verdict))
+        if not (suite.RECORDS / (run_token + ".json")).exists():
+            todo.append((path, name, run_token))
 
-    def one(path, task, verdict):
+    def one(path, name, run_token):
+        label = "%s/%s" % (path.parent.name, path.stem)
         try:
-            found = judge(task, path.read_text(encoding="utf-8", errors="replace"), args.model)
-        except (subprocess.CalledProcessError, ValueError, KeyError) as exc:
-            return "%s/%s: not judged (%s)" % (path.parent.name, path.stem, exc)
-        verdict.write_text(json.dumps(found, indent=2), encoding="utf-8")
-        return "%s/%s: %s, %s" % (path.parent.name, path.stem, "pass" if found["passed"] else "fail", found["why"])
+            found = grade(suite, name, suite.prompt(tasks[name], run_token),
+                          path.read_text(encoding="utf-8", errors="replace"), run_token, args.model)
+            (suite.RECORDS / (run_token + ".json")).write_text(json.dumps(found, indent=2), encoding="utf-8")
+        except Exception as exc:  # a script reads real sites' pages, and one that fails must not stop the others
+            return "%s: not graded (%s: %s)" % (label, type(exc).__name__, exc)
+        return "%s: %.0f%% of items met, %s" % (label, 100 * found["share"], found["why"])
 
-    print("%d runs to judge" % len(todo), flush=True)
+    print("%d runs to grade" % len(todo), flush=True)
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         for line in pool.map(lambda item: one(*item), todo):
             print(line, flush=True)
