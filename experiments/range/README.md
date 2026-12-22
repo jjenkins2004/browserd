@@ -4,13 +4,15 @@
 
 Tests which queue steps an agent needs. An agent gets a setup, a list of steps with the instructions that go with it, and
 works on two local pages that copy the controls of real sites. Each page keeps its own state, and the score is read from
-that, never from which steps were used, so any two setups can be compared. It runs offline: its Chrome reaches nothing but
-this machine. Two pages say little about real sites; the everyday benchmark (`../../bench/`) has the last word.
+that, never from which steps were used, so any two setups can be compared. Its Chrome reaches nothing but this machine;
+only `run.py`'s agents need the network, and they cost money. Two pages say little about real sites; the everyday
+benchmark (`../../bench/`) has the last word.
 
 ## Directory Layout
 
     range/
-      check.py      proves the pages and a setup's steps with no agent, and free
+      run.py        agents on a setup, scored, then a table of every setup run so far
+      check.py      proves the pages and a setup's steps with no agent; free, so run it before run.py
       serve.py      browserd serving a setup, with a headless Chrome of its own
       tasks.py      what each page asks for, in four versions, and its items
       localsite.py  serves the pages and keeps their states
@@ -25,7 +27,8 @@ this machine. Two pages say little about real sites; the everyday benchmark (`..
   `fill_form`, `hover` and `drag`, whose jobs other steps can do.
 - **A task** (`tasks.Task`, whose comment gives its fields) is one version of a page. The page posts its whole state to
   `localsite.Site` as it changes (`pages/save.js`), and the task's `score` reads the last state posted.
-- `npm install` here gets React, which `check.py` needs.
+- `npm install` here gets React; `check.py` and `run.py` need it. Runs are kept in
+  `$BROWSERD_BENCH_DATA/range/<setup>/`, or `../../../browserd-bench/range/<setup>/` beside the repo.
 
 ## Agent Gotchas & Invariants (⚠️)
 
@@ -33,3 +36,5 @@ this machine. Two pages say little about real sites; the everyday benchmark (`..
   browserd's own replies still name them.
 - `fill` losing the long answer while its line says ok is on purpose: it sets a value of 100 characters or more by
   script, which React ignores, and agents lost answers this way on real forms.
+- `run.py` never repeats a scored run: after changing a setup, a page or browserd, rename the setup's folder of runs first,
+  or the table shows the old scores.
