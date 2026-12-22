@@ -3,8 +3,10 @@
 
     python bench/report.py probe1
 
-Prints a summary per arm and a task-by-arm pass table, and writes results/<exp>/scores.json. The experiment's
-config.json names its suite (MCP-Universe's when it names none), which scores each run.
+Writes results/<exp>/scores.json and prints a summary per arm and a task-by-arm pass table. Both leave a run not graded
+yet out of the passes and give the mean share of checklist items met beside them, when the suite scores one. The
+experiment's config.json names its suite (MCP-Universe's when it names none), which scores each run (README.md,
+Scoring).
 """
 import json
 import statistics
@@ -42,6 +44,12 @@ def _median(values):
     return statistics.median(values) if values else float("nan")
 
 
+def _mean_share(runs):
+    """The runs' mean share of items met, as "71%", or "" when none has a share."""
+    shares = [r["share"] for r in runs if r.get("share") is not None]
+    return "%.0f%%" % (100 * statistics.mean(shares)) if shares else ""
+
+
 def main():
     exp = paths.RESULTS / sys.argv[1]
     suite = run.SUITES[json.loads((exp / "config.json").read_text(encoding="utf-8", errors="replace")).get("suite", "mcpuniverse")]
@@ -63,16 +71,23 @@ def main():
         "noBrowse", "ends"))
     for arm in arms:
         mine = [r for r in runs if r["arm"] == arm]
-        wins = sum(r["passed"] for r in mine)
+        graded = [r for r in mine if r["passed"] is not None]
+        wins = sum(r["passed"] for r in graded)
+        rate = 100 * wins / len(graded) if graded else float("nan")
         ends = {}
         for r in mine:
             ends[r["end"]] = ends.get(r["end"], 0) + 1
         print("%-11s %5d/%-3d %6.0f%% %8.0f %8.0f %9.0f %9.0f %9.0f %8.2f %7d %8d %s" % (
-            arm, wins, len(mine), 100 * wins / len(mine), _median(r["seconds"] for r in mine),
+            arm, wins, len(graded), rate, _median(r["seconds"] for r in mine),
             _median(r["turns"] for r in mine), _median(r["tool_calls"] for r in mine),
             _median(r["tokens_in"] for r in mine), _median(r["tokens_out"] for r in mine),
             sum(r["cost"] for r in mine), sum(r["tool_errors"] for r in mine),
             sum(r["tool_calls"] == 0 for r in mine), ends))
+        share = _mean_share(graded)
+        if share:
+            print("%-11s items met %s, a run's mean share of its checklist" % ("", share))
+        if len(graded) < len(mine):
+            print("%-11s not graded %d, left out of passed and items met" % ("", len(mine) - len(graded)))
         judged = [r["lenient"] for r in mine if r.get("lenient") is not None]
         if judged:
             print("%-11s lenient %d/%d (%.0f%%), formatting forgiven, NO_LENIENT left out (mcpuniverse.lenient)" % (
@@ -89,7 +104,14 @@ def main():
         cells = []
         for arm in arms:
             mine = [r for r in runs if r["arm"] == arm and r["task"] == name]
-            cells.append("%-10s" % ("%d/%d" % (sum(r["passed"] for r in mine), len(mine)) if mine else "-"))
+            graded = [r for r in mine if r["passed"] is not None]
+            if graded:
+                cell = "%d/%d %s" % (sum(r["passed"] for r in graded), len(graded), _mean_share(graded))
+            elif mine:
+                cell = "not graded"
+            else:
+                cell = "-"
+            cells.append("%-10s" % cell)
         print("%-34s %s" % (name.replace("playwright_", ""), "  ".join(cells)))
 
 
