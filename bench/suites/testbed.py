@@ -23,6 +23,7 @@ from browser.protocol.ws import WebSocket
 
 # The file holding the URL of testbed_reset.gs's web app: the test account's own, so it lives in the data folder.
 GOOGLE_RESET = paths.DATA / "testbed-google-reset.txt"
+GOOGLE_SIGN_IN = "accounts.google.com"
 OUTLOOK_RESET = pathlib.Path(__file__).with_name("testbed_outlook.js")
 PAGE = [1200, 836]  # a page's innerWidth and innerHeight, which everyday's sites are recorded and replayed at
 # The window, in DIP, whose pages are PAGE: Chrome's own bars take 87.
@@ -159,8 +160,17 @@ def _google(call, query):
     """What testbed_reset.gs's web app replies to query, after its "ok "."""
     with page(call, GOOGLE_RESET.read_text(encoding="utf-8").strip() + query) as evaluate:
         # The web app's reply is the page's whole text; a long one's first part shows before the rest has loaded.
-        text = until(evaluate, "document.readyState === 'complete' && /^(ok|error) /.test(document.body?.textContent)"
-                               " && document.body.textContent", 120)
+        try:
+            text = until(evaluate, "document.readyState === 'complete' && (location.host === '%s' ? location.host :"
+                                   " /^(ok|error) /.test(document.body?.textContent) && document.body.textContent)"
+                         % GOOGLE_SIGN_IN, 120)
+        except RuntimeError as exc:
+            # Never the web app's address, which holds its id: some of Chrome's error pages print it whole.
+            shown = until(evaluate, "(location.host || 'no page yet') + ': ' + document.body?.innerText"
+                                    r".replace(/\S*\/macros\/\S*/g, '(its address)').slice(0, 200)", 5)
+            raise RuntimeError("the Google web app gave no answer in 120s; its tab shows %s" % shown) from exc
+    if text == GOOGLE_SIGN_IN:
+        raise RuntimeError("the test Google account is signed out in this Chrome: sign in there, then run again")
     if not text.startswith("ok "):
         raise RuntimeError("the Google web app failed on %s: %s" % (query, text[:300]))
     return text[len("ok "):]
