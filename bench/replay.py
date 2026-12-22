@@ -96,6 +96,9 @@ SITES = [
     (r"www\.google\.com/", {"psi", "_reqid"}, ""),
     # The count of what Maps has shown, which follows the page's id.
     (r"www\.google\.com/(maps/|(s|search)\?tbm=map)", set(), r"(?<=[\w-]{22})(:|%3A)\d+"),
+    # The part of the map in view, which moves as Maps glides to a route, and an id out of the answer before.
+    (r"www\.google\.com/maps/preview/directions\?", set(),
+     r"!1d[\d.]+!2d-?[\d.]+!3d-?[\d.]+(?=!)|(?<=!15m4!1s)[\w-]+"),
     # A results page loads again by itself with themeRefresh, a link to a video carries the search that led to it (pp)
     # and where to start it (t), and captions carry proof that the browser is real (pot).
     (r"www\.youtube\.com/(results|watch|api/timedtext)", {"themeRefresh", "pp", "t", "pot"}, ""),
