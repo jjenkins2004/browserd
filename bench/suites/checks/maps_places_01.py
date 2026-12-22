@@ -144,6 +144,17 @@ def _places(reply, places):
     # A numbered list starts at its line 1: a place named before it is not one of the five.
     listed = re.split(r"^(?=\W*1(?:[.):]\W*\s|\s*\|))", _plain(reply), maxsplit=1, flags=re.M)[-1]
     said = checks.sections(listed, list(named)) or checks.sections(_plain(reply), list(named))
+    # "786 Degrees and Fuji are closed" says it of both.
+    spelled = "|".join(r"\W+".join(map(re.escape, short.split())) for short in named)
+    pieces, shared = re.split(r"\b(%s)\b" % spelled, listed.replace("*", ""), flags=re.I), ""
+    for mention, after in reversed(list(zip(pieces[1::2], pieces[2::2]))):
+        if re.match(r"[^.;\n\d]{0,20}? are\b", after):
+            shared = after
+        elif shared and re.fullmatch(r"[^.;\n\d]{0,20}(?:,| and) ", after):
+            for short in checks.sections(mention, list(named)):
+                said[short] += shared + "\n"
+        else:
+            shared = ""
     five = [name for name in said if RATING.search(said[name])][:5]
     best = {_short(place.name) for place in rated if place.rating > fifth}
     enough = {_short(place.name) for place in rated if place.rating >= fifth}
