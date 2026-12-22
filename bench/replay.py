@@ -92,6 +92,8 @@ SITES = [
     (r"www\.linkedin\.com/", {"parentSpanId"}, ""),  # a tracing id
     # The ids of a search and a request, the time to the millisecond, and the random names of a query's fragments.
     (r"www\.agoda\.com/", {"searchId", "requestId", "bookingDate"}, r"(?<=\bFrag)\w{16,24}\b"),
+    # The store and ZIP code stay: Best Buy's results, pickup and shipping depend on them.
+    (r"www\.bestbuy\.com/gateway/graphql", {"visitorId", "vt", "xForwardedFor"}, ""),
     # The page's id with the time, and a count of its calls that starts from the time of day.
     (r"www\.google\.com/", {"psi", "_reqid"}, ""),
     # The count of what Maps has shown, which follows the page's id.
