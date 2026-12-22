@@ -30,8 +30,11 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
   `fill_form`, `hover` and `drag`, whose jobs other steps can do. The rest start from `fewer`, each to test one idea:
   `no-<step>` leaves that step out (`no-script`: `evaluate_script`), `click-at` has one step in place of `click_down` and
   `click_up`, and `combined` joins all of these but `no-type-text`. `keep-pick-expect` is `combined` with `pick` and
-  `expect` back: agents took 13 turns on the application, not `combined`'s 19, but about as many over all four pages
-  (81 and 82), and missed 3 of the application's 30 items to `combined`'s 1.
+  `expect` back: the application took 14 turns with them and 19 without, though all four pages together took about the
+  same (81 and 82), and it missed 14 of the application's 90 items to `combined`'s 1 of 30. It is the one setup run with
+  `--final` so far: 27 of the 31 items were done in all 9 runs, and the steps it keeps can do the other four. Those are
+  the menu shown on hover, missed in every run of every setup, and three that agents left to `fill`: the long answer and
+  the start date, which it loses, and the message on two lines, which it sent half of in 1 run.
 - **A task** (`tasks.Task`, whose comment gives its fields) is one version of a page. The page and those it leads to
   post their parts of the state to `localsite.Site` as they change (`pages/save.js`), which merges them, and the task's
   `score` reads the merged state and the agent's last message.
