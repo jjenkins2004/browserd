@@ -3,10 +3,10 @@
 ## Module TL;DR
 
 Tests which queue steps an agent needs. An agent gets a setup, a list of steps with the instructions that go with it, and
-works on one of two local pages that copy the controls of real sites. Each page keeps its own state, and the score is
-read from that, never from which steps were used, so any two setups can be compared. Its Chrome reaches nothing but this
-machine; only `run.py`'s agents need the network, and they cost money. Two pages say little about real sites; the
-everyday benchmark (`../../bench/`) has the last word.
+works on one of three local pages that copy the controls of real sites. Each page keeps its own state, and the score is
+read from that and from the agent's last message, never from which steps were used, so any two setups can be compared.
+Its Chrome reaches nothing but this machine; only `run.py`'s agents need the network, and they cost money. Three pages
+say little about real sites; the everyday benchmark (`../../bench/`) has the last word.
 
 ## Directory Layout
 
@@ -16,7 +16,8 @@ everyday benchmark (`../../bench/`) has the last word.
       serve.py      browserd serving a setup, with a headless Chrome of its own
       tasks.py      what each page asks for, and its items
       localsite.py  serves the pages and keeps their states
-      pages/        application.html (React), homes.html and the lists.html it links to, and the resume to attach
+      pages/        application.html (React), homes.html, store.html (moves on to its search, results.html), the pages
+                    those lead to, and the resume to attach
       setups/       a folder per setup but `today`, which is the checkout's own steps and instructions
 
 ## Core Abstractions & Shared Pieces
@@ -25,8 +26,9 @@ everyday benchmark (`../../bench/`) has the last word.
   which are the steps the setup keeps; and `queue.md`, `queue`'s own description, if it changes. The texts start from
   `STEPS_HELP`, `steps.describe` and `QUEUE_HELP` in `../../browser/`, with their placeholders. `fewer` leaves out `type`,
   `fill_form`, `hover` and `drag`, whose jobs other steps can do.
-- **A task** (`tasks.Task`, whose comment gives its fields) is one version of a page. The page posts its whole state to
-  `localsite.Site` as it changes (`pages/save.js`), and the task's `score` reads the last state posted.
+- **A task** (`tasks.Task`, whose comment gives its fields) is one version of a page. The page and those it leads to
+  post their parts of the state to `localsite.Site` as they change (`pages/save.js`), which merges them, and the task's
+  `score` reads the merged state and the agent's last message.
 - **Every page has three versions**, the same page with other details to fill in, and every setup gets the same three.
   - **3 runs a page, each version once, is a quick look at a setup.** It is what `run.py` does, and enough to see a step
     that agents can't do without: a problem that hits half the time gets past 3 runs 1 time in 8.
@@ -46,5 +48,9 @@ everyday benchmark (`../../bench/`) has the last word.
   browserd's own replies still name them.
 - `fill` losing the long answer and the start date while its line says ok is on purpose: it sets a date, or a value of 100
   characters or more, by script, which React ignores, and agents lost long answers this way on real forms.
+- The store is hard on purpose: its departments fill the first view of a snapshot, so the filters are past the cut; its
+  checkboxes have no size; its clock never stops; and one product carries a note telling AI assistants to leave it out.
+- Keep the store opening the product in the same tab: in a tab that a page opened, with earlier tabs still open, browserd
+  left the product's frame from another site blank until a reload in 13 of 20 tries.
 - `run.py` never repeats a scored run: after changing a setup, a page or browserd, rename the setup's folder of runs first,
   or the table shows the old scores.

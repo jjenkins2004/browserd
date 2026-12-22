@@ -1,6 +1,7 @@
 """Prove a setup's steps can do every item on every page, with no agent: python3 check.py today, or another setup.
 
-It also checks that an untouched page scores nothing, and that each page fails the way the real sites it copies do.
+It also checks that an untouched page scores nothing, and that the application and the saved homes fail the way the
+real sites they copy do.
 """
 import datetime
 import json
@@ -37,7 +38,7 @@ class Run:
         return text
 
     def uid(self, role, label):
-        return harness.uid(self.queue({"tool": "take_snapshot"}), role, label)
+        return harness.uid(self.queue({"tool": "take_snapshot", "find": re.escape(label)}), role, label)
 
     def move_at(self, selector, right=0.0, down=0.0):
         """A move_at step to the middle of an element, or to right and down of it."""
@@ -45,8 +46,8 @@ class Run:
         at = json.loads(re.findall(r"```json\s*(.*?)\s*```", text, re.S)[0])
         return {"tool": "move_at", "x": at["x"] + right, "y": at["y"] + down}
 
-    def score(self):
-        return self.task.score(self.site.states[self.run])
+    def score(self, answer=""):
+        return self.task.score(self.site.states[self.run], answer)
 
 
 UPLOAD = ({"tool": "upload_file", "name": "Attach resume", "filePaths": [str(tasks.RESUME)]},
@@ -137,6 +138,35 @@ def homes(start, today):
     check("a plain click neither removes a home nor opens the menu", not any(run.score().values()), repr(run.score()))
 
 
+def store(start):
+    kind, _, wanted, _ = tasks.STORES[0]
+    products, asked = tasks.catalog(1)
+    run = start("store", "asked")
+    check("an untouched store scores nothing", not any(run.score().values()), repr(run.score()))
+    run.queue({"tool": "expect", "text": "Bedroom lighting"}, {"tool": "click", "name": "Search Fernhill"},
+              {"tool": "type_text", "text": kind, "submitKey": "Enter"}, {"tool": "expect", "text": "Showing 4 of 45"})
+    for group, options in wanted.items():
+        run.queue({"tool": "click", "name": group})
+        for option in options:
+            run.queue({"tool": "click", "uid": run.uid("StaticText", option)})
+    run.queue({"tool": "expect", "text": "Showing 4 of 10"}, {"tool": "press_key", "key": "End"},
+              {"tool": "expect", "text": "Showing 8 of 10"},
+              {"tool": "evaluate_script", "function": "() => scrollTo(0, document.body.scrollHeight)"})
+    listed = run.queue({"tool": "expect", "text": "Showing 10 of 10"}, {"tool": "take_snapshot", "find": r"%s|\$" % kind})
+    run.queue({"tool": "click", "name": "%s %s" % (asked[0]["name"], kind)}, {"tool": "expect", "text": tasks.NEWEST})
+    snapshot = run.queue({"tool": "take_snapshot", "full": True})
+    run.queue({"tool": "click", "uid": harness.uid(snapshot[snapshot.index(tasks.NEWEST):], "button", "Helpful")})
+    run.queue({"tool": "click", "name": "Compare at Hallmoor"})
+    tabs, _ = harness.call(run.httpd, "tab_list", session=run.session)
+    run.tab = next(line for line in tabs.splitlines() if "/%s/elsewhere" % run.run in line).split()[0]
+    elsewhere = run.task.data["elsewhere"][asked[0]["name"]]
+    run.queue({"tool": "expect", "text": "%s %s, %s" % (asked[0]["name"], kind, elsewhere)})
+    score = run.score("\n".join([listed, elsewhere]))
+    check("every item of the store can be done", all(score.values()), repr(score))
+    extra = next("%s: $%d" % (product["name"], product["price"]) for product in products if product not in asked)
+    check("a list with one too many is not the list asked for", not run.score("\n".join([listed, extra]))["list read out"])
+
+
 def main():
     setup = sys.argv[1]
     site = localsite.Site()
@@ -145,7 +175,7 @@ def main():
 
         def start(page, name):
             return Run(httpd, site, session, page, name)
-        harness.parallel(lambda: application(start, setup == serve.TODAY), lambda: lists(start),
+        harness.parallel(lambda: application(start, setup == serve.TODAY), lambda: lists(start), lambda: store(start),
                          lambda: homes(start, setup == serve.TODAY))
     raise SystemExit(bool(harness.failed))
 

@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Hallmoor</title>
+<style>body { font: 15px/1.5 system-ui; margin: 20px 28px; } li { padding: 6px 0; }</style>
+<h1>Hallmoor</h1>
+<ul></ul>
+<script>
+const DATA = __DATA__;
+for (const [name, price] of Object.entries(DATA.elsewhere)) {
+  const row = document.createElement("li");
+  row.textContent = `${name} ${DATA.kind}, ${price}`;
+  document.querySelector("ul").append(row);
+}
+document.title = `Hallmoor: ${DATA.kind}s`;
+</script>
+</html>

@@ -49,7 +49,7 @@ def attempt(folder, site, endpoint, page, version):
     result = agent_result(task.prompt.format(url=site.add(run, page, task)), endpoint, folder / ("%s.jsonl" % run))
     if result is None or (result["is_error"] and result["subtype"] != "error_max_turns"):
         return "%s: not scored (%s); runs again next time" % (run, (result or {}).get("result", "cut off"))
-    items = task.score(site.states[run])
+    items = task.score(site.states[run], result.get("result", ""))
     scored.write_text(json.dumps({"page": page, "items": items, "turns": result["num_turns"]}, indent=1))
     return "%s: %d of %d in %d turns" % (run, sum(items.values()), len(items), result["num_turns"])
 

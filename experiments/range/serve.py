@@ -24,9 +24,9 @@ from tests import harness, throwaway  # noqa: E402
 
 SETUPS = HERE / "setups"
 TODAY = "today"  # the setup with no folder: the checkout's own steps and instructions
-# No host but 127.0.0.1 resolves, not even localhost, and a window of a usual size, since headless Chrome's own is 800
-# by 600.
-FLAGS = ("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "--window-size=1280,900")
+# No host resolves, not even localhost, but 127.0.0.1 and *.test, the pages' stand-ins for other sites; and a window of a
+# usual size, since headless Chrome's own is 800 by 600.
+FLAGS = ("--host-resolver-rules=MAP *.test 127.0.0.1 , MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "--window-size=1280,900")
 
 
 def _apply(setup, allowed):

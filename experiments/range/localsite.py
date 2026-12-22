@@ -1,8 +1,8 @@
-"""The local site the agents work on: serves each run its page, and keeps the state the page sends back.
+"""The local site the agents work on: serves each run its pages, and keeps the state they send back.
 
     site = Site()
     url = site.add("application-1", "application", task)  # the page's address, for the run's agent
-    site.states["application-1"]                          # its state, as the page last sent it
+    site.states["application-1"]                          # its state, merged from what its pages sent
 """
 import http.server
 import json
@@ -35,15 +35,17 @@ class Site:
                     return self._answer(SCRIPTS[self.path].read_bytes(), "text/javascript")
                 run, slash, name = self.path[1:].partition("/")
                 # Without its slash a page would post its state to the wrong address.
-                if run not in site._runs or not slash or name not in ("", "lists"):
+                if run not in site._runs or not slash:
                     return self._answer(status=404)
                 page, data = site._runs[run]
-                html = (HERE / "pages" / ("%s.html" % (name or page))).read_text()
-                self._answer(html.replace("__DATA__", json.dumps(dict(data, state=site.states[run]))).encode())
+                file = HERE / "pages" / ("%s.html" % (name.partition("/")[0] or page))
+                if not file.exists():
+                    return self._answer(status=404)
+                self._answer(file.read_text().replace("__DATA__", json.dumps(dict(data, state=site.states[run]))).encode())
 
             def do_POST(self):
                 body = self.rfile.read(int(self.headers["Content-Length"]))
-                site.states[self.path.split("/")[1]] = json.loads(body)
+                site.states[self.path.split("/")[1]].update(json.loads(body))  # a run's pages each send their own part
                 self._answer()
 
             def log_message(self, format, *args):
