@@ -35,6 +35,24 @@
     {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a[data-testid=ProductThumbWrapper]\")[4].click(); }"},
     {"tool": "navigate_page", "type": "back"}
    ]
+  },
+  {
+   "why": "Listings on the search pages a replay serves first, opened by their URL. Both searches change between loads, and the clicks above ran on later ones.",
+   "open": [
+    "https://poshmark.com/listing/Burberry-London-Cropped-Shearlinglined-Leather-Jacket-6b1aeae7e5e917823d71d34f",
+    "https://poshmark.com/listing/Deep-Red-Burgundy-Leather-Jacket-6b2ab9be192125ce8076aa95",
+    "https://poshmark.com/listing/Forever-21-Vibrant-Red-Leather-Jacket-6b2abb3b68414714774bd3ec",
+    "https://poshmark.com/listing/Madewell-leather-moto-jacket-6b1db51b6c3583a32e9f2949",
+    "https://poshmark.com/listing/Zara-Faux-Leather-Bomber-Jacket-Black-XS-6b2ab96e221dcb6bc6d535c7",
+    "https://poshmark.com/listing/Mauritius-Leather-Moto-Jacket-Blue-Small-6b2abab324cc87d829aa54f9",
+    "https://poshmark.com/listing/Dialogue-100-Suede-Leather-Blazer-Jacket-Raspberry-Pink-6b284e977049a14ac306a145",
+    "https://poshmark.com/listing/Womens-Burgundy-Faux-Leather-Jacket-Dress-6b2abc4a83b26c7a312f92e1",
+    "https://www.mercari.com/us/item/m59564392055/",
+    "https://www.mercari.com/us/item/m49886913430/",
+    "https://www.mercari.com/us/item/m12029233446/",
+    "https://www.mercari.com/us/item/m41792936159/"
+   ],
+   "steps": []
   }
  ]
 }
