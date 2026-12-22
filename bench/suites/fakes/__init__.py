@@ -3,7 +3,7 @@ did (a store's cart, a saved profile, a posted message) or an app's requests nev
 site (target.py). A fake is made with one argument, the task's recording folder, a Path, and answers requests as
 ../../replay.py's replaying() says: read that docstring and the module's first, they are the contract.
 
-To write one, start from target.py (a store) or github.py (a saved setting), and keep to these:
+To write one, start from target.py (a store), slack.py (an app) or github.py (a saved setting), and keep to these:
 
 - Take what the site says from the recording (entries, body), never write it in the module: recording the task again
   may change it. Where the recording lacks what the fake cannot do without, raise in __init__, before the run starts.
@@ -63,8 +63,8 @@ def known_urls(recorded, key):
     """{key(url): url} of the entries in recorded with status 200 and a body, the first of each key; key gives None for
     a URL to leave out. For a request whose URL differs from the recorded one in parts that do not change the answer,
     such as the page it came from: key drops those parts, and answer's own recorded(), called as recorded(**{**request,
-    "url": <the known URL>}), then finds the answer. A part that is new on every load of any site belongs in replay.py's
-    VOLATILE instead."""
+    "url": <the known URL>}), then finds the answer. A part that is new on every load belongs in replay.py instead: in
+    SITES for one site's, in VOLATILE for any site's."""
     known = {}
     for entry in recorded:
         if entry["status"] == 200 and entry.get("body") and (found := key(entry["url"])) is not None:

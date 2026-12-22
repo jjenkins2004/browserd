@@ -1,6 +1,6 @@
 ---
 name: benchmark-task
-description: Add a task or a site to browserd's everyday benchmark, or fix one that breaks on replay. Use for "add a task to the benchmark", "add a site", "record a task", "make a fake for a site", a request a replay misses, or a recording that starts with a wait page or bot check.
+description: How to add a task or a site to browserd's everyday benchmark, record one, write its fake (bench/suites/fakes/) or check script, or fix one that breaks on replay. Load it before you answer a question about any of these or open their files; it lists the fakes' shared helpers and which to use when. Use for "add a task to the benchmark", "add a site", "record a task", "make a fake for a site", "which helper", a URL that never matches the recording, a missed request, a wait page or bot check in a recording.
 allowed-tools: Bash(python3 -m pydoc *)
 ---
 
@@ -37,7 +37,9 @@ Done: every item can be decided from the reply, the transcript, the logged reque
 
 - `python bench/record.py --tasks <task>`, in a terminal, with the Testbed profile served by `nextserver.py` on 9250 and
   no one else using its Chrome. It makes three passes, records the routes, checks each run and route as it lands, and
-  lists the recording. Its docstring says the rest: read it.
+  lists the recording. Its docstring says the rest: read it. Quit that Chrome first: the command then
+  starts it with no other tab and with pages of 1200x836, the size replays run at, which some requests carry (Google
+  Maps'). It refuses to record at another size or while a site is open in a tab.
 - What the task needs besides its runs goes in `bench/suites/needs/<task>.json`; `needs/__init__.py` there says what
   each key is. Write it before the first pass:
   - Routes. A recording holds only the way its run took: a video opened by its URL leaves a click on the search result
@@ -83,10 +85,11 @@ miss, nor a request that names today's date, which misses only because of `--day
 
 | What was missed | What it needs |
 |---|---|
-| The URL or body has a part that is new on every load of the site: a tracing id, a time-taken field, a random form boundary, a counter made from the clock | A matching fix in `bench/replay.py` (`VOLATILE`, `TIMER`, `_loose_post`). Compare the missed request with the recorded one first: a chart stuck on "Loading" is usually this |
+| The URL or body has a part that is new on every load of the site: a tracing id, a time-taken field, a random form boundary, a counter made from the clock | A matching fix in `bench/replay.py`: a row in `SITES` for one site's, `VOLATILE` or `TIMER` for any site's. Compare the missed request with the recorded one first (a chart stuck on "Loading" is usually this), and check that two recorded requests that differ only in that part (`entries.jsonl`) got the same data (their `body` files in `bodies/`) |
 | A route nobody recorded | That route recorded (step 2), or the whole task again when its recording is of an earlier day |
 | State the run made: a cart, a saved profile, a posted message | A fake (step 6) |
-| An app whose requests never match, or a sign-in it looks for in cookies or storage | A fake (step 6) |
+| An app whose requests never match | A fake (step 6) |
+| Nothing, but the page asks to sign in: a replayed task runs on a profile signed in to nothing, and the app looks in cookies or storage | A fake that seeds a made-up sign-in, as `slack.py` does (step 6) |
 | An ad, telemetry | Nothing |
 
 Done: every miss that matters has one of these.
@@ -111,7 +114,8 @@ Done: the pages show the run's state everywhere the site would (header counts, t
 
 `bench/suites/checks/<task_with_underscores>.py`, for a task whose checklist's mode is `replayed` (a model grades the
 others). `bench/suites/checks/__init__.py` says how. Facts come from the recorded pages, what the agent did from the
-logged requests.
+logged requests. A value that no recorded answer holds and only the drawn page shows is saved by `record.py` as text:
+name the page under `texts` in the task's `needs` file.
 
 Done: right for any correct run and failing for a wrong one: each item is tried on a real transcript and on right and
 wrong variants made by hand.
@@ -125,8 +129,9 @@ Done: it says all recordings match, and `bench/suites/recordings.json` is in the
 
 ## 9. Run it once end to end
 
-One run of the task on replay, `python bench/run.py --exp <a new name> --suite everyday --arms wait-new --tasks <task>`,
-then `python bench/tools/judge.py <exp>` and `python bench/report.py <exp>`.
+`python bench/measure.py <a new name> HEAD HEAD --tasks <task>` serves browserd, runs the task twice on replay, grades
+both runs and compares them. Quit the Testbed and Replay Chromes and the server on 9250 first: it refuses to start
+while they are open.
 
-Done: the run reached every page it asked for, its verdict is right by your own reading of the transcript, and no miss
-in `<data>/results/everyday-verdicts/<token>.replay.json` is one the task needs.
+Done: both runs reached every page they asked for, each verdict is right by your own reading of the transcript, and no
+miss in `<data>/results/everyday-verdicts/<token>.replay.json` is one the task needs.
