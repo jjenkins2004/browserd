@@ -552,7 +552,7 @@ async function gaps(kit: Kit): Promise<Found> {
     } },
     { name: 'a goto like a typed address', loses: 'a site is told Sec-Fetch-Site: cross-site, not none, for each page browserd opens, since Chrome counts it as opened by the extension',
       run: async () => is((await (await tab.goto(url + 'seen'))!.json()).site, 'none') },
-    { name: 'a data: page', loses: 'Chrome blocks it for the same reason; page.setContent shows the same text', run: async () => { await tab.goto('data:text/html,<p>inline'); is(await tab.textContent('p'), 'inline'); } },
+    { name: 'a data: page', loses: 'nothing: cdpPolicy.ts refuses it, and page.setContent shows the same text', run: async () => { await tab.goto('data:text/html,<p>inline'); is(await tab.textContent('p'), 'inline'); } },
     { name: 'a page set as text', run: async () => { await tab.setContent('<p>set'); is(await tab.textContent('p'), 'set'); } },
     { name: 'back, until load', loses: 'nothing with waitUntil: "commit"; without it goBack and goForward run out their timeout when Chrome kept the page, over a debugging port too',
       run: async () => { await tab.goto(url); await tab.goto(url + 'second'); await tab.goBack(); } },

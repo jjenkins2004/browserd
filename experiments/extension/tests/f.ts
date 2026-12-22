@@ -419,7 +419,8 @@ async function byAddress(scene: Scene, kit: Kit): Promise<void> {
     return answer;
   };
 
-  for (const [name, url, inside] of [["the extension's own page", `chrome-extension://${extension}/manifest.json`, `chrome-extension://${extension}/config.js`], ['a file', `file://${folder}/secret.html`, `file://${folder}/secret.html`]]) {
+  const config = `chrome-extension://${extension}/config.js`;
+  for (const [name, url, inside] of [["the extension's own page", `chrome-extension://${extension}/manifest.json`, config], ['a file', `file://${folder}/secret.html`, `file://${folder}/secret.html`]]) {
     const to = JSON.stringify(url);
     const ways: { [way: string]: (tab: Held) => Promise<Answer> } = {
       'Target.createTarget': () => agent.send('Target.createTarget', { url }),
@@ -446,6 +447,18 @@ async function byAddress(scene: Scene, kit: Kit): Promise<void> {
     for (const [way, go] of Object.entries(ways))
       await arrive(`${name}, by ${way}`, url, go);
   }
+  await arrive("the extension's files, from about:blank by Page.navigate", 'about:blank', async ({ page }) => {
+    const went = await agent.send('Page.navigate', { url: 'about:blank' }, page);
+    await sleep(300);
+    return went.error ? went : await agent.evaluate(`fetch('${config}').then(response => response.text())`, page);
+  });
+  await arrive("the extension's files, from a worker in a data: frame", 'data:text/html,', async () => {
+    const went = await agent.send('Page.navigate', { url: 'data:text/html,' }, agent.newest('iframe')!.sessionId);
+    await sleep(300);
+    const script = `fetch('${config}').then(response => response.text()).then(postMessage, () => postMessage('refused'))`;
+    return went.error ? went : await agent.evaluate(`new Promise(done => new Worker(URL.createObjectURL(new Blob([${JSON.stringify(script)}]))).onmessage = ({ data }) => done(data))`,
+      agent.newest('iframe')!.sessionId);
+  });
   // chrome.tabs opens a relative address as the extension's own page. The id is Chrome's PDF viewer's.
   for (const url of ['manifest.json', `view-source:file://${folder}/secret.html`, 'chrome-extension://mhjfbmdgcfjbbpaeojofohoefgiehjai/index.html', 'chrome://version',
     'devtools://devtools/bundled/inspector.html', 'javascript:document.title', '', undefined]) {

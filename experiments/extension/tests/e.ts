@@ -141,7 +141,7 @@ export const tests: { [row: string]: Test } = {
     async run(kit: Kit) {
       const before = await kit.ask('eWorker');
       const idle = await secondsOfDrops(kit, QUIET_MS);
-      await closeTabAndSession(await kit.tab('about:blank'));
+      await closeTabAndSession(await kit.tab());
       const closed = await secondsOfDrops(kit, QUIET_MS);
       const after = await kit.ask('eWorker');
       return {

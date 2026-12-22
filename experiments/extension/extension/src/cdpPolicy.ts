@@ -47,7 +47,9 @@ export const OWN_TARGETS = [{ type: 'iframe' }, { type: 'worker' }];
 export function checkCdpMethod(method: string, params?: any): void {
   if (!allowed.has(method))
     throw new Error(`${method} is not allowed: a session has only its own tabs`);
-  if (params?.url !== undefined && !isWebAddress(params.url))
+  // Page.navigate opens a page as this extension: about:blank gets its origin, and a worker in a data: frame can load its
+  // files. A new blank tab can do neither.
+  if (params?.url !== undefined && !isWebAddress(params.url) && !(method === 'Target.createTarget' && params.url === 'about:blank'))
     throw new Error(`${method} is not allowed: ${params.url} is not a web address`);
   // This number counts the nodes of a whole renderer process, the user's tabs in it included. Only resolveNode checks whose the node is.
   if (params?.backendNodeId !== undefined && method !== 'DOM.resolveNode')
@@ -71,5 +73,5 @@ export function withoutCookies(value: unknown): unknown {
 function isWebAddress(address: string): boolean {
   // chrome.tabs would open a relative address, null here, as the extension's own page, which can read every tab.
   const url = URL.parse(address);
-  return !!url && (['http:', 'https:', 'data:'].includes(url.protocol) || url.href === 'about:blank');
+  return !!url && ['http:', 'https:'].includes(url.protocol);
 }
