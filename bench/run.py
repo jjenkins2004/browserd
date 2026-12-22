@@ -460,7 +460,8 @@ def run_one(suite, arm_name, arm, task_name, task, rep, model, max_turns, out):
             stop.set()
             notes.append("could not close its browserd sessions (%s), so the batch stops" % exc)
     finally:
-        # Held until the run's sessions, and so its tabs, are closed: a page still open would reach the real site.
+        # Held until collect has read the run's tabs and its sessions are closed: a replay's end closes every tab still
+        # on a replayed page.
         during.close()
     if "chrome" in arm:
         try:
@@ -507,13 +508,14 @@ def main():
     args = parser.parse_args()
 
     suite = SUITES[args.suite]
-    if hasattr(suite, "check"):
+    names = list(dict.fromkeys(args.arms.split(",")))  # an arm named twice would have two runs at once
+    if hasattr(suite, "check") and not any(ARMS[name].get("record") for name in names):
         suite.check()
     max_turns = args.max_turns or suite.MAX_TURNS
     out = paths.RESULTS / args.exp
     out.mkdir(parents=True, exist_ok=True)
     tasks = chosen(suite, args.tasks)
-    arms = ready(list(dict.fromkeys(args.arms.split(","))))  # an arm named twice would have two runs at once
+    arms = ready(names)
     # measure.py runs its two sides as two batches of one experiment: keep its commits and the other side's arm.
     config = out / "config.json"
     kept = json.loads(config.read_text(encoding="utf-8")) if config.exists() else {}

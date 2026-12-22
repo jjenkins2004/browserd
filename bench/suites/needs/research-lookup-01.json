@@ -1,0 +1,16 @@
+{
+ "keep_cookies": [
+  "npmjs.com"
+ ],
+ "before": [
+  {
+   "why": "npm's Cloudflare shows a browser it does not know a wait page first. It passes by itself, once.",
+   "open": [
+    "https://www.npmjs.com/package/playwright"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "Weekly Downloads", "timeout": 40}
+   ]
+  }
+ ]
+}

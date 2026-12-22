@@ -1,0 +1,23 @@
+{
+ "routes": [
+  {
+   "why": "The People tab by a click, which loads it in the page, and its search.",
+   "open": [
+    "https://www.linkedin.com/company/anthropicresearch/about/"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href*='/company/anthropicresearch/people']\").click(); }"},
+    {"tool": "click", "name": "Search associated members by keyword"},
+    {"tool": "type_text", "text": "recruiter", "submitKey": "Enter"}
+   ]
+  },
+  {
+   "why": "The two pages of the same search by URL.",
+   "open": [
+    "https://www.linkedin.com/company/anthropicresearch/people/?keywords=recruiter",
+    "https://www.linkedin.com/search/results/people/?keywords=recruiter&origin=COMPANY_PAGE_CANNED_SEARCH&currentCompany=%5B%2274126343%22%5D"
+   ],
+   "steps": []
+  }
+ ]
+}

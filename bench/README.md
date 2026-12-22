@@ -23,6 +23,7 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
     python bench/run.py --exp <name> --suite <suite> --arms <arms>    one suite, in the foreground
     python bench/tools/judge.py <exp>          grade an everyday experiment's runs, before report.py
     python bench/report.py <exp>               score an experiment, compare its arms
+    python bench/record.py [--tasks a,b]       record everyday's sites, in a terminal: what is missing of 3 passes
     python bench/manifest.py                   check everyday's recordings against the repo's list of them
     python bench/tools/replaychrome.py <task> <url>    open a page of a task's recording in a headless Chrome
 
@@ -41,6 +42,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       paths.py        where the code (BENCH, ROOT) and the data (DATA, RESULTS) are
       manifest.py     keeps suites/recordings.json: write(tasks) puts recordings in it, problems(tasks) checks them
       replay.py       records the sites a run visits, inside its Chrome, and replays them on later runs
+      record.py       records everyday's sites from start to end: agent passes, routes, checks, manifest.py's list
+      landing.py      where a run's recording is kept until record.py has checked it: added to the task's, or set aside
+      pagetexts.py    saves the visible text of a recording's pages, for the checks no stored answer serves
       procs.py        a process tree started and stopped the same way on every OS; Windows' .cmd shims
       browserd_call.py  browserd tool calls from the bench's own code: a suite's prepare and collect
       transcripts.py  what a run did, read off its transcript: its events and content blocks, and what its presses did
@@ -60,6 +64,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                         applications.py whether a reply tells of it, postings.py what a reply says of a job posting,
                         shops.py how to read a shop's pages and what a reply says of its listings, clicks.py what a run
                         clicked
+        needs/          <task>.json, what recording a task takes besides its runs: cookies kept, routes, what a person
+                        undoes in a test account; __init__.py says what each key is
         fakes/          one module per faked site, for the part that depends on what the run did (github.py: the bio it
                         saves). __init__.py has what they share and says how to write one
       tasks/          the task pool everyday draws from
@@ -84,12 +90,16 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                                                 chain's starts, stops and ends
       results/chain-<name>.out                  a detached chain's own output
       results/<name>-everyday-server.log        the output of browserd as measure.py served it
-      results/_invalid/<exp>-<why>/             runs set aside (a broken setup, an outage), never deleted
+      results/_invalid/<exp>-<why>/             runs set aside (a broken setup, an outage), never deleted;
+                                                record.py's folders end in a time instead, and hold the recording too,
+                                                with the reason in why.txt
       results/everyday-verdicts/                tools/judge.py's verdict on each everyday run, <token>.json;
                                                 its replay's or recording's tally, <token>.replay.json; and,
                                                 for a run in the test Google account, the snapshot of the
                                                 account after it, <token>.account.json
-      recordings/everyday-v2/<task>/            replay.py's recordings of a task's sites
+      recordings/everyday-v2/<task>/            a task's recording: replay.py's files, landed.txt (what record.py
+                                                added to it) and, for some tasks, texts/ (pagetexts.py)
+      recordings/landing/<token>/               what a run or route recorded, until record.py has checked it
       wait/2026-12-14-use-run/                  logs/ and notes.md of the 2026-12-14 flow run, which tasks/tag.py reads
       bench/2026-12-17-trials/                  logs/ and outputs/ of the trial runs tasks/tag.py reads
 
@@ -99,7 +109,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 
 - **A suite** is a module of `suites/` (or `retired/`) giving `SYSTEM`, `MAX_TURNS`, `load()` ({task name: task}),
   `prompt(task, token)` and `score(task, answer, token)`, and optionally `check()`, which refuses to start while its
-  site is down, and `RECORDS`, the folder of `<token>.*` files its score reads, left by each run or, for `everyday`, by
+  site is down (or, for `everyday`, a recording is not the one in the repo's list; an arm that records skips it), and
+  `RECORDS`, the folder of `<token>.*` files its score reads, left by each run or, for `everyday`, by
   `tools/judge.py` after the batch. On an arm with a `profile`, a suite may also give `profile(task, arm)`, the browserd
   profile a run uses in place of the arm's; `prepare(task, arm, session, token)`, which sets its page up before the run
   in a browserd session of the runner's own, and `collect(task, token, transcript, mcp_url)`, which reads what the run
@@ -149,8 +160,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     the other on the same Chrome folders, its Testbed and Replay profiles': the main server, then a worktree with
     Design 1, given both profiles by `nextserver.py --profile` and served by `nextserver.py` on 9250 once the main
     server's Chromes on those folders have quit.
-  - `record`: `wait-new`'s server with `record=True`, which `everyday.during` reads to record the live sites for its
-    replays.
+  - `record`: `wait-new`'s server with `record=True`, by which `everyday` records the live sites; `record.py` runs it.
 - **A run** is `run.run_one`: `claude -p` (PATH's, or `$BROWSERD_BENCH_CLAUDE`) with the arm's servers only
   (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), the suite's max turns, and its transcript
   streamed to `results/<exp>/<arm>/<task>-r<n>.part`, each line stamped `_t` (when it arrived), renamed `.jsonl` once
@@ -176,9 +186,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   of its own: `--profile <name> --from <port>`.
 - **A replay or a recording takes the whole Chrome:** `replay.py` catches every tab's requests through the browser's
   own DevTools target, so one run at a time uses that Chrome, as the wait arms do. A batch killed by hand leaves that
-  Chrome's "Preload pages" setting off: turn it on again in chrome://settings/performance. Record a replayed task 2 or
-  3 times (`--arms record --k 3`), since each answer is timed by the median over its recordings; between the recordings
-  of the six tasks `suites/everyday.py` names, undo by hand what each left on its site.
+  Chrome's "Preload pages" setting off: turn it on again in chrome://settings/performance.
+- **Record with `record.py`, never `run.py --arms record`,** whose recording stays in its landing. What a task needs
+  besides its runs goes in `suites/needs/`, not in code. Commit `suites/recordings.json` after.
 - **A server that runs `everyday` needs two profiles:** Testbed, signed in to the test accounts, and Replay, signed in
   to nothing; `everyday.profile` says which runs use each. `measure.py` adds both to its worktree; add them to the main
   server on its page (New profile), and to another worktree's with `nextserver.py --profile`. Never sign in to anything

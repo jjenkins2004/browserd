@@ -1,0 +1,17 @@
+{
+ "routes": [
+  {
+   "why": "The other jobs a run may well pick, and their forms.",
+   "open": [
+    "https://career.teamtailor.com/jobs/8909987-senior-designer",
+    "https://career.teamtailor.com/jobs/8909874-designer",
+    "https://career.teamtailor.com/jobs/8694933-smb-account-executive",
+    "https://career.teamtailor.com/jobs/8706432-enterprise-account-executive-chicago",
+    "https://career.teamtailor.com/jobs/8546033-salesforce-developer"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button, a')].find(e => e.innerText.trim() === 'Apply for this job' && !e.disabled).click(); }"}
+   ]
+  }
+ ]
+}

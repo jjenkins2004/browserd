@@ -1,0 +1,84 @@
+{
+ "routes": [
+  {
+   "why": "The filters one click at a time, sizes first: each click is a page of its own, whose URL holds the filters in the order they were set.",
+   "open": [
+    "https://www.walmart.com/search?q=air+fryer"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Capacity"},
+    {"tool": "click", "name": "3 - 5 qt, changing this filter will reload the page"},
+    {"tool": "click", "name": "Capacity"},
+    {"tool": "click", "name": "6 - 8 qt, changing this filter will reload the page"},
+    {"tool": "click", "name": "Capacity"},
+    {"tool": "click", "name": "9 - 11 qt, changing this filter will reload the page"},
+    {"tool": "click", "name": "Capacity"},
+    {"tool": "click", "name": "12 - 25 qt, changing this filter will reload the page"},
+    {"tool": "click", "name": "Retailer"},
+    {"tool": "click", "name": "Walmart, changing this filter will reload the page"},
+    {"tool": "click", "name": "Sort by"},
+    {"tool": "click", "name": "Sort by Highly Rated"}
+   ]
+  },
+  {
+   "why": "The same filters with the seller first.",
+   "open": [
+    "https://www.walmart.com/search?q=air+fryer"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Retailer"},
+    {"tool": "click", "name": "Walmart, changing this filter will reload the page"},
+    {"tool": "click", "name": "Capacity"},
+    {"tool": "click", "name": "3 - 5 qt, changing this filter will reload the page"},
+    {"tool": "click", "name": "Capacity"},
+    {"tool": "click", "name": "6 - 8 qt, changing this filter will reload the page"},
+    {"tool": "click", "name": "Capacity"},
+    {"tool": "click", "name": "9 - 11 qt, changing this filter will reload the page"},
+    {"tool": "click", "name": "Capacity"},
+    {"tool": "click", "name": "12 - 25 qt, changing this filter will reload the page"},
+    {"tool": "click", "name": "Sort by"},
+    {"tool": "click", "name": "Sort by Highly Rated"}
+   ]
+  },
+  {
+   "why": "What the Price filter shows once it is opened, which is fetched then.",
+   "open": [
+    "https://www.walmart.com/search?q=air+fryer"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Price"}
+   ]
+  },
+  {
+   "why": "The filtered pages by URL, as a run that writes the URL itself opens them.",
+   "open": [
+    "https://www.walmart.com/search?q=air+fryer&facet=retailer_type%3AWalmart&max_price=80&sort=rating_high",
+    "https://www.walmart.com/search?q=air+fryer&facet=retailer_type%3AWalmart&max_price=80&sort=rating_high&page=2",
+    "https://www.walmart.com/search?q=air+fryer&facet=retailer_type%3AWalmart&min_price=0&max_price=80&sort=rating_high",
+    "https://www.walmart.com/search?q=air+fryer&facet=retailer_type%3AWalmart%7C%7Ccookware_open_stock_capacity%3A3+-+5+qt%7C%7Ccookware_open_stock_capacity%3A6+-+8+qt%7C%7Ccookware_open_stock_capacity%3A9+-+11+qt%7C%7Ccookware_open_stock_capacity%3A12+-+25+qt&max_price=80&sort=rating_high",
+    "https://www.walmart.com/search?q=air+fryer&max_price=80"
+   ],
+   "steps": []
+  },
+  {
+   "why": "A product by a click on its result, which passes through /sp/track when the result is sponsored.",
+   "open": [
+    "https://www.walmart.com/search?q=air+fryer"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a')].find(a => a.innerText.includes('Midea AutoSense 7 Qt')).click(); }"}
+   ]
+  },
+  {
+   "why": "The product pages of the likeliest picks: 7 qt from Gourmia, Midea and West Bend, 5.8 qt from Pioneer Woman, 6 qt from Beautiful.",
+   "open": [
+    "https://www.walmart.com/ip/19450316567",
+    "https://www.walmart.com/ip/20665210020",
+    "https://www.walmart.com/ip/20267514237",
+    "https://www.walmart.com/ip/5204617478",
+    "https://www.walmart.com/ip/597932797"
+   ],
+   "steps": []
+  }
+ ]
+}

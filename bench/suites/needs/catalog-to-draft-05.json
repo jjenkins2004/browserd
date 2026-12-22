@@ -1,0 +1,40 @@
+{
+ "routes": [
+  {
+   "why": "The first five listings' pages, the only place that gives an item's condition.",
+   "open": [
+    "https://poshmark.com/search?query=leather%20jacket"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.tile-grid-redesign__meta-link\")[0].click(); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.tile-grid-redesign__meta-link\")[1].click(); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.tile-grid-redesign__meta-link\")[2].click(); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.tile-grid-redesign__meta-link\")[3].click(); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a.tile-grid-redesign__meta-link\")[4].click(); }"},
+    {"tool": "navigate_page", "type": "back"}
+   ]
+  },
+  {
+   "why": "The first five listings' pages, the only place that gives an item's condition.",
+   "open": [
+    "https://www.mercari.com/search/?keyword=nintendo+switch"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a[data-testid=ProductThumbWrapper]\")[0].click(); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a[data-testid=ProductThumbWrapper]\")[1].click(); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a[data-testid=ProductThumbWrapper]\")[2].click(); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a[data-testid=ProductThumbWrapper]\")[3].click(); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll(\"a[data-testid=ProductThumbWrapper]\")[4].click(); }"},
+    {"tool": "navigate_page", "type": "back"}
+   ]
+  }
+ ]
+}

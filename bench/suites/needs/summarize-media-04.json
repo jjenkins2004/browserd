@@ -1,0 +1,14 @@
+{
+ "routes": [
+  {
+   "why": "The task's start page, sorted by most viewed with its own control.",
+   "open": [
+    "https://www.ted.com/talks?q=creativity"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Sort by"},
+    {"tool": "click", "name": "Most viewed"}
+   ]
+  }
+ ]
+}

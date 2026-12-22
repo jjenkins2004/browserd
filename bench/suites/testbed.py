@@ -108,13 +108,18 @@ def clear(call, origins):
             call("Storage.setCookies", cookies=[dict({key: cookie[key] for key in (
                 "name", "value", "domain", "path", "secure", "httpOnly", "sameSite", "partitionKey")
                 if key in cookie}, expires=1)])
+    clear_storage(call, origins, "all")
+
+
+def clear_storage(call, origins, types):
+    """Delete what origins keep in the browser of DevTools' storage types given, such as "indexeddb,cache_storage"."""
     # Storage.clearDataForOrigin fails on the browser target ("Internal error"), so it goes through a tab's.
     tab = next((info["targetId"] for info in call("Target.getTargets")["targetInfos"] if info["type"] == "page"),
                None)  # with none, attachToTarget fails as a RuntimeError
     attached = call("Target.attachToTarget", targetId=tab, flatten=True)["sessionId"]
     try:
         for origin in origins:
-            call("Storage.clearDataForOrigin", attached, origin=origin, storageTypes="all")
+            call("Storage.clearDataForOrigin", attached, origin=origin, storageTypes=types)
     finally:
         call("Target.detachFromTarget", sessionId=attached)
 

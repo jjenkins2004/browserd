@@ -1,0 +1,30 @@
+{
+ "keep_cookies": [
+  "booking.com"
+ ],
+ "before": [
+  {
+   "why": "Booking.com's AWS WAF shows a browser it does not know a wait page first. It passes by itself, once.",
+   "open": [
+    "https://www.booking.com/searchresults.html?ss=Lisbon"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "properties found", "timeout": 40}
+   ]
+  }
+ ],
+ "routes": [
+  {
+   "why": "The task's start page, then its filters and sort one at a time in the page, each a request of its own.",
+   "open": [
+    "https://www.booking.com/searchresults.html?ss=Lisbon&checkin=2027-02-10&checkout=2027-02-13&group_adults=2&no_rooms=1"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"input[name='review_score=80']\").click(); }"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"input[name='fc=2']\").click(); }"},
+    {"tool": "click", "name": "Sort by"},
+    {"tool": "click", "name": "Price (lowest first)"}
+   ]
+  }
+ ]
+}

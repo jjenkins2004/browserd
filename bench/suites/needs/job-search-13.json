@@ -1,0 +1,54 @@
+{
+ "routes": [
+  {
+   "why": "The search by typing it, its filters one at a time, and the first three postings, each loaded in the page. A run sets the filters in an order of its own, and each order asks for its own results.",
+   "open": [
+    "https://www.linkedin.com/jobs/"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Describe the job you want"},
+    {"tool": "type_text", "text": "data analyst", "submitKey": "Enter"},
+    {"tool": "click", "name": "Filter by Date posted"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Past week').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Show results').at(-1).click(); }"},
+    {"tool": "click", "name": "Filter by Experience level"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Entry-level').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Show results').at(-1).click(); }"},
+    {"tool": "click", "name": "Filter by Workplace type"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Remote').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Hybrid').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Show results').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll('[aria-label^=\"Dismiss \"]')[0].parentElement.closest('[role=button]').click(); }"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll('[aria-label^=\"Dismiss \"]')[1].parentElement.closest('[role=button]').click(); }"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelectorAll('[aria-label^=\"Dismiss \"]')[2].parentElement.closest('[role=button]').click(); }"}
+   ]
+  },
+  {
+   "why": "The same filters set at once in All filters.",
+   "open": [
+    "https://www.linkedin.com/jobs/"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Describe the job you want"},
+    {"tool": "type_text", "text": "data analyst", "submitKey": "Enter"},
+    {"tool": "click", "name": "All filters"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Past week').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Remote').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Hybrid').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Entry-level').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Show results').at(-1).click(); }"}
+   ]
+  },
+  {
+   "why": "What the Location filter offers.",
+   "open": [
+    "https://www.linkedin.com/jobs/"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Describe the job you want"},
+    {"tool": "type_text", "text": "data analyst", "submitKey": "Enter"},
+    {"tool": "click", "name": "Location"}
+   ]
+  }
+ ]
+}

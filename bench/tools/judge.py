@@ -26,6 +26,7 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
+import manifest  # noqa: E402
 import paths  # noqa: E402
 import procs  # noqa: E402
 import run  # noqa: E402
@@ -153,7 +154,7 @@ def grade(suite, task, transcript, run_token, model):
         model = None
         check = checks.script(task["id"])
         requests = json.loads(replay.read_text(encoding="utf-8"))["requests"]
-        results = check(checks.Run(transcript, requests, suite.RECORDINGS / task["id"]))
+        results = check(checks.Run(transcript, requests, manifest.RECORDINGS / task["id"]))
         if len(results) != len(items):
             raise ValueError("its script gives %d results for %d items" % (len(results), len(items)))
     else:
@@ -161,7 +162,7 @@ def grade(suite, task, transcript, run_token, model):
         lines = None
         if checklist["mode"] == "mixed":
             requests = json.loads(replay.read_text(encoding="utf-8"))["requests"]
-            lines = sent(requests, [suite._host(site) for site in task["sites"]])
+            lines = sent(requests, suite.hosts(task))
         results = judge(suite.prompt(task, run_token), transcript, items,
                         account.read_text(encoding="utf-8") if account.exists() else None, lines, model)
     unmet = ["%d: %s" % (number, why) for number, (met, why) in enumerate(results, 1) if not met]

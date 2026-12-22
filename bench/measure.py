@@ -188,8 +188,7 @@ def main():
             folder, " and ".join(commit[:7] for commit in known.values()) if known else "another experiment"))
     if not run.chosen(everyday, args.tasks):
         raise SystemExit("no everyday task's name holds any of: %s" % args.tasks)
-    if hasattr(everyday, "check"):
-        everyday.check()
+    everyday.check()
     refuse_if_taken()
     folder.mkdir(parents=True, exist_ok=True)
     if known is None:

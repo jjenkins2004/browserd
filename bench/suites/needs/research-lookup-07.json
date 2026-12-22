@@ -1,0 +1,21 @@
+{
+ "routes": [
+  {
+   "why": "Where a run looks to confirm BLS's 12-month figure.",
+   "open": [
+    "https://www.bls.gov/news.release/cpi.nr0.htm",
+    "https://www.bls.gov/cpi/latest-numbers.htm"
+   ],
+   "steps": []
+  },
+  {
+   "why": "India's country page, another place to read its GDP, and the figure's own page from there.",
+   "open": [
+    "https://data.worldbank.org/country/india"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href*='NY.GDP.MKTP.CD']\").click(); }"}
+   ]
+  }
+ ]
+}

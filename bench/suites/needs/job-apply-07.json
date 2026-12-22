@@ -1,0 +1,16 @@
+{
+ "routes": [
+  {
+   "why": "The board's other four roles and their forms.",
+   "open": [
+    "https://apply.workable.com/huggingface/j/DB4D7C0EC8/",
+    "https://apply.workable.com/huggingface/j/F88446C814/",
+    "https://apply.workable.com/huggingface/j/81B46579FE/",
+    "https://apply.workable.com/huggingface/j/0BD8C06DB3/"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href$='/apply/']\").click(); }"}
+   ]
+  }
+ ]
+}

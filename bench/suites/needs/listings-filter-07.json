@@ -1,0 +1,16 @@
+{
+ "keep_cookies": [
+  "domain.com.au"
+ ],
+ "before": [
+  {
+   "why": "Domain's Akamai shows a browser it does not know a wait page first. It passes by itself, once.",
+   "open": [
+    "https://www.domain.com.au/rent/?suburb=richmond-vic-3121"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "Rental Properties in Richmond", "timeout": 40}
+   ]
+  }
+ ]
+}

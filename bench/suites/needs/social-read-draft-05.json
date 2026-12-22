@@ -1,0 +1,16 @@
+{
+ "keep_cookies": [
+  "lobste.rs"
+ ],
+ "before": [
+  {
+   "why": "Lobsters' Anubis shows a browser it does not know a wait page first. It passes by itself, once.",
+   "open": [
+    "https://lobste.rs/"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "Login", "timeout": 40}
+   ]
+  }
+ ]
+}
