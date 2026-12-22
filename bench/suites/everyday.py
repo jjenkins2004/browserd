@@ -35,7 +35,7 @@ from pathlib import Path
 import paths
 import replay
 from suites import testbed
-from suites.fakes import github, target, walmart
+from suites.fakes import github, slack, target, walmart
 
 FLOWS = paths.BENCH / "tasks" / "flows"
 FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
@@ -47,7 +47,8 @@ UPLOADS = Path("/tmp/browserd-everyday")
 RECORDS = paths.RESULTS / "everyday-verdicts"
 RECORDINGS = paths.DATA / "recordings" / "everyday-v2"  # <task id>/: replay.py's recordings of a task's sites
 # <task id>: what makes the fake (replay.replaying) of one replayed run, given the task's recording folder.
-FAKES = {"account-chores-02": github.Profile, "grocery-cart-03": target.Cart, "shop-filter-04": walmart.Cart}
+FAKES = {"account-chores-02": github.Profile, "grocery-cart-03": target.Cart, "shop-filter-04": walmart.Cart,
+         "web-app-records-06": slack.Workspace}
 CHECKLISTS = paths.BENCH / "suites" / "checklists"  # <task id>.json: what a run is graded on, and the task's mode
 # The browserd profiles profile() picks from; ../README.md says why REPLAY stays signed out.
 TESTBED = "Testbed"  # signed in to the test accounts
