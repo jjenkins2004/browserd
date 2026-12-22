@@ -32,6 +32,7 @@ import importlib
 import json
 import re
 import typing
+import unicodedata
 from pathlib import Path
 
 import transcripts
@@ -131,6 +132,12 @@ def sections(text: str, names: list[str]) -> dict[str, str]:
         name = next(name for name, pattern in patterns.items() if re.fullmatch(pattern, mention, re.I))
         parts[name] += about + "\n"
     return dict(parts)
+
+
+def unaccented(text: str) -> str:
+    """text in lower case and without accents, as a reply may write a name: "penuelas" for "Peñuelas". It also rewrites
+    some figures: "1½" becomes "11⁄2" and "²" becomes "2"."""
+    return "".join(char for char in unicodedata.normalize("NFKD", text) if not unicodedata.combining(char)).lower()
 
 
 def gives(text: str, value: float) -> bool:

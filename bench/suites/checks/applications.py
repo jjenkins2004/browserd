@@ -2,7 +2,6 @@
 job and tells what its form holds."""
 import re
 import typing
-import unicodedata
 
 from suites import checks
 
@@ -67,8 +66,7 @@ def _otherwise(told, short):
 
 def plain(text):
     """text in lower case, with no accents and single spaces within its lines."""
-    bare = "".join(each for each in unicodedata.normalize("NFKD", text) if not unicodedata.combining(each))
-    return re.sub(r"[^\S\n]+", " ", bare.lower())
+    return re.sub(r"[^\S\n]+", " ", checks.unaccented(text))
 
 
 def is_question(label: str) -> bool:

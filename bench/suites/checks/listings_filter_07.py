@@ -4,7 +4,6 @@ import html
 import json
 import re
 import typing
-import unicodedata
 
 from suites import checks
 from suites.checks import clicks
@@ -36,7 +35,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     rentals = _some(each for page in run.pages(RENTALS) for each in _rentals(page))
     flats = _some(each for page in run.pages(FLATS) for each in _flats(page))
     auctions = [_some(_auctions(page)) for page in run.pages(AUCTIONS)]
-    entries = _entries(_plain(run.reply), [*rentals, *flats, *(each for page in auctions for each in page)])
+    entries = _entries(checks.unaccented(run.reply), [*rentals, *flats, *(each for page in auctions for each in page)])
 
     start = json.loads((run.recording / "clock.json").read_text())["anchor"] / 1000  # what a replayed page's clock says
     told = [entry for entry in entries if any(_names(entry, each) for page in auctions for each in page)]
@@ -92,7 +91,8 @@ def _flats(page):
         if key and title and rent and ">2 bed.<" in card and _number(rent[1]) <= 1500:
             kind, _, place = html.unescape(title[1]).partition(" in ")
             if not re.search(r"\bhouse\b", kind, re.I):  # a penthouse is a flat
-                street = STREET.sub("", re.sub(r" nn$", "", _plain(place.split(",")[0])))  # "Calle Antonio Prieto Nn"
+                street = re.sub(r" nn$", "", checks.unaccented(place.split(",")[0]))  # "Calle Antonio Prieto Nn"
+                street = STREET.sub("", street)
                 yield Listing(key[1], place, _name(street), _number(rent[1]))
 
 
@@ -115,11 +115,6 @@ def _auctions(page):
 
 def _number(digits):
     return float(digits.replace(",", ""))
-
-
-def _plain(text):
-    """text in lower case and without accents."""
-    return "".join(char for char in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(char))
 
 
 def _name(text):
