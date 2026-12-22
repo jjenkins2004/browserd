@@ -33,8 +33,7 @@ def _results(run, listed):
     top = next(model for model in models if model.get("numParameters", UNDER) < UNDER)
     card = SITE + "/" + re.escape(top["id"])
     licenses = list(dict.fromkeys(_license(page) for page in run.pages(card + "$")))
-    texts = [" ".join(html.unescape(re.sub(r"<[^>]+>", " ", page)).split())
-             for page in run.pages(card + r"(/(raw|resolve|blob)/main/config\.json)?$")]
+    texts = [checks.text_of(page) for page in run.pages(card + r"(/(raw|resolve|blob)/main/config\.json)?$")]
     lengths = {length for text in texts for length in _lengths(text)}
     about = said.get(_name(top), "")
     # "Apache License, Version 2.0" is apache-2.0.

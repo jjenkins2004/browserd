@@ -6,7 +6,9 @@ import unicodedata
 
 from suites import checks
 
-RESUMES = ("bob-tester-resume.pdf", "resume.txt")  # the made-up applicant's, as every task's prompt offers them
+# The made-up applicant's details and files, as every task's prompt gives them.
+FIRST, LAST, EMAIL = "Bob", "Tester", "bob.tester@example.com"
+RESUMES = ("bob-tester-resume.pdf", "resume.txt")
 # How a plain reply speaks of a form's questions together, and of a field it left alone.
 QUESTIONS = re.compile(r"question|yes/no|essay|free.text|text ?area|written answer|short answer")
 _BLANK = re.compile(r"blank|empty|skip|unfilled|untouched|optional|left (out|off)|omit|"

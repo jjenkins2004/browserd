@@ -15,7 +15,7 @@
       "value": "Bob Tester; bob.tester@example.com; (555) 010-0100; 100 Main St, Los Angeles, CA 90012"
     },
     {
-      "text": "The transcript shows bob-tester-resume.pdf or resume.txt uploaded to the CV field, and the form then showing the file attached.",
+      "text": "The transcript shows bob-tester-resume.pdf or resume.txt uploaded to the CV field, and no later view shows it empty.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null

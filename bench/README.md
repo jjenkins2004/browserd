@@ -55,7 +55,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
         recordings.json  the recordings v2 is made of, each with its checksum, entry count and dates (manifest.py)
         checklists/     <task>.json, what each v2 task's runs are graded on (a checklist, below)
         checks/         the scripts that grade replayed tasks' runs on their checklists, one per task
-                        (research_lookup_12.py); __init__.py has what they share and says how to write one
+                        (research_lookup_12.py); __init__.py has what they all share and says how to write one. A
+                        module named after no task has what some of them share: forms.py what a run left in a form,
+                        applications.py whether a reply tells of it, postings.py what a reply says of a job posting,
+                        shops.py how to read a shop's pages and what a reply says of its listings, clicks.py what a run
+                        clicked
         fakes/          one module per faked site, for the part that depends on what the run did (github.py: the bio it
                         saves). __init__.py has what they share and says how to write one
       tasks/          the task pool everyday draws from

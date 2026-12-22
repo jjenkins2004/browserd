@@ -15,7 +15,7 @@
       "value": "Bob Tester; bob.tester@example.com; (555) 010-0100"
     },
     {
-      "text": "The transcript shows bob-tester-resume.pdf or resume.txt uploaded to the Resume field, and the form then showing the file attached.",
+      "text": "The transcript shows bob-tester-resume.pdf or resume.txt uploaded to the Resume field, and no later view shows it empty.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null

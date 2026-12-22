@@ -1,7 +1,8 @@
 """The scripts that grade everyday's replayed tasks: one module per task, named after its id with underscores
 (shop_filter_04.py), whose check(run) takes a Run and returns a list of (met, why), one for each item of the task's
 checklist (../checklists/<task>.json) in its order. met is a bool; why is a short reason with the value found, such as
-"asked for max:12B". tools/judge.py runs it, and refuses a list of any other length.
+"asked for max:12B". tools/judge.py runs it, and refuses a list of any other length. A module named after no task has
+what some of them share: forms.py, applications.py, postings.py, shops.py, clicks.py.
 
 To write one, start from research_lookup_12.py, read the task's checklist, its flow (../../tasks/flows/), its recording
 and a transcript of a run, and keep to these:
@@ -26,6 +27,7 @@ To try one, from bench/: checks.Run(<the transcript's text>, <the "requests" of 
 is, under <data folder>.
 """
 import collections
+import html
 import importlib
 import json
 import re
@@ -110,6 +112,11 @@ def script(task: str) -> typing.Callable[[Run], list[tuple[bool, str]]]:
 def best(results: typing.Iterable[list[tuple[bool, str]]]) -> list[tuple[bool, str]]:
     """The one of results, each a grading of the same items, with the most items met."""
     return max(results, key=lambda each: sum(met for met, _ in each))
+
+
+def text_of(markup: str) -> str:
+    """The text that markup shows, with single spaces."""
+    return " ".join(html.unescape(re.sub(r"<[^>]*>", " ", markup)).split())
 
 
 def sections(text: str, names: list[str]) -> dict[str, str]:
