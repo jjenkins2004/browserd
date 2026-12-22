@@ -1,8 +1,8 @@
 # What has to be known before browserd moves to an extension
 
-Every row is answered in a real profile the user browses with, in Google Chrome and again in Vivaldi, never in a
-throwaway one. `Who` is `auto` when a script can judge it and `user` when it takes the user's eyes or hands. Results go
-in the last column, with the numbers in a write-up in `../findings/`.
+Every row is answered in a real Chrome profile the user browses with, never in a throwaway one. `Who` is `auto` when a
+script can judge it and `user` when it takes the user's eyes or hands. Results go in the last column, with the numbers
+in a write-up in `../findings/`.
 
 ## A. Attaching to tabs
 
@@ -66,7 +66,7 @@ challenge that appears is written down, never solved or worked round.
 | E4 | Chrome asking the user before an extension may reach 127.0.0.1 | The first connection in a fresh profile, and after a restart | No question, or one at setup | user | |
 | E5 | Several sessions at once | 1, 3, 6 and 12 sessions running the same queue | Each as fast as one alone, up to 6 | auto | |
 | E6 | Large messages | Screenshots of long pages, a 50 MB response body, a 30,000-element snapshot | Nothing dropped | auto | |
-| E7 | Several profiles and both browsers connected at once, and how each is told apart, since an extension cannot read its profile's name | Chrome and two Vivaldi profiles together | Each request reaches the right one | auto, user | |
+| E7 | Several profiles connected at once, and how each is told apart, since an extension cannot read its profile's name | Two Chrome profiles together | Each request reaches the right one | auto, user | |
 
 ## F. Sharing the browser with the user
 
@@ -77,13 +77,6 @@ challenge that appears is written down, never solved or worked round.
 | F3 | needs_input: the badge, a mark in the title, a system notification, and bringing the tab forward from it | Raise each, with the browser in front, behind and minimized | The user notices, and one click gets there | user | |
 | F4 | Two sessions on one site sharing its login | Both signed in, one signing out (test account) | Known, and no worse than today | auto | |
 
-## G. Vivaldi
-
-| # | Unknown | Test | Fine if | Who | Result |
-|---|---|---|---|---|---|
-| G1 | Everything above | Run again there | Every difference from Chrome listed | auto | |
-| G2 | Its own features: tab stacks, workspaces, tab hibernation, web panels, tiled tabs | An agent's tab in each | Tabs are not lost or shown | auto, user | |
-
 ## H. Moving browserd's own parts
 
 | # | Unknown | Test | Fine if | Who | Result |
@@ -92,6 +85,15 @@ challenge that appears is written down, never solved or worked round.
 | H2 | The wait after each action needs events in order and on time | `../wait/`'s cases through the relay, scored as they are now | The same verdicts | auto | |
 | H3 | The recorder and Playwright on one connection, where today each has its own | Both at once on the cases of H2 | Neither misses or slows the other | auto | |
 | H4 | Is it faster or cheaper than today's browserd | The everyday bench's tasks on both, once that bench is frozen | Measured, whatever it says | auto | |
+
+## Vivaldi is out
+
+Dropped by the user on 2026-12-22, for what a throwaway copy of Vivaldi 8.3 showed. Its window is one page with the tabs
+inside it, and text sent to a tab over the debugger goes to whatever has the focus in that page. With the user's tab in
+front and an agent in a background tab, text the agent filled, or typed without clicking first, landed in the user's own
+field, or in the address bar when that had the focus, while the command said it had worked; and an agent's click took
+the focus from the user's field. Chrome passed the same test: all of the text in the agent's field, the user's focus
+kept.
 
 ## Not answerable here
 

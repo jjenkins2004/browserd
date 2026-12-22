@@ -10,8 +10,8 @@ recordings) lives outside the repo, since it holds the user's own browsing.
 ## Directory Layout
 
     experiments/
-      extension/  whether browserd can run as an extension in the user's own Chrome or Vivaldi: each unknown, tested in
-                  their real profiles
+      extension/  whether browserd can run as an extension in the user's own Chrome: each unknown, tested in their real
+                  profile
       findings/   what each experiment found, one write-up per experiment
       long-tasks/ long, bounded tasks on real sites in the user's own Chrome, for a demo video, with answer keys
       range/      which queue steps an agent needs: agents given different steps and instructions, on local pages
@@ -36,4 +36,4 @@ recordings) lives outside the repo, since it holds the user's own browsing.
   and the README text around it; the long tasks also set the headline's percentages.
 - Every window and tab the code here opens in a profile's Chrome comes from `opens.window` or `opens.tab`
   (`../browser/chrome/README.md`); in `long-tasks/compare.py` and `long-tasks/drawn.py` the other arms' own servers
-  open theirs, and `extension/` opens its tabs in the user's browsers through its extension.
+  open theirs, and `extension/` opens its tabs in the user's own Chrome through its extension.

@@ -23,7 +23,7 @@ const ID = createHash('sha256').update(Buffer.from(key, 'base64')).digest('hex')
     .replace(/./g, digit => String.fromCharCode(97 + parseInt(digit, 16)));
 const PING_EVERY = 20_000; // Chrome stops a service worker idle for 30 s
 
-type Browser = { id: string, brand: string, since: string, ask(request: object): Promise<any> };
+type Browser = { id: string, since: string, ask(request: object): Promise<any> };
 const browsers = new Map<string, Browser>();
 const waiting = new Map<string, WebSocket>(); // clients whose session the extension has not opened yet, by its path
 let sessions = 0;
@@ -42,7 +42,7 @@ function control(socket: WebSocket): void {
     if (message.hello) {
       browser = { ...message.hello, since: new Date().toISOString(), ask } as Browser;
       browsers.set(browser.id, browser);
-      console.log(`${browser.since} connected ${browser.brand} ${browser.id}`); // dev.ts waits for this line
+      console.log(`${browser.since} connected ${browser.id}`); // dev.ts waits for this line
       return;
     }
     const answer = answers.get(message.id);
@@ -58,7 +58,7 @@ function control(socket: WebSocket): void {
       reject(new Error('the extension disconnected'));
     if (browser && browsers.get(browser.id) === browser)
       browsers.delete(browser.id);
-    console.log(`${new Date().toISOString()} disconnected ${browser?.brand} ${browser?.id}`);
+    console.log(`${new Date().toISOString()} disconnected ${browser?.id}`);
   });
 }
 
@@ -96,7 +96,7 @@ const server = http.createServer(async (request, response) => {
   if (!allowed(request))
     return answer(403, { error: 'refused' });
   if (what === 'browsers')
-    return answer(200, [...browsers.values()].map(({ id, brand, since }) => ({ id, brand, since })));
+    return answer(200, [...browsers.values()].map(({ id, since }) => ({ id, since })));
   const browser = browsers.get(id);
   if (what !== 'ask' || !browser)
     return answer(404, { error: `no ${pathname}` });

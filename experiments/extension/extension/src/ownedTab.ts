@@ -14,10 +14,10 @@
  * limitations under the License.
  */
 
-// Changed by browserd: knows Vivaldi's own pages, and the badge's tooltip names browserd.
+// Changed by browserd: the badge's tooltip names browserd.
 import type { ClientSession } from './clientSession';
 
-const NON_DEBUGGABLE_SCHEMES = ['chrome:', 'edge:', 'vivaldi:', 'devtools:'];
+const NON_DEBUGGABLE_SCHEMES = ['chrome:', 'edge:', 'devtools:'];
 const REANNOUNCE_DELAY_MS = 150;
 const REANNOUNCE_COOLDOWN_MS = 3000;
 

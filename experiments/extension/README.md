@@ -3,9 +3,9 @@
 ## Module TL;DR
 
 Can browserd run as an extension in the browser the user already has, in place of a Chrome per profile? This folder
-answers that by testing each unknown (`unknowns.md`) in the user's real profiles, Google Chrome's and Vivaldi's. The
-extension, cut down from Playwright's own (Apache 2.0), opens tabs in the background, attaches `chrome.debugger` to
-them, and passes their CDP to the relay (`relay.ts`), a local process that Playwright connects to.
+answers that by testing each unknown (`unknowns.md`) in the user's real Chrome profile. The extension, cut down from
+Playwright's own (Apache 2.0), opens tabs in the background, attaches `chrome.debugger` to them, and passes their CDP to
+the relay (`relay.ts`), a local process that Playwright connects to.
 
     npm install && node build.ts    builds dist/, the folder to load unpacked
     node relay.ts                   the relay; leave it running
@@ -38,8 +38,8 @@ macOS only. `dev.ts` uses Playwright's Chrome for Testing: `npx playwright-core 
 
 ## Core Abstractions & Shared Pieces
 
-- **A browser** is one profile with the extension loaded: a random id it keeps in its storage, and `chrome` or
-  `vivaldi`. `GET /browsers` lists the ones connected.
+- **A browser** is one profile with the extension loaded, known by a random id it keeps in its storage. `GET /browsers`
+  lists the ones connected.
 - **A session** is one client: `connectOverCDP` on `/cdp/<browser>` makes the relay ask the extension for a second
   socket, and the two are piped together with nothing read or changed. To Playwright it is a browser that holds only
   that session's tabs. When the client leaves, its tabs close.
@@ -52,10 +52,9 @@ macOS only. `dev.ts` uses Playwright's Chrome for Testing: `npx playwright-core 
 
 - **These are the user's real profiles.** A test touches only the tabs it opened and the tabs those opened.
   `ClientSession` keeps a session to them, but F2 has found ways round it that `cdpPolicy.ts` does not close yet: load
-  the extension in no real profile until it does. The extension looks at the user's tabs only for `screen`'s ids and for
-  the field that marks Vivaldi; nothing reads their pages, history or cookies (`cdpPolicy.ts` refuses the commands that
-  read cookies), and nothing on a signed-in site is sent, bought, changed or deleted. A bot check that appears is
-  written down, never solved.
+  the extension in no real profile until it does. The extension looks at the user's tabs only for `screen`'s ids;
+  nothing reads their pages, history or cookies (`cdpPolicy.ts` refuses the commands that read cookies), and nothing on
+  a signed-in site is sent, bought, changed or deleted. A bot check that appears is written down, never solved.
 - **A file taken from Playwright keeps its header**, and one that is changed says so in a line under it, as its license
   asks.
 - **`dist/` holds the token and is not committed.** The browser runs the extension from it, so deleting it breaks every

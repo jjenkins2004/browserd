@@ -13,7 +13,6 @@ import { probes as c } from './probes-c';
 import { probes as d } from './probes-d';
 import { probes as e } from './probes-e';
 import { probes as f } from './probes-f';
-import { probes as g } from './probes-g';
 import { probes as h } from './probes-h';
 
 const listeners = new ChromeListeners();
@@ -21,14 +20,12 @@ const registry = new TabRegistry(listeners);
 const sessions = new Set<ClientSession>();
 let control: WebSocket | undefined;
 
-// Each profile is its own browser to the relay: a random id the profile keeps, and which browser it is.
-async function identity(): Promise<{ id: string, brand: string }> {
+// Each profile is its own browser to the relay, by a random id it keeps.
+async function identity(): Promise<{ id: string }> {
   let { id } = await chrome.storage.local.get<{ id?: string }>('id');
   if (!id)
     await chrome.storage.local.set({ id: id = crypto.randomUUID().slice(0, 8) });
-  // Vivaldi calls itself Chrome everywhere but in a field it adds to every tab.
-  const [tab] = await chrome.tabs.query({});
-  return { id, brand: tab && 'vivExtData' in tab ? 'vivaldi' : 'chrome' };
+  return { id };
 }
 
 async function startSession(path: string): Promise<void> {
@@ -63,7 +60,7 @@ const answers: { [name: string]: (request: any) => Promise<unknown> } = {
   screen,
   // Loads the extension again from its folder, so a rebuilt one needs no click on chrome://extensions.
   reload: async () => void setTimeout(() => chrome.runtime.reload(), 100),
-  ...a, ...b, ...c, ...d, ...e, ...f, ...g, ...h,
+  ...a, ...b, ...c, ...d, ...e, ...f, ...h,
 };
 
 function connect(): void {

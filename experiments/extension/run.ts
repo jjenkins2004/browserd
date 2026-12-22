@@ -2,7 +2,7 @@
 //
 //     node run.ts b3 b4            those rows; a letter alone runs its group, and no row runs them all, but for the
 //                                  long tests, which run only when named
-//     node run.ts b --in vivaldi   only that browser: chrome, vivaldi or an id
+//     node run.ts b --in 1b04642c  only the browser with that id
 //     node run.ts c --compare      the same tests over a debugging port too, as browserd works today
 //     node run.ts b --times 3      three rounds of them, each round running every test once
 //
@@ -47,7 +47,7 @@ async function run(row: string, test: Test, kit: Kit, round: number): Promise<vo
   }
 }
 
-const browsers = (await targets()).filter(({ id, brand }) => !values.in || [id, brand].includes(values.in));
+const browsers = (await targets()).filter(({ id }) => !values.in || id === values.in);
 if (!chosen.length || !browsers.length)
   console.log(`nothing to run in a connected browser: ${chosen.length} tests chosen, ${browsers.length} browsers match`);
 const starting = values.compare ? PortKit.start() : undefined;

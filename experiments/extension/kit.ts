@@ -24,10 +24,11 @@ export type Test = {
   longest?: number; // ms it may take when 3 minutes is too few; such a test runs only when its row is named
   run(kit: Kit): Promise<Found>;
 };
-export type Target = { id: string, brand: 'chrome' | 'vivaldi' | 'port' };
+export type Target = { id: string, brand: 'chrome' | 'port' };
 
 export async function targets(): Promise<Target[]> {
-  return await (await fetch(`${HTTP}/browsers?token=${TOKEN}`)).json();
+  const browsers: { id: string }[] = await (await fetch(`${HTTP}/browsers?token=${TOKEN}`)).json();
+  return browsers.map((browser): Target => ({ ...browser, brand: 'chrome' }));
 }
 
 export class Kit {
@@ -99,7 +100,8 @@ export class PortKit extends Kit {
   static async start(): Promise<{ kit(): PortKit, stop(): Promise<void> }> {
     const folder = mkdtempSync(join(tmpdir(), 'browserd-extension-port-'));
     const chrome = spawn('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', ['--headless=new', '--no-first-run',
-      '--use-mock-keychain', '--remote-debugging-port=0', '--allow-pre-commit-input', `--user-data-dir=${folder}`, 'about:blank'], { stdio: 'ignore' });
+      '--use-mock-keychain', '--remote-debugging-port=0', '--allow-pre-commit-input', `--user-data-dir=${folder}`, 'about:blank'],
+      { stdio: 'ignore', env: { ...process.env, CFFIXED_USER_HOME: folder } }); // or its downloads land in the user's folder
     const written = join(folder, 'DevToolsActivePort');
     const gone = new Promise(resolve => chrome.on('exit', resolve));
     const stop = async () => {

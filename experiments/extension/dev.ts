@@ -3,7 +3,7 @@
 //
 //     node dev.ts <port> node run.ts b3 b4     a port nothing else uses, 9401 to 9489
 //
-// Two run at a time on this Mac and the rest wait: each holds one of SLOTS, ports the OS frees however it ends.
+// Three run at a time on this Mac and the rest wait: each holds one of SLOTS, ports the OS frees however it ends.
 
 import { spawn, spawnSync } from 'node:child_process';
 import { globSync, mkdtempSync, rmSync } from 'node:fs';
@@ -11,13 +11,13 @@ import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const SLOTS = [9498, 9499];
+const SLOTS = [9497, 9498, 9499];
 
 const takes = (slot: number) => new Promise<boolean>(resolve => {
   createServer().on('error', () => resolve(false)).listen(slot, '127.0.0.1', () => resolve(true));
 });
-while (!await takes(SLOTS[0]) && !await takes(SLOTS[1]))
-  await new Promise(resolve => setTimeout(resolve, 500));
+for (let i = 0; !await takes(SLOTS[i % SLOTS.length]); i++)
+  await new Promise(resolve => setTimeout(resolve, 200));
 
 const [port, ...command] = process.argv.slice(2);
 const HERE = import.meta.dirname;
@@ -33,7 +33,8 @@ const connected = new Promise<void>((resolve, reject) => {
   relay.stdout.on('data', data => {
     if (String(data).includes(' on ws:'))
       browser = spawn(chrome, ['--headless=new', '--no-first-run', '--use-mock-keychain', `--user-data-dir=${join(folder, 'profile')}`,
-        `--load-extension=${dist}`, `--disable-extensions-except=${dist}`, 'about:blank'], { stdio: 'ignore' });
+        `--load-extension=${dist}`, `--disable-extensions-except=${dist}`, 'about:blank'],
+        { stdio: 'ignore', env: { ...process.env, CFFIXED_USER_HOME: folder } }); // or its downloads land in the user's folder
     if (String(data).includes(' connected '))
       resolve();
   });
