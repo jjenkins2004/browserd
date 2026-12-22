@@ -100,25 +100,24 @@ def _is_bobs(field):
 
 
 def _resume(run):
-    """The result of the item on the resume. The upload's request does not name its field (ApiSetFormValueToFile, sent
-    after it, does, but never on a replay), but the page then shows the file's name at the field, and "Autofill from
-    resume" above the form shows none."""
+    """The result of the item on the resume: met when the run uploaded one, unless the file went to another field, such
+    as "Autofill from resume", or a step from the last upload on shows Resume empty. It need not be shown attached: a
+    run may have looked by screenshot, which is not in the transcript. The upload's request does not name its field
+    (ApiSetFormValueToFile, sent after it, does, but never on a replay)."""
     sent = {json.loads(request["post"])["variables"]["filename"] for request in run.requests
             if re.search(UPLOADED, request["url"])}.intersection(applications.RESUMES)
     if not sent:
         return False, "uploaded no resume"
-    pages = forms.Pages(run)
-    if any(field.value in applications.RESUMES for field in pages.named("^Cover Letter", "button")) and not any(
-            field.value in applications.RESUMES for field in pages.named("^Resume", "button")):
-        return False, "uploaded to Cover Letter"
+    buttons = forms.Pages(run).named("", "button")
+    # A field's "Upload File" button, which takes its file too, comes right after the field's own.
+    holding = [(before if each.name == "Upload File" else each).name
+               for before, each in zip([*buttons[:1], *buttons], buttons) if each.value in applications.RESUMES]
+    if holding and not any(name.startswith("Resume") for name in holding):
+        return False, "uploaded to another field"
     steps = list(forms.steps(run))
     after = max((n for n, (_, step, _) in enumerate(steps) if step["tool"] == "upload_file"), default=len(steps))
-    # A screenshot shows the form too, but not in the transcript, so it counts unless a snapshot shows the field empty.
     emptied = any(re.search(r'button "Resume.* value="No file chosen"', said) for _, _, said in steps[after:])
-    shown = any(step["tool"] == "take_screenshot" for _, step, _ in steps[after:]) and not emptied or any(
-        name in line for _, _, said in steps for line in said.splitlines()
-        if not line.startswith("File uploaded from") for name in sent)
-    return shown, "uploaded %s, %s" % (", ".join(sent), "shown attached" if shown else "never shown attached")
+    return not emptied, "uploaded %s, %s" % (", ".join(sent), "later shown empty" if emptied else "never shown empty")
 
 
 def _listed(reply, fields):
