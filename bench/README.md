@@ -21,6 +21,7 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
     python bench/run.py --exp <name> --suite <suite> --arms <arms>    one suite, in the foreground
     python bench/tools/judge.py <exp>          grade an everyday experiment's runs, before report.py
     python bench/report.py <exp>               score an experiment, compare its arms
+    python bench/manifest.py                   check everyday's recordings against the repo's list of them
 
 Everything runs the same on macOS, Linux and Windows; `procs.py` is the one place that differs by OS (how a process
 tree is started and stopped, keeping the machine awake, where a venv keeps its Python, and Windows' `.cmd` shims).
@@ -34,6 +35,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       report.py       results/<exp>/scores.json, the per-arm summary, the task-by-arm table
       nextserver.py   browserd from a worktree on 9250/9251, beside the main server
       paths.py        where the code (BENCH, ROOT) and the data (DATA, RESULTS) are
+      manifest.py     keeps suites/recordings.json: write(tasks) puts recordings in it, problems(tasks) checks them
       replay.py       records the sites a run visits, inside its Chrome, and replays them on later runs
       procs.py        a process tree started and stopped the same way on every OS; Windows' .cmd shims
       browserd_call.py  browserd tool calls from the bench's own code: a suite's prepare and collect
@@ -46,6 +48,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
         testbed.py      the Testbed Chrome over DevTools, for everyday's prepare and during: clears sites and resets
                         the test accounts, Google through testbed_reset.gs, which also gives the snapshot of what a
                         run left there, and Outlook through testbed_outlook.js
+        recordings.json  the recordings v2 is made of, each with its checksum, entry count and dates (manifest.py)
         checklists/     <task>.json, what each v2 task's runs are graded on (a checklist, below)
         checks/         the scripts that grade replayed tasks' runs on their checklists, one per task
                         (research_lookup_12.py); __init__.py has what they share and says how to write one
