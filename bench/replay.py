@@ -7,15 +7,15 @@ its DevTools port, so each arm's run of a task sees the same frozen web, loading
                                               after its recorded time, and one not there fails; given a fake, such as
                                               a store's cart, each is offered to it first
 
-Either's tally holds "requests", every request a tab made while the block ran, in order: {"method", "url", "post",
-"type", "answer"}. post is the body as text, None when there is none and incomplete where it is binary, such as an
-uploaded file; type is DevTools' resource type (Document, Script, XHR, which fetch() calls are too, Fetch, which is a
+Either's tally holds "requests", every http(s) request a tab made while the block ran, in order: {"method", "url",
+"post", "type", "answer"}. post is the body as text, None when there is none and incomplete where it is binary, such as
+an uploaded file; type is DevTools' resource type (Document, Script, XHR, which fetch() calls are too, Fetch, which is a
 prefetch, ...); answer is "live" (a request of a tab on LIVE, its post left out), or else "recorded" in recording and
 "served" (from folder), "missed" (failed) or "fake" in replaying.
 
 A tab whose page is on LIVE (Google Docs, Gmail, Calendar, Drive, Outlook) is left alone: every request of it, its
-frames' and its workers' goes to the real site. The rest of a tab's requests are recorded or replayed, its ads and CDN
-files with them.
+frames' and its workers' goes to the real site. A request that is not http(s) (file://, chrome-extension://) is never
+caught. The rest of a tab's requests are recorded or replayed, its ads and CDN files with them.
 
 Both catch requests with the Fetch domain of the browser itself, so each request of every tab, frame and worker reaches
 them before it starts, a tab's first included when it opens straight onto its URL. Recording asks for each response's
@@ -265,7 +265,7 @@ def _watching(port, folder, paused):
         "Page.frameNavigated": lambda p, s: tabs.shown(p["frame"]),
         "Fetch.requestPaused": lambda p, s: paused(chrome, tabs, p)})
     try:
-        chrome.call("Fetch.enable", patterns=[{"urlPattern": "*"}])
+        chrome.call("Fetch.enable", patterns=[{"urlPattern": "http*"}])
         chrome.call("Target.setAutoAttach", **ATTACH)
         yield chrome
     finally:
