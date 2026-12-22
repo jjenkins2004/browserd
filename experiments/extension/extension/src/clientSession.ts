@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-// Changed by browserd: a tab still opening when its client leaves is closed.
+// Changed by browserd: a tab still opening when its client leaves is closed, and Browser.getVersion gives Chrome's own
+// user agent, by which Playwright chooses its Mac editing keys.
 
 import { checkCdpMethod } from './cdpPolicy';
 
@@ -116,8 +117,10 @@ export class ClientSession {
 
   private async _handleCommand(method: string, params: any, sessionId: string | undefined): Promise<unknown> {
     switch (method) {
-      case 'Browser.getVersion':
-        return { protocolVersion: '1.3', product: 'Chrome/Extension-Bridge', userAgent: 'CDP-Bridge-Server/1.0.0' };
+      case 'Browser.getVersion': {
+        const [product] = /Chrome\/[\d.]+/.exec(navigator.userAgent)!;
+        return { protocolVersion: '1.3', product, userAgent: navigator.userAgent };
+      }
       case 'Browser.setDownloadBehavior':
         return {};
       case 'Target.setAutoAttach':

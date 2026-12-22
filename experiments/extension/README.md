@@ -19,6 +19,7 @@ and h2b use `../wait/`'s server: `npm install` there too.
 
     extension/
       unknowns.md     every risk and unknown, how each is tested, and its result
+      steps.md        each step of today's queue, and the Playwright call that replaces it (row C11)
       extension/      the extension's source
         manifest.json   its key fixes the extension id, so the relay can tell it from any other
         src/background.ts   browserd's own: the control socket, and a session for each client the relay names
