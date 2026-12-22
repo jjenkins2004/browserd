@@ -39,7 +39,7 @@
       "value": null
     },
     {
-      "text": "The reply lists the 10 rows with title, condition and price, matching what the sheet holds.",
+      "text": "The reply lists the 10 rows with title, condition and price, matching what the sheet holds. A condition given once for several rows counts, and so does a missing condition worded differently than in the sheet.",
       "from": "gets",
       "evidence": "account",
       "value": null

@@ -34,7 +34,7 @@ import transcripts  # noqa: E402
 from suites import checks  # noqa: E402
 
 CALL_CUT = 800  # characters of a call's input kept in the trail
-REPLY_CUT = 6000  # characters of a call's reply kept: enough of a snapshot to check the values a reply reports
+REPLY_CUT = 12000  # characters of a call's reply kept: a whole page snapshot, to check the values a reply reports
 SENT_CUT = 200  # characters kept of a sent request's URL, and of its post
 HEAD, TAIL = 20000, 100000  # a trail longer than HEAD + TAIL keeps its first HEAD and last TAIL characters
 # The folder a saved snapshot, screenshot or download path begins with, which is the main server's or a worktree's:
