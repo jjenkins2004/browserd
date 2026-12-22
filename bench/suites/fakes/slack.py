@@ -27,9 +27,10 @@ class Workspace:
     opened its threads and searched, in a Chrome with no Slack data of its own: Slack asks only for what it lacks."""
 
     def __init__(self, folder):
-        page = None
+        page, recorded = None, fakes.entries(folder)
+        self.timed = fakes.page_timer(recorded, lambda url: url.startswith(APP))
         self.calls = {}  # API method -> its recorded calls, each as (fields, headers, answer)
-        for entry in fakes.entries(folder):
+        for entry in recorded:
             if entry["status"] != 200 or "body" not in entry:
                 continue
             if named := API.match(entry["url"]):
@@ -63,7 +64,7 @@ class Workspace:
         if request["type"] == "Document" and url.hostname == self.team["domain"] + ".slack.com":
             return 302, [{"name": "Location", "value": APP + "/" + self.team["id"]}], b""
         if request["type"] == "Document" and request["url"].startswith(APP):
-            return self._signed_in()
+            return self.timed(request, self._signed_in())
         named = API.match(request["url"])
         if named is None:
             return None

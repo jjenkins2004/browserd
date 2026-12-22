@@ -20,8 +20,8 @@ To write one, start from target.py (a store), slack.py (an app) or github.py (a 
   answers every call, those it knows nothing of too.
 - Give a long poll's answer a fourth item, the ms the site holds it. Without one, at a path that was never recorded, it
   comes back in replay.UNTIMED ms, the page asks again at once and is never quiet, and browserd's waits, which the
-  benchmark measures, change. Give a page served at such a path one too: the median ms it took at its recorded
-  addresses (amazon.py).
+  benchmark measures, change. Give a page served at such a path one too, the ms it took at its recorded addresses
+  (page_timer).
 - A sign-in the app looks for in its cookies or storage is seeded with a made-up value (seeded). Nothing from a real
   account goes in the module: no token, cookie, email, id, ZIP code or location. What the recording holds of the
   visitor (Target's cookies) is read from it as the fake is made.
@@ -35,8 +35,10 @@ seconds, since it can show the right count and then go back.
 ../../../.claude/skills/benchmark-task/SKILL.md prints these docstrings as it loads. Add a helper here once a third fake
 needs it; its docstring's first sentence says what it does, the next when to reach for it.
 """
+import collections
 import json
 import re
+import statistics
 import urllib.parse
 
 
@@ -72,6 +74,27 @@ def known_urls(recorded, key):
         if entry["status"] == 200 and entry.get("body") and (found := key(entry["url"])) is not None:
             known.setdefault(found, entry["url"])
     return known
+
+
+def page_timer(recorded, key):
+    """A function, timed(request, answer), that adds a fourth item to a page's answer where no page was recorded at the
+    request's path: the median ms that page took when recorded. It gives any other answer back as it is. For a fake that
+    serves a page at more addresses than it was recorded at: replay knows a page's time by its path alone. recorded is
+    what entries gives; key(url) names the page a URL shows, None or False for one to leave out."""
+    took, paths = collections.defaultdict(list), set()
+    for entry in recorded:
+        if entry["type"] == "Document" and entry["status"] == 200 and entry.get("body") and (page := key(entry["url"])):
+            took[page].append(entry["ms"])
+            paths.add(urllib.parse.urlsplit(entry["url"])[1:3])
+
+    def timed(request, answer):
+        page = key(request["url"])
+        if (answer is None or request["type"] != "Document" or page not in took
+                or urllib.parse.urlsplit(request["url"])[1:3] in paths):
+            return answer
+        return *answer, statistics.median(took[page])
+
+    return timed
 
 
 def seeded(page, script):

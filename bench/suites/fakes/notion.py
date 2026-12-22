@@ -19,12 +19,13 @@ PING = 25000  # ms Notion holds a poll with nothing to tell
 
 class Workspace:
     def __init__(self, folder):
-        page = None
+        page, recorded = None, fakes.entries(folder)
+        self.timed = fakes.page_timer(recorded, lambda url: url.startswith(f"https://{APP}/"))
         self.records: dict[str, dict] = {}
         self.calls = {}
         self.features = {}  # key -> its last recorded answer, the one for a page that is signed in
         saved = set()  # the records the recorded run has changed so far, whose later copies hold its changes
-        for entry in fakes.entries(folder):
+        for entry in recorded:
             if entry["type"] == "Document" and entry["status"] == 200 and entry["url"].startswith(f"https://{APP}/"):
                 page = entry["headers"], fakes.body(folder, entry)
             if (asked := FEATURES.match(entry["url"])) and entry["method"] == "POST" and entry["status"] == 200:
@@ -48,7 +49,7 @@ class Workspace:
         if request["type"] == "Document" and url.hostname == "www.notion.so" and url.path != "/":
             return 302, [{"name": "Location", "value": f"https://{APP}{url.path}?{url.query}"}], b""
         if request["type"] == "Document" and url.hostname == APP:
-            return self._signed_in()
+            return self.timed(request, self._signed_in())
         if url.path == POLL:
             return self._polled(request, url.query)
         asked, named = FEATURES.match(request["url"]), API.match(request["url"])

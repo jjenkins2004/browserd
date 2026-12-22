@@ -13,7 +13,6 @@ import dataclasses
 import html
 import json
 import re
-import statistics
 import typing
 import urllib.parse
 import uuid
@@ -53,11 +52,8 @@ class Cart:
         self.quantities = {}
         self.lists = []
         recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
-        documents = [entry for entry in recorded if entry["type"] == "Document"]
-        self.pages = fakes.known_urls(documents, _page_key)
-        self.paths = {urllib.parse.urlsplit(entry["url"]).path for entry in documents}
-        self.took = {page: statistics.median(entry["ms"] for entry in documents if _page_key(entry["url"]) == page)
-                     for page in self.pages}
+        self.pages = fakes.known_urls([entry for entry in recorded if entry["type"] == "Document"], _page_key)
+        self.timed = fakes.page_timer(recorded, _page_key)
         self.pictures = fakes.known_urls(recorded, _picture)
         templates = {}
         for entry in recorded:
@@ -70,11 +66,7 @@ class Cart:
         self.recorded_cart = {_find(r'data-asin="(\w+)" data-itemid', self.confirmation[1]): 1}
 
     def answer(self, request, recorded):
-        answered, page = self._answer(request, recorded), _page_key(request["url"])
-        if (answered and page in self.took and request["type"] == "Document"
-                and urllib.parse.urlsplit(request["url"]).path not in self.paths):
-            return *answered, self.took[page]  # replay knows no time for a path never recorded
-        return answered
+        return self.timed(request, self._answer(request, recorded))
 
     def _answer(self, request, recorded):
         if known := self.pictures.get(_picture(request["url"])):
