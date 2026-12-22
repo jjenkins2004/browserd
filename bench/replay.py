@@ -94,6 +94,10 @@ SITES = [
     (r"www\.agoda\.com/", {"searchId", "requestId", "bookingDate"}, r"(?<=\bFrag)\w{16,24}\b"),
     # The store and ZIP code stay: Best Buy's results, pickup and shipping depend on them.
     (r"www\.bestbuy\.com/gateway/graphql", {"visitorId", "vt", "xForwardedFor"}, ""),
+    # The visitor's id, a results page's id and time, and the guest rating filter a hotel's link brings from it. A
+    # pattern, as names don't reach into a JSON list.
+    (r"www\.expedia\.com/([^?]*Hotel-Information\?|graphql)", set(),
+     r'&guestRating=\d+|\b(pwa_ts=\d+|searchId(=|","value":")[\w-]+|(duaid|offerTimestamp)":"[\w-]+)'),
     # The page's id with the time, and a count of its calls that starts from the time of day.
     (r"www\.google\.com/", {"psi", "_reqid"}, ""),
     # The count of what Maps has shown, which follows the page's id.
@@ -107,6 +111,11 @@ SITES = [
     # Client ids and times, and that proof, which is all an att/ call sends.
     (r"[\w.-]+/youtubei/", {"context", "serviceIntegrityDimensions"}, ""),
     (r"[\w.-]+/youtubei/v1/att/", set(), r"(?s)^\{.*"),
+    # What a video opened from a results page brings from it. currentUrl stays, as it names a comment's link (lc).
+    # Not for v1/search, whose params hold its filters.
+    (r"www\.youtube\.com/youtubei/v1/get_watch",
+     {"params", "startTimeSecs", "referer", "vis", "lactMilliseconds", "signatureTimestamp", "watchAmbientModeContext"},
+     r'&(pp|t)=[^"&]*'),
 ]
 # Resource types that hold no page data, so a recorded file at the same path answers for one under another query.
 STATIC = {"Script", "Stylesheet", "Image", "Font", "Media"}
