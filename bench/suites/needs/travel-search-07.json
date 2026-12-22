@@ -26,6 +26,39 @@
    ]
   },
   {
+   "why": "Expedia's 4 and 5 stars, then its Very good 8+, in the recommended order, and that list opened by its address.",
+   "open": [
+    "https://www.expedia.com/Hotel-Search?destination=Lisbon&startDate=2027-02-10&endDate=2027-02-13&adults=2"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; (await until('showed the 4-star filter', () => document.querySelector(\"input[name=star][value='40']\"))).click(); await until('showed hotels by the 4-star filter', () => location.search.includes('star=40') && document.querySelector(\"a[href*='Hotel-Information']\")); }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; (await until('showed the 5-star filter', () => document.querySelector(\"input[name=star][value='50']\"))).click(); await until('showed hotels by the 5-star filter', () => location.search.includes('star=50') && document.querySelector(\"a[href*='Hotel-Information']\")); }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; (await until('showed the Very good 8+ filter', () => document.querySelector(\"input[name=guestRating][value='40']\"))).click(); await until('showed hotels by the Very good 8+ filter', () => location.search.includes('guestRating=40') && document.querySelector(\"a[href*='Hotel-Information']\")); }"},
+    {"tool": "navigate_page", "type": "reload"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('showed hotels again', () => document.querySelector(\"a[href*='Hotel-Information']\")); }"}
+   ]
+  },
+  {
+   "why": "Expedia's price sort alone.",
+   "open": [
+    "https://www.expedia.com/Hotel-Search?destination=Lisbon&startDate=2027-02-10&endDate=2027-02-13&adults=2"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; (await until('showed the sort button', () => document.querySelector('#sort-filter-sort-pill-sort'))).click(); (await until('showed the low to high option', () => document.querySelector(\"[aria-labelledby='sort-filter-sort-pill-option-sort-PRICE_LOW_TO_HIGH']\"))).click(); await until('showed hotels by price', () => location.search.includes('sort=PRICE_LOW_TO_HIGH') && document.querySelector(\"a[href*='Hotel-Information']\")); }"}
+   ]
+  },
+  {
+   "why": "The second page of Expedia's results.",
+   "open": [
+    "https://www.expedia.com/Hotel-Search?destination=Lisbon&startDate=2027-02-10&endDate=2027-02-13&adults=2"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { scrollTo(0, 0); for (let i = 0; i < 60 && scrollY + innerHeight < document.body.scrollHeight - 5; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; const hotels = () => [...document.querySelectorAll(\"a[href*='Hotel-Information']\")].map(link => link.pathname); const button = await until('showed the Show more button', () => document.querySelector(\"button[aria-label='Show more stays']\")); const before = new Set(hotels()); button.click(); await until('showed more hotels', () => hotels().some(hotel => !before.has(hotel))); }"},
+    {"tool": "evaluate_script", "function": "async () => { scrollTo(0, 0); for (let i = 0; i < 60 && scrollY + innerHeight < document.body.scrollHeight - 5; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } }"}
+   ]
+  },
+  {
    "why": "Agoda's 8+ alone, then its sort.",
    "open": [
     "https://www.agoda.com/search?city=9395&checkIn=2027-02-10&los=3&rooms=1&adults=2"
