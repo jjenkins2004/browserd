@@ -8,7 +8,8 @@ changed or half copied, so two measurements do not run on different pages unnoti
 
 The list holds, for each task:
 
-    checksum         of all that replay.py reads of the recording, whatever its files' order and dates
+    checksum         of all that replay.py and the check scripts read of the recording, whatever its files' order and
+                     dates
     entries          how many responses were recorded
     first_recorded   the UTC day its recording began
     last_recorded    the UTC day its last one was, by the date of entries.jsonl when the row was written
@@ -39,6 +40,10 @@ def _row(task):
     checksum = hashlib.sha256()
     for path in [clock, responses, *(folder / "bodies" / name for name in bodies)]:
         checksum.update(hashlib.sha256(path.read_bytes()).digest())
+    # The text of pages whose recorded answers no script can read; most recordings have none. No entry names these
+    # files, so their names count too.
+    for path in sorted((folder / "texts").glob("*.json")):
+        checksum.update(path.name.encode() + hashlib.sha256(path.read_bytes()).digest())
     return {"checksum": checksum.hexdigest(), "entries": len(entries),
             "first_recorded": _day(json.loads(clock.read_text())["anchor"] / 1000),
             "last_recorded": _day(responses.stat().st_mtime)}
