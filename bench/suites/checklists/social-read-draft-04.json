@@ -3,7 +3,7 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The transcript shows the agent opened the most viewed non-sponsored video among the results the recorded search page first loads, leaving out the Shorts shelf.",
+      "text": "The transcript shows the agent opened the most viewed non-sponsored video among the first results of the list the recorded search page settles on, leaving out the Shorts shelf.",
       "from": "gets",
       "evidence": "transcript",
       "value": null

@@ -22,6 +22,8 @@ TIME = r"(?:(\d+)[\s-]*(?:hours?|hrs?|h)(?![a-z])[\s,]*(?:and\s+)?(?:%s)?|%s)" %
 SITES = {"google": "Google", "mapquest": "MapQuest"}
 MODES = {"driving": "driving", "drive": "driving", "car": "driving",
          "transit": "transit", "train": "transit", "bus": "transit", "metro": "transit"}
+PAIRED = (r"(%s) ?/ ?(%s) (?:for |by )?\(?(?:public )?(%s) ?/ ?(?:public )?(%s)\b(?! ?/ ?mapquest)"
+          % ((TIME,) * 2 + ("|".join(MODES),) * 2))
 CLAUSE = r"[;\n|]|[.,](?!\d)|\b(?:and|while|whereas|but|so|than|vs|versus|against|compared|or)\b"
 FASTER = (r"faster|as fast as|quicker|shorter|wins|ahead|beats?|saves?|less(?: time)? than|less time|min(?:ute)?s? less"
           r"|(?:(?<=\bis )|(?<=\bis the ))(?:fastest|quickest)|(?:fastest|quickest)(?=(?: way| option)?(?: is\b|:))")
@@ -76,7 +78,8 @@ def _told(reply, wanted, site, mode):
 
 
 def _given(reply):
-    text = _untabled(reply).replace("*", "")
+    # "56 min / 72 min for driving / transit" as "56 min driving, 72 min transit".
+    text = re.sub(PAIRED, r"\1 \9, \5 \g<10>", _untabled(reply).replace("*", ""), flags=re.I)
     times = list(re.finditer(TIME, text, re.I))
     ends = [0] + [time.end() for time in times]
     starts = [time.start() for time in times] + [len(text)]
