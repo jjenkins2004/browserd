@@ -3,10 +3,10 @@
 ## Module TL;DR
 
 Tests which queue steps an agent needs. An agent gets a setup, a list of steps with the instructions that go with it, and
-works on two local pages that copy the controls of real sites. Each page keeps its own state, and the score is read from
-that, never from which steps were used, so any two setups can be compared. Its Chrome reaches nothing but this machine;
-only `run.py`'s agents need the network, and they cost money. Two pages say little about real sites; the everyday
-benchmark (`../../bench/`) has the last word.
+works on one of three local pages that copy the controls of real sites. Each page keeps its own state, and the score is
+read from that, never from which steps were used, so any two setups can be compared. Its Chrome reaches nothing but this
+machine; only `run.py`'s agents need the network, and they cost money. Three pages say little about real sites; the
+everyday benchmark (`../../bench/`) has the last word.
 
 ## Directory Layout
 
@@ -16,7 +16,8 @@ benchmark (`../../bench/`) has the last word.
       serve.py      browserd serving a setup, with a headless Chrome of its own
       tasks.py      what each page asks for, in four versions, and its items
       localsite.py  serves the pages and keeps their states
-      pages/        application.html (React), homes.html and the lists.html it links to, and the resume to attach
+      pages/        application.html and form.html (React), homes.html and the lists.html it links to, and the resume to
+                    attach
       setups/       a folder per setup but `today`, which is the checkout's own steps and instructions
 
 ## Core Abstractions & Shared Pieces
@@ -34,7 +35,7 @@ benchmark (`../../bench/`) has the last word.
 
 - A setup's text must not name a step the setup leaves out: the agent would ask for it, be refused, and lose turns.
   browserd's own replies still name them.
-- `fill` losing the long answer while its line says ok is on purpose: it sets a value of 100 characters or more by
-  script, which React ignores, and agents lost answers this way on real forms.
+- `fill` losing the long answer and the start date while its line says ok is on purpose: it sets a date, or a value of 100
+  characters or more, by script, which React ignores, and agents lost long answers this way on real forms.
 - `run.py` never repeats a scored run: after changing a setup, a page or browserd, rename the setup's folder of runs first,
   or the table shows the old scores.

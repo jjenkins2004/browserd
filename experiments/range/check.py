@@ -1,7 +1,8 @@
-"""Prove a setup's steps can do every item on both pages, with no agent: python3 check.py today, or another setup.
+"""Prove a setup's steps can do every item on every page, with no agent: python3 check.py today, or another setup.
 
 It also checks that an untouched page scores nothing, and that each page fails the way the real sites it copies do.
 """
+import datetime
 import json
 import re
 import sys
@@ -73,6 +74,41 @@ def application(start, today):
     check("the resume overwrites a phone filled in before it", not run.score()["phone"], repr(run.score()))
 
 
+def form(start):
+    _, _, state, asked, listed, wait, days = tasks.FORMS[0]
+    day = datetime.date.today() + datetime.timedelta(days=wait)
+    send = {"tool": "click", "name": "Send application"}
+
+    run = start("form", "picked")
+    check("an untouched form scores nothing", not any(run.score().values()), repr(run.score()))
+    run.queue({"tool": "pick", "uid": run.uid("combobox", "Country"), "text": "United States +1", "search": "United States"},
+              {"tool": "pick", "uid": run.uid("combobox", "School"), "text": listed, "search": "California State"},
+              {"tool": "fill", "name": "State", "value": state},
+              {"tool": "click", "name": "Earliest start date"}, {"tool": "type_text", "text": day.strftime("%m%d%Y")})
+    snapshot = run.queue({"tool": "take_snapshot"})
+    run.queue({"tool": "click", "uid": harness.uid(snapshot, "radio", "Yes")},
+              {"tool": "click", "uid": harness.uid(snapshot[snapshot.index("sponsor"):], "radio", "No")},
+              *({"tool": "click", "name": name} for name in (*days, "Email me about other jobs")), send)
+    check("every item of the form can be done, its lists by pick", all(run.score().values()), repr(run.score()))
+
+    run = start("form", "keys")
+    enter = {"tool": "press_key", "key": "Enter"}
+    run.queue({"tool": "click", "uid": run.uid("StaticText", "Select...")}, {"tool": "type_text", "text": "United S"},
+              {"tool": "expect", "text": "United States +1"}, dict(enter, key="Tab"))
+    run.queue({"tool": "click", "uid": run.uid("StaticText", "Select...")}, {"tool": "type_text", "text": "Long Beach"},
+              dict(enter, key="ArrowDown"), {"tool": "expect", "text": listed}, enter)
+    done = [item for item, did in run.score().items() if did]
+    check("both lists take a choice by keys", done == ["country, typed to find", "school, slow to load"], repr(done))
+    run.queue({"tool": "fill", "name": "Earliest start date", "value": day.isoformat()})
+    check("fill loses the date too, though its line says ok", not run.score()["start date"], repr(run.score()))
+
+    run = start("form", "typed")
+    run.queue({"tool": "click", "name": "School"}, {"tool": "type_text", "text": asked},
+              {"tool": "expect", "text": "No options"}, send)
+    sent = run.site.states[run.run]
+    check("the school's asked words list nothing, and are not kept", sent["sends"] == 1 and not sent["school"], repr(sent))
+
+
 def homes(start, today):
     home, day, chosen, _, first, gone = tasks.SAVED[0]
     press, let_go = {"tool": "click_down", "on": ""}, {"tool": "click_up"}
@@ -110,7 +146,8 @@ def main():
 
         def start(page, name):
             return Run(httpd, site, session, page, name)
-        harness.parallel(lambda: application(start, setup == serve.TODAY), lambda: homes(start, setup == serve.TODAY))
+        harness.parallel(lambda: application(start, setup == serve.TODAY), lambda: form(start),
+                         lambda: homes(start, setup == serve.TODAY))
     raise SystemExit(bool(harness.failed))
 
 

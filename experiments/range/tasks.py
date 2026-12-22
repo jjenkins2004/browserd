@@ -49,6 +49,47 @@ def application(version):
             "sent once": state["sends"] == 1})
 
 
+COUNTRIES = ["Canada +1", "France +33", "Germany +49", "India +91", "Japan +81", "Mexico +52", "Philippines +63",
+             "South Korea +82", "United Arab Emirates +971", "United Kingdom +44", "United States +1"]
+STATES = ["Arizona", "California", "Colorado", "Illinois", "Michigan", "Nevada", "New York", "Oregon", "Pennsylvania",
+          "Texas", "Washington"]
+SCHOOLS = ["California State University - Fullerton", "California State University - Long Beach",
+           "Pennsylvania State University - Harrisburg", "Pennsylvania State University - University Park",
+           "University of California - Irvine", "University of California - Los Angeles", "University of Michigan - Ann Arbor",
+           "University of Michigan - Dearborn", "University of Southern California", "University of Washington - Seattle"]
+DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
+# The school as the person words it is never how the form lists it, so typing it whole finds nothing.
+FORMS = [("Larkfield Supply", "Stock Associate", "California", "Cal State Long Beach", SCHOOLS[1], 24,
+          ["Monday", "Wednesday", "Friday"]),
+         ("Northgate Transit", "Station Agent", "Washington", "University of Washington, Seattle", SCHOOLS[9], 38,
+          ["Tuesday", "Thursday", "Saturday"]),
+         ("Brightwater Clinics", "Front Desk Associate", "Michigan", "University of Michigan, Ann Arbor", SCHOOLS[6], 45,
+          ["Monday", "Tuesday", "Thursday"]),
+         ("Holloway Books", "Bookseller", "Pennsylvania", "Penn State, University Park", SCHOOLS[3], 59,
+          ["Wednesday", "Friday", "Saturday"])]
+
+
+def form(version):
+    company, role, state_name, school, listed, wait, days = FORMS[version - 1]
+    start = datetime.date.today() + datetime.timedelta(days=wait)
+    return Task(
+        prompt="Fill in this job application for me and send it: {url}\n\n- I live in %s, in the United States.\n- I went to "
+               "%s.\n- The earliest I can start is %s.\n- I'm allowed to work in the United States and don't need a visa.\n"
+               "- I can work %s, %s and %s.\n- I don't want emails about other jobs.\n\n%s"
+               % (state_name, school, start.strftime("%B %-d, %Y"), *days, LAST),
+        state={"country": "", "state": "", "school": "", "start": "", "permit": "", "sponsor": "", "days": [],
+               "emails": True, "sends": 0},
+        data={"company": company, "role": role, "countries": COUNTRIES, "states": STATES, "schools": SCHOOLS, "days": DAYS},
+        score=lambda state: {
+            "country, typed to find": state["country"] == "United States +1",
+            "school, slow to load": state["school"] == listed,
+            "state dropdown": state["state"] == state_name,
+            "start date": state["start"] == start.isoformat(),
+            "yes and no answers": (state["permit"], state["sponsor"]) == ("Yes", "No"),
+            "checkboxes": state["days"] == days and not state["emails"],
+            "sent once": state["sends"] == 1})
+
+
 HOMES = ["Maple Court", "Birch Lofts", "The Alden", "Harbor Flats", "Cedar House"]
 LISTS = ["Weekend visits", "Top picks", "Ask about parking"]
 # The home that is open, the day of next month for its tour, its list, the landmark whose nearest pin to save, the home to
@@ -79,4 +120,4 @@ def homes(version):
             "held to remove": sorted(state["rows"]) == sorted(set(HOMES) - {gone})})
 
 
-PAGES = {"application": application, "homes": homes}
+PAGES = {"application": application, "form": form, "homes": homes}
