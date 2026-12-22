@@ -20,7 +20,8 @@ To write one, start from target.py (a store), slack.py (an app) or github.py (a 
   answers every call, those it knows nothing of too.
 - Give a long poll's answer a fourth item, the ms the site holds it. Without one, at a path that was never recorded, it
   comes back in replay.UNTIMED ms, the page asks again at once and is never quiet, and browserd's waits, which the
-  benchmark measures, change.
+  benchmark measures, change. Give a page served at such a path one too: the median ms it took at its recorded
+  addresses (amazon.py).
 - A sign-in the app looks for in its cookies or storage is seeded with a made-up value (seeded). Nothing from a real
   account goes in the module: no token, cookie, email, id, ZIP code or location. What the recording holds of the
   visitor (Target's cookies) is read from it as the fake is made.
@@ -41,8 +42,8 @@ import urllib.parse
 
 def entries(folder):
     """The responses recorded in folder, in order, as dicts: "method", "url", "post" and "type" as in a request, then
-    "status", "headers" and, unless the answer was empty or lost while recording, "body" (a file's name: read it with
-    body). For whatever a fake learns from the recording as it is made."""
+    "status", "headers", "ms" (how long the answer took) and, unless the answer was empty or lost while recording,
+    "body" (a file's name: read it with body). For whatever a fake learns from the recording as it is made."""
     return [json.loads(line) for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines()]
 
 

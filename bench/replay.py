@@ -580,7 +580,8 @@ def replaying(port, folder, fake=None):
       next in turn, and the last again once all were given; the turn moves on when the fake or the recordings answer the
       request. recorded(**request) is this request's own. What it gives is the fake's to change.
     - answer returns such a triple (its body bytes, never str), which is sent, or None, which leaves the request to the
-      recordings. A fourth item is the ms the answer waits, for one the site holds back until it has news (a long poll).
+      recordings. A fourth item is the ms the answer waits, for a long poll, which the site holds back until it has
+      news, or for a page at a path that was never recorded.
       A redirect is a status of 302 or 303, a Location header and an empty body. A body goes with a Content-Type
       header, its charset included, and no Content-Length or Content-Encoding. Set-Cookie works on any answer but a
       tab's page with a body, which the local server sends: such a page sets its cookies by script.
