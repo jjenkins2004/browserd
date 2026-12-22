@@ -17,6 +17,7 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
 (`retired/README.md`); `../.claude/skills/benchmark/SKILL.md` walks an agent through a rerun of them, and
 `../.claude/skills/benchmark-task/SKILL.md` through adding a task or a site to `everyday`.
 
+    python bench/measure.py <name> <old commit> <new commit>    measure a change: everyday on both, graded, compared
     python bench/nextserver.py --tree <tree>   browserd from a worktree of its own, on 9250, for the next arm
     python bench/chain.py <name> <arms> "<suite>[:<run.py args>]"...     suites one after another, detached
     python bench/run.py --exp <name> --suite <suite> --arms <arms>    one suite, in the foreground
@@ -32,6 +33,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 ## Directory Layout
 
     bench/
+      measure.py      one change measured, start to finish: serves each commit in turn, runs everyday, grades, compares
       run.py          ARMS and SUITES, the claude -p call, the rounds, cleanup, the stops
       chain.py        several suites as one detached batch, each resumed once if it stops
       report.py       results/<exp>/scores.json, the per-arm summary, the task-by-arm table
@@ -74,8 +76,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     <data folder>/    paths.DATA: ../../browserd-bench beside the repo, or $BROWSERD_BENCH_DATA
       results/<exp>/  config.json, one <arm>/<task>-r<n>.jsonl transcript and .err per run (.part until its
                       collect and cleanup are done), scores.json
-      results/<exp>.log, results/chain.log      each run's line; each chain's starts, stops and ends
+      results/<exp>.log, results/chain.log      each run's line, and a measurement's grading and comparison; each
+                                                chain's starts, stops and ends
       results/chain-<name>.out                  a detached chain's own output
+      results/<name>-everyday-server.log        the output of browserd as measure.py served it
       results/_invalid/<exp>-<why>/             runs set aside (a broken setup, an outage), never deleted
       results/everyday-verdicts/                tools/judge.py's verdict on each everyday run, <token>.json;
                                                 its replay's or recording's tally, <token>.replay.json; and,
@@ -84,6 +88,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       recordings/everyday-v2/<task>/            replay.py's recordings of a task's sites
       wait/2026-12-14-use-run/                  logs/ and notes.md of the 2026-12-14 flow run, which tasks/tag.py reads
       bench/2026-12-17-trials/                  logs/ and outputs/ of the trial runs tasks/tag.py reads
+
+    ../../browserd-measure/    measure.py's worktree, moved to each commit it serves, so never edit in it
 
 ## Core Abstractions & Shared Pieces
 
@@ -113,12 +119,12 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   Chrome profile of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port
   `run.ready` reads from browserd's records as a batch starts. The lineup is `browserd`, `playwright`, `devtools` and
   `claudechrome`, each on a Chrome of its own, so `--jobs 4` runs a round at once. The current arms:
-  - `next`: browserd from a worktree, served by `nextserver.py` on 9250 with profile Bench, so the main server (9230)
-    and its profiles are never touched. Point the worktree at the commit to measure (`git worktree add`, then
-    `git -C <worktree> switch --detach <commit>`) and restart `nextserver.py`, which keeps the code it started with.
-    A new worktree needs `node_modules/` (a symlink to the main checkout's will do) and its own Bench profile
-    (`--profile Bench`, which takes over the Chrome-Bench folder an earlier worktree made). A server beside another
-    takes ports of its own (`--port`, and `--from` for its profile's Chrome).
+  - `old`, `new`: `measure.py`'s two sides, for `everyday`: each commit in turn, served by `nextserver.py` on 9250 from
+    `../../browserd-measure` (its docstring says why one worktree), the commits in the experiment's config.json.
+  - `next`: browserd from a worktree you make and serve yourself (`nextserver.py`, on 9250 with profile Bench). The
+    worktree needs `node_modules/` (`npm ci`) and its own Bench profile (`--profile Bench`, which takes over the
+    Chrome-Bench folder an earlier worktree made); restart `nextserver.py` after moving it to another commit. A server
+    beside another takes ports of its own (`--port`, and `--from` for its profile's Chrome).
   - `playwright`: `npx @playwright/mcp@0.0.82 --cdp-endpoint`, pinned so a release mid-batch cannot change the arm,
     on profile lt-capex's Chrome.
   - `devtools`: this checkout's chrome-devtools-mcp (`../node_modules`), stock, `--browserUrl`, on profile
@@ -158,9 +164,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 - **One batch at a time; `--jobs 2`, or one per arm when each arm has a browser of its own.** A batch of 6 at a time
   that cleaned nothing up ran a Mac out of memory, and several agents opening heavy pages at once crashed a profile's
   Chrome out of memory on Windows (2026-10-04); `run.py` checks neither memory nor other batches itself.
-- **Never restart the main server (9230) for a run.** Measure a commit with the `next` arm: a worktree of its own
-  served by `nextserver.py --tree`, which uses that worktree's own `.run/` (state, profiles, records). Never serve the
-  checkout 9230 runs from: the two servers would share its `.run/`. A bench profile takes a Chrome port from
+- **Never restart the main server (9230) for a run.** Measure a commit with `measure.py`; its worktree, like
+  any that `nextserver.py --tree` serves, has a `.run/` (state, profiles, records) of its own. Never serve the checkout
+  9230 runs from: the two servers would share its `.run/`. A bench profile takes a Chrome port from
   `nextserver.BENCH_PORT` (9240) up, since the main server gives its own profiles the first free ports from 9223, and
   a profile it made later once took the Bench Chrome's port. A bench server beside another gives its profile a range
   of its own: `--profile <name> --from <port>`.
@@ -169,12 +175,13 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   (`--arms record --k 3`), since each answer is timed by the median over its recordings; between the recordings of the
   six tasks `suites/everyday.py` names, undo by hand what each left on its site.
 - **A server that runs `everyday` needs two profiles:** Testbed, signed in to the test accounts, and Replay, signed in
-  to nothing; `everyday.profile` says which runs use each. Add them to the main server on its page (New profile), and
-  to a worktree's with `nextserver.py --profile`. Never sign in to anything on Replay: an app such as Slack keeps
-  unsent writes in the profile's storage and sends them the next time it opens live. Let a run start their Chromes:
-  `testbed.start` opens them at the page size the recordings were made at, and refuses a run at any other.
-- **Start long batches detached** (`chain.py` does it itself): a batch started as a background task of a Claude Code
-  session dies with that session's window, as one did on 2026-09-28.
+  to nothing; `everyday.profile` says which runs use each. `measure.py` adds both to its worktree; add them to the main
+  server on its page (New profile), and to another worktree's with `nextserver.py --profile`. Never sign in to anything
+  on Replay: an app such as Slack keeps unsent writes in the profile's storage and sends them the next time it opens
+  live. Let a run start their Chromes: `testbed.start` opens them at the page size the recordings were made at, and
+  refuses a run at any other.
+- **Start long batches detached** (`measure.py` and `chain.py` do it themselves): a batch started as a background task
+  of a Claude Code session dies with that session's window, as one did on 2026-09-28.
 - **Runs start in the data folder** (`cwd=paths.DATA`): `claude -p --setting-sources project` loads the settings of
   the folder it runs in, so a run started in the repo would load the repo's.
 - **The Google reset and snapshot run only once their web app is deployed in the test Google account:**
@@ -216,7 +223,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   --disable-backgrounding-occluded-windows`, which keeps a covered window's screenshots working but not its wheel input.
 - **A run times out after `run.TIMEOUT` (900s)** and has no result, so it runs again when the experiment is resumed.
 - **An experiment's name is its identity:** running a name again resumes it, keeping its done runs from whatever
-  commit made them, so a new measurement needs a new name.
+  commit made them, so a new measurement needs a new name (`measure.py` refuses a name with other commits).
 - **Never delete a run or an experiment:** set it aside in `results/_invalid/`.
 - **A new benchmark, or a new draw of `everyday`'s tasks, picks them against `coverage.md`,** the areas a benchmark
   here must cover.

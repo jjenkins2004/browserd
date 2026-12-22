@@ -95,6 +95,9 @@ ARMS = {
     # each run's profile, Testbed or Replay.
     "wait-old": _browserd(9230, "Testbed"),
     "wait-new": _browserd(9250, "Testbed"),
+    # measure.py's two sides, their commits in its experiment's config.json: each served in its turn by nextserver.py.
+    "old": _browserd(9250, "Testbed"),
+    "new": _browserd(9250, "Testbed"),
     # wait-new's browserd on the live sites, recording them for everyday's replays (everyday.during).
     "record": dict(_browserd(9250, "Testbed"), record=True),
     # The other three arms each drive the headed Chrome of a main-server browserd profile of their own ("chrome"):
@@ -255,17 +258,23 @@ def close_sessions(sessions, page_url):
     return closed
 
 
+def chosen(suite, wanted):
+    """{name: task} for the suite's tasks whose name holds one of wanted's comma-separated parts; all when empty."""
+    return {name: task for name, task in suite.load().items()
+            if not wanted or any(part in name for part in wanted.split(","))}
+
+
 def ready(names):
     """{name: arm} for the arms named, each `chrome` arm's "{cdp}" and "{device}" filled in: its profile's DevTools
     port from browserd's records, and its extension's device id from DEVICES; and its "slot" in the windows' cascade.
     Exits when an arm's Chrome is down or is not its profile's, or when a device id is missing."""
-    state = State(STATE_FILE)
     devices = json.loads(DEVICES.read_text(encoding="utf-8")) if DEVICES.exists() else {}
     arms = {}
     for name in names:
         arm = ARMS[name]
         if "chrome" in arm:
-            profile = state.profile(arm["chrome"])
+            # Opened only for a chrome arm: a fresh checkout has no records to open.
+            profile = State(STATE_FILE).profile(arm["chrome"])
             if profile is None:
                 raise SystemExit("browserd has no profile %s, the %s arm's" % (arm["chrome"], name))
             try:
@@ -503,16 +512,18 @@ def main():
     max_turns = args.max_turns or suite.MAX_TURNS
     out = paths.RESULTS / args.exp
     out.mkdir(parents=True, exist_ok=True)
-    chosen = {name: task for name, task in suite.load().items()
-              if not args.tasks or any(part in name for part in args.tasks.split(","))}
+    tasks = chosen(suite, args.tasks)
     arms = ready(list(dict.fromkeys(args.arms.split(","))))  # an arm named twice would have two runs at once
-    (out / "config.json").write_text(encoding="utf-8", data=json.dumps({
-        "suite": args.suite, "model": args.model, "system": suite.SYSTEM, "max_turns": max_turns, "k": args.k,
-        "arms": arms, "tasks": list(chosen)}, indent=2))
+    # measure.py runs its two sides as two batches of one experiment: keep its commits and the other side's arm.
+    config = out / "config.json"
+    kept = json.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
+    config.write_text(encoding="utf-8", data=json.dumps({
+        **kept, "suite": args.suite, "model": args.model, "system": suite.SYSTEM, "max_turns": max_turns, "k": args.k,
+        "arms": {**kept.get("arms", {}), **arms}, "tasks": list(tasks)}, indent=2))
     # A round is one task on every arm, the next round starting when all are done: the arms see each site at about
     # the same time, and no arm has two runs at once: clear_chrome would close another run's tabs, and Claude in
     # Chrome's one extension serves one run.
-    rounds = [(name, task, rep) for rep in range(1, args.k + 1) for name, task in chosen.items()]
+    rounds = [(name, task, rep) for rep in range(1, args.k + 1) for name, task in tasks.items()]
     print("%d runs, %d at a time" % (len(rounds) * len(arms), min(args.jobs, len(arms))), flush=True)
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
         for name, task, rep in rounds:

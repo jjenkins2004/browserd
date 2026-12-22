@@ -2,8 +2,8 @@
 its state, logs and records, so the main server (9230) is never restarted. Only the ports differ from the tree's code.
 
     python bench/nextserver.py --tree PATH [--port N]      serve, in the foreground: MCP on N, the page on N+1
-    python bench/nextserver.py --tree PATH --profile NAME [--from N]  first add a profile (its own Chrome
-                                                                    folder, and a port from N up) there
+    python bench/nextserver.py --tree PATH --profile NAME [--from N]  first add a profile (its own Chrome folder, and
+                                                                    a port from N up) there, unless it has it
 
 The tree is a git worktree of its own, never the checkout the main server runs from, whose .run/ it would share; the
 port defaults to 9250.
@@ -44,7 +44,8 @@ if args.profile:
     # one made.
     folder = profiles.PREFIX + args.profile
     taken_over = folder if folder in profiles.free_folders(state.profiles()) else None
-    print(profiles.make(state, args.profile, folder=taken_over, reserved=range(profiles.FIRST_PORT, args.first)))
+    print(state.profile(args.profile) or profiles.make(state, args.profile, folder=taken_over,
+                                                       reserved=range(profiles.FIRST_PORT, args.first)))
     state.close()
 else:
     server.serve()

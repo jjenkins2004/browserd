@@ -30,9 +30,14 @@ WINDOW = {"left": 22, "top": 52, "right": 1222, "bottom": 975, "maximized": Fals
 OUTLOOK = {"mail": "https://outlook.live.com/mail/0/", "calendar": "https://outlook.live.com/calendar/0/view/month"}
 
 
+def chrome_folder(profile):
+    """The folder of profile's Chrome."""
+    return os.path.join(profiles.GOOGLE, profiles.PREFIX + profile)
+
+
 def port(profile):
     """The DevTools port of the running Chrome holding profile's folder; RuntimeError when none is."""
-    pid = cdp.owner(os.path.join(profiles.GOOGLE, profiles.PREFIX + profile))
+    pid = cdp.owner(chrome_folder(profile))
     if pid is None:
         raise RuntimeError("the %s Chrome is not running" % profile)
     found = cdp.port_of(pid)
@@ -58,7 +63,7 @@ def start(mcp_url, session, profile):
     """Start the Chrome holding profile's folder, its windows at WINDOW, unless it is running; RuntimeError unless a
     page browserd opens there in session is PAGE: some requests for page data carry the size (Google Maps' do), and at
     another would miss their recorded answers."""
-    folder = os.path.join(profiles.GOOGLE, profiles.PREFIX + profile)
+    folder = chrome_folder(profile)
     if cdp.owner(folder) is None:
         _size_windows(folder)
     text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank", "() => [innerWidth, innerHeight]")
