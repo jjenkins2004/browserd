@@ -173,9 +173,9 @@ def prompt(task, token):
             "%s When you are done, reply DONE." % (deck(token)["url"], task["ask"].format(token=token or "")))
 
 
-def prepare(task, mcp_url, session, token):
+def prepare(task, arm, session, token):
     """Make the run's deck, titled title(token), in the runner's session, and log it in DECKS."""
-    text, failed = browserd_call.evaluate_once(mcp_url, session, CREATE + urllib.parse.quote(title(token)), STATUS)
+    text, failed = browserd_call.evaluate_once(arm["url"], session, CREATE + urllib.parse.quote(title(token)), STATUS)
     page = None if failed else browserd_call.returned(text)
     found = DECK_ID.search((page or {}).get("url") or "")
     if not found or (page or {}).get("name") != title(token):

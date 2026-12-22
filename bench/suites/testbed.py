@@ -1,7 +1,8 @@
-"""The Testbed profile's Chrome, driven over its DevTools port apart from the browserd under test, for everyday's
-prepare and during: it clears sites' cookies and storage, and resets the test accounts before a run (Google through
-the web app of testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state. It
-also reads what a run left in the test Google account (snapshot_google).
+"""A profile's Chrome, driven over its DevTools port apart from the browserd under test, for everyday's prepare and
+during: it clears sites' cookies and storage, and resets the test accounts before a run (Google through the web app of
+testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state. It also reads what
+a run left in the test Google account (snapshot_google). start opens that Chrome, through the browserd under test, at
+the page size the recordings were made at (PAGE).
 
     start(mcp_url, session, "Testbed")
     with devtools("Testbed") as call:
@@ -23,6 +24,9 @@ from browser.protocol.ws import WebSocket
 # The file holding the URL of testbed_reset.gs's web app: the test account's own, so it lives in the data folder.
 GOOGLE_RESET = paths.DATA / "testbed-google-reset.txt"
 OUTLOOK_RESET = pathlib.Path(__file__).with_name("testbed_outlook.js")
+PAGE = [1200, 836]  # a page's innerWidth and innerHeight, which everyday's sites are recorded and replayed at
+# The window, in DIP, whose pages are PAGE: Chrome's own bars take 87.
+WINDOW = {"left": 22, "top": 52, "right": 1222, "bottom": 975, "maximized": False}
 OUTLOOK = {"mail": "https://outlook.live.com/mail/0/", "calendar": "https://outlook.live.com/calendar/0/view/month"}
 
 
@@ -37,12 +41,33 @@ def port(profile):
     return found
 
 
+def _size_windows(folder):
+    """Have the Chrome of folder open its windows at WINDOW, through the placement it keeps in its Preferences; a new
+    folder has none, and Chrome would take a size from the screen."""
+    path = pathlib.Path(folder, cdp.PROFILE, "Preferences")
+    prefs = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    prefs.setdefault("browser", {})["window_placement"] = WINDOW
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(prefs), encoding="utf-8")
+    state = pathlib.Path(folder, "Local State")
+    if not state.exists():  # a new folder: browserd refuses one that holds anything without it
+        state.write_text("{}", encoding="utf-8")
+
+
 def start(mcp_url, session, profile):
-    """Start the Chrome holding profile's folder with a tab in session, unless it is running."""
-    if cdp.owner(os.path.join(profiles.GOOGLE, profiles.PREFIX + profile)) is None:
-        text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank", "() => true")
-        if failed:
-            raise RuntimeError("could not start the %s Chrome: %s" % (profile, text[:300]))
+    """Start the Chrome holding profile's folder, its windows at WINDOW, unless it is running; RuntimeError unless a
+    page browserd opens there in session is PAGE: some requests for page data carry the size (Google Maps' do), and at
+    another would miss their recorded answers."""
+    folder = os.path.join(profiles.GOOGLE, profiles.PREFIX + profile)
+    if cdp.owner(folder) is None:
+        _size_windows(folder)
+    text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank", "() => [innerWidth, innerHeight]")
+    if failed:
+        raise RuntimeError("could not open a page in the %s Chrome: %s" % (profile, text[:300]))
+    size = browserd_call.returned(text)
+    if size != PAGE:
+        raise RuntimeError("a page in the %s Chrome is %s, and everyday's sites are recorded at %s: quit that Chrome, "
+                           "and the next run starts it at that size" % (profile, size, PAGE))
 
 
 @contextlib.contextmanager

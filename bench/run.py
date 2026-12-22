@@ -10,10 +10,11 @@ Every run cleans up after itself: its whole process tree is stopped (its MCP ser
 started), each browserd session it started is closed on the browserd page, which closes that session's tabs, and a
 `chrome` arm's Chrome is left holding one blank tab, as each of its runs begins too. Before a run
 starts, what an earlier attempt of it left in its suite's RECORDS (its <token>.* files) is moved to results/_invalid/. A
-suite with a prepare(task, mcp_url, session, token) sets its page up before the run, in a browserd session of the
-runner's own, and one with a collect(task, token, transcript, mcp_url) reads what the run left on its tabs first, both
-through browserd; one with a during(task, arm, token) context holds what the run needs from claude's start until the
-run's sessions are closed. The batch stops at the first sign that the runs are broken.
+suite with a profile(task, arm) names the browserd profile each run uses, in place of the arm's. One with a
+prepare(task, arm, session, token) sets its page up before the run, in a browserd session of the runner's own, and one
+with a collect(task, token, transcript, mcp_url) reads what the run left on its tabs first, both through browserd; one
+with a during(task, arm, token) context holds what the run needs from claude's start until the run's sessions are
+closed. The batch stops at the first sign that the runs are broken.
 """
 import argparse
 import concurrent.futures
@@ -51,11 +52,17 @@ SUITES = {"mcpuniverse": mcpuniverse, "webgames": webgames, "formfactory": formf
           "slides": slides, "traps": traps, "everyday": everyday}
 
 
+def on_profile(arm, profile):
+    """A browserd arm with its runs on profile."""
+    return dict(arm, profile=profile, system="Your browser is browserd; its profile is %s." % profile)
+
+
 def _browserd(port, profile):
-    """A browserd arm: the server's MCP on port, its page on port + 1, its runs on profile."""
-    return {"mcp": {"browserd": {"type": "http", "url": "http://127.0.0.1:%d/mcp" % port}},
-            "system": "Your browser is browserd; its profile is %s." % profile,
-            "page": "http://127.0.0.1:%d" % (port + 1), "profile": profile}
+    """A browserd arm: the server's MCP on port, its page on port + 1, its runs on profile unless the suite's profile()
+    names one for the task."""
+    url = "http://127.0.0.1:%d/mcp" % port
+    return on_profile({"mcp": {"browserd": {"type": "http", "url": url}}, "url": url,
+                       "page": "http://127.0.0.1:%d" % (port + 1)}, profile)
 
 
 STATE_FILE = os.path.join(RUN, "state.db")  # browserd's records: each profile's Chrome folder and DevTools port
@@ -82,10 +89,10 @@ ARMS = {
     "trap-on": _browserd(9250, "BenchA"),
     "trap-none": _browserd(9260, "BenchB"),
     "trap-guard": _browserd(9270, "BenchC"),
-    # Design 1's arms (../experiments/findings/wait-design1.md), run one after the other on the profile signed in to the
-    # test accounts: the main server, whose installed code is main before Design 1, and a worktree with it served by
-    # nextserver.py, whose own Testbed profile takes over the same Chrome folder once the main server's Chrome on it
-    # has quit.
+    # Design 1's arms (../experiments/findings/wait-design1.md), run one after the other on the same Chrome folders: the
+    # main server, whose installed code is main before Design 1, and a worktree with it served by nextserver.py, whose
+    # own profiles take over those folders once the main server's Chromes on them have quit. everyday.profile picks
+    # each run's profile, Testbed or Replay.
     "wait-old": _browserd(9230, "Testbed"),
     "wait-new": _browserd(9250, "Testbed"),
     # wait-new's browserd on the live sites, recording them for everyday's replays (everyday.during).
@@ -344,11 +351,11 @@ def set_aside(records, run_token):
 def prepare(suite, task, arm, run_token):
     """Set the run's page up with the suite's prepare, in a browserd session of the runner's own that it closes after;
     why that failed, or None."""
-    endpoint = arm["mcp"]["browserd"]["url"]
+    endpoint = arm["url"]
     try:
         session = browserd_call.start(endpoint, arm["profile"], "bench prepare")
         try:
-            suite.prepare(task, endpoint, session, run_token)
+            suite.prepare(task, arm, session, run_token)
         finally:
             close_sessions([session], arm["page"])
     except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
@@ -362,6 +369,8 @@ def run_one(suite, arm_name, arm, task_name, task, rep, model, max_turns, out):
         return "%s %s r%d: already done" % (arm_name, task_name, rep)
     if stop.is_set():
         return "%s %s r%d: not run, the batch stopped" % (arm_name, task_name, rep)
+    if hasattr(suite, "profile") and "profile" in arm:
+        arm = on_profile(arm, suite.profile(task, arm))
     path.parent.mkdir(parents=True, exist_ok=True)
     run_token = token(out.name, arm_name, task_name, rep)
     done = threading.Event()  # the run has ended
@@ -431,7 +440,7 @@ def run_one(suite, arm_name, arm, task_name, task, rep, model, max_turns, out):
         notes = []
         if hasattr(suite, "collect") and "profile" in arm:
             try:
-                suite.collect(task, run_token, transcript, arm["mcp"]["browserd"]["url"])
+                suite.collect(task, run_token, transcript, arm["url"])
             except (OSError, ValueError, RuntimeError) as exc:
                 notes.append("could not collect what it left on its tabs (%s)" % exc)
         try:

@@ -101,11 +101,11 @@ def _host(url):
     return urllib.parse.urlsplit(url).netloc
 
 
-def prepare(task, mcp_url, session, token):
+def prepare(task, arm, session, token):
     """Clear what the task's site kept from an earlier visit, in the runner's session."""
     if "clear" not in task:
         return
-    text, failed = browserd_call.evaluate_once(mcp_url, session, _url(task, token), task["clear"])
+    text, failed = browserd_call.evaluate_once(arm["url"], session, _url(task, token), task["clear"])
     if failed:
         raise RuntimeError("could not clear %s: %s" % (_url(task, token), text[:300]))
 

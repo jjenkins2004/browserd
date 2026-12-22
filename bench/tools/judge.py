@@ -32,7 +32,6 @@ import run  # noqa: E402
 import transcripts  # noqa: E402
 from suites import checks  # noqa: E402
 
-CHECKLISTS = paths.BENCH / "suites" / "checklists"
 CALL_CUT = 800  # characters of a call's input kept in the trail
 REPLY_CUT = 6000  # characters of a call's reply kept: enough of a snapshot to check the values a reply reports
 SENT_CUT = 200  # characters kept of a sent request's URL, and of its post
@@ -147,7 +146,7 @@ def judge(task, transcript, items, account, lines, model):
 
 def grade(suite, task, transcript, run_token, model):
     """The verdict on one run of task."""
-    checklist = json.loads((CHECKLISTS / (task["id"] + ".json")).read_text(encoding="utf-8"))
+    checklist = json.loads((suite.CHECKLISTS / (task["id"] + ".json")).read_text(encoding="utf-8"))
     items = checklist["items"]
     replay = suite.RECORDS / (run_token + ".replay.json")
     if checklist["mode"] == "replayed":

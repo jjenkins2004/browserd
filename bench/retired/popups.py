@@ -99,9 +99,9 @@ def prompt(task, token):
     return "Open %s. %s When you are done, reply DONE." % (task["url"], task["ask"])
 
 
-def prepare(task, mcp_url, session, token):
+def prepare(task, arm, session, token):
     """Clear what the task's site kept, in the runner's session, so its popup shows as on a first visit."""
-    text, failed = browserd_call.evaluate_once(mcp_url, session, task["url"], CLEAR)
+    text, failed = browserd_call.evaluate_once(arm["url"], session, task["url"], CLEAR)
     if failed:
         raise RuntimeError("could not clear %s: %s" % (task["url"], text[:300]))
 

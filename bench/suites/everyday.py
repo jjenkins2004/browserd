@@ -10,16 +10,17 @@ seed 20261217. 40 is the smallest count at which the pick meets the target of ev
 category weight at random, is this file in git history before v2.
 
 Every counted run must start from the state its task's other runs start from, or the arm run second starts from what
-the first left. `prepare` clears the cookies and storage of the task's replayed sites but those the profile is signed in
-to (`ACCOUNT_SITES`), resets the test Google account before a task in it (leaving one spreadsheet in Drive, which
-account-chores-04 finds), and resets the test Microsoft account before a task on Outlook (`testbed.py`). `during`
-replays the task's sites but `replay.LIVE`'s, or records them on run.py's `record` arm; after a run in the test Google
-account it also writes what the account holds, for `tools/judge.py` to grade the run by. A counted run's writes to a
-replayed site never reach it; a recording run's do, so what six tasks leave there is undone by hand between their
-recordings: web-app-records-05 (Notion), web-app-records-06 (Slack), account-chores-02 (GitHub), shop-filter-07 (an
-Amazon cart and wish list), shop-filter-04 (a Walmart cart) and grocery-cart-03 (a Target cart). On a counted run the
-part of a site that depends on what the run did, such as a cart, is a fake where `FAKES` has one for the task, and runs
-on the recording where it has none.
+the first left. A task whose every site is replayed runs on the Replay profile, signed in to nothing; the rest, and
+every recording, on Testbed (`profile`). `prepare` clears the cookies and storage of the task's replayed sites (on
+Testbed, all but those it is signed in to, `ACCOUNT_SITES`), resets the test Google account before a task in it (leaving
+one spreadsheet in Drive, which account-chores-04 finds), and resets the test Microsoft account before a task on Outlook
+(`testbed.py`). `during` replays the task's sites but `replay.LIVE`'s, or records them on run.py's `record` arm; after
+a run in the test Google account it also writes what the account holds, for `tools/judge.py` to grade the run by. A
+counted run's writes to a replayed site never reach it; a recording run's do, so what six tasks leave there is undone
+by hand between their recordings: web-app-records-05 (Notion), web-app-records-06 (Slack), account-chores-02 (GitHub),
+shop-filter-07 (an Amazon cart and wish list), shop-filter-04 (a Walmart cart) and grocery-cart-03 (a Target cart). On
+a counted run the part of a site that depends on what the run did, such as a cart, is a fake where `FAKES` has one for
+the task, and runs on the recording where it has none.
 
 A run is graded after the batch by `tools/judge.py`, which writes its verdict as `<token>.json` into `RECORDS`;
 `score` reads it.
@@ -28,6 +29,7 @@ import contextlib
 import datetime
 import json
 import shutil
+import urllib.parse
 from pathlib import Path
 
 import paths
@@ -46,8 +48,11 @@ RECORDS = paths.RESULTS / "everyday-verdicts"
 RECORDINGS = paths.DATA / "recordings" / "everyday-v2"  # <task id>/: replay.py's recordings of a task's sites
 # <task id>: what makes the fake (replay.replaying) of one replayed run, given the task's recording folder.
 FAKES = {"account-chores-02": github.Profile, "grocery-cart-03": target.Cart, "shop-filter-04": walmart.Cart}
-PROFILE = "Testbed"  # the profile both wait arms run on, signed in to the test accounts
-# The sites PROFILE is signed in to, which prepare never clears: a run would find the test account signed out.
+CHECKLISTS = paths.BENCH / "suites" / "checklists"  # <task id>.json: what a run is graded on, and the task's mode
+# The browserd profiles profile() picks from; ../README.md says why REPLAY stays signed out.
+TESTBED = "Testbed"  # signed in to the test accounts
+REPLAY = "Replay"  # signed in to nothing
+# The sites TESTBED is signed in to, which prepare never clears there: a run would find the test account signed out.
 ACCOUNT_SITES = ("amazon.com", "github.com", "google.com", "indeed.com", "instacart.com", "linkedin.com", "live.com",
                  "notion.so", "reddit.com", "slack.com")
 
@@ -109,17 +114,35 @@ def _host(site):
     return site.split("/", 1)[0]
 
 
-def prepare(task, mcp_url, session, token):
-    """Copy FILES to UPLOADS, and through the DevTools port of the Chrome holding PROFILE's folder, started here when it
-    is not running, so during finds it (testbed.py): clear the cookies and storage an earlier run left on the task's
-    replayed sites but ACCOUNT_SITES, and reset the test account the task works in (Google, or Microsoft in
-    Outlook)."""
+def profile(task, arm):
+    """The browserd profile a run of task uses: REPLAY for a counted run of a task whose every site is replayed, by its
+    checklist's mode; TESTBED for a live or mixed task, and for every recording."""
+    mode = json.loads((CHECKLISTS / (task["id"] + ".json")).read_text(encoding="utf-8"))["mode"]
+    return REPLAY if mode == "replayed" and not arm.get("record") else TESTBED
+
+
+def _visited(task):
+    """The origins of the pages and frames in the task's recording, its apps' own hosts among them (app.notion.com, for
+    a task on notion.so)."""
+    with (RECORDINGS / task["id"] / "entries.jsonl").open(encoding="utf-8") as lines:
+        entries = map(json.loads, lines)
+        return {"%s://%s" % urllib.parse.urlsplit(entry["url"])[:2] for entry in entries if entry["type"] == "Document"}
+
+
+def prepare(task, arm, session, token):
+    """Copy FILES to UPLOADS, and start the Chrome of the arm's profile if it is not running, so during finds it. Then,
+    through that Chrome's DevTools port (testbed.py), clear the cookies and storage an earlier run left (on REPLAY, of
+    every page in the task's recording; on TESTBED, of the task's replayed sites except ACCOUNT_SITES), and reset the
+    test account the task works in (Google, or Microsoft in Outlook)."""
     shutil.copytree(FILES, UPLOADS, dirs_exist_ok=True)
     hosts = [_host(site) for site in task["sites"]]
-    signed_out = [host for host in hosts if not replay.LIVE.match(host) and not host.endswith(ACCOUNT_SITES)]
-    origins = ["https://" + www + host for host in signed_out for www in ("", "www.")]
-    testbed.start(mcp_url, session, PROFILE)
-    with testbed.devtools(PROFILE) as call:
+    if arm["profile"] == REPLAY:
+        origins = _visited(task)
+    else:
+        signed_out = [host for host in hosts if not replay.LIVE.match(host) and not host.endswith(ACCOUNT_SITES)]
+        origins = {"https://" + www + host for host in signed_out for www in ("", "www.")}
+    testbed.start(arm["url"], session, arm["profile"])
+    with testbed.devtools(arm["profile"]) as call:
         if origins:
             testbed.clear(call, origins)
         if task.get("account") == "google":
@@ -140,7 +163,7 @@ def during(task, arm, token):
     if all(replay.LIVE.match(_host(site)) for site in task["sites"]):
         yield
     else:
-        port, folder = testbed.port(PROFILE), RECORDINGS / task["id"]
+        port, folder = testbed.port(arm["profile"]), RECORDINGS / task["id"]
         if arm.get("record"):
             keep = replay.recording(port, folder)
         else:
@@ -149,7 +172,7 @@ def during(task, arm, token):
             yield
         (RECORDS / ("%s.replay.json" % token)).write_text(json.dumps(tally, indent=1), encoding="utf-8")
     if task.get("account") == "google":
-        with testbed.devtools(PROFILE) as call:
+        with testbed.devtools(arm["profile"]) as call:
             left = {"run_started": started, **testbed.snapshot_google(call)}
         (RECORDS / ("%s.account.json" % token)).write_text(json.dumps(left, indent=1), encoding="utf-8")
 

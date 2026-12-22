@@ -56,9 +56,8 @@ OFFLINE = ("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
 # then act another way.
 AGENT = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) "
          "Chrome/159.0.0.0 Safari/537.36")
-# innerWidth and innerHeight of the tabs the recordings were made in. Some requests carry them, such as Google Maps'
-# directions, and can be missed when the size differs. browserd opens its windows without giving a size, so it has no
-# constant to import here.
+# innerWidth and innerHeight of the tabs the recordings were made in, ../suites/testbed.py's PAGE. Some requests carry
+# them, such as Google Maps' directions, and can be missed when the size differs.
 INNER = {"width": 1200, "height": 836}
 
 
