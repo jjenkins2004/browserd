@@ -21,7 +21,7 @@ export type Test = {
   title: string;
   user?: string; // what the user must do or watch
   needsExtension?: boolean; // nothing to compare over a debugging port, so --compare leaves it out
-  longest?: number; // ms it may take when 3 minutes is too few; such a test runs only when its row is named
+  longest?: number; // ms it may take in place of 3 minutes; a test that sets it runs only when its row is named
   run(kit: Kit): Promise<Found>;
 };
 export type Target = { id: string, brand: 'chrome' | 'port' };

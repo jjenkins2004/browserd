@@ -16,6 +16,7 @@
   "host_permissions": [
     "<all_urls>"
   ],
+  "message_serialization": "structured_clone",
   "background": {
     "service_worker": "background.js",
     "type": "module"

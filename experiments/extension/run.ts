@@ -1,7 +1,7 @@
 // Runs tests by their row in unknowns.md, in every connected browser, one at a time.
 //
-//     node run.ts b3 b4            those rows; a letter alone runs its group, and no row runs them all, but for the
-//                                  long tests, which run only when named
+//     node run.ts b3 c4a           row B3, all its parts, and one part of C4; a letter alone runs its group, and no row
+//                                  runs them all. A test with a `longest` runs only when named in full.
 //     node run.ts b --in 1b04642c  only the browser with that id
 //     node run.ts c --compare      the same tests over a debugging port too, as browserd works today
 //     node run.ts b --times 3      three rounds of them, each round running every test once
@@ -11,6 +11,7 @@
 
 import { globSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parseArgs } from 'node:util';
 import { Kit, PortKit, targets, type Found, type Test } from './kit.ts';
 
@@ -23,15 +24,17 @@ const tests: [string, Test][] = [];
 for (const file of globSync('tests/*.ts', { cwd: import.meta.dirname }).sort())
   tests.push(...Object.entries<Test>((await import(join(import.meta.dirname, file))).tests));
 const chosen = tests.filter(([row, { longest }]) =>
-  rows.includes(row) || (!longest && (!rows.length || rows.includes(row.replace(/\d+.*/, '')))));
+  rows.includes(row) || (!longest && (!rows.length || rows.includes(row.replace(/[a-z]$/, '')) || rows.includes(row.replace(/\d+.*/, '')))));
 
 const DATA = process.env.BROWSERD_BENCH_DATA ?? join(import.meta.dirname, '../../../browserd-bench');
 const results = join(DATA, 'extension', new Date().toISOString().replace(/:/g, '-').slice(0, 19));
 
 async function run(row: string, test: Test, kit: Kit, round: number): Promise<void> {
   const { target } = kit;
-  if (test.user)
+  if (test.user) {
     console.log(`${target.brand}  ${row}  FOR YOU: ${test.user}`);
+    await sleep(5000); // for the user to go from the terminal to their own tab
+  }
   const longest = test.longest ?? LONGEST;
   const start = performance.now();
   let timer: NodeJS.Timeout | undefined;

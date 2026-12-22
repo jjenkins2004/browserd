@@ -36,9 +36,11 @@ async function startSession(path: string): Promise<void> {
   session.onClose = () => {
     sessions.delete(session);
     const tabs = registry.tabIdsOf(session);
-    void registry.releaseAll(session);
-    for (const tab of tabs)
-      void chrome.tabs.remove(tab).catch(() => {});
+    void registry.releaseAll(session).then(() => tabs.map(async tab => {
+      // Or a page with unsaved text asks "Leave site?" and stays. A discarded tab can have a new id.
+      const discarded = await chrome.tabs.discard(tab).catch(() => undefined);
+      await chrome.tabs.remove(discarded?.id ?? tab).catch(() => {});
+    }));
     listeners.setEnabled(sessions.size > 0);
   };
   session.didInitialize();

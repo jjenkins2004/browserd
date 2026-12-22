@@ -32,8 +32,9 @@ macOS only. `dev.ts` uses Playwright's Chrome for Testing: `npx playwright-core 
                       debugging port; and the shape of a test
       run.ts          runs tests by row, as many rounds as asked, and writes their results outside the repo
       dev.ts          a throwaway Chrome, extension build and relay for one command, all gone when it ends
-      tests/          kit.ts checks the kit itself (`kit0`); each group of unknowns.md gets its own file. Every one
-                      exports `tests`, keyed by row in lower case (`b3`)
+      tests/          kit.ts checks the kit itself (`kit0`); a group of unknowns.md gets a file, or several (`c4.ts`
+                      has C4 to C8). Every one exports `tests`, keyed by row in lower case, with a letter for each
+                      part (`c4a`)
       pages/          the pages and scripts the tests serve, a folder per group
 
 ## Core Abstractions & Shared Pieces
