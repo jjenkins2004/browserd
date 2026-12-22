@@ -17,8 +17,9 @@ replays the task's sites but `replay.LIVE`'s, or records them on run.py's `recor
 account it also writes what the account holds, for `tools/judge.py` to grade the run by. A counted run's writes to a
 replayed site never reach it; a recording run's do, so what six tasks leave there is undone by hand between their
 recordings: web-app-records-05 (Notion), web-app-records-06 (Slack), account-chores-02 (GitHub), shop-filter-07 (an
-Amazon cart and wish list), shop-filter-04 (a Walmart cart) and grocery-cart-03 (a Target cart). Their carts run on
-the recording until selection.md's fakes are built.
+Amazon cart and wish list), shop-filter-04 (a Walmart cart) and grocery-cart-03 (a Target cart). On a counted run the
+part of a site that depends on what the run did, such as a cart, is a fake where `FAKES` has one for the task, and runs
+on the recording where it has none.
 
 A run is graded after the batch by `tools/judge.py`, which writes its verdict as `<token>.json` into `RECORDS`;
 `score` reads it.
@@ -32,6 +33,7 @@ from pathlib import Path
 import paths
 import replay
 from suites import testbed
+from suites.fakes import github, target, walmart
 
 FLOWS = paths.BENCH / "tasks" / "flows"
 FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
@@ -42,6 +44,9 @@ UPLOADS = Path("/tmp/browserd-everyday")
 # <token>.account.json: what it left in the test Google account, and when it started.
 RECORDS = paths.RESULTS / "everyday-verdicts"
 RECORDINGS = paths.DATA / "recordings" / "everyday-v2"  # <task id>/: replay.py's recordings of a task's sites
+# <task id>: what makes the fake (replay.replaying) of one replayed run, given the task's recording folder.
+FAKES = {"account-chores-02": github.Profile, "grocery-cart-03": target.Cart,
+         "shop-filter-04": lambda folder: walmart.Cart()}
 PROFILE = "Testbed"  # the profile both wait arms run on, signed in to the test accounts
 # The sites PROFILE is signed in to, which prepare never clears: a run would find the test account signed out.
 ACCOUNT_SITES = ("amazon.com", "github.com", "google.com", "indeed.com", "instacart.com", "linkedin.com", "live.com",
@@ -127,17 +132,21 @@ def prepare(task, mcp_url, session, token):
 @contextlib.contextmanager
 def during(task, arm, token):
     """Keep the task's sites but the live ones (replay.LIVE) on its recording in RECORDINGS while the run's tabs are
-    open: recorded live when the arm records, else replayed; either's tally is written to RECORDS as
-    <token>.replay.json. A task whose every site is live runs untouched. After a run in the test Google account, what
-    it left there is written to RECORDS as <token>.account.json, before the next run's reset clears it; run_started in
-    it tells the mail the run sent from the mail the resets seeded."""
+    open: recorded live when the arm records, else replayed, with a new fake from FAKES where the task has one; either's
+    tally is written to RECORDS as <token>.replay.json. A task whose every site is live runs untouched. After a run in
+    the test Google account, what it left there is written to RECORDS as <token>.account.json, before the next run's
+    reset clears it; run_started in it tells the mail the run sent from the mail the resets seeded."""
     RECORDS.mkdir(parents=True, exist_ok=True)
     started = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
     if all(replay.LIVE.match(_host(site)) for site in task["sites"]):
         yield
     else:
-        keep = replay.recording if arm.get("record") else replay.replaying
-        with keep(testbed.port(PROFILE), RECORDINGS / task["id"]) as tally:
+        port, folder = testbed.port(PROFILE), RECORDINGS / task["id"]
+        if arm.get("record"):
+            keep = replay.recording(port, folder)
+        else:
+            keep = replay.replaying(port, folder, FAKES[task["id"]](folder) if task["id"] in FAKES else None)
+        with keep as tally:
             yield
         (RECORDS / ("%s.replay.json" % token)).write_text(json.dumps(tally, indent=1), encoding="utf-8")
     if task.get("account") == "google":
