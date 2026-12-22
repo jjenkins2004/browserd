@@ -172,6 +172,7 @@ export const tests: { [row: string]: Test } = {
         }],
         ['expect value', async () => { await tab.check('#check'); is((await reads(tab.locator('#check'))).value, 'true'); }],
         ['move_at, click_down, click_up', async () => {
+          await tab.locator('#button').scrollIntoViewIfNeeded();
           const [x, y] = await center(tab.locator('#button'));
           await log();
           await tab.mouse.move(x, y);

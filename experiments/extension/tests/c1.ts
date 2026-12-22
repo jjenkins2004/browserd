@@ -525,12 +525,8 @@ async function gaps(kit: Kit): Promise<Found> {
       is([method, (await get()).method], ['made up', 'GET']);
     } },
     { name: 'extra headers', run: async () => { await tab.setExtraHTTPHeaders({ 'x-extra': 'sent' }); is((await get()).extra, 'sent'); await tab.setExtraHTTPHeaders({}); } },
-    { name: 'offline', run: async () => {
-      await context.setOffline(true);
-      const failed = await get().catch(() => 'offline');
-      await context.setOffline(false);
-      is([failed, (await get()).method], ['offline', 'GET']);
-    } },
+    { name: 'offline', loses: 'nothing today: cdpPolicy.ts refuses it, as Chrome would cut off a user\'s tab in the same process too',
+      run: () => context.setOffline(true).finally(() => context.setOffline(false)) },
     { name: 'a function the page can call', run: async () => { await tab.exposeFunction('double', (n: number) => n * 2); is(await tab.evaluate('double(21)'), 42); } },
     { name: 'window size', run: async () => { await tab.setViewportSize({ width: 501, height: 402 }); is(await tab.evaluate('[innerWidth, innerHeight]'), [501, 402]); } },
     { name: 'dark mode', run: async () => { await tab.emulateMedia({ colorScheme: 'dark' }); is(await tab.evaluate(`matchMedia('(prefers-color-scheme: dark)').matches`), true); } },

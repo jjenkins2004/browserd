@@ -59,11 +59,10 @@ line tools.
 
 - **These are the user's real profiles.** A test touches only the tabs it opened and the tabs those opened;
   group B also puts the user's own tab or window back in front after a test page takes its place.
-  `ClientSession` keeps a session to them, but F2 has found ways round it that `cdpPolicy.ts` does not close yet: load
-  the extension in no real profile until it does. The extension looks at the user's tabs only for their ids and, in A1,
-  the size of each shown page; nothing reads their pages, history or cookies (`cdpPolicy.ts` refuses the commands that
-  read cookies), and nothing on a signed-in site is sent, bought, changed or deleted. A bot check that appears is
-  written down, never solved.
+  `ClientSession` keeps a session to them, and `cdpPolicy.ts` lists the only commands and addresses it may use; run the
+  `f2` rows after any change to either (`f2g` needs a person). The extension looks at the user's tabs only for their ids
+  and, in A1, the size of each shown page; nothing reads their pages, history or cookies, and nothing on a signed-in
+  site is sent, bought, changed or deleted. A bot check that appears is written down, never solved.
 - **A file taken from Playwright keeps its header**, and one that is changed says so in a line under it, as its license
   asks.
 - **`dist/` holds the token and is not committed.** The browser runs the extension from it, so deleting it breaks every

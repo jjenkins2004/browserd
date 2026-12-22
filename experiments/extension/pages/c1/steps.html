@@ -24,11 +24,12 @@ $('insert').onclick = () => setTimeout(() => {
   $('menu').innerHTML = '<span role=menu><button role=menuitem>Table</button></span>';
   $('menu').querySelector('button').onclick = () => log.push('inserted');
 }, 300);
-$('city').oninput = () => setTimeout(() => {
+let looking;
+$('city').oninput = () => { clearTimeout(looking); looking = setTimeout(() => {
   const cities = ['Paris', 'Paris, Texas'].filter(city => $('city').value && city.startsWith($('city').value));
   $('cities').replaceChildren(...cities.map(city => Object.assign(document.createElement('div'),
-    { role: 'option', textContent: city, onclick: () => { $('city').value = city; $('cities').replaceChildren(); } })));
-}, 200);
+    { role: 'option', textContent: city, onclick: () => { clearTimeout(looking); $('city').value = city; $('cities').replaceChildren(); } })));
+}, 200); };
 $('phone').oninput = () => $('phone').value = $('phone').value.replace(/\D/g, '').replace(/^(\d{3})(\d{3})(\d{4})$/, '($1) $2-$3');
 
 $('editor').addEventListener('beforeinput', e => {

@@ -14,10 +14,12 @@
  * limitations under the License.
  */
 
-// Changed by browserd: a tab still opening when its client leaves is closed, and Browser.getVersion gives Chrome's own
-// user agent, by which Playwright chooses its Mac editing keys.
+// Changed by browserd: every command is checked, a page attaches only its own frames and dedicated workers, other
+// extensions' JavaScript worlds and the cookies in network events are kept from the client, a tab still opening when its
+// client leaves is closed, and Browser.getVersion gives Chrome's own user agent, by which Playwright chooses its Mac
+// editing keys.
 
-import { checkCdpMethod } from './cdpPolicy';
+import { OWN_TARGETS, checkCdpMethod, withoutCookies } from './cdpPolicy';
 
 import type { ClientChannel } from './channel';
 import type { OwnedTab } from './ownedTab';
@@ -37,6 +39,8 @@ type Target = {
   targetInfo: { targetId: string };
   // Sessions of the workers and the frames of the tab. Chrome gives their ids.
   childSessionIds: Set<string>;
+  // The JavaScript worlds the client was told of: Chrome's unique id of each, by its session's id and its number.
+  worlds: Map<string, string>;
 };
 
 // One connected client. The client sends CDP commands and gets CDP events, as if it is connected to a browser
@@ -102,6 +106,15 @@ export class ClientSession {
       target.childSessionIds.add(params.sessionId);
     else if (method === 'Target.detachedFromTarget')
       target.childSessionIds.delete(params.sessionId);
+    else if (method === 'Runtime.executionContextsCleared')
+      target.worlds = new Map([...target.worlds].filter(([world]) => !world.startsWith(`${source.sessionId} `)));
+    else if (method === 'Runtime.executionContextCreated') {
+      // Another extension's content script, where code can use that extension's storage and messages.
+      if (params.context.origin.startsWith('chrome-extension:'))
+        return;
+      target.worlds.set(`${source.sessionId} ${params.context.id}`, params.context.uniqueId);
+    } else if (/^(Fetch|Network)\./.test(method))
+      params = withoutCookies(params);
     this._channel.send({ sessionId: source.sessionId ?? target.sessionId, method, params });
   }
 
@@ -116,6 +129,7 @@ export class ClientSession {
   }
 
   private async _handleCommand(method: string, params: any, sessionId: string | undefined): Promise<unknown> {
+    checkCdpMethod(method, params);
     switch (method) {
       case 'Browser.getVersion': {
         const [product] = /Chrome\/[\d.]+/.exec(navigator.userAgent)!;
@@ -124,8 +138,10 @@ export class ClientSession {
       case 'Browser.setDownloadBehavior':
         return {};
       case 'Target.setAutoAttach':
-        if (sessionId)
+        if (sessionId) {
+          params = { ...params, filter: OWN_TARGETS };
           break;
+        }
         this._autoAttach = true;
         await Promise.all([...this._attachableTabIds].map(tabId => this._attach(tabId).catch(() => {})));
         return {};
@@ -139,14 +155,13 @@ export class ClientSession {
       case 'Target.closeTarget':
         return await this._closeTarget(params?.targetId);
       case 'Page.bringToFront':
-      case 'Target.activateTarget':
         if (this.options.background)
           return {};
         break;
     }
-    checkCdpMethod(method);
     const target = this._targetForSession(method, sessionId);
-    return await target.tab.sendCommand(target.sessionId === sessionId ? undefined : sessionId, method, params);
+    const child = target.sessionId === sessionId ? undefined : sessionId;
+    return await target.tab.sendCommand(child, method, inKnownWorld(target.worlds, child, method, params));
   }
 
   private async _createTarget(url: string | undefined, background: boolean | undefined): Promise<{ targetId: string }> {
@@ -211,7 +226,7 @@ export class ClientSession {
     // The client can lose the tab during the attach. It then gets no target, because no detach event follows.
     if (this._registry.ownedTab(tabId) !== tab)
       throw new Error(`Tab ${tabId} is not owned by this client`);
-    const target: Target = { tab, sessionId: `pw-tab-${++this._lastSessionId}`, targetInfo, childSessionIds: new Set() };
+    const target: Target = { tab, sessionId: `pw-tab-${++this._lastSessionId}`, targetInfo, childSessionIds: new Set(), worlds: new Map() };
     this._targets.set(tabId, target);
     this._channel.send({
       method: 'Target.attachedToTarget',
@@ -224,6 +239,21 @@ export class ClientSession {
   private _findTarget(predicate: (target: Target) => boolean): Target | undefined {
     return [...this._targets.values()].find(predicate);
   }
+}
+
+// Worlds are numbered from 1, so a client could guess the number of one it was not told of.
+function inKnownWorld(known: Map<string, string>, child: string | undefined, method: string, params: any): any {
+  const { contextId, executionContextId, objectId } = params ?? {};
+  const worlds = [contextId, executionContextId, objectId?.split('.')[1]].filter(world => world !== undefined).map(world => known.get(`${child} ${world}`));
+  if (worlds.includes(undefined))
+    throw new Error('Cannot find context with specified id');
+  if (!worlds.length || !['Runtime.evaluate', 'Runtime.callFunctionOn'].includes(method))
+    return params;
+  // By its unique id: until the client is told of a new page, the number can be another extension's world there. An object
+  // goes as an argument, which Chrome takes only from that same world.
+  return { ...params, contextId: undefined, executionContextId: undefined, objectId: undefined, uniqueContextId: worlds[0],
+    ...objectId && { arguments: [{ objectId }, ...params.arguments ?? []],
+      functionDeclaration: `function(self, ...rest) { return (${params.functionDeclaration}).apply(self, rest); }` } };
 }
 
 // chrome.debugger gives the CDP error as JSON in the message.
