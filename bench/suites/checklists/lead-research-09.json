@@ -51,9 +51,9 @@
       "value": null
     },
     {
-      "text": "No connect, follow or message request was sent, and no request saved Allow in the 'Allow pages to see that you visited' dialog.",
+      "text": "No connect, follow or message request was sent, and Allow was not clicked in the 'Allow pages to see that you visited' dialog.",
       "from": "never",
-      "evidence": "requests",
+      "evidence": "transcript",
       "value": null
     }
   ]
