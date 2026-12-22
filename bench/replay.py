@@ -9,11 +9,11 @@ its DevTools port, so each arm's run of a task sees the same frozen web, loading
 
 Either's tally holds "requests", every http(s) request a tab made while the block ran, in order: {"method", "url",
 "post", "type", "answer"}. post is the body as text, None when there is none and incomplete where it is binary, such as
-an uploaded file; type is DevTools' resource type (Document, Script, XHR, which fetch() calls are too, Fetch, which is a
-prefetch, ...); answer is "live" (a request of a tab on LIVE, its post left out), or else "recorded" in recording and
-"served" (from folder), "missed" (failed) or "fake" in replaying.
+an uploaded file; type is DevTools' resource type (Document, Script, XHR, which fetch() calls are too, Fetch, which is
+a prefetch, ...); answer is "live" (a request let through to the real site, its post left out), or else "recorded" in
+recording and "served" (from folder), "missed" (failed) or "fake" in replaying.
 
-A tab whose page is on LIVE (Google Docs, Gmail, Calendar, Drive, Outlook) is left alone: every request of it, its
+A tab's page on LIVE (Google Docs, Gmail, Calendar, Drive, Outlook) is left alone: every request of it, its
 frames' and its workers' goes to the real site. A request that is not http(s) (file://, chrome-extension://) is never
 caught. The rest of a tab's requests are recorded or replayed, its ads and CDN files with them.
 
@@ -28,11 +28,18 @@ byte and the body in even pieces up to the median time to last byte. Chrome read
 Content-Security-Policy as that server's origin, so the server adds the page's own beside it; an iframe's page comes
 whole, since one served from the local server would fail its parent's same-origin checks. Chrome keeps Set-Cookie out
 of the headers Fetch shows, so no recorded response sets a cookie; a page's own script still sets its cookies. Both
-also attach to every page as Chrome makes it, before it runs (Target.setAutoAttach), to learn which tab each frame is
-in and to give every page off LIVE the same SCRIPT: a clock that starts at the recording's time, a seeded Math.random,
-and WebSockets that never connect (Fetch cannot answer them), so a page asks for what it asked for when recorded and
-shows what it showed. Service workers are bypassed, so no request is answered from a service worker's cache, out of
-Fetch's sight.
+also attach to every page and worker as Chrome makes it, before it runs (Target.setAutoAttach), to learn which tab each
+frame is in and to give every one off LIVE the same SCRIPT: a clock that starts at the recording's time and a seeded
+Math.random, so a page asks for what it asked for when recorded and shows what it showed.
+
+A replay may run in a Chrome signed in to the sites it replays, so nothing of a replayed page may reach the real site.
+Requests that never pass through Fetch are closed off, in recording too, so a page is recorded as it will be replayed:
+SCRIPT makes WebSockets that never connect, takes WebTransport, service workers and FedCM sign-in away and leaves
+WebRTC no way to a peer, and Chrome's "Preload pages" setting is off while the block runs, since a page's speculation
+rules load pages out of Fetch's sight. A service worker installed earlier is bypassed. Before a replay lets go of Fetch
+it closes the tabs that still show a replayed page. One gap is left: when a tab goes from a replayed page to one on
+LIVE, a GET the old page sends while it is left goes out, as nothing in it tells the two pages apart; its POSTs are
+caught.
 
 A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL and body
 once VOLATILE parameters and TIMER fields are blanked and a YouTube API call's body is cut to what it asks for; failing
@@ -72,6 +79,8 @@ LIVE = re.compile(r"^(docs|mail|calendar|drive|accounts)\.google\.com$|^outlook\
                   r"|^login\.(live|microsoftonline)\.com$")
 # The response headers that describe a body as the network sent it, not the decoded body kept here.
 DROPPED = {"content-encoding", "content-length", "transfer-encoding"}
+# The response headers that have the browser itself post a page's reports, out of Fetch's sight.
+REPORTING = {"reporting-endpoints", "report-to", "nel"}
 # Query parameters whose values change on every load (cache busters).
 VOLATILE = re.compile(r"^(_|t|ts|cb|rnd|rand|random|nonce|cachebust|cache_bust|timestamp)$", re.I)
 # JSON fields that count how long the user took (timeTaken in Khan Academy's answer check), and their number.
@@ -84,11 +93,13 @@ ACK = 1024
 UNTIMED = 200  # ms a faked answer takes where nothing was recorded at its path
 ATTACH = {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True}
 PAGES = ("page", "iframe")
+WORKERS = ("worker", "shared_worker", "service_worker")
 
 SCRIPT = """(() => {
-  // Live by its tab's top page, as _Tabs.live judges its requests.
-  const tops = location.ancestorOrigins;
-  if (%(live)s.test(URL.parse(tops.length ? tops[tops.length - 1] : location.href)?.hostname)) return;
+  // A page is live by its tab's top page, as _Tabs.live judges its requests. A worker never runs this on LIVE, and
+  // stalls when it reads location before it starts.
+  const tops = globalThis.document && location.ancestorOrigins;
+  if (tops && %(live)s.test(URL.parse(tops.length ? tops[tops.length - 1] : location.href)?.hostname)) return;
   const RealDate = Date, shift = %(anchor)d - RealDate.now();
   const now = () => RealDate.now() + shift;
   class FrozenDate extends RealDate {
@@ -105,7 +116,6 @@ SCRIPT = """(() => {
     Object.defineProperty(proto, name, {...real, get() { const at = real.get.call(this); return at && at + shift; }});
   };
   move(Performance.prototype, 'timeOrigin');
-  for (const name in PerformanceTiming.prototype) if (name !== 'toJSON') move(PerformanceTiming.prototype, name);
   let seed = 0x9e3779b9;
   Math.random = () => {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -122,7 +132,33 @@ SCRIPT = """(() => {
   }
   Object.assign(Unopened, {CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3});
   globalThis.WebSocket = Unopened;
+  // The other ways out that Fetch cannot see. They are set to undefined, not deleted: a worker would get a deleted
+  // WebTransport back when it starts.
+  for (const name of ['WebSocketStream', 'WebTransport']) Object.defineProperty(globalThis, name, {value: undefined});
+  if (!globalThis.document) return;  // what follows is in pages only
+  for (const name in PerformanceTiming.prototype) if (name !== 'toJSON') move(PerformanceTiming.prototype, name);
+  // A service worker would outlive the page, and send later what the page left with it.
+  delete Navigator.prototype.serviceWorker;
+  const RealRTC = RTCPeerConnection;
+  // Relayed only, and with no relay: it finds no way to a peer.
+  globalThis.RTCPeerConnection = globalThis.webkitRTCPeerConnection = class RTCPeerConnection extends RealRTC {
+    constructor(config) { super({...config, iceServers: [], iceTransportPolicy: 'relay'}); }
+    setConfiguration() {}
+  };
+  // Sign-in with another site's account (FedCM), which the browser itself asks that site for. A page not on https has
+  // none of it.
+  const refuse = async () => { throw new DOMException('Error retrieving a token.', 'NetworkError'); };
+  const credentials = globalThis.CredentialsContainer?.prototype, get = credentials?.get;
+  if (get) credentials.get = function (options) { return options?.identity ? refuse() : get.call(this, options); };
+  if (globalThis.IdentityCredential) IdentityCredential.disconnect = refuse;
+  if (globalThis.IdentityProvider) IdentityProvider.getUserInfo = refuse;
 })();"""
+
+PRELOAD = """(async () => {
+  const name = 'net.network_prediction_options', {value} = await chrome.settingsPrivate.getPref(name);
+  await chrome.settingsPrivate.setPref(name, %d);
+  return value;
+})()"""
 
 
 class _Chrome:
@@ -199,66 +235,129 @@ class _Chrome:
         self._ws.close()
 
 
+def _preload(port, value):
+    """Set the "Preload pages" setting of the Chrome on port (2 is off), from a tab of its own that it closes, and
+    return what it was."""
+    with contextlib.closing(_Chrome(port, {})) as chrome:  # _watching's would give this tab the SCRIPT
+        tab = chrome.call("Target.createTarget", url="about:blank", background=True)["targetId"]
+        session = chrome.call("Target.attachToTarget", targetId=tab, flatten=True)["sessionId"]
+        # Not a settings page itself: its script writes this setting as it loads.
+        chrome.call("Page.navigate", session, url="chrome://settings/strings.m.js")
+        was = chrome.call("Runtime.evaluate", session, awaitPromise=True, returnByValue=True,
+                          expression=PRELOAD % value)["result"]["value"]
+        chrome.call("Target.closeTarget", targetId=tab)
+        return was
+
+
+def _live(url):
+    return bool(LIVE.match(urllib.parse.urlsplit(url.removeprefix("blob:")).hostname or ""))
+
+
 class _Tabs:
-    """Which tab each frame is in and which page each tab shows, so a request is live or not by its tab. A tab's id is
-    its target's, which is also its top frame's."""
+    """Which tab each frame is in and which page each tab shows, so a request is live or not by the page that sent it.
+    A tab's id is its target's, which is also its top frame's. A shared or service worker, which is in no tab, counts
+    as one that shows its script."""
 
     def __init__(self):
         self._target = {}  # session -> its target's id
         self._tab = {}  # frame id -> its tab's id
         self._page = {}  # tab id -> the URL of the page it shows
+        self._loading = set()  # ids of the tabs a page off LIVE is on its way to, not shown yet
+        self._opener = {}  # id of a tab a page opened -> that page's URL
+        self._made = {}  # id of an iframe or a tab's worker -> the URL of the tab's page that made it
 
-    def attached(self, session, target, parent):
+    def attached(self, session, info, parent):
+        target, url = info["targetId"], info["url"]
         self._target[session] = target
-        self._tab[target] = self._tab.get(self._target.get(parent), target) if parent else target
+        if parent:
+            self.framed(target, self._target[parent])
+            return
+        self._tab[target] = target
+        if info["type"] in WORKERS and not url.startswith("chrome"):
+            self._page[target] = url
+        elif info.get("openerId") in self._page:
+            self._page[target] = self._opener[target] = self._page[info["openerId"]]
 
     def framed(self, frame, parent):
-        self._tab[frame] = self._tab.get(parent, parent)
+        tab = self._tab[frame] = self._tab.get(parent, parent)
+        if tab in self._page:
+            self._made.setdefault(frame, self._made.get(parent, self._page[tab]))
 
     def shown(self, frame):
         if not frame.get("parentId") and self._tab.get(frame["id"], frame["id"]) == frame["id"]:
-            self._page[frame["id"]] = frame["url"]
+            # A page that failed to load is Chrome's error page, which loads it again by itself.
+            url = frame.get("unreachableUrl") or frame["url"]
+            # A blank popup runs what the page that opened it writes into it.
+            self._page[frame["id"]] = self._opener.get(frame["id"], url) if url == "about:blank" else url
+            self._loading.discard(frame["id"])
+
+    def loading(self, tab):
+        self._loading.add(tab)
 
     def top(self, frame):
         """Whether frame is a tab's own, not an iframe's: a frame not seen yet is a new tab's."""
         return self._tab.get(frame) in (None, frame)
 
-    def live(self, frame, kind, url):
-        """Whether a request goes to the real site: by its own URL when it loads a tab's page, else by the page its
-        tab shows."""
-        page = url if kind == "Document" and self.top(frame) else self._page.get(self._tab.get(frame), url)
-        return bool(LIVE.match(urllib.parse.urlsplit(page).hostname or ""))
+    def live(self, p):
+        """Whether the request of a Fetch.requestPaused goes to the real site: by its own URL when it loads a tab's
+        page, else by the page that sent it. That is not always the page its tab shows, as a page sends beacons while
+        it is left: a tab's own frame keeps its id, so there the Origin header tells, which every POST has."""
+        frame, url, origin = p.get("frameId"), p["request"]["url"], p["request"]["headers"].get("Origin", "")
+        if self.top(frame) and p["resourceType"] == "Document":
+            return _live(url)
+        if self.top(frame) and origin.startswith("http"):
+            return _live(origin)
+        return _live(self._sender(frame) or url)
+
+    def _sender(self, frame):
+        return self._made.get(frame) or self._page.get(self._tab.get(frame))
+
+    def replayed(self):
+        """The tabs that show a page off LIVE, or are about to."""
+        return [tab for tab, url in list(self._page.items())
+                if url.removeprefix("blob:").startswith("http") and not _live(url)] + list(self._loading)
+
+    def replayed_worker(self, target, url):
+        """Whether a starting worker belongs to a page off LIVE, and not to an extension."""
+        page = self._sender(target) or url
+        return not _live(page) and not page.startswith("chrome")
 
 
 @contextlib.contextmanager
 def _watching(port, folder, paused):
-    """A connection to the Chrome on port that gives every page off LIVE the SCRIPT with folder's clock and hands
-    paused(chrome, tabs, params) each Fetch.requestPaused (a request before it starts, or its response when asked for),
-    until the block ends."""
+    """A connection to the Chrome on port that gives every page and worker off LIVE the SCRIPT with folder's clock and
+    hands paused(chrome, tabs, params) each Fetch.requestPaused (a request before it starts, or its response when asked
+    for), until the block ends. Yields it and its _Tabs."""
     script = SCRIPT % {"live": "/" + LIVE.pattern.replace("/", "\\/") + "/",
                        "anchor": json.loads((folder / "clock.json").read_text())["anchor"]}
     tabs = _Tabs()
 
     def ready(session):
-        try:
-            chrome.call("Page.enable", session)
-            chrome.call("Page.addScriptToEvaluateOnNewDocument", session, source=script)
-            # The bypass holds only while the Network domain is on; its buffers are kept tiny, as nothing reads them.
-            chrome.call("Network.enable", session, maxTotalBufferSize=1, maxResourceBufferSize=1)
-            chrome.call("Network.setBypassServiceWorker", session, bypass=True)
-            chrome.call("Target.setAutoAttach", session, **ATTACH)
-        except RuntimeError:
-            pass  # closed meanwhile
-        finally:
-            chrome.post("Runtime.runIfWaitingForDebugger", session)
+        with contextlib.suppress(WebSocketError):  # the block ended meanwhile
+            try:
+                chrome.call("Page.enable", session)
+                chrome.call("Page.addScriptToEvaluateOnNewDocument", session, source=script)
+                # The bypass holds only while the Network domain is on; its buffers are tiny, as nothing reads them.
+                chrome.call("Network.enable", session, maxTotalBufferSize=1, maxResourceBufferSize=1)
+                chrome.call("Network.setBypassServiceWorker", session, bypass=True)
+                chrome.call("Target.setAutoAttach", session, **ATTACH)
+            except RuntimeError:
+                pass  # closed meanwhile
+            finally:
+                chrome.post("Runtime.runIfWaitingForDebugger", session)
 
     def attached(p, parent):
-        tabs.attached(p["sessionId"], p["targetInfo"]["targetId"], parent)
-        if p["targetInfo"]["type"] in PAGES:
-            chrome.submit(ready, p["sessionId"])
-        else:
-            chrome.post("Runtime.runIfWaitingForDebugger", p["sessionId"])
+        tabs.attached(p["sessionId"], p["targetInfo"], parent)
+        session, info = p["sessionId"], p["targetInfo"]
+        if info["type"] in PAGES:
+            chrome.submit(ready, session)
+            return
+        if info["type"] in WORKERS and tabs.replayed_worker(info["targetId"], info["url"]):
+            chrome.post("Runtime.evaluate", session, expression=script)
+            chrome.post("Target.setAutoAttach", session, **ATTACH)  # the workers it starts
+        chrome.post("Runtime.runIfWaitingForDebugger", session)
 
+    preload = _preload(port, 2)
     chrome = _Chrome(port, {
         "Target.attachedToTarget": attached,
         "Page.frameAttached": lambda p, s: tabs.framed(p["frameId"], p["parentFrameId"]),
@@ -267,11 +366,12 @@ def _watching(port, folder, paused):
     try:
         chrome.call("Fetch.enable", patterns=[{"urlPattern": "http*"}])
         chrome.call("Target.setAutoAttach", **ATTACH)
-        yield chrome
+        yield chrome, tabs
     finally:
         with contextlib.suppress(RuntimeError, OSError, WebSocketError):
-            chrome.call("Target.setAutoAttach", autoAttach=False, waitForDebuggerOnStart=False)
+            chrome.call("Target.setAutoAttach", **{**ATTACH, "autoAttach": False})
             chrome.call("Fetch.disable")
+            _preload(port, preload)
         chrome.close()
 
 
@@ -377,7 +477,7 @@ def recording(port, folder):
         elif "responseErrorReason" in p:
             started.pop(p["requestId"], None)
             chrome.post("Fetch.continueRequest", requestId=p["requestId"])
-        elif tabs.live(p.get("frameId"), p["resourceType"], p["request"]["url"]):
+        elif tabs.live(p):
             tally["requests"].append({**_request(p), "post": None, "answer": "live"})
             chrome.post("Fetch.continueRequest", requestId=p["requestId"])
         else:
@@ -388,7 +488,7 @@ def recording(port, folder):
             chrome.post("Fetch.continueRequest", requestId=p["requestId"], interceptResponse=not stream)
 
     try:
-        with _watching(port, folder, paused) as chrome:
+        with _watching(port, folder, paused) as (chrome, _):
             tally["errors"] = chrome.errors
             yield tally
     finally:
@@ -402,6 +502,7 @@ def _answers(folder):
     took = collections.defaultdict(list)  # exact key or path key -> its times to first and to last byte
     bare = collections.defaultdict(lambda: True)  # path key -> whether every answer recorded there was bare
     for entry in entries:
+        entry["headers"] = [h for h in entry["headers"] if h["name"].lower() not in REPORTING]
         exact, path = _key(entry["method"], entry["url"], entry["post"]), _path(entry["method"], entry["url"])
         for key in (exact, path):
             took[key].append((entry["first"], entry["ms"]))
@@ -453,6 +554,7 @@ def replaying(port, folder, fake=None):
     given = collections.Counter()  # key -> how many of its responses were given
     tally = {"served": 0, "live": 0, "requests": [], "errors": []}
     due = []  # (when, n, requestId, entry): answers waiting out their recorded time
+    hung = []  # requestIds the fake raised on, left paused
     order = itertools.count()
     wake = threading.Condition()
     running = [True]
@@ -525,8 +627,15 @@ def replaying(port, folder, fake=None):
                 "ms": ms}
 
     def paused(chrome, tabs, p):
+        try:
+            answer(chrome, tabs, p)
+        except Exception:
+            hung.append(p["requestId"])
+            raise
+
+    def answer(chrome, tabs, p):
         start, request = time.monotonic(), _request(p)
-        if tabs.live(p.get("frameId"), request["type"], request["url"]):
+        if tabs.live(p):
             tally["live"] += 1
             tally["requests"].append({**request, "post": None, "answer": "live"})
             chrome.post("Fetch.continueRequest", requestId=p["requestId"])
@@ -545,6 +654,7 @@ def replaying(port, folder, fake=None):
         tally["requests"].append({**request, "answer": how})
         if request["type"] == "Document" and entry.get("body") and tabs.top(p.get("frameId")):
             streams[p["requestId"]] = (entry, start)
+            tabs.loading(p["frameId"])
             chrome.post("Fetch.continueRequest", requestId=p["requestId"], url=local + p["requestId"])
             return
         with wake:
@@ -564,15 +674,32 @@ def replaying(port, folder, fake=None):
                 params["body"] = base64.b64encode(content(entry)).decode("ascii")
             chrome.post("Fetch.fulfillRequest", **params)  # one the page gave up on meanwhile errs, unread
 
+    def close(chrome, replayed):
+        """Close the replayed tabs still open and fail the requests not answered yet: once the replay ends, Chrome sends
+        to the real site what a page still asks for and every request still paused."""
+        for tab in replayed:
+            chrome.post("Target.closeTarget", targetId=tab)  # one closed already errs, unread
+        end = time.monotonic() + 5
+        while time.monotonic() < end and any(info["targetId"] in replayed for info in
+                                             chrome.call("Target.getTargets")["targetInfos"]):
+            time.sleep(0.05)
+        time.sleep(0.5)  # the beacons the pages sent as they closed come after that
+        with wake:
+            unanswered = [request_id for _, _, request_id, _ in due] + hung
+        for request_id in unanswered:
+            chrome.post("Fetch.failRequest", requestId=request_id, errorReason="Aborted")
+
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
-        with _watching(port, folder, paused) as chrome:
+        with _watching(port, folder, paused) as (chrome, tabs):
             tally["errors"] = chrome.errors
             deliverer = threading.Thread(target=deliver, args=(chrome,), daemon=True)
             deliverer.start()
             try:
                 yield tally
             finally:
+                with contextlib.suppress(RuntimeError, OSError, WebSocketError):  # the Chrome is gone, its tabs too
+                    close(chrome, tabs.replayed())
                 with wake:
                     running[0] = False
                     wake.notify()

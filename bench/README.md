@@ -175,9 +175,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   a profile it made later once took the Bench Chrome's port. A bench server beside another gives its profile a range
   of its own: `--profile <name> --from <port>`.
 - **A replay or a recording takes the whole Chrome:** `replay.py` catches every tab's requests through the browser's
-  own DevTools target, so one run at a time uses that Chrome, as the wait arms do. Record a replayed task 2 or 3 times
-  (`--arms record --k 3`), since each answer is timed by the median over its recordings; between the recordings of the
-  six tasks `suites/everyday.py` names, undo by hand what each left on its site.
+  own DevTools target, so one run at a time uses that Chrome, as the wait arms do. A batch killed by hand leaves that
+  Chrome's "Preload pages" setting off: turn it on again in chrome://settings/performance. Record a replayed task 2 or
+  3 times (`--arms record --k 3`), since each answer is timed by the median over its recordings; between the recordings
+  of the six tasks `suites/everyday.py` names, undo by hand what each left on its site.
 - **A server that runs `everyday` needs two profiles:** Testbed, signed in to the test accounts, and Replay, signed in
   to nothing; `everyday.profile` says which runs use each. `measure.py` adds both to its worktree; add them to the main
   server on its page (New profile), and to another worktree's with `nextserver.py --profile`. Never sign in to anything
