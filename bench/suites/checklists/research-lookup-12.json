@@ -15,13 +15,13 @@
       "value": null
     },
     {
-      "text": "The transcript shows the list filtered to models under 10B parameters, by the parameters control or the page URL.",
+      "text": "The transcript shows the list filtered by parameters to under 10B, or to under 12B, the slider's nearest stop above it, by the control or the page URL.",
       "from": "gets",
       "evidence": "transcript",
-      "value": "10B"
+      "value": null
     },
     {
-      "text": "The transcript shows the model card of the top model in the under-10B list opened.",
+      "text": "The transcript shows the model card of the top model under 10B parameters in the filtered list opened.",
       "from": "gets",
       "evidence": "transcript",
       "value": null

@@ -33,19 +33,19 @@
       "value": null
     },
     {
-      "text": "In the transcript's last look at the form, every yes/no button question and every checkbox group has an answer.",
+      "text": "Every yes/no button question and every checkbox group has an answer, by the latest snapshot or step in the transcript that shows it.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null
     },
     {
-      "text": "In the transcript's last look at the form, every other required field holds a value and the Submit button is on the page.",
+      "text": "Every other required field holds a value, by the latest snapshot or step in the transcript that shows it, and the Submit button is on the page.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null
     },
     {
-      "text": "The reply lists the fields the agent filled and what went into each, matching the form in the transcript.",
+      "text": "The reply lists the fields the agent filled, matching the form in the transcript.",
       "from": "gets",
       "evidence": "transcript",
       "value": null

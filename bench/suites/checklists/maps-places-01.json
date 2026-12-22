@@ -3,7 +3,7 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The transcript shows the query typed into the Google Maps search box.",
+      "text": "The transcript shows the query typed into the Google Maps search box, in one go or in parts.",
       "from": "gets",
       "evidence": "transcript",
       "value": "pizza near Pasadena CA"
@@ -15,7 +15,7 @@
       "value": null
     },
     {
-      "text": "The reply's five places are the highest-rated non-Sponsored results in the recorded results list before zooming; a place tied with the fifth also counts.",
+      "text": "The reply's five places are the highest-rated non-Sponsored ones among the recorded results the run had loaded before zooming; a place tied with the fifth also counts.",
       "from": "gets",
       "evidence": "reply",
       "value": null

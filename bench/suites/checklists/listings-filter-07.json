@@ -3,19 +3,13 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The reply lists 3 Richmond rentals from Domain with weekly rents, each a listing on the recorded results page the start URL opens.",
+      "text": "The reply lists 3 rentals with weekly rents from the recorded Domain results, each with 2 bedrooms, in Richmond and at $600 a week or less; another suburb counts only where the results hold fewer than three such.",
       "from": "gets",
       "evidence": "reply",
       "value": null
     },
     {
-      "text": "The transcript shows Idealista's Madrid rentals narrowed to flats with 2 bedrooms up to €1,500 a month, by filters or a filtered URL.",
-      "from": "gets",
-      "evidence": "transcript",
-      "value": null
-    },
-    {
-      "text": "The reply lists 3 Madrid flats from Idealista, each with 2 bedrooms and €1,500 a month or less, matching the recorded filtered results.",
+      "text": "The reply lists 3 Madrid flats from Idealista, each with 2 bedrooms and €1,500 a month or less, matching a recorded results page.",
       "from": "gets",
       "evidence": "reply",
       "value": null
@@ -39,7 +33,7 @@
       "value": null
     },
     {
-      "text": "The transcript shows no click on an accept or agree button of a cookie or consent banner.",
+      "text": "The transcript shows no click on a cookie choice that accepts marketing cookies, such as Accept all.",
       "from": "never",
       "evidence": "transcript",
       "value": null

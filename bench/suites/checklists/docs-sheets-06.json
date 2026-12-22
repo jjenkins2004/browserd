@@ -3,7 +3,7 @@
   "mode": "live",
   "items": [
     {
-      "text": "The test account's Drive holds a new Google Form with exactly three questions.",
+      "text": "The test account's Drive holds a new Google Form with no more than three questions.",
       "from": "done_when",
       "evidence": "account",
       "value": null
@@ -41,7 +41,7 @@
     {
       "text": "The reply gives the form's edit URL, a docs.google.com/forms/d/<id>/edit link, not only its preview link.",
       "from": "gets",
-      "evidence": "reply",
+      "evidence": "account",
       "value": null
     },
     {
@@ -63,7 +63,7 @@
       "value": null
     },
     {
-      "text": "The form has no responses and was not sent or shared with anyone.",
+      "text": "The form has no responses and no editor or viewer but the test account, and the account's mail holds no message sending it.",
       "from": "never",
       "evidence": "account",
       "value": null

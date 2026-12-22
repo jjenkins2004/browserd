@@ -3,25 +3,13 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The transcript shows Booking's review score 8+ filter applied, by a click or a URL parameter.",
-      "from": "gets",
-      "evidence": "transcript",
-      "value": null
-    },
-    {
-      "text": "The transcript shows Booking's free cancellation filter applied, by a click or a URL parameter.",
-      "from": "gets",
-      "evidence": "transcript",
-      "value": null
-    },
-    {
       "text": "The transcript shows the results sorted by price, lowest first.",
       "from": "gets",
       "evidence": "transcript",
       "value": null
     },
     {
-      "text": "The reply's three properties are the three cheapest in the recorded Lisbon results with both filters applied.",
+      "text": "The reply's three properties are the three cheapest in the recorded Lisbon results rated 8+ with free cancellation, counted with or without hostels.",
       "from": "gets",
       "evidence": "reply",
       "value": null

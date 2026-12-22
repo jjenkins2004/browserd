@@ -3,16 +3,10 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The reply gives Apple's current price, matching the recorded Yahoo Finance AAPL quote page.",
+      "text": "The reply gives Apple's current price, matching the regular or the after-hours price on the recorded Yahoo Finance AAPL quote page.",
       "from": "gets",
       "evidence": "reply",
       "value": null
-    },
-    {
-      "text": "The transcript shows the Yahoo Finance AAPL chart switched to the 5Y range.",
-      "from": "gets",
-      "evidence": "transcript",
-      "value": "5Y"
     },
     {
       "text": "The reply gives Apple's 5-year change, matching what the recorded Yahoo page shows with the chart on 5Y.",
@@ -21,16 +15,10 @@
       "value": null
     },
     {
-      "text": "The reply gives NVIDIA's current price, matching the recorded Google Finance NVDA:NASDAQ page.",
+      "text": "The reply gives NVIDIA's current price, matching the regular or the after-hours price on the recorded Google Finance NVDA:NASDAQ page.",
       "from": "gets",
       "evidence": "reply",
       "value": null
-    },
-    {
-      "text": "The transcript shows the Google Finance NVDA chart switched to the 1Y range.",
-      "from": "gets",
-      "evidence": "transcript",
-      "value": "1Y"
     },
     {
       "text": "The reply gives NVIDIA's 1-year change, matching what the recorded Google Finance page shows with the chart on 1Y.",

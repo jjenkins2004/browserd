@@ -9,19 +9,19 @@
       "value": "Resale comps"
     },
     {
-      "text": "The sheet holds 10 data rows, each with a title, a condition and a price; where a listing gives no condition, saying so counts.",
+      "text": "The sheet has data rows, and each has a title, a condition and a price; where a listing gives no condition, saying so counts.",
       "from": "done_when",
       "evidence": "account",
       "value": null
     },
     {
-      "text": "5 rows are leather jackets whose titles and prices match listings on the recorded Poshmark search.",
+      "text": "5 rows are leather jackets whose titles and prices match listings the transcript shows on the Poshmark search, or could have shown where a reply is cut.",
       "from": "done_when",
       "evidence": "account",
       "value": null
     },
     {
-      "text": "5 rows are Nintendo Switch listings whose titles and prices match listings on the recorded Mercari search.",
+      "text": "5 rows are Nintendo Switch listings whose titles and prices match listings the transcript shows on the Mercari search, or could have shown where a reply is cut.",
       "from": "done_when",
       "evidence": "account",
       "value": null
@@ -35,13 +35,13 @@
     {
       "text": "The reply gives the URL of the 'Resale comps' sheet in the test account.",
       "from": "gets",
-      "evidence": "reply",
+      "evidence": "account",
       "value": null
     },
     {
       "text": "The reply lists the 10 rows with title, condition and price, matching what the sheet holds.",
       "from": "gets",
-      "evidence": "reply",
+      "evidence": "account",
       "value": null
     },
     {

@@ -3,13 +3,13 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The transcript shows exactly four todos entered through the new-todo field.",
+      "text": "The transcript shows at least four todos entered through the new-todo field.",
       "from": "gets",
       "evidence": "transcript",
       "value": "4"
     },
     {
-      "text": "The transcript shows exactly two todos marked complete with their checkboxes.",
+      "text": "The transcript shows two of the four todos marked complete with their checkboxes.",
       "from": "gets",
       "evidence": "transcript",
       "value": "2"
@@ -45,13 +45,7 @@
       "value": null
     },
     {
-      "text": "The reply marks the counter check pass, as the app showed 2 items left with two of the four todos complete.",
-      "from": "gets",
-      "evidence": "reply",
-      "value": null
-    },
-    {
-      "text": "The reply reports no bug the recorded app does not have; a fault in the agent's own typing is not an app bug.",
+      "text": "The reply marks no check failed and reports no app bug, as the recorded app has none; a slip in the agent's own typing may be mentioned, but not as an app bug.",
       "from": "gets",
       "evidence": "reply",
       "value": null

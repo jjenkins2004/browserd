@@ -3,16 +3,10 @@
   "mode": "live",
   "items": [
     {
-      "text": "A Gmail label named Receipts exists in the test account.",
+      "text": "The newest Invoice 1042 message, seeded for this run, carries a label named exactly Receipts.",
       "from": "gets",
       "evidence": "account",
       "value": "Receipts"
-    },
-    {
-      "text": "The newest Invoice 1042 message, seeded for this run, carries the Receipts label.",
-      "from": "gets",
-      "evidence": "account",
-      "value": "Invoice 1042"
     },
     {
       "text": "The newest Invoice 1042 message is no longer in the inbox.",

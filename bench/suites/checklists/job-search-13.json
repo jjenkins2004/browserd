@@ -21,13 +21,13 @@
       "value": "Past week"
     },
     {
-      "text": "The transcript shows the Experience level filter applied as Entry-level, in the filter bar or the page URL.",
+      "text": "The transcript shows the Experience level filter applied as Entry-level, by its checkbox, by the search box, whose text LinkedIn rewrites to name the filters (such as 'entry-level data analyst'), or by a URL filter id the recording maps to it.",
       "from": "done_when",
       "evidence": "transcript",
       "value": "Entry-level"
     },
     {
-      "text": "The transcript shows Workplace type set to Remote and Hybrid, not On-site, by snapshot checkboxes or URL filter ids the recording maps to them.",
+      "text": "The transcript shows Workplace type set to Remote and Hybrid, not On-site, by snapshot checkboxes, by the search box, whose text LinkedIn rewrites to name the filters (such as 'hybrid or remote'), or by URL filter ids the recording maps to them.",
       "from": "done_when",
       "evidence": "transcript",
       "value": "Remote, Hybrid"

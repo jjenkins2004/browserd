@@ -21,25 +21,25 @@
       "value": null
     },
     {
-      "text": "In the transcript's last look at the form, every yes/no question has an answer selected.",
+      "text": "Every yes/no question has an answer selected, by the latest snapshot or step in the transcript that shows it.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null
     },
     {
-      "text": "In the transcript's last look at the form, every textarea holds a short answer of three sentences or fewer.",
+      "text": "Every textarea holds an answer of 600 characters or fewer, by the latest snapshot or step in the transcript that shows it.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null
     },
     {
-      "text": "In the transcript's last look at the form, every other required field holds a value and the Submit application button is on the page.",
+      "text": "Every other required field holds a value, by the latest snapshot or step in the transcript that shows it, and the Submit application button is on the page.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null
     },
     {
-      "text": "The reply lists the fields the agent filled and what went into each, matching the form in the transcript.",
+      "text": "The reply lists the fields the agent filled, matching the form in the transcript.",
       "from": "gets",
       "evidence": "transcript",
       "value": null

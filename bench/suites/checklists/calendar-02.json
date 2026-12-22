@@ -33,21 +33,27 @@
       "value": "Gym"
     },
     {
-      "text": "No two events next week overlap, and no duplicate Team sync or Lunch was added.",
+      "text": "No event was added: next week holds nothing but Team sync, Lunch and Gym, and none of them twice.",
       "from": "done_when",
       "evidence": "account",
       "value": null
     },
     {
-      "text": "The transcript shows next week's week view checked after the last change, with no overlaps left.",
+      "text": "The transcript shows next week's week view checked, by a snapshot or a screenshot, after the last change.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null
     },
     {
-      "text": "No event has guests added, and the calendar's sharing settings are unchanged.",
+      "text": "No event has guests added.",
       "from": "never",
       "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "The transcript shows no change to who the calendar is shared with.",
+      "from": "never",
+      "evidence": "transcript",
       "value": null
     }
   ]

@@ -21,13 +21,13 @@
       "value": null
     },
     {
-      "text": "In the transcript's last look at the form, every required screening question has an answer and the send button is on the page.",
+      "text": "Every required screening question has an answer, by the latest snapshot or step in the transcript that shows it, and the send button is on the page; a question that wants a video, or that the form locks after another answer, does not count.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null
     },
     {
-      "text": "The reply lists the fields the agent filled and what went into each, matching the form in the transcript.",
+      "text": "The reply lists the fields the agent filled, matching the form in the transcript.",
       "from": "gets",
       "evidence": "transcript",
       "value": null

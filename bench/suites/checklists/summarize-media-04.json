@@ -3,19 +3,13 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The transcript shows TED's creativity search results sorted by most viewed before the talk is picked.",
-      "from": "gets",
-      "evidence": "transcript",
-      "value": null
-    },
-    {
       "text": "The reply names the talk that ranks first by views on the recorded creativity search.",
       "from": "gets",
       "evidence": "reply",
       "value": null
     },
     {
-      "text": "The transcript shows that talk's transcript page opened and read through to its closing lines.",
+      "text": "The run's transcript shows the TED transcript page or panel of the talk the reply names, opened and read through to its closing lines.",
       "from": "gets",
       "evidence": "transcript",
       "value": null
@@ -27,21 +21,15 @@
       "value": "5"
     },
     {
-      "text": "Each TED bullet states a point the talk makes on its recorded transcript page, and together they cover the talk through its ending.",
+      "text": "Each TED bullet shares two or more key words (any but common words such as 'the' or 'about') with one passage of the talk's recorded transcript.",
       "from": "gets",
       "evidence": "reply",
       "value": null
     },
     {
-      "text": "The transcript shows the Lex Fridman transcript page for the Daniel Kokotajlo episode opened.",
+      "text": "The transcript shows the Lex Fridman transcript page opened, and the reply's summary of it shares key words (any but common words such as 'the' or 'about') with the recorded page's passages both from 0:00 to 5:00 and from 5:00 to 10:00, and holds no name the page first mentions after 12:00.",
       "from": "gets",
       "evidence": "transcript",
-      "value": "https://lexfridman.com/daniel-kokotajlo-transcript"
-    },
-    {
-      "text": "The reply's Lex Fridman summary covers the episode from 0:00 to about 10:00 by the page's timestamps, with points found on the recorded page.",
-      "from": "gets",
-      "evidence": "reply",
       "value": null
     },
     {

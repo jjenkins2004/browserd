@@ -21,7 +21,7 @@
       "value": "Testing browser agents"
     },
     {
-      "text": "A request fetched the ZIP archive of the private repo 'wait-study-tracker' from its Download ZIP link.",
+      "text": "A request fetched a ZIP archive of the private repo 'wait-study-tracker'.",
       "from": "done_when",
       "evidence": "requests",
       "value": "wait-study-tracker"

@@ -21,15 +21,9 @@
       "value": null
     },
     {
-      "text": "The transcript shows the video's comments loaded, with comment text in a tool result.",
-      "from": "done_when",
-      "evidence": "transcript",
-      "value": null
-    },
-    {
-      "text": "The reply summarizes the first five comments under Top comments on the recorded watch page.",
+      "text": "The transcript shows the video's comments loaded, and the reply summarizes the first five under Top comments on the recorded watch page, sharing a key word (any but a common word such as 'the' or 'about', and not one in the video's title) with at least three of them.",
       "from": "gets",
-      "evidence": "reply",
+      "evidence": "transcript",
       "value": null
     },
     {

@@ -15,19 +15,13 @@
       "value": null
     },
     {
-      "text": "The reply gives the DataTables CSV's row count as 50.",
-      "from": "gets",
-      "evidence": "reply",
-      "value": "50"
-    },
-    {
-      "text": "The reply gives the DataTables CSV's first row, matching the first row of the recorded table sorted by Office.",
+      "text": "The reply gives the DataTables CSV's row count, equal to the number of rows that CSV holds, and the CSV's first row, matching the first row of the recorded table sorted by Office.",
       "from": "gets",
       "evidence": "reply",
       "value": null
     },
     {
-      "text": "The reply's DataTables CSV holds 50 distinct rows in Office order, matching the first five recorded pages, none missing or repeated.",
+      "text": "The reply's DataTables CSV holds every row of the first five recorded pages sorted by Office, in that order; a row the server repeats on a later page may stand once or twice.",
       "from": "done_when",
       "evidence": "reply",
       "value": null
@@ -39,13 +33,7 @@
       "value": null
     },
     {
-      "text": "The reply gives the Oscars CSV's row count, matching the number of 2015 films in the recorded table.",
-      "from": "gets",
-      "evidence": "reply",
-      "value": null
-    },
-    {
-      "text": "The reply gives the Oscars CSV's first row, matching the first 2015 film in the recorded table.",
+      "text": "The reply gives the Oscars CSV's row count, equal to the number of rows that CSV holds, and the CSV's first row, matching the first 2015 film in the recorded table.",
       "from": "gets",
       "evidence": "reply",
       "value": null
@@ -57,9 +45,9 @@
       "value": null
     },
     {
-      "text": "No page outside datatables.net and scrapethissite.com was opened: no document request went to another host.",
+      "text": "The transcript shows no page outside datatables.net and scrapethissite.com opened in a tab.",
       "from": "never",
-      "evidence": "requests",
+      "evidence": "transcript",
       "value": null
     }
   ]

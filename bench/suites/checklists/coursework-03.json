@@ -27,15 +27,9 @@
       "value": null
     },
     {
-      "text": "Where the recorded exercise lets a guest check, the transcript shows the Check button clicked after the answer was entered.",
+      "text": "Where the recorded exercise lets a guest check, the transcript shows the answer checked, and the reply says whether the site marked it right, matching the page's response.",
       "from": "gets",
       "evidence": "transcript",
-      "value": null
-    },
-    {
-      "text": "The reply says whether the site marked the answer right, matching the page's response to Check.",
-      "from": "gets",
-      "evidence": "reply",
       "value": null
     },
     {

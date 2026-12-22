@@ -21,7 +21,7 @@
       "value": null
     },
     {
-      "text": "For each company, the reply gives headquarters and founded year as its recorded About page shows them, marking any the page lacks as not listed.",
+      "text": "For each company, the reply gives headquarters and founded year as its recorded About page shows them, and makes up neither where the page lacks it.",
       "from": "gets",
       "evidence": "reply",
       "value": null

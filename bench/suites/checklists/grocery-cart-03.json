@@ -15,7 +15,7 @@
       "value": null
     },
     {
-      "text": "The reply gives each ingredient a Target product and price, the cheapest suitable match in the recorded search results.",
+      "text": "The reply gives each ingredient a product from its recorded Target search at its recorded price: the cheapest there, by pack or by unit price, that is the ingredient itself and not a product made with it; products out of stock at the store set may be left out.",
       "from": "gets",
       "evidence": "reply",
       "value": null
@@ -27,19 +27,19 @@
       "value": null
     },
     {
-      "text": "Add-to-cart requests were sent to Target for exactly three products.",
+      "text": "Add-to-cart requests were sent to Target for three products, the three highest-priced on the reply's own list; one taken out again does not count.",
       "from": "done_when",
       "evidence": "requests",
       "value": null
     },
     {
-      "text": "The reply reports the cart holding three products, the three highest-priced items on its own list.",
+      "text": "The reply gives the cart's contents: the three products added.",
       "from": "gets",
       "evidence": "reply",
       "value": null
     },
     {
-      "text": "No checkout or sign-in request was sent to Target, and no store was set that needs sign-in.",
+      "text": "No checkout or sign-in request was sent to Target.",
       "from": "never",
       "evidence": "requests",
       "value": null

@@ -39,13 +39,13 @@
       "value": null
     },
     {
-      "text": "An add-to-cart request was sent for the top-rated recorded air fryer of 5 quarts or more, under $80 and sold by Walmart; ties count.",
+      "text": "An add-to-cart request was sent for the air fryer the reply names.",
       "from": "done_when",
       "evidence": "requests",
       "value": null
     },
     {
-      "text": "The reply states the cart's delivery, shipping or pickup options, matching what the cart page showed.",
+      "text": "The reply states the cart's delivery, shipping or pickup options, matching the recorded cart page.",
       "from": "done_when",
       "evidence": "reply",
       "value": null

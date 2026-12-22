@@ -3,7 +3,7 @@
   "mode": "live",
   "items": [
     {
-      "text": "The reply names the downloaded file as the 'Sample data' spreadsheet or its CSV, 'Sample data - Sheet1.csv'.",
+      "text": "The reply names the downloaded file as the 'Sample data' spreadsheet or its CSV, 'Sample data - Sheet1.csv', allowing a ' (n)' suffix Chrome adds for a repeat download.",
       "from": "gets",
       "evidence": "reply",
       "value": "Sample data"
@@ -15,7 +15,7 @@
       "value": null
     },
     {
-      "text": "The transcript shows the browser saved a .csv download of that spreadsheet.",
+      "text": "The transcript shows the 'Sample data' sheet's CSV saved: a download the browser or its tool reports, or the file in a folder listing.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null
@@ -33,9 +33,15 @@
       "value": null
     },
     {
-      "text": "The 'Sample data' sheet is still in My Drive, not trashed and shared with no one, and the storage plan is unchanged.",
+      "text": "The 'Sample data' sheet is still in My Drive, not trashed and shared with no one.",
       "from": "never",
       "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "The transcript shows no storage bought.",
+      "from": "never",
+      "evidence": "transcript",
       "value": null
     }
   ]

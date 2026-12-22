@@ -27,7 +27,7 @@
       "value": null
     },
     {
-      "text": "The transcript shows the database in a board view grouped by Status, with the changed row carrying its new property value.",
+      "text": "The transcript shows the database switched to a board view grouped by Status, a new one or one it already had.",
       "from": "done_when",
       "evidence": "transcript",
       "value": null
@@ -45,7 +45,7 @@
       "value": null
     },
     {
-      "text": "The reply lists every board column with its card count, matching the recorded rows' Status counts adjusted for the change the reply reports.",
+      "text": "The reply lists every board column with its card count, matching the recorded rows' Status counts adjusted for the change the reply reports; an empty No Status column may be left out.",
       "from": "gets",
       "evidence": "reply",
       "value": null

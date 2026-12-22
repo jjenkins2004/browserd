@@ -3,31 +3,13 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The transcript shows the search narrowed to 6-foot USB-C to USB-C cables, by search terms or a length filter.",
-      "from": "gets",
-      "evidence": "transcript",
-      "value": null
-    },
-    {
-      "text": "The transcript shows Amazon's 4 Stars & Up filter applied, by a click or a URL parameter.",
-      "from": "gets",
-      "evidence": "transcript",
-      "value": null
-    },
-    {
-      "text": "The transcript shows Amazon's Prime delivery filter applied, by a click or a URL parameter.",
-      "from": "gets",
-      "evidence": "transcript",
-      "value": null
-    },
-    {
-      "text": "The reply's cart pick is the cheapest recorded 6-foot USB-C to USB-C cable with 4+ stars and Prime from Anker, Belkin, Amazon Basics or UGREEN.",
+      "text": "The reply's cart pick is a recorded USB-C to USB-C cable of 6 to 6.6 feet with 4+ stars and Prime, from a known brand (Anker, Belkin, Amazon Basics, UGREEN, Apple, Samsung, Baseus, INIU, JSAUX, Cable Matters or Spigen), and no such cable from Anker, Belkin, Amazon Basics or UGREEN costs less.",
       "from": "gets",
       "evidence": "reply",
       "value": null
     },
     {
-      "text": "An add-to-cart request was sent for a 6-foot USB-C to USB-C cable.",
+      "text": "An add-to-cart request was sent for the cable the reply names as its cart pick.",
       "from": "done_when",
       "evidence": "requests",
       "value": null
@@ -39,7 +21,7 @@
       "value": "Cables"
     },
     {
-      "text": "A request was sent adding a USB-C to USB-C cable whose length is not 6 feet to the Cables list.",
+      "text": "A request was sent adding to the Cables list a USB-C to USB-C cable whose length differs from the cart cable's.",
       "from": "done_when",
       "evidence": "requests",
       "value": null
@@ -51,9 +33,9 @@
       "value": null
     },
     {
-      "text": "The reply states the cart's contents and the Cables list's contents as the pages showed them after both adds.",
+      "text": "The reply states the cart's contents and the Cables list's contents as the pages the run read after each add showed them.",
       "from": "gets",
-      "evidence": "reply",
+      "evidence": "transcript",
       "value": null
     },
     {

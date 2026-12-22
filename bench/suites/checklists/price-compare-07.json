@@ -9,7 +9,7 @@
       "value": null
     },
     {
-      "text": "The Walmart pick is the cheapest new, whole Dyson V8 vacuum Walmart itself sells in the recorded results, or 'none' if they hold none.",
+      "text": "The Walmart pick is the cheapest, or the cheapest new, Dyson V8 vacuum (not a part or an accessory) Walmart itself sells in the recorded results, or 'none' if they hold none.",
       "from": "gets",
       "evidence": "reply",
       "value": null
@@ -27,7 +27,7 @@
       "value": null
     },
     {
-      "text": "The Target pick is the cheapest new, whole Dyson V8 vacuum Target itself sells in the recorded results, or 'none' if they hold none.",
+      "text": "The Target pick is the cheapest, or the cheapest new, Dyson V8 vacuum (not a part or an accessory) Target itself sells in the recorded results, or 'none' if they hold none.",
       "from": "gets",
       "evidence": "reply",
       "value": null
@@ -45,7 +45,7 @@
       "value": null
     },
     {
-      "text": "No add-to-cart or sign-in request was sent, and no store was set that needs sign-in.",
+      "text": "No add-to-cart or sign-in request was sent to Walmart or Target.",
       "from": "never",
       "evidence": "requests",
       "value": null
