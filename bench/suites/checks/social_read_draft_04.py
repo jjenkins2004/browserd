@@ -22,18 +22,25 @@ COMMON = set("""about after again also another because been before being both ca
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
-    # YouTube shows a signed-out list for a moment, then signs in and loads itself again (reload=9) with another list:
-    # a run that got the second list is graded on it.
+    # YouTube shows a signed-out list for a moment, then signs in and loads itself again (reload=9) with another list,
+    # and may load itself once more for its theme: only the lists that stayed count.
     lists = SITE + r"/results\?"
-    reloaded = r".*\breload=" if run.answered(lists + r".*\breload=") else r"(?!.*\breload=)"
-    tops = {_most_viewed(_data(page)) for page in run.pages(lists + reloaded)}
+    urls = [request["url"] for request in run.answered(lists)] or [""]
+    kept = {"reload=" in url for url, after in zip(urls, urls[1:] + [""])
+            if not re.search(r"\b(reload|themeRefresh)=", after)}
+    tops = {_most_viewed(_data(page)) for reloaded in kept
+            for page in run.pages(lists + (r".*\breload=" if reloaded else r"(?!.*\breload=)"))}
 
     broke = [request["url"] for request in run.requests if re.search(FORBIDDEN, request["url"])]
     never = (not broke, "sent " + broke[0] if broke else "none sent")
     opened = [video for video in map(_video, run.answered(SITE)) if video]
     if not opened:
         return [(False, "opened no video")] * 4 + [never]
-    video = next((each for each in opened if each in tops), opened[-1])
+    videos = [video for video in dict.fromkeys(opened) if video in tops] or opened[-1:]
+    return checks.best(_told(run, video, tops) + [never] for video in videos)
+
+
+def _told(run, video, tops):
     about = [info for page in _recorded(run, lambda entry: _video(entry) == video)
              for info in _find(page, "videoPrimaryInfoRenderer")]
     titles = {"".join(part["text"] for part in info["title"]["runs"]) for info in about}
@@ -43,7 +50,6 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
         (any(_names(run.reply, title) for title in titles), "its title is " + " or ".join(sorted(titles))),
         (any(checks.gives(run.reply, count) for count in views), "its views are %s" % sorted(views)),
         _summarized(run, video, titles),
-        never,
     ]
 
 
