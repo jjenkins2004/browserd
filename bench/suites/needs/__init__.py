@@ -10,8 +10,9 @@ that needs any of it. The keys, each left out where the task has none of it:
                      sign-in pages too, as the task's sites' are
     by_hand          what a person has to undo in a test account before each agent run, as it removes something for
                      good; record.py prints it and waits
-    before           visits made before each agent run, unrecorded: they undo what the last run left where a script may
-                     (GitHub's bio), or let a wait page pass, so that a run with its cookies kept meets none
+    before           visits made before each agent run and route, unrecorded: they undo what the last run left where a
+                     script may (GitHub's bio), or let a wait page pass, so that what is recorded next, with its cookies
+                     kept, meets none
     routes           visits recorded once each: ways through a site that a right run may take and no recorded run is
                      sure to, such as a click on a search result, a filter or another wording
     texts            pages whose visible text a check script reads (../../pagetexts.py): {"name", "url", "script"},

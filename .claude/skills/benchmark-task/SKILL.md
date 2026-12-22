@@ -46,7 +46,7 @@ Done: every item can be decided from the reply, the transcript, the logged reque
     blank. So give each way a right run may take that a recorded one may not: the flow's own start URL and the clicks
     from it (agents often go straight to a URL with the filter in it), a filter, another wording, the next page.
   - A site that shows a new visitor a wait page (Cloudflare, Anubis, AWS WAF, Akamai): keep its cookies and visit it
-    once before each run, so Chrome is through the wait.
+    once before each run and route, so Chrome is through the wait.
   - An app the profile has used before asks only for what changed since, so the recording lacks the rest (Slack's
     channel list, Notion's rows): clear its databases and caches, which leaves its sign-in.
   - What a run leaves on its site (a cart, a message): a visit undoes it where a script may, a person where it is

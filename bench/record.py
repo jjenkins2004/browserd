@@ -138,13 +138,21 @@ def person_did(task_id, steps):
         return False
 
 
-def one_run(task, rep):
-    """The task's before visits, then its agent run: what went wrong, or None."""
+def make_ready(task):
     if why := closed(task["id"]):
         return why
     for entry in needs.load(task["id"])["before"]:
-        if problem := visit(entry, "before recording " + task["id"]):
-            return "not run, as a visit before it failed (%s): %s" % (entry["why"], problem)
+        label = "before recording " + task["id"]
+        # A wait page can take the tab away as it passes, which fails the visit; the next one then meets no wait page.
+        if problem := visit(entry, label) and visit(entry, label):
+            return "not recorded, as a visit before it failed (%s): %s" % (entry["why"], problem)
+    return None
+
+
+def one_run(task, rep):
+    """The task's before visits, then its agent run: what went wrong, or None."""
+    if why := make_ready(task):
+        return why
     going = chain.suite(CHAIN, ARM, SUITE, "--tasks %s --k %d --jobs 1 --model %s" % (task["id"], rep, MODEL))
     problem = land_run(task, rep)
     if not going:
@@ -171,7 +179,6 @@ def agent_pass(tasks, passes):
 
 
 def record_route(task, route):
-    """Record one of the task's routes, unless its recording holds it: what went wrong, or None."""
     # Named by what it does, so that a route is recorded again once that is changed, and not when its why is reworded.
     token = run.token(EXP, "route", task["id"] + json.dumps({**route, "why": ""}, sort_keys=True), 1)
     if token in landing.landed(task["id"]):
@@ -181,7 +188,7 @@ def record_route(task, route):
         return "the route it has to begin with is not in it; --again sets the recording aside"
     if not begun and not route.get("first"):
         return "not recorded, as the task has no agent run yet"
-    if why := closed(task["id"]):
+    if why := make_ready(task):
         return why
     arm = run.ARMS[ARM]
     problem = run.prepare(everyday, task, arm, token)
