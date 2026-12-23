@@ -45,7 +45,7 @@ A request is answered by the recorded one with the same method, URL and body; fa
 once what is new on every load is out of them (SITES, VOLATILE and TIMER), its query's parameters in any order; failing
 that, with the same path on a host whose first label differs at most in its digits, but only for a STATIC file, or
 where every answer recorded at that path was bare: no redirect, and empty or under ACK bytes to a request that is no
-GET. Those are telemetry's acknowledgements (analytics, error and timing reports, which send a new payload each load).
+GET. Those acknowledge telemetry (analytics, error and timing reports, whose payload is new each load) or an upload.
 Page data (documents, API calls) never matches by path alone, so a search the recording never made fails instead of
 showing another search's results. A HEAD that was never recorded gets its GET's answer without the body, after its time
 to first byte. Ad auctions and the ads after them, new on every load, mostly fail.
@@ -563,7 +563,8 @@ def _answers(folder):
         for key in (exact, path):
             took[key].append((entry["first"], entry["ms"]))
         size = (folder / "bodies" / entry["body"]).stat().st_size if entry.get("body") else 0
-        moved = any(h["name"].lower() == "location" for h in entry["headers"])  # a redirect, whose Location is data
+        # Only a redirect's Location is page data: an upload's answer has one too, naming the file it stored.
+        moved = 300 <= entry["status"] < 400 and any(h["name"].lower() == "location" for h in entry["headers"])
         small = size == 0 or (entry["method"] != "GET" and size < ACK)
         bare[path] &= small and not moved
     times = {key: [statistics.median(column) for column in zip(*rows)] for key, rows in took.items()}
