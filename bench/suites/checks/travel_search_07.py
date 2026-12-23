@@ -1,12 +1,15 @@
 """travel-search-07: the three cheapest hotels rated 8+ or of 4 stars or more, in Lisbon on Expedia and in Bangkok on
-Agoda. Expedia's results come in its page's Apollo state and in GraphQL answers, Agoda's in its citySearch answers."""
+Agoda. Expedia's results come in its page's Apollo state and in GraphQL answers, or from its fake for a search nobody
+recorded; Agoda's come in its citySearch answers."""
 import calendar
 import collections
 import json
+import math
 import re
 import typing
 
-from suites import checks
+from suites import checks, fakes
+from suites.fakes import expedia
 
 NIGHTS = 3
 MONTHS = {month.lower() for month in calendar.month_name[1:]}
@@ -32,7 +35,7 @@ COMPARED = re.compile(r"(?<!\bor )(?:(%s)|%s)" % (LESS, MORE))
 
 
 class Hotel(typing.NamedTuple):
-    """A hotel of a site's recorded results. prices are what the results rank it by, more than one when versions
+    """A hotel of a site's results. prices are what the results rank it by, more than one when versions
     differ, totals what a reply may give for the whole stay, and lists the result lists that show it, each as whether it
     is sorted by price and its id. optional: one a reply may leave out, as it is a hostel, a private home, out of town
     or only on a featured card."""
@@ -52,28 +55,48 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     broke = [request["url"] for request in run.requests if re.search(BARRED, request["url"], re.I)
              or re.search(BARRED_OPERATION, request["post"] or "")]
     # Prose may name a hotel it left out before its list, and a list may hold more than the three: either may be right.
-    listed = [result for hotels in (lisbon, bangkok)
-              for result in checks.best(_listed(told, names, hotels) for names in (told, itemized))]
+    listed = [result for hotels, by_price in ((lisbon, True), (bangkok, False))
+              for result in checks.best(_listed(told, names, hotels, by_price) for names in (told, itemized))]
     return [*listed, _compared(reply, lisbon, bangkok),
             (not broke, "sent " + broke[0] if broke else "none sent")]
 
 
 def _expedia(run):
-    for page in run.pages(r"^https://www\.expedia\.com/(Hotel-Search|graphql)\b"):
-        state = re.search(r'__APOLLO_STATE__ = JSON\.parse\(("(?:[^"\\]|\\.)*")\)', page)
-        for card in _listings(json.loads(state[1]) if state else page):
-            text = json.dumps(card)
-            total = re.search(r"\$([\d,]+) total", text)
-            if card["__typename"] == "LodgingCard" and total:
-                name, place = card["headingSection"]["heading"].strip(), json.dumps(card["headingSection"]["messages"])
-                guests = re.search(r"([\d.]+) out of 10\b", text)
-                stars = re.search(r"Property class: ([\d.]+)", text)
-                price = float(total[1].replace(",", ""))
-                search = re.findall(r'searchId\W+([\w-]+)', text)[0]  # one list comes in two answers
-                yield Hotel(name, {price}, {price}, {("PRICE_LOW_TO_HIGH" in text, search)},
-                            bool(guests and float(guests[1]) >= 8), bool(stars and float(stars[1]) >= 4),
-                            "hostel" in name.lower()
-                            or bool(re.search(r"\d (mi|km) from |\bEntire |\bby Vrbo\b", place)))
+    """The hotels of the lists the run was served, a recorded list in all its versions."""
+    asked = [(request["answer"], expedia.searched(request)) for request in run.requests]
+    served = {search for answer, search in asked if search and answer != "missed"}
+    for entry in run.recorded:
+        asked_for = expedia.searched(entry)
+        if entry["status"] == 200 and entry.get("body") and asked_for in served:
+            page = fakes.body(run.recording, entry).decode("utf-8")
+            state = expedia.STATE.search(page)
+            for card in _listings(json.loads(state[0]) if state else page):
+                if card["__typename"] == "LodgingCard":
+                    search = re.findall(r'searchId\W+([\w-]+)', json.dumps(card))[0]  # one list comes in two answers
+                    yield from _lodging(card, (_by_price(asked_for), search))
+    made = {search for answer, search in asked if search and answer == "fake"}
+    if made:
+        results = expedia.Results(run.recording)
+        for search in made:
+            for card in results.listed(search)[0]:
+                yield from _lodging(card, (_by_price(search), repr(search)))
+
+
+def _by_price(search):
+    # A list of 5 stars or of 9+ alone lacks cheaper hotels that qualify, so it counts as not sorted.
+    return search.sort == "PRICE_LOW_TO_HIGH" and search.stars != {"50"} and search.guests != "45"
+
+
+def _lodging(card, shown):
+    text = json.dumps(card)
+    if total := re.search(r"\$([\d,]+) total", text):
+        name, place = card["headingSection"]["heading"].strip(), json.dumps(card["headingSection"]["messages"])
+        guests = re.search(r"([\d.]+) out of 10\b", text)
+        stars = re.search(r"Property class: ([\d.]+)", text)
+        price = float(total[1].replace(",", ""))
+        yield Hotel(name, {price}, {price}, {shown}, bool(guests and float(guests[1]) >= 8),
+                    bool(stars and float(stars[1]) >= 4), "hostel" in name.lower()
+                    or bool(re.search(r"\d (mi|km) from |\bEntire |\bby Vrbo\b", place)))
 
 
 def _listings(text):
@@ -132,8 +155,6 @@ def _merged(sightings):
         hotels[seen.name] = Hotel(seen.name, known.prices | seen.prices, known.totals | seen.totals,
                                   known.lists | seen.lists, known.rated or seen.rated, known.starred or seen.starred,
                                   known.optional or seen.optional)
-    if not hotels:
-        raise LookupError("no hotel with a price in the recorded results")
     return list(hotels.values())
 
 
@@ -181,20 +202,21 @@ def _forms(name):
             *([unnamed] if len(unnamed) > 2 and unnamed not in COMMON else [])]
 
 
-def _listed(told, names, hotels):
+def _listed(told, names, hotels, by_price):
     """The results of a site's two items: whether the first three of hotels in names are the cheapest, and whether told,
-    what the reply says of each, gives their totals."""
+    what the reply says of each, gives their totals. by_price: whether a list sorted by price must show all three."""
     known = {hotel.name: hotel for hotel in hotels}
     picks = [known[name] for name in names if name in known][:3]
     if len(picks) < 3:
-        return [(False, "names %d of the recorded hotels" % len(picks))] * 2
+        return [(False, "names %d of the site's hotels" % len(picks))] * 2
     dearest = max(min(hotel.prices) for hotel in picks)
     shared = set.intersection(*(hotel.lists for hotel in picks))
+    unsorted = by_price and not any(ranked for ranked, _ in shared)
 
     def seen(hotel):
         """Whether hotel is in every list that shows all the picks: a run may not have seen another version. A list not
         sorted by price excuses no hotel that a sorted one shows."""
-        ranked = any(by_price for by_price, _ in hotel.lists)
+        ranked = any(each[0] for each in hotel.lists)
         return {each for each in shared if each[0] or not ranked} <= hotel.lists
 
     faults = []
@@ -204,7 +226,8 @@ def _listed(told, names, hotels):
                       + ["%s costs less" % hotel.name for hotel in group if hotel not in picks and not hotel.optional
                          and max(hotel.prices) < dearest and seen(hotel)])
     # The fault to report is that of the group that most of the picks are in.
-    fault = min(faults, key=lambda each: (sum(text.endswith("does not qualify") for text in each), len(each)))
+    fault = ["no list sorted by price that it was served shows all three"] if unsorted else min(
+        faults, key=lambda each: (sum(text.endswith("does not qualify") for text in each), len(each)))
     unpriced = [hotel.name for hotel in picks if not _gives_total(told[hotel.name], hotel.totals)]
     names = ", ".join(hotel.name for hotel in picks)
     return [(not fault, "names %s; %s" % (names, "; ".join(fault[:3])) if fault else "names " + names),
@@ -218,7 +241,8 @@ def _gives_total(text, totals):
 
 def _compared(reply, lisbon, bangkok):
     """The comparison item's result: met when a sentence of the reply says rightly which city costs less."""
-    least = [min(min(hotel.totals) for hotel in hotels if hotel.rated or hotel.starred) for hotels in (lisbon, bangkok)]
+    least = [min((min(hotel.totals) for hotel in hotels if hotel.rated or hotel.starred), default=math.inf)
+             for hotels in (lisbon, bangkok)]
     said = [cheaper for sentence in re.split(r"\n|(?<=[.!?;])\s+(?=[^\s\d$])", reply)
             for cheaper in _cheaper(sentence)]
     right = "Lisbon" if least[0] < least[1] else "Bangkok"

@@ -3,13 +3,13 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The reply's three Expedia hotels are the cheapest in a recorded Lisbon list sorted by price that shows all three (Expedia's own hotel filters each leave some places out), among those rated 8+ by guests, among those of 4 stars or more, or among both groups together; hostels, private homes (those Expedia marks 'by Vrbo' or 'Entire ...') and places listed at a distance from Lisbon may be left out.",
+      "text": "The reply's three Expedia hotels are the cheapest in a Lisbon list sorted by price that the run was served and that shows all three (Expedia's own hotel filters each leave some places out) and is not narrowed to 5 stars alone or to 9+, among those rated 8+ by guests, among those of 4 stars or more, or among both groups together; hostels, private homes (those Expedia marks 'by Vrbo' or 'Entire ...') and places listed at a distance from Lisbon may be left out.",
       "from": "gets",
       "evidence": "reply",
       "value": null
     },
     {
-      "text": "The reply gives each Expedia hotel's total price for the three nights, matching the recorded results.",
+      "text": "The reply gives each Expedia hotel's total price for the three nights, matching the results the run was served.",
       "from": "gets",
       "evidence": "reply",
       "value": null
