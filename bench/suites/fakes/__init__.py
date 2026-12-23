@@ -1,7 +1,8 @@
 """The fakes: classes that answer for a replayed site where a recording cannot, because its pages depend on what the run
-did (a store's cart, a saved profile, a posted message) or an app's requests never match a recorded one. One module per
-site (target.py). A fake is made with one argument, the task's recording folder, a Path, and answers requests as
-../../replay.py's replaying() says: read that docstring and the module's first, they are the contract.
+did (a store's cart, a saved profile, a posted message) or its requests match no recorded one, as an app's, or a store's
+that lacks the cookies its server set. One module per site (target.py). A fake is made with one argument, the task's
+recording folder, a Path, and answers requests as ../../replay.py's replaying() says: read that docstring and the
+module's first, they are the contract.
 
 To write one, start from target.py (a store), slack.py (an app) or github.py (a saved setting), and keep to these:
 

@@ -89,7 +89,7 @@ miss, nor a request that names today's date, which misses only because of `--day
 | The URL or body has a part that is new on every load of the site: a tracing id, a time-taken field, a random form boundary, a counter made from the clock | A matching fix in `bench/replay.py`: a row in `SITES` for one site's, `VOLATILE` or `TIMER` for any site's. Compare the missed request with the recorded one first (a chart stuck on "Loading" is usually this), and check that two recorded requests that differ only in that part (`entries.jsonl`) got the same data (their `body` files in `bodies/`) |
 | A route nobody recorded | That route recorded (step 2), or the whole task again when its recording is of an earlier day |
 | State the run made: a cart, a saved profile, a posted message | A fake (step 6) |
-| An app whose requests never match | A fake (step 6) |
+| An app whose requests never match, or a site whose calls carry another visitor's id because the replay lacks the cookies its server set (`target.py`'s `Visitor`) | A fake (step 6) |
 | Nothing, but the page asks to sign in: a replayed task runs on a profile signed in to nothing, and the app looks in cookies or storage | A fake that seeds a made-up sign-in, as `slack.py` does (step 6) |
 | An ad, telemetry | Nothing |
 

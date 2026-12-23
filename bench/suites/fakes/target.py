@@ -1,7 +1,8 @@
-"""Target's cart for a replayed run: a fake for bench/replay.py's replaying() that keeps what the run adds and answers
-with the recorded cart edited to match. A line is for pickup or shipping. The total leaves out the shipping fee, which
-no recording shows. Same-day delivery needs a script no recording holds, so a page can't ask for it. Requests to check
-out are left to the recording, which has no answer, so they fail.
+"""Target for a replayed run, as fakes for bench/replay.py's replaying(): Visitor for a task that only looks, Cart for
+one that fills a cart. Cart keeps what the run adds and answers with the recorded cart edited to match. A line is for
+pickup or shipping. The total leaves out the shipping fee, which no recording shows. Same-day delivery needs a script no
+recording holds, so a page can't ask for it. Requests to check out are left to the recording, which has no answer, so
+they fail.
 """
 
 import copy
@@ -14,42 +15,23 @@ import uuid
 from suites import fakes
 
 API = "/web_checkouts/v1/"
+SHOWN = ("redsky.target.com", "cdui-orchestrations.target.com", "sapphire-api.target.com")
 
 
-class Cart:
-    """One run's cart, empty at first. Cart(folder) takes the task's recording folder, a Path. A run recorded there must
-    have opened the cart page with products in it, all for pickup: the first such cart is the template for this one's.
-    The products the recorded searches show in stock for pickup or shipping can be added; any other fails."""
-
+class Visitor:
     def __init__(self, folder):
-        self.lines = []  # in the order they were added, as Target lists them
-        self.changes = 0  # changes asked for so far, which number the lines and date the cart
-        self.template = {}
-        self.products = {}  # tcin (Target's product id) -> the product, as the searches give it
-        self.cookies = None  # those of the first recorded page that names any, for the cart page, which names none
-        recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
-        self.redsky = fakes.known_urls(recorded, _loose)  # read only for calls to redsky, Target's product API
-        for entry in recorded:
-            method, url = entry["method"], urllib.parse.urlsplit(entry["url"])
-            if url.hostname == "www.target.com" and entry["type"] == "Document":
-                self.cookies = self.cookies or _cookies(fakes.body(folder, entry).decode("utf-8"))
-            elif (method, url.path) == ("OPTIONS", API + "cart_items"):
-                self.preflight = entry["headers"]
-            elif (method, url.path) == ("PUT", API + "cart") and not self.template:
-                cart = json.loads(fakes.body(folder, entry))
-                if {line["fulfillment"]["type"] for line in cart.get("cart_items", [])} == {"PICKUP"}:
-                    self.template, self.headers = cart, entry["headers"]
-            elif "/pages/slp" in url.path:
-                self._learn(json.loads(fakes.body(folder, entry)))
+        self.recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
+        self.known = fakes.known_urls(self.recorded, _loose)
+        pages = (fakes.body(folder, entry).decode("utf-8") for entry in self.recorded if _is_page(entry))
+        # Those of the first recorded page that names any, for a page that names none, as the cart page.
+        self.cookies = next(filter(None, map(_cookies, pages)), None)
 
     def answer(self, request, recorded):
-        url = urllib.parse.urlsplit(request["url"])
-        if url.hostname == "www.target.com" and request["type"] == "Document":
+        if _is_page(request):
             return self._page(recorded(**request))
-        if url.hostname == "redsky.target.com":
-            return self._product_answer(request, recorded)
-        if url.hostname == "carts.target.com":
-            return self._cart_answer(request, url.path.removeprefix(API))
+        # An exact match is left to the recording, which holds it for its own URL's time, not its path's.
+        if urllib.parse.urlsplit(request["url"]).hostname in SHOWN and recorded(**request) is None:
+            return self._shown(request, recorded)
         return None
 
     def _page(self, answer):
@@ -61,6 +43,38 @@ class Cart:
         script = (f"for (const pair of {json.dumps(_cookies(page.decode('utf-8')) or self.cookies)}) "
                   "document.cookie = pair + '; domain=.target.com; path=/; secure'")
         return status, headers, fakes.seeded(page, script)
+
+    def _shown(self, request, recorded):
+        return recorded(**{**request, "url": self.known.get(_loose(request["url"]), request["url"])})
+
+
+class Cart(Visitor):
+    """One run's cart, empty at first. Cart(folder) takes the task's recording folder, a Path. A run recorded there must
+    have opened the cart page with products in it, all for pickup: the first such cart is the template for this one's.
+    The products the recorded searches show in stock for pickup or shipping can be added; any other fails."""
+
+    def __init__(self, folder):
+        super().__init__(folder)
+        self.lines = []  # in the order they were added, as Target lists them
+        self.changes = 0  # changes asked for so far, which number the lines and date the cart
+        self.template = {}
+        self.products = {}  # tcin (Target's product id) -> the product, as the searches give it
+        for entry in self.recorded:
+            method, path = entry["method"], urllib.parse.urlsplit(entry["url"]).path
+            if (method, path) == ("OPTIONS", API + "cart_items"):
+                self.preflight = entry["headers"]
+            elif (method, path) == ("PUT", API + "cart") and not self.template:
+                cart = json.loads(fakes.body(folder, entry))
+                if {line["fulfillment"]["type"] for line in cart.get("cart_items", [])} == {"PICKUP"}:
+                    self.template, self.headers = cart, entry["headers"]
+            elif "/pages/slp" in path:
+                self._learn(json.loads(fakes.body(folder, entry)))
+
+    def answer(self, request, recorded):
+        url = urllib.parse.urlsplit(request["url"])
+        if url.hostname == "carts.target.com":
+            return self._cart_answer(request, url.path.removeprefix(API))
+        return super().answer(request, recorded)
 
     def _learn(self, value):
         """Keep each product in value, part of a search's answer, that can be added. A result shown as a choice of sizes
@@ -74,11 +88,10 @@ class Cart:
             for item in value:
                 self._learn(item)
 
-    def _product_answer(self, request, recorded):
-        """The recorded answer to a redsky call, whichever page made it; for the "Choose options" panel of a product
-        whose panel no recorded run opened, the product as the searches give it."""
-        known = self.redsky.get(_loose(request["url"]), request["url"])
-        if found := recorded(**{**request, "url": known}):
+    def _shown(self, request, recorded):
+        """For the "Choose options" panel of a product whose panel no recorded run opened, the product as the searches
+        give it."""
+        if found := super()._shown(request, recorded):
             return found
         url = urllib.parse.urlsplit(request["url"])
         product = self.products.get(dict(urllib.parse.parse_qsl(url.query)).get("tcin"))
@@ -161,8 +174,13 @@ class Cart:
         return 200, self.headers, json.dumps(cart).encode()
 
 
+def _is_page(entry):
+    return entry["type"] == "Document" and urllib.parse.urlsplit(entry["url"]).hostname == "www.target.com"
+
+
 def _loose(url):
-    """url without the page it is called from and the visitor's id, which don't change the answer."""
+    """url without the page it is called from and the visitor's id, so that a call finds the answer recorded for
+    others."""
     parts = urllib.parse.urlsplit(url)
     pairs = [pair for pair in urllib.parse.parse_qsl(parts.query) if pair[0] not in ("page", "visitor_id")]
     return parts._replace(query=urllib.parse.urlencode(pairs)).geturl()
