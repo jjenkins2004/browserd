@@ -32,7 +32,8 @@ COMPARED = re.compile(r"(?<!\bor )(?:(%s)|%s)" % (LESS, MORE))
 class Hotel(typing.NamedTuple):
     """A hotel of a site's recorded results. prices are what the results rank it by, more than one when versions
     differ, totals what a reply may give for the whole stay, and lists the result lists that show it, each as whether it
-    is sorted by price and its id. optional: a hostel, or a place out of town."""
+    is sorted by price and its id. optional: one a reply may leave out, as it is a hostel, out of town or only on a
+    featured card."""
     name: str
     prices: set[float]
     totals: set[float]
@@ -89,20 +90,26 @@ def _agoda(run):
     posts = [entry["post"] or "" for entry in run.recorded
              if entry["status"] == 200 and entry.get("body") and re.search(url, entry["url"])]
     answers = [json.loads(page)["data"].get("citySearch", {}) for page in run.pages(url)]
+    ranked = {_name(listed) for answer in answers for listed in answer.get("properties", [])}
     featured = collections.defaultdict(set)  # the page also shows some hotels on cards that may have another price
     for card in [card for answer in answers for card in answer.get("featuredPulseProperties") or []]:
         for _, totals in _rates(card):
-            featured[card["content"]["informationSummary"]["displayName"].strip()] |= totals
+            featured[_name(card)] |= totals
     for number, (answer, post) in enumerate(zip(answers, posts, strict=True)):
         # A list of one star class alone lacks cheaper hotels of the other, so it counts as not sorted.
-        ranked = '"sortField":"Price"' in post and not re.search(r'"StarRatingWithLuxury","ids":\[\d\]', post)
-        for listed in answer.get("properties", []):
+        by_price = '"sortField":"Price"' in post and not re.search(r'"StarRatingWithLuxury","ids":\[\d\]', post)
+        cards = [card for card in answer.get("featuredPulseProperties") or [] if _name(card) not in ranked]
+        for listed in answer.get("properties", []) + cards:
             about, reviews = listed["content"]["informationSummary"], listed["content"]["reviews"]["cumulative"]
-            name, kind = about["displayName"].strip(), about["accommodationType"]
+            name = _name(listed)
             for nightly, totals in _rates(listed):
-                yield Hotel(name, {nightly}, totals | featured[name], {(ranked, number)},
+                yield Hotel(name, {nightly}, totals | featured[name], {(by_price, number)},
                             bool(reviews) and reviews["score"] >= 8, about["rating"] >= 4,
-                            kind == HOSTEL or "hostel" in name.lower())
+                            name not in ranked or about["accommodationType"] == HOSTEL or "hostel" in name.lower())
+
+
+def _name(listed):
+    return listed["content"]["informationSummary"]["displayName"].strip()
 
 
 def _rates(listed):
