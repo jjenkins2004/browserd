@@ -13,6 +13,14 @@
    "steps": []
   },
   {
+   "why": "The two restored V8s by the address their results link to: with its conditionGroupCode, the page recorded at the bare address does not answer a click on them.",
+   "open": [
+    "https://www.walmart.com/ip/Premium-Dyson-V8-Absolute-Cordless-Vacuum-Silver-Nickel/20335004313?conditionGroupCode=2",
+    "https://www.walmart.com/ip/Premium-Dyson-V8-Cordless-Vacuum-Silver/5336223954?conditionGroupCode=2"
+   ],
+   "steps": []
+  },
+  {
    "why": "Walmart's results from the cheapest and filtered to the brand Dyson: a click on either loads the page of its address.",
    "open": [
     "https://www.walmart.com/search?q=dyson+v8&sort=price_low",
