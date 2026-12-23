@@ -18,8 +18,8 @@ one spreadsheet in Drive, which account-chores-04 finds), and resets the test Mi
 `../record.py` runs; after a run in the test Google account it also writes what the account holds, for `tools/judge.py`
 to grade the run by. A counted run's writes to a replayed site never reach it; a recording run's do: a cart on a site
 TESTBED is signed out of (Target, Walmart) goes with the cookies `prepare` clears, and `needs/` says what undoes the
-rest before the next. On a counted run the part of a site that depends on what the run did, such as a cart, is a fake
-where `FAKES` has one for the task, and runs on the recording where it has none.
+rest before the next. On a counted run the part of a site that depends on what the run did or asks for, such as a cart or
+a search, is a fake where `FAKES` has one for the task, and runs on the recording where it has none.
 
 A run is graded after the batch by `tools/judge.py`, which writes its verdict as `<token>.json` into `RECORDS`;
 `score` reads it.
@@ -36,7 +36,7 @@ import manifest
 import paths
 import replay
 from suites import needs, testbed
-from suites.fakes import amazon, datatables, github, notion, slack, target, teamtailor, walmart
+from suites.fakes import amazon, datatables, github, notion, reed, slack, target, teamtailor, walmart
 
 FLOWS = paths.BENCH / "tasks" / "flows"
 FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
@@ -48,8 +48,9 @@ UPLOADS = Path("/tmp/browserd-everyday")
 RECORDS = paths.RESULTS / "everyday-verdicts"
 # <task id>: what makes the fake (replay.replaying) of one replayed run, given the task's recording folder.
 FAKES = {"account-chores-02": github.Profile, "collect-rows-03": datatables.Table, "grocery-cart-03": target.Cart,
-         "job-apply-08": teamtailor.Consent, "price-compare-07": target.Visitor, "shop-filter-04": walmart.Cart,
-         "shop-filter-07": amazon.Cart, "web-app-records-05": notion.Workspace, "web-app-records-06": slack.Workspace}
+         "job-apply-08": teamtailor.Consent, "job-search-12": reed.Search, "price-compare-07": target.Visitor,
+         "shop-filter-04": walmart.Cart, "shop-filter-07": amazon.Cart, "web-app-records-05": notion.Workspace,
+         "web-app-records-06": slack.Workspace}
 CHECKLISTS = paths.BENCH / "suites" / "checklists"  # <task id>.json: what a run is graded on, and the task's mode
 # The browserd profiles profile() picks from; ../README.md says why REPLAY stays signed out.
 TESTBED = "Testbed"  # signed in to the test accounts

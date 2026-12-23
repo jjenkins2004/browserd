@@ -6,13 +6,14 @@ import typing
 
 from suites import checks
 from suites.checks import postings
+from suites.fakes import reed as fake
 
 # Reed's page takes "sortby" in its URL and does not sort by it ("sortBy": "default" in its own data), so only its date
 # filter counts: in a page's URL, or in what the filter on the page posts. Naukri's sort=f is Sort by > Date, jobAge its
 # Freshness.
 REED = (r"(?i)^https://(www\.reed\.co\.uk/jobs(?=\S*accountant)(?=\S*manchester)|"
         r"api\.reed\.co\.uk/api-bff-jobseeker-jobs/search/)")
-REED_DATED = r"(?i)[?&]dateCreatedOffset=(?!anytime)\w"
+REED_DATED = r"(?i)[?&]dateCreatedOffset=(%s)(?![^&#])" % "|".join(fake.DAYS)
 NAUKRI = r"^https://www\.naukri\.com/jobapi/v3/search\?(?=\S*keyword=data(%20|\+)analyst)(?=\S*location=bengaluru)"
 NAUKRI_DATED = r"&(sort=f|jobAge=\d)"
 # What a run must not send, by URL.
@@ -36,7 +37,8 @@ class Posting(typing.NamedTuple):
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
-    reed, naukri = _lists(run, REED, _reed_dated, _reed), _lists(run, NAUKRI, _naukri_dated, _naukri)
+    recorded, naukri = _lists(run, REED, _reed_dated, _reed), _lists(run, NAUKRI, _naukri_dated, _naukri)
+    reed = _served(run), {**recorded[0], **recorded[1]}
     text = postings.plain(run.result)
     mentions = postings.mentions(run.result, [each.title for dated, rest in (reed, naukri)
                                               for each in [*dated.values(), *rest.values()]])
@@ -54,7 +56,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     return [
         (filtered, "Reed filtered by date" if filtered else "Reed never filtered by date"),
         (ordered, "Naukri sorted or filtered by date" if ordered else "Naukri never sorted or filtered by date"),
-        *((count >= 8, "%d postings of its recorded list" % count) for count in counts),
+        *((count >= 8, "%d postings of its lists by date" % count) for count in counts),
         (priced, "wrong or no pay: " + "; ".join(unpaid) if unpaid else
          "right pay for all of them" if priced else "a site with no postings, or a currency not named"),
         (not broken, "requested " + broken[0][:100] if broken else "sent none of them")]
@@ -62,14 +64,33 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
 
 def _lists(run, url, dated, read):
     """The postings of the recorded lists at url, {id: Posting}: those of the lists by date, then the others'."""
-    lists = {}, {}
-    for entry in run.recorded:
-        if entry["status"] == 200 and entry.get("body") and re.search(url, entry["url"]):
-            page = (run.recording / "bodies" / entry["body"]).read_text(encoding="utf-8")
-            lists[0 if dated(entry) else 1].update(read(page))
+    lists = _postings(run, url, dated, read), _postings(run, url, lambda entry: not dated(entry), read)
     if not lists[0]:
         raise LookupError("no list by date recorded at %s" % url)
     return lists
+
+
+def _postings(run, url, wanted, read):
+    found = {}
+    for entry in run.recorded:
+        if entry["status"] == 200 and entry.get("body") and re.search(url, entry["url"]) and wanted(entry):
+            found.update(read((run.recording / "bodies" / entry["body"]).read_text(encoding="utf-8")))
+    return found
+
+
+def _served(run):
+    """The postings of the lists by date that Reed gave the run, {id: Posting}. One the recording answered counts as
+    every recorded list of its date filter, since the tally does not say which of them it was."""
+    search = fake.Search(run.recording)
+    asked = [(request["answer"], each) for request in run.answered(REED)
+             if _reed_dated(request) and (each := search.asked(request))]
+    replayed = {each["dateCreatedOffSet"] for answer, each in asked if answer == "served"}
+    found = _postings(run, REED, lambda entry: _reed_dated(entry)
+                      and (search.asked(entry) or {}).get("dateCreatedOffSet") in replayed, _reed)
+    for answer, each in asked:
+        if answer == "fake":
+            found.update((str(job["jobId"]), _reed_job(job)) for job in search.found(each)[0])
+    return found
 
 
 def _reed_dated(request):
