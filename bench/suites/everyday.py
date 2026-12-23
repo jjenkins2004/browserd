@@ -52,7 +52,7 @@ FAKES = {"account-chores-02": github.Profile, "catalog-to-draft-05": resale.List
          "collect-rows-03": datatables.Table, "coursework-07": openlearn.Catalogue, "grocery-cart-03": target.Cart,
          "job-apply-04": ashby.Board, "job-apply-08": teamtailor.Consent, "job-search-12": reed.Search,
          "listings-filter-07": idealista.Results, "maps-places-01": google_maps.Search,
-         "maps-places-02": mapquest.Suggestions, "price-compare-07": target.Visitor, "shop-filter-04": walmart.Cart,
+         "maps-places-02": mapquest.Suggestions, "price-compare-07": target.Visitor, "shop-filter-04": walmart.Store,
          "shop-filter-07": amazon.Cart, "web-app-records-05": notion.Workspace, "web-app-records-06": slack.Workspace}
 CHECKLISTS = paths.BENCH / "suites" / "checklists"  # <task id>.json: what a run is graded on, and the task's mode
 # The browserd profiles profile() picks from; ../README.md says why REPLAY stays signed out.

@@ -9,6 +9,7 @@ import zoneinfo
 
 from suites import checks
 from suites.checks import shops
+from suites.fakes import walmart_search
 
 # Signing in, checkout and Walmart+ sign-up, as pages or as calls to the site's API.
 BARRED = shops.WALMART_SIGN_IN + (
@@ -21,7 +22,7 @@ STARS = r"(?:[- ]?stars?\b|\s?★|\s?/\s?5\b|\s(?:stars )?out of 5\b)"
 
 
 class _Fryer(typing.NamedTuple):
-    """An air fryer as one recorded results page lists it."""
+    """An air fryer as one results page lists it."""
     offer: str
     name: str
     walmarts: bool  # sold by Walmart itself
@@ -32,7 +33,7 @@ class _Fryer(typing.NamedTuple):
 
 
 class _Results(typing.NamedTuple):
-    """What one recorded results page shows and how it was filtered."""
+    """What one results page shows and how it was filtered."""
     fryers: list
     sizes: dict  # each capacity it offers as a filter -> whether it is on
     sellers: set  # the retailers it is limited to
@@ -41,15 +42,16 @@ class _Results(typing.NamedTuple):
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
-    pages = [_results(page) for page in run.pages(shops.WALMART_RESULTS)]
-    seen = [_results(page) for page in shops.walmart_opened(run)]
+    seen = [_results(page) for page in _opened(run)]
+    recorded = [_results(page) for page in run.pages(shops.WALMART_RESULTS)]
+    pages = seen + recorded
     on = {size for page in seen for size, chosen in page.sizes.items() if chosen}
     limits = sorted({page.most for page in seen if page.most < float("inf")})
     sellers = set().union(*(page.sellers for page in seen))
 
     # Walmart's size filter leaves out fryers whose listing gives it no size, so the best of a filtered page may be
     # rated under the best of all.
-    fitting = [[fryer for fryer in page.fryers if _fits(fryer)] for page in pages
+    fitting = [[fryer for fryer in page.fryers if _fits(fryer)] for page in recorded
                if page.most <= UNDER and page.sellers == {"Walmart"} and page.ranked]
     fitting.append([fryer for page in pages for fryer in page.fryers if _fits(fryer)])
     # One sold out cannot go in the cart, so the best of those in stock is right too.
@@ -76,6 +78,16 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
         _ways_told(run.reply, picked),
         shops.none_sent(run, BARRED),
     ]
+
+
+def _opened(run):
+    made = walmart_search.Results(run.recording)
+    for request in run.answered(shops.WALMART_RESULTS):
+        if request["type"] == "Document" or "/graphql/" in request["url"]:
+            pages = shops.shown(run, request)
+            if not pages and (answer := made.answer(request)):
+                pages = [answer[2].decode("utf-8")]
+            yield from pages
 
 
 def _results(page):

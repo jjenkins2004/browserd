@@ -1,12 +1,16 @@
-"""Walmart's cart for replays: answers walmart.com's cart requests from what the run put in its cart, by editing the
-carts the recordings hold. A guest's cart, whose every item goes by shipping, as Walmart sent the recorded one.
+"""Walmart for replays: its search results and a guest's cart, answered from what the recording holds of both.
 
-What it knows of a product is what the recorded pages the run opened say of it, so only a product one of them listed
-with its arrival date and its price's details can be added: a search's results have both, a product page only the date.
-The rest is left to the recordings, where it fails: a protection plan, saving for later, switching to pickup or
-delivery, two products from a seller who charges for shipping (no page says what two cost), and checkout."""
+Store is the fake: a guest's cart (Cart), and the searches and product pages that the recording lacks
+(walmart_search.py). A category's page (/browse) goes to the search for its name, and an ad's link (/sp/track) to where
+it leads.
 
-import dataclasses
+Cart answers the cart requests from what the run put in its cart, by editing the carts the recordings hold; its every
+item goes by shipping, as Walmart sent the recorded one. It knows a product from the recorded results pages and from the
+pages the run opened, so only one that they list with its arrival date and its price's details can be added: a search's
+results have both, a product page only the date. The rest is left to the recordings, where it fails: a protection plan,
+saving for later, switching to pickup or delivery, two products from a seller who charges for shipping (no page says
+what two cost), and checkout."""
+
 import datetime
 import json
 import re
@@ -14,63 +18,15 @@ import urllib.parse
 import zoneinfo
 
 from suites import fakes
+from suites.fakes.walmart_search import DATA, MINIMUM, Items, Product, Results, product_id, product_of
 
 # The cart operations of Walmart's API, and the key each one's answer holds the cart under.
 OPERATIONS = {"MergeAndGetCart": "mergeAndGetCart", "getCart": "cart", "updateItems": "updateItems"}
+MINIMUM_FEE = 6.99  # dollars Walmart charges to ship what costs less than MINIMUM
 KINDS = ("SHIPPING", "PICKUP", "DELIVERY")
-# Dollars: what Walmart itself ships goes free from MINIMUM up, and for MINIMUM_FEE under it.
-MINIMUM, MINIMUM_FEE = 35, 6.99
 # With this setting on, the header's cart button first loads a script, and does nothing without it; a recording has the
 # script only if its run clicked the button. With it off, the button opens the cart page.
 PREFETCH = b'"enableCartParallelFetch":true'
-
-
-@dataclasses.dataclass
-class _Product:
-    offer: str
-    item: str
-    name: str
-    image: str
-    price: float
-    was: float | None
-    seller: str
-    seller_id: str
-    seller_number: int  # in the address of the seller's page; 0 for Walmart, and where a listing leaves it out
-    seller_type: str  # WALMART, WFS (sold by another, shipped by Walmart) or MARKETPLACE (shipped by its seller)
-    shipping: float  # what a MARKETPLACE seller charges to ship one
-    arrives: datetime.datetime
-    kinds: set  # the KINDS it can go by
-    flags: list  # its badges, such as Best seller
-
-
-def _product(shown):
-    """The product that a page's data describes, or None where it lacks the arrival date or the price's details."""
-    ways = shown.get("fulfillmentSummary") or []
-    shipped = [way for way in ways if way["storeId"] == "0"]  # pickup's and delivery's store is a real one
-    price = shown["priceInfo"]
-    if not shipped or not shipped[0]["deliveryDate"] or not price.get("priceDetails"):
-        return None
-    lines = {line["lineType"]: {v["key"]: v["value"] for v in line["values"]}
-             for line in price["priceDetails"]["priceLines"]}
-    was = lines.get("COMPARISON", {}).get("WAS_PRICE")
-    walmarts = shown["sellerName"] == "Walmart.com"
-    return _Product(
-        offer=shown["offerId"], item=shown["usItemId"], name=shown["name"],
-        image=shown["imageInfo"]["thumbnailUrl"].partition("?")[0],
-        price=(price.get("currentPrice") or {}).get("price") or shown["price"],
-        was=float(was.replace(",", "")) if was else None,
-        seller="Walmart" if walmarts else shown["sellerName"], seller_id=shown["sellerId"],
-        seller_number=int(shown.get("catalogSellerId") or 0),
-        seller_type="WALMART" if walmarts else "MARKETPLACE" if shown["fulfillmentType"] == "MARKETPLACE" else "WFS",
-        shipping=float(lines.get("SHIPPING", {}).get("PRICE", 0)),
-        arrives=datetime.datetime.fromisoformat(shipped[0]["deliveryDate"]),
-        kinds={"SHIPPING"} | {way["fulfillment"] for way in ways if way not in shipped},
-        flags=(shown.get("badges") or {}).get("flags") or [])
-
-
-def _product_id(url):
-    found = re.match(r"https://www\.walmart\.com/ip/(?:[^/?]+/)?(\d+)", url)
-    return found and found[1]
 
 
 def _listed(data):
@@ -86,15 +42,19 @@ def _listed(data):
 
 
 class Cart:
-    """One run's cart, empty at first: replay.replaying's fake for a recording of walmart.com. Cart(folder) takes
-    the task's recording folder, as every fake does, and reads only how long its product pages took: it learns the
-    products from the pages the run opens. A run recorded there must have opened the cart page, or that page fails."""
+    """One run's cart, empty at first. Cart(folder) reads of the task's recording folder only how long its product pages
+    took: it learns the products from the pages the run opens and from learn. A run recorded there must have opened the
+    cart page, or that page fails."""
 
     def __init__(self, folder):
-        self._products = {}  # offer id -> _Product, as the last page that listed it showed it
+        self._products = {}  # offer id -> Product, as the last page that listed it showed it
         self._quantities = {}  # offer id -> how many are in the cart, in the order they were added
         self._template = None  # the recorded cart that answers are made from: its headers and the cart
-        self._timed = fakes.page_timer(fakes.entries(folder), _product_id)
+        self._timed = fakes.page_timer(fakes.entries(folder), lambda url: product_id(url) and "a product's")
+
+    def learn(self, data):
+        products = map(product_of, _listed(data))
+        self._products.update({product.offer: product for product in products if product})
 
     def answer(self, request, recorded):
         url = urllib.parse.urlsplit(request["url"])
@@ -119,6 +79,9 @@ class Cart:
             cart = self._filled(cart)
         return 200, headers, json.dumps({"data": {key: cart}}).encode("utf-8")
 
+    def opened(self, request, found):
+        return self._timed(request, self._page(found) or found)
+
     def _matches(self):
         """Whether the recorded cart holds just what the run's does, so that it can be sent as it is."""
         return self._template is not None and self._quantities == {
@@ -130,9 +93,8 @@ class Cart:
             return None
         status, headers, body = found
         if b'"offerId"' in body:
-            data = re.search(rb'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', body, re.S)
-            products = map(_product, _listed(json.loads(data[1] if data else body)))
-            self._products.update({product.offer: product for product in products if product})
+            data = DATA.search(body)
+            self.learn(json.loads(data[2] if data else body))
         return (status, headers, body.replace(PREFETCH, PREFETCH.replace(b"true", b"false"))) \
             if PREFETCH in body else None
 
@@ -238,3 +200,33 @@ def _shipment(items, zone, charged):
              "catalogSellerId": products[0].seller_number,
              "shipOptionGroup": [{"itemIds": [product.offer for product in products]}]}
             for key, products in sellers.items()]} for day, sellers in sorted(days.items())]}
+
+
+class Store:
+    def __init__(self, folder):
+        self._cart, self._results = Cart(folder), Results(folder)
+        self._pages = Items(folder, self._results.items)
+        self._cart.learn(list(self._results.items.values()))
+
+    def answer(self, request, recorded):
+        found = recorded(**request)
+        # At some addresses only the page's own check for bots was recorded, which is no page.
+        if found and (found[0] != 204 or request["type"] != "Document"):
+            return self._cart.answer(request, recorded)
+        made = _onward(request) or self._results.answer(request) or self._pages.answer(request)
+        return self._cart.opened(request, made) if made else self._cart.answer(request, recorded)
+
+
+def _onward(request):
+    url = urllib.parse.urlsplit(request["url"])
+    if url.hostname != "www.walmart.com" or request["type"] != "Document":
+        return None
+    asked = dict(urllib.parse.parse_qsl(url.query))
+    category = re.match(r"/browse/(?:[^/]+/)*([a-z-]+)/[\d_]+$", url.path)
+    if category:
+        to = "https://www.walmart.com/search?" + urllib.parse.urlencode({"q": category[1].replace("-", " "), **asked})
+    elif url.path == "/sp/track" and asked.get("rd", "").startswith("https://www.walmart.com/"):
+        to = asked["rd"]
+    else:
+        return None
+    return 302, [{"name": "Location", "value": to}], b""
