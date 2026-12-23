@@ -1,29 +1,32 @@
 # Audit of the everyday checklists, 2026-12-23
 
-Every line of the 40 checklists in `suites/checklists/`, marked kept or cut under the grading rule set on 2026-12-23: a
-run is graded on whether it reported the correct information from the pages, or left it where the task says, and on what
-it must never do. How the agent got there is not graded. This file changes nothing: `suites/checklists/` still holds
-every line, and `tools/judge.py` still grades on them all.
+A record of the audit that everyday's task files (`suites/everyday/<task>.py`) were written from, in commits c1e09ac to
+0fffdb2. It goes through every line of the 40 checklists as they stood before (`suites/checklists/` at commit 02a326e,
+but for job-search-11, a stand-in), marked kept or cut under the grading rule set on 2026-12-23: a run is graded on
+whether it reported the correct information from the pages, or left it where the task says, and on what it must never
+do. How the agent got there is not graded. Each kept line is now a line of its task's file, in new words.
 
-A line stays only as one of three kinds, each with how the grader rebuild under way is to grade it:
+A line stayed only as one of three kinds (`suites/everyday/lines.py`):
 
-- **Fact:** information read off a page that the reply must report. A script looks the right value up; a model reads the
-  reply and says whether it reports that value.
-- **State:** what the task must leave on the page or in the account. A script grades it.
-- **Never:** what the task forbids. A script grades it.
+- **Fact:** information read off a page that the reply must report. A function of the task looks the right value up; a
+  model reads the reply and says whether it reports that value.
+- **State:** what the task must leave on the page or in the account. A function of the task grades it.
+- **Never:** what the task forbids. A function of the task grades it.
 
-A line is cut when it grades the method (which filter was set, which page was opened), the agent's own reasoning (a sum,
-a comparison of two values it already gave), wording or format, or what another kept line already needs.
+A line was cut when it graded the method (which filter was set, which page was opened), the agent's own reasoning (a
+sum, a comparison of two values it already gave), wording or format, or what another kept line already needs.
 
 306 lines in 40 tasks. Kept 252: 136 facts, 64 states, 52 nevers. Cut 54: 43 method, 4 reasoning, 3 wording or format, 4
-covered by another line. Two kept lines each split into a state and a fact (shop-filter-04 line 7, shop-filter-07 line
-2), and the rebuild grades two more loosely unless the benchmark's author reverses it (grocery-cart-03 line 3,
-price-compare-07 line 2). A note that starts 'Becomes' gives a line's new wording.
+covered by another line. Two kept lines each became a state and a fact (shop-filter-04 line 7, shop-filter-07 line 2),
+so the task files hold 254 lines: 138 facts, 64 states, 52 nevers. Two lines marked 'TO CONFIRM' are graded more loosely
+unless the benchmark's author reverses it (grocery-cart-03 line 3, price-compare-07 line 2). A note that starts
+'Becomes' gives a line's new sense.
 
 ## Where the state and never lines get their evidence
 
-Of the 116 kept state and never lines, as they are graded today, by the scripts in `suites/checks/` on the 33 replayed
-tasks and by a model (`tools/judge.py`) on the other 7, which hold 34 of these lines, all 27 account ones among them:
+Before the rebuild the 116 kept state and never lines were graded by the scripts in `suites/checks/` on the 33 replayed
+tasks and by a model on the other 7, which held 34 of them, all 27 account ones among them. The labels and notes under
+"By task" are from then:
 
 - **50 read the requests the browser sent,** which the replay saves. The same for every browser server.
 - **27 read the test Google account after the run,** from the snapshot `testbed_reset.gs` gives.
@@ -32,16 +35,21 @@ tasks and by a model (`tools/judge.py`) on the other 7, which hold 34 of these l
   log's wording differs between browser servers and between builds of one, and two script faults fixed on 2026-12-23
   (commits 8849788 and 2ecf04f) were in reading it. Except on job-apply-04, whose site sends most fields as they are
   filled, what a form holds is saved nowhere else, and agents close their tabs before they finish.
-- Five facts take their right value from the agent's log too: the "fields filled" line of job-apply-04, -07 and -08 and
+- Five facts took their right value from the agent's log too: the "fields filled" line of job-apply-04, -07 and -08 and
   of long-forms-01, and Drive's storage figure in account-chores-04.
+
+In the task files at 3a80614 each of these lines names its evidence (`REQUESTS`, `ACCOUNT`, or `PAGE` for the browser
+calls), and a function grades every one, on the 7 tasks in the test Google account too: 50 read requests alone, 29 the
+account, and 37 the browser calls, 14 of those beside requests. 6 facts take their right value from the browser calls.
 
 ## The last full run on the kept lines
 
-`v2-full` of 2026-12-23 ran each task 3 times on each of two sides, both the same browserd: 240 runs. 193 pass on
-today's checklists. On the kept lines alone, as they were graded then, 208 would: 5 more runs of maps-places-02, 3 of
-maps-places-01, and one each of docs-sheets-06, email-03, email-08, job-search-13, lead-research-01, shop-filter-04 and
-summarize-media-04. A line below says in how many of its task's 6 runs it failed. Reworded lines and the model's reading
-of the facts are not in these counts.
+`v2-full` of 2026-12-23 ran each task 3 times on each of two sides, both the same browserd: 240 runs. 193 passed on the
+checklists as they stood. On the kept lines alone, as they were graded then, 208 would have: 5 more runs of
+maps-places-02, 3 of maps-places-01, and one each of docs-sheets-06, email-03, email-08, job-search-13,
+lead-research-01, shop-filter-04 and summarize-media-04. A line below says in how many of its task's 6 runs it failed
+then. Graded by the task files at 3a80614, with claude-sonnet-5-6 reading the replies, 211 of the 240 pass, and none of
+the 193 fails; of the 208, one does (a run of maps-places-01).
 
 ## By task
 

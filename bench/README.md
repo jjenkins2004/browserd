@@ -55,8 +55,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                       allows every permission prompt
       coverage.md     what a benchmark here must cover (kinds of task, of action and of page behaviour) and how it picks
                       its tasks, each line with its source
-      checklist-audit.md  every line of v2's checklists marked kept or cut under the grading rule of 2026-12-23,
-                      and where the evidence for each kept state or never line comes from today
+      checklist-audit.md  the audit of 2026-12-23 that everyday's task files were written from: every line of
+                      the checklists they replaced, marked kept or cut and why
       suites/
         everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py; task.py is what
                         a task is, Recorded or Live, and how it grades a run; lines.py the kinds of line a task
