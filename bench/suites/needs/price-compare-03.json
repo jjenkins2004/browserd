@@ -45,6 +45,20 @@
    ]
   },
   {
+   "why": "Best Buy's On Sale results as page loads, which clicks do not record: unsorted, by price, and by two sort names agents type.",
+   "open": [
+    "https://www.bestbuy.com/site/searchpage.jsp?id=pcat17071&qp=currentoffers_facet%3DCurrent+Deals%7EOn+Sale&st=27+inch+4k+monitor",
+    "https://www.bestbuy.com/site/searchpage.jsp?id=pcat17071&qp=currentoffers_facet%3DCurrent+Deals%7EOn+Sale&sp=Price-Low-To-High&st=27+inch+4k+monitor",
+    "https://www.bestbuy.com/site/searchpage.jsp?id=pcat17071&qp=currentoffers_facet%3DCurrent+Deals%7EOn+Sale&sp=%2Bcurrentprice+skuidsaas&st=27+inch+4k+monitor",
+    "https://www.bestbuy.com/site/searchpage.jsp?id=pcat17071&qp=currentoffers_facet%3DCurrent+Deals%7EOn+Sale&sp=%2Bcurrentprice+skuId&st=27+inch+4k+monitor"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('saved its store', () => document.cookie.includes('locStoreId=')); await until('rewrote its address', () => location.search.includes('id=pcat17071')); if (![...document.querySelectorAll('.store-pickup-label-link')].some(e => e.innerText.includes('nearby stores'))) location.reload(); }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('named its nearby stores', () => [...document.querySelectorAll('.store-pickup-label-link')].some(e => e.innerText.includes('nearby stores'))); }"},
+    {"tool": "evaluate_script", "function": "async () => { scrollTo(0, 0); for (let i = 0; i < 60 && scrollY + innerHeight < document.body.scrollHeight - 5; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } }"}
+   ]
+  },
+  {
    "why": "Newegg's results at the address the task gives.",
    "open": [
     "https://www.newegg.com/p/pl?d=27+inch+4k+monitor"
