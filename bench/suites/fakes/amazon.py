@@ -358,7 +358,7 @@ def opened(page):
         _find(r'/images/I/([^."/]+)\.[^"]*" id="landingImage"', page),
         _cents(_find(r'name="items\[0\.base\]\[customerVisiblePrice\]\[amount\]" value="([\d.]+)"', page)),
         _find(r'name="merchantID" value="(\w+)"', page),
-        _find(r'primary-availability-message">\s*([^<]*?)\s*<', page),
+        _find(r'primary-availability-message[^"]*">\s*([^<]*?)\s*<', page),
         tuple((label, value) for label, _, value in choices), *(rated.groups() if rated else ()))
 
 
