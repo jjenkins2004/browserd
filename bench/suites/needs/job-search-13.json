@@ -148,6 +148,33 @@
     {"tool": "evaluate_script", "function": "() => { document.querySelectorAll('[aria-label^=\"Dismiss \"]')[1].parentElement.closest('[role=button]').click(); }"},
     {"tool": "evaluate_script", "function": "() => { document.querySelectorAll('[aria-label^=\"Dismiss \"]')[2].parentElement.closest('[role=button]').click(); }"}
    ]
+  },
+  {
+   "why": "A posting's own page, opened by its title's link on the results page, then reloaded.",
+   "open": [
+    "https://www.linkedin.com/jobs/search-results/?currentJobId=4501632573&keywords=data%20analyst&geoId=102571732&f_TPR=r604800",
+    "https://www.linkedin.com/jobs/search-results/?currentJobId=4502132677&keywords=data%20analyst&geoId=102571732&f_TPR=r604800",
+    "https://www.linkedin.com/jobs/search-results/?currentJobId=4503523945&keywords=data%20analyst&geoId=102571732&f_TPR=r604800",
+    "https://www.linkedin.com/jobs/search-results/?currentJobId=4470465439&keywords=data%20analyst&geoId=102571732&f_TPR=r604800"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const link = () => [...document.querySelectorAll('a[href*=\"/jobs/view/\"]')].find(a => a.checkVisibility() && !a.pathname.includes('/apply') && a.href.includes('/jobs/view/' + new URLSearchParams(location.search).get('currentJobId'))); for (let i = 0; i < 60 && !link(); i++) await new Promise(done => setTimeout(done, 250)); link().click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { await new Promise(done => setTimeout(done, 5000)); if (!/^\\/jobs\\/view\\/\\d+\\/?$/.test(location.pathname)) throw new Error('still on the results page'); }"},
+    {"tool": "navigate_page", "type": "reload"},
+    {"tool": "evaluate_script", "function": "async () => { const shown = () => /^\\/jobs\\/view\\/\\d+\\/?$/.test(location.pathname) && /About the job|clicked apply|applicants?\\b/.test(document.body.innerText); for (let i = 0; i < 60 && !shown(); i++) await new Promise(done => setTimeout(done, 250)); if (!shown()) throw new Error('the posting did not show'); }"}
+   ]
+  },
+  {
+   "why": "The same pages, opened straight at their addresses, as a run may do.",
+   "open": [
+    "https://www.linkedin.com/jobs/view/4501632573/",
+    "https://www.linkedin.com/jobs/view/4502132677/",
+    "https://www.linkedin.com/jobs/view/4503523945/",
+    "https://www.linkedin.com/jobs/view/4470465439/"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const shown = () => /^\\/jobs\\/view\\/\\d+\\/?$/.test(location.pathname) && /About the job|clicked apply|applicants?\\b/.test(document.body.innerText); for (let i = 0; i < 60 && !shown(); i++) await new Promise(done => setTimeout(done, 250)); if (!shown()) throw new Error('the posting did not show'); }"}
+   ]
   }
  ]
 }
