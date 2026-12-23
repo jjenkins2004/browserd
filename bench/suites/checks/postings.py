@@ -19,14 +19,14 @@ def mentions(reply: str, titles: list[str]) -> list[tuple[set[str], str]]:
     """(the titles it may stand for, what the plain reply says there) for each time it names a posting with one of these
     titles, in order: from where _start puts it, so that a company given before the title counts, up to the line of the
     next posting's name. Two names in one line both get what stands between them. A shorter name of three words or more
-    counts too: the title without its brackets, or its first or last part, such as "Senior Data Analyst" of "Contract:
-    Senior Data Analyst"."""
+    counts too: the title without its brackets, what stands before its first comma, or its first or last part, such as
+    "Senior Data Analyst" of "Contract: Senior Data Analyst"."""
     text = plain(reply)
     named = collections.defaultdict(set)  # the words of a name -> the titles it may stand for
     for title in titles:
         parts = re.split(r"\s[|–-]+\s|: |\s?\(", plain(title))
         bare = re.sub(r"\s?\([^)]*\)", "", plain(title))
-        for name in (parts[0], parts[-1], bare, plain(title)):
+        for name in (parts[0], parts[-1], bare, plain(title).partition(",")[0], plain(title)):
             words = re.findall(r"[^\W_]+", name)
             if len(words) > 2 or name == plain(title):
                 named[" ".join(words)].add(title)

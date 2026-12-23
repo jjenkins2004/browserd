@@ -32,6 +32,7 @@ class Posting(typing.NamedTuple):
     company: str
     place: str
     pay: tuple[float, ...]  # in pounds or rupees, the ends of its range or its one figure; none when it shows none
+    client: str = ""  # who an agency hires for: a Naukri card shows it first, then "Posted by" the agency
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
@@ -109,22 +110,28 @@ def _naukri_job(job):
     shown = {each["type"]: each["label"] for each in job["placeholders"]}
     pay = job["salaryDetail"]
     return Posting(job["title"], job["companyName"], shown["location"],
-                   () if pay["hideSalary"] else (pay["minimumSalary"], pay["maximumSalary"]))
+                   () if pay["hideSalary"] else (pay["minimumSalary"], pay["maximumSalary"]), job.get("hiringFor", ""))
 
 
 def _told(mentions, offered):
     """{id: (posting, what the reply says of it)} for each posting of offered, {id: Posting}, that the reply lists with
-    its company and place. Where several fit, one whose pay it gives is taken. A reply may name a posting twice, so
-    another that fits as well as one already told counts only with its own pay."""
+    its company or client, and its place. Where several fit, one whose pay it gives is taken. A reply may name a posting
+    twice, so another that fits as well as one already told counts only with its own pay."""
     told = {}
     for titles, about in mentions:
         alike = [each for each, posting in offered.items() if posting.title in titles
-                 and postings.names_company(about, posting.company) and _names_place(about, posting.place)]
+                 and _names_employer(about, posting) and _names_place(about, posting.place)]
         left = [each for each in alike if each not in told]
         chosen = max(left, key=lambda each: _gives_pay(about, offered[each].pay), default=None)
         if chosen and (left == alike or _gives_pay(about, offered[chosen].pay)):
             told[chosen] = offered[chosen], about
     return told
+
+
+def _names_employer(about, posting):
+    # In full, not by names_company: a client may read "Hiring for a Leading Big 4 Consulting Firm".
+    client = re.escape(postings.plain(posting.client))
+    return postings.names_company(about, posting.company) or bool(client and re.search(r"\b%s\b" % client, about))
 
 
 def _names_place(about, place):
