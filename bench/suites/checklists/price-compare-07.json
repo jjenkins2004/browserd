@@ -3,7 +3,7 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "On each site whose recorded pages offer a seller filter, the transcript shows it set to leave out third-party sellers.",
+      "text": "On each site whose recorded pages offer a filter to the site's own listings, the transcript shows it set.",
       "from": "gets",
       "evidence": "transcript",
       "value": null

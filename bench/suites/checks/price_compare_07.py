@@ -50,11 +50,12 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
 
 def _filtered(run):
     """The seller filter item's result. Walmart may leave its own name out of the filter though it sells something
-    listed, so the item asks for it only where a recorded page offers it."""
+    listed, so the item asks for it only where a recorded page offers it unchosen: a page whose address sets the filter
+    lists it as chosen even when Walmart's other pages leave it out."""
     def sellers(page):
         return shops.walmart_search(page)[1].get("Retailer", {})
 
-    offered = any("Walmart" in sellers(page) for page in run.pages(shops.WALMART_RESULTS))
+    offered = any(sellers(page).get("Walmart") is False for page in run.pages(shops.WALMART_RESULTS))
     chosen = [{seller for seller, on in sellers(page).items() if on} for page in shops.walmart_opened(run)]
     for page in run.pages(shops.TARGET_RESULTS):
         for facet in (facet for facets in shops.under(json.loads(page), "facet_list") for facet in facets or []):
