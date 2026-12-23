@@ -23,6 +23,7 @@ SITE = "www.amazon.com"
 DATA_SITE = "data.amazon.com"
 CART_PAGE = r"/(?:gp/cart/view\.html|cart)(?:/ref=[^/]*)?/?"
 PICTURE = r"^https://m\.media-amazon\.com/images/\S*?\bI/([^./]+)\."
+LIST_PICKER = r'<span id="wishListDropDown".*?id="wishListDropDown-announce"[^>]*>\s*(?:</span>){3}'
 TRACKING = {"_encoding", "crid", "dc", "ds", "qid", "ref", "ref_", "rnid", "sprefix", "xpid"}
 FREE_DELIVERY = 3500
 NOT_SHOWN = 404, [], b""  # None would leave the request to the recorded page, which holds the recorded run's product
@@ -124,7 +125,11 @@ class Cart:
         found = recorded(**{**request, "url": self.pages.get(page_key(request["url"]), request["url"])})
         if found is None or found[0] != 200:
             return found
-        return found[0], found[1], self._counted(found[2].decode("utf-8")).encode()
+        # On a page recorded after the account had a list, Add to List adds to that list without asking for a new name.
+        page = re.sub(LIST_PICKER, "", found[2].decode("utf-8"), flags=re.S)
+        page = page.replace('"isFirstCreate":false', '"isFirstCreate":true')
+        page = page.replace('"showWishListDropDown":true', '"showWishListDropDown":false')
+        return found[0], found[1], self._counted(page).encode()
 
     def _learn(self, page):
         pictures = dict(re.findall(
