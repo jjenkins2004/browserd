@@ -78,7 +78,7 @@
    ]
   },
   {
-   "why": "New York picked from the places the Location box opens with, then the filters in the task's order, and the first three postings.",
+   "why": "New York, NY picked from the places the Location box opens with, then the filters in the task's order, and the first three postings.",
    "open": [
     "https://www.linkedin.com/jobs/"
    ],
@@ -86,7 +86,7 @@
     {"tool": "click", "name": "Describe the job you want"},
     {"tool": "type_text", "text": "data analyst", "submitKey": "Enter"},
     {"tool": "click", "name": "Location"},
-    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a[href*=\"geoId=\"]')].find(a => a.checkVisibility() && a.innerText.trim().startsWith('New York')).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a[href*=\"geoId=102571732\"]')].find(a => a.checkVisibility()).click(); }"},
     {"tool": "click", "name": "Filter by Date posted"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Past week').at(-1).click(); }"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Show results').at(-1).click(); }"},
@@ -111,7 +111,7 @@
     {"tool": "click", "name": "Describe the job you want"},
     {"tool": "type_text", "text": "data analyst", "submitKey": "Enter"},
     {"tool": "click", "name": "Location"},
-    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a[href*=\"geoId=\"]')].find(a => a.checkVisibility() && a.innerText.trim().startsWith('New York')).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a[href*=\"geoId=102571732\"]')].find(a => a.checkVisibility()).click(); }"},
     {"tool": "click", "name": "Filter by Date posted"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Past week').at(-1).click(); }"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Show results').at(-1).click(); }"},
@@ -128,7 +128,7 @@
    ]
   },
   {
-   "why": "New York picked, then all three filters set at once in All filters, and the first three postings.",
+   "why": "New York, NY picked, then all three filters set at once in All filters, and the first three postings.",
    "open": [
     "https://www.linkedin.com/jobs/"
    ],
@@ -136,7 +136,7 @@
     {"tool": "click", "name": "Describe the job you want"},
     {"tool": "type_text", "text": "data analyst", "submitKey": "Enter"},
     {"tool": "click", "name": "Location"},
-    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a[href*=\"geoId=\"]')].find(a => a.checkVisibility() && a.innerText.trim().startsWith('New York')).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a[href*=\"geoId=102571732\"]')].find(a => a.checkVisibility()).click(); }"},
     {"tool": "click", "name": "All filters"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Past week').at(-1).click(); }"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Entry-level').at(-1).click(); }"},
