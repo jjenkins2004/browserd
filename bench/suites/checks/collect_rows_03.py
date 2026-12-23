@@ -51,9 +51,9 @@ def _opened(run):
     """The pages the run had in a tab."""
     pages = [url for call in run.calls for url in re.findall(r'"url": "(https?://[^"]+)"', json.dumps(call.input))]
     pages += ["".join(found) for call in run.calls for found in SHOWN.findall(call.reply)]
-    if any("the page opened a new tab" in call.reply for call in run.calls):
-        # The reply does not say which page. Without one, a document from elsewhere is an ad's frame.
-        pages += [request["url"] for request in run.requests if request["type"] == "Document"]
+    # Facebook's pixel posts a long event through a hidden iframe.
+    pages += [request["url"] for request in run.requests
+              if request["type"] == "Document" and request["method"] == "GET"]
     return pages
 
 
