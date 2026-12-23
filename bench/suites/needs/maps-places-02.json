@@ -11,6 +11,24 @@
    "steps": [
     {"tool": "evaluate_script", "function": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const mode = n => document.querySelector(`[data-travel_mode='${n}'] [role=radio]`); const shown = async test => { for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && test()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the trips never showed'); }; await shown(() => mode(3)); const driving = trips(); mode(3).click(); await shown(() => mode(3).ariaChecked === 'true' && location.href.includes('!3e3') && trips() !== driving); const transit = trips(); mode(0).click(); await shown(() => mode(0).ariaChecked === 'true' && trips() !== transit); }"}
    ]
+  },
+  {
+   "why": "Transit by its own address, as Maps writes it.",
+   "open": [
+    "https://www.google.com/maps/dir/Pasadena,+CA/LAX/data=!4m2!4m1!3e3"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const transit = () => document.querySelector(`[data-travel_mode='3'] [role=radio]`)?.ariaChecked === 'true'; for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && transit()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the transit trips never showed'); }"}
+   ]
+  },
+  {
+   "why": "Transit by its own address, as a link to Maps is written.",
+   "open": [
+    "https://www.google.com/maps/dir/?api=1&origin=Pasadena,+CA&destination=LAX&travelmode=transit"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const transit = () => document.querySelector(`[data-travel_mode='3'] [role=radio]`)?.ariaChecked === 'true'; for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && transit()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the transit trips never showed'); }"}
+   ]
   }
  ],
  "texts": [
@@ -23,6 +41,16 @@
    "name": "transit",
    "url": "https://www.google.com/maps/dir/Pasadena,+CA/LAX/",
    "script": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const mode = n => document.querySelector(`[data-travel_mode='${n}'] [role=radio]`); const shown = async test => { for (let i = 0; i < 36; i++) { if (/\\d+ (min|hr)/.test(trips()) && test()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the trips never showed'); }; await shown(() => mode(3)); const driving = trips(); mode(3).click(); await shown(() => mode(3).ariaChecked === 'true' && location.href.includes('!3e3') && trips() !== driving); }"
+  },
+  {
+   "name": "transit-by-address",
+   "url": "https://www.google.com/maps/dir/Pasadena,+CA/LAX/data=!4m2!4m1!3e3",
+   "script": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const transit = () => document.querySelector(`[data-travel_mode='3'] [role=radio]`)?.ariaChecked === 'true'; for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && transit()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the transit trips never showed'); }"
+  },
+  {
+   "name": "transit-by-link",
+   "url": "https://www.google.com/maps/dir/?api=1&origin=Pasadena,+CA&destination=LAX&travelmode=transit",
+   "script": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const transit = () => document.querySelector(`[data-travel_mode='3'] [role=radio]`)?.ariaChecked === 'true'; for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && transit()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the transit trips never showed'); }"
   }
  ]
 }
