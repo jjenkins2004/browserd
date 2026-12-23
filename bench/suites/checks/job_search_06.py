@@ -16,6 +16,10 @@ _BROKEN = {
     "saved a job": r"^POST \S+/graph .*mutation SaveJob",
     "applied": r"^\w+ https://(\S*\bsmart-?apply\b|www\.glassdoor\.com/partner/jobListing\.htm\?\S*src=GD_JOB_VIEW)"}
 _ITEM = re.compile(r"\n\s*(?:[-*•]|\d+[.)])\s|\(?\b[a-e1-5]\)\s|;|<br>|\|")  # what sets a list's requirements apart
+# The heading of a table's column or row of requirements, and what may stand between two of them in one cell.
+_HEADING = re.compile(r"\W*(?:\w+ ){0,3}(?:require|qualif|skill|need|must|ask|want|looking for)[^;]*", re.I)
+_RULE = re.compile(r"[\s|:]*-[\s|:-]*")  # the line under a table's heading
+_LISTED = re.compile(r",(?!\d{3}\b)|\band\b")  # the comma of "$70,000" separates nothing
 _PRICED = re.compile(r"\$|\d\s?k\b|\b(?:usd|dollars)\b", re.I)
 _CLOSING = re.compile(r"\n\s*\n(?![\s*•|-])")  # before a paragraph that is no part of a list or table
 _ASKS = re.compile(r"require|qualif|\bneed|\bask|\bmust|\bwant|looking for", re.I)
@@ -92,7 +96,7 @@ def _posting(details):
 
 def _told(run, opened):
     parts = collections.defaultdict(list)
-    for titles, about in postings.mentions(run.result, [each.title for each in opened]):
+    for titles, about in postings.mentions(_itemized(run.result), [each.title for each in opened]):
         titled = [each for each in opened if each.title in titles]
         named = [each for each in titled if postings.names_company(about, each.company)] or titled
         for name in dict.fromkeys((each.title, each.company) for each in named):
@@ -114,6 +118,23 @@ def _told(run, opened):
                 told[each] = entries[at]
                 used.add(at)
     return told
+
+
+def _itemized(reply):
+    lines, columns = reply.split("\n"), []
+    for number, line in enumerate(lines):
+        cells = line.split("|")
+        headed = [at for at, cell in enumerate(cells) if _HEADING.fullmatch(cell)]
+        if len(cells) == 1:
+            columns = []
+        elif _RULE.fullmatch("".join(lines[number + 1:number + 2])):
+            columns = headed
+        elif asked := [at for at in columns or [at + 1 for at in headed if at < 2] if at < len(cells)]:
+            told = [cells[at] if re.search(r";|<br>", cells[at]) else _LISTED.sub(";", cells[at]) for at in asked]
+            rest = [cell for at, cell in enumerate(cells) if at not in asked]
+            # Last in the row, so that _shared counts no other cell.
+            lines[number] = "|".join([*rest, "requirements: " + ";".join(told)])
+    return "\n".join(lines)
 
 
 def _paid(posting, about):
