@@ -153,6 +153,9 @@ LAST = [
     (r"www\.google\.com/(s|search)\?(.*&)?tbm=map", {"gs_l"},
      r"(?<=%211s)[\w-]{22,23}(?=%21)|(?<=%2117s)[\w-]{22,23}(?=%21|&|$)"
      r"|(?<=%2Cp%3A)[\w-]{22,23}|(?<=%219s)2ahUKE[\w-]+"),
+    # The version of Poshmark's scripts, and the end of max_id, an id new on each load of a search. max_id is base64:
+    # the 84 characters kept after ENC_ say where the next batch of listings starts and which batch it is.
+    (r"poshmark\.com/vm-rest/", {"pm_version"}, r"(?<=ENC_[\w-]{84})[\w-]+"),
     # The id of the list a job search was filtered from, and the tracking ids that a posting selected in a list adds to
     # the address. The posting's own id (currentJobId) stays.
     (r"www\.linkedin\.com/(flagship-web/)?jobs/search-results/", set(),
