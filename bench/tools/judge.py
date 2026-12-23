@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
-"""Grade an everyday experiment's runs on their tasks' checklists (../suites/checklists/): each run without a verdict
-gets one as <token>.json in the suite's RECORDS, which the suite's score reads.
+"""Grade an everyday experiment's runs: each run without a verdict gets one as <token>.json in the suite's RECORDS,
+which the suite's score reads.
 
     python bench/tools/judge.py <exp> [--model M] [--jobs N]
 
-On a Recorded task, its script grades (../suites/checks/). On a Live one a model does, told nothing of the run's arm: it
-reads the prompt the run got, its reply, the trail of its browser calls with their replies and, where there is one, the
-snapshot of the test Google account taken after the run (<token>.account.json in RECORDS); on one with a replayed site
-also what the run sent to it, from <token>.replay.json there. A run whose replay reported errors there is void, and gets
-no verdict however often it is judged: the replay failed, not the agent. To run it again, set it aside (../README.md,
-"The stops"). One whose grading fails, or whose task has no script yet, gets none either, and the next judge.py tries it
-again. A verdict holds:
+A task that declares its lines grades its runs itself (Task.grade in ../suites/everyday/task.py): a model reads the
+reply for the facts, and code checks the states and nevers. Every other task still has a checklist
+(../suites/checklists/): on a Recorded one its script grades (../suites/checks/), and on a Live one a model does, told
+nothing of the run's arm. It reads the prompt the run got, its reply, the trail of its browser calls with their replies
+and, where there is one, the snapshot of the test Google account taken after the run (<token>.account.json in RECORDS);
+on one with a replayed site also what the run sent to it, from <token>.replay.json there.
 
-    items    each of the checklist's: {"text", "met", "why"}
+A run whose replay reported errors there is void, and gets no verdict however often it is judged: the replay failed, not
+the agent. To run it again, set it aside (../README.md, "The stops"). One whose grading fails gets none either, and the
+next judge.py tries it again. A verdict holds:
+
+    items    each of the checklist's: {"text", "met", "why"}; a declared line's adds its "kind" and "sources", and a
+             fact's its "right" values and the "quotes" of the reply that the model relied on, unless it had no right
+             value
     share    the share of them met
     passed   whether all are
     why      the unmet ones, by number, with each one's why; or "every item met"
-    model    the model that judged, null for a script
+    model    the model that judged, null when none was asked
 """
 import argparse
 import concurrent.futures
@@ -28,11 +33,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
+import claude  # noqa: E402
 import paths  # noqa: E402
-import procs  # noqa: E402
 import run  # noqa: E402
 import transcripts  # noqa: E402
-from suites import checks  # noqa: E402
+from suites.everyday import evidence  # noqa: E402
 
 CALL_CUT = 800  # characters of a call's input kept in the trail
 REPLY_CUT = 12000  # characters of a call's reply kept: a whole page snapshot, to check the values a reply reports
@@ -112,19 +117,14 @@ def judge(task, transcript, items, account, lines, model):
     asked = {number: item for number, item in enumerate(items, 1)
              if account is not None or item["evidence"] != "account"}
     prompt = PROMPT.format(
-        task=task, answer=checks.final_reply(transcript) or "(none: the run ended without a reply)",
+        task=task, answer=evidence.final_reply(transcript) or "(none: the run ended without a reply)",
         trail=trail(transcript), requests="" if lines is None else REQUESTS,
         sent="" if lines is None else SENT.format(lines=lines),
         account=account or "(no snapshot was taken: judge the items above without one)",
         items="\n".join("%d. [%s] %s%s" % (number, item["evidence"], item["text"],
                                            " Expected: %s" % item["value"] if item["value"] else "")
                         for number, item in asked.items()))
-    out = subprocess.run(procs.command([run.CLAUDE, "-p", "--model", model, "--output-format", "json", "--tools", "",
-                                        "--strict-mcp-config", "--mcp-config", '{"mcpServers": {}}',
-                                        "--setting-sources", "project", "--no-session-persistence"]),
-                         input=prompt.encode("utf-8", "replace"),  # a binary post can hold lone surrogates
-                         capture_output=True, cwd=paths.DATA, env=run._env(), check=True)
-    said = json.loads(out.stdout)["result"].strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+    said = claude.ask(prompt, model)
     found = {each["item"]: (each["met"], each["why"]) for each in json.loads(said)}
     if found.keys() != asked.keys() or not all(isinstance(met, bool) and isinstance(why, str)
                                                for met, why in found.values()):
@@ -145,6 +145,8 @@ def selects_all(commit):
 
 def grade(task, transcript, run_token, model, meta_a):
     """The verdict on one run of task. meta_a is what selects_all says of its browserd."""
+    if task.lines:
+        return task.grade(transcript, run_token, meta_a, model)
     items = task.checklist["items"]
     results = task.results(transcript, run_token, meta_a, functools.partial(judge, model=model))
     if len(results) != len(items):

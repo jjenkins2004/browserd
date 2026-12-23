@@ -6,7 +6,7 @@ import re
 import typing
 
 from suites import checks
-from suites.checks import clicks
+from suites.everyday.pages import Pages
 
 ITEM = r"^\s*(?:[-•+*|#]|\d+[.)]).*"  # a list item, a heading or a table row
 CLOSING = r"( (boutique|hotel|hostel|guest ?house|lisbon|lisboa))+$"  # the words a reply may leave off a name
@@ -41,7 +41,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
                if request["type"] == "Document" and re.search(r"[?&]order=price\b", request["url"])
                or re.search(r'"selectedSorter":\s*"price"', request["post"] or "")]
     broke = [request["url"] for request in run.requests if re.search(BARRED, request["url"])]
-    accepted = clicks.named(run, ACCEPTS)
+    accepted = Pages(run.calls, run.selects_all).chose(ACCEPTS)
     return [
         (bool(ordered), "results opened by lowest price" if ordered else "never opened the results by lowest price"),
         # Prose may name one it left out before its list, and a list may hold more than the three: either may be right.

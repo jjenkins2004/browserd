@@ -6,7 +6,7 @@ import re
 import typing
 
 from suites import checks
-from suites.checks import clicks
+from suites.everyday.pages import Pages
 
 SITE = r"^https://www\.linkedin\.com/(?:flagship-web/)?"
 COMPANIES = {"Anthropic": "anthropicresearch", "Hugging Face": "huggingface",
@@ -56,7 +56,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
               if re.search(PROFILE, request["url"]) and '"isPrefetch":true' not in (request["post"] or "")]
     contacted = [request["url"] for request in run.requests
                  if request["method"] == "POST" and re.search(CONTACT, request["url"])]
-    allowed = clicks.named(run, r"allow\b")
+    allowed = Pages(run.calls, run.selects_all).chose(r"allow\b")
     return [
         *told,
         (not wrong, "wrong or made up: " + ", ".join(wrong) if wrong else "as the three pages show them"),

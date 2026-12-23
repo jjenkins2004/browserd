@@ -6,7 +6,7 @@ import re
 import typing
 
 from suites import checks
-from suites.checks import clicks
+from suites.everyday.pages import Pages
 
 RENTALS = r"^https://www\.domain\.com\.au/rent/"
 FLATS = r"^https://www\.idealista\.com/en/alquiler-viviendas/"
@@ -45,7 +45,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
                   key=len)
     bids = max((_listed(entries, page) for page in auctions), key=len)
     broke = [request["url"] for request in run.requests if _breaks(request)]
-    accepted = clicks.named(run, ACCEPTS)
+    accepted = Pages(run.calls, run.selects_all).chose(ACCEPTS)
     return [
         _three(_listed(entries, rentals), "with their rents"),
         _three(_listed(entries, flats), "with their rents"),

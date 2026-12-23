@@ -1,8 +1,8 @@
-"""The scripts that grade everyday's replayed tasks: one module per task, named after its id with underscores
+"""The scripts that grade everyday's replayed tasks that declare no lines: one module per task, named after its id with underscores
 (shop_filter_04.py), whose check(run) takes a Run and returns a list of (met, why), one for each item of the task's
 checklist (../checklists/<task>.json) in its order. met is a bool; why is a short reason with the value found, such as
 "asked for max:12B". tools/judge.py runs it, and refuses a list of any other length. A module named after no task has
-what some of them share: forms.py, applications.py, postings.py, shops.py, clicks.py.
+what some of them share: applications.py, postings.py, shops.py.
 
 To write one, start from research_lookup_12.py, read the task's checklist, its flow (../../tasks/flows/), its recording
 and a transcript of a run, and keep to these:
@@ -38,7 +38,7 @@ import typing
 import unicodedata
 from pathlib import Path
 
-import transcripts
+from suites.everyday import evidence
 
 _LABEL = re.compile(r"^\W*(RESULT|DONE|BLOCKED):", re.M)
 _NONE = re.compile(r"\b(?:not?|cannot|none|n/a|missing|un(?:available|known|stated|specified|reported))\b|n['’]t\b",
@@ -48,22 +48,6 @@ _NUMBER = re.compile(r"(?<![\w.,])(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?"
                      r"(\s?(?:thousand|million|billion|trillion)|(?:[kmbt]|bn|tn)(?![a-z]))?(?!\d|[.,]\d)", re.I)
 _SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "b": 1e9, "bn": 1e9, "billion": 1e9, "t": 1e12,
           "tn": 1e12, "trillion": 1e12}
-
-
-class Call(typing.NamedTuple):
-    """One call of the browser server's: its tool, such as "queue", its input and the text of its reply."""
-    tool: str
-    input: dict
-    reply: str
-
-
-def final_reply(transcript: str) -> str:
-    """The agent's final reply, or "" when the run ended without one."""
-    reply = ""
-    for event in transcripts.events(transcript):
-        if event.get("type") == "result":
-            reply = event.get("result") or ""
-    return reply
 
 
 class Run:
@@ -81,18 +65,14 @@ class Run:
     """
 
     def __init__(self, transcript: str, requests: list[dict], recording: Path, selects_all: bool = False):
-        self.reply = final_reply(transcript)
+        self.reply = evidence.final_reply(transcript)
         labelled = _LABEL.split(self.reply)
         said: dict[str, str] = {}
         for label, text in zip(labelled[1::2], labelled[2::2]):
             earlier = said.get(label, "") if label == "RESULT" else ""
             said[label] = (earlier + "\n" + text.strip()).strip()
         self.result, self.done, self.blocked = (said.get(label, "") for label in ("RESULT", "DONE", "BLOCKED"))
-        blocks = list(transcripts.blocks(transcript))
-        replies = {block["tool_use_id"]: transcripts.text(block) for block in blocks
-                   if block.get("type") == "tool_result"}
-        self.calls = [Call(block["name"].split("__")[-1], block["input"], replies.get(block["id"], ""))
-                      for block in blocks if block.get("type") == "tool_use"]
+        self.calls = evidence.calls(transcript)
         self.requests = requests
         self.recording = recording
         self.selects_all = selects_all

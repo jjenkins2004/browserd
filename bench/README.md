@@ -47,6 +47,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       record.py       records everyday's sites from start to end: agent passes, routes, checks, manifest.py's list
       landing.py      where a run's recording is kept until record.py has checked it: added to the task's, or set aside
       pagetexts.py    saves the visible text of a recording's pages, for the checks no stored answer serves
+      claude.py       which Claude Code the bench calls, and the environment it gets
       procs.py        a process tree started and stopped the same way on every OS; Windows' .cmd shims
       browserd_call.py  browserd tool calls from the bench's own code: a suite's prepare and collect
       transcripts.py  what a run did, read off its transcript: its events and content blocks, and what its presses did
@@ -58,18 +59,19 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                       and where the evidence for each kept state or never line comes from today
       suites/
         everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py; task.py is what
-                        a task is, Recorded or Live
+                        a task is, Recorded or Live, and how it grades a run; lines.py the kinds of line a task
+                        declares; evidence.py and pages.py what a line is checked against; reading.py the model that
+                        reads a reply
         testbed.py      a profile's Chrome over DevTools, for everyday's prepare and during: clears sites and resets
                         the test accounts, Google through testbed_reset.gs, which also gives the snapshot of what a
                         run left there, and Outlook through testbed_outlook.js
         recordings.json  the recordings v2 is made of, each with its checksum, entry count and dates (manifest.py)
-        checklists/     <task>.json, what each v2 task's runs are graded on (a checklist, below)
+        checklists/     <task>.json, what the runs of a task that declares no lines are graded on (a checklist, below)
         checks/         the scripts that grade replayed tasks' runs on their checklists, one per task
                         (research_lookup_12.py); __init__.py has what they all share and says how to write one. A
-                        module named after no task has what some of them share: forms.py what a run left in a form,
-                        applications.py whether a reply tells of it, postings.py what a reply says of a job posting,
-                        shops.py how to read a shop's pages and what a reply says of its listings, clicks.py what a run
-                        clicked
+                        module named after no task has what some of them share: applications.py whether a reply tells of
+                        what a form holds, postings.py what a reply says of a job posting, shops.py how to read a shop's
+                        pages and what a reply says of its listings
         needs/          <task>.json, what recording a task takes besides its runs: cookies kept, routes, what a person
                         undoes by hand; __init__.py says what each key is
         fakes/          one module per faked site (a store's search has a second, as target_search.py), for the part
@@ -125,16 +127,25 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   own. `token` (`run.token`) names one run, so a suite whose scoring reads what the run did on a page (the retired
   formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that run's own record. `run.SUITES` lists them.
 - **An `everyday` task** is a `Recorded` (every site replayed) or a `Live` (in a test account's live apps; it may have a
-  replayed site too). It names its fake, if it has one, and holds its flow, needs and checklist. The parent, `Task`, has what both do, the replay included; each kind
-  has its own profile, what it clears before a run, how one is graded and its `domains`, by which `schedule.py` tells
-  which runs may go side by side. `Live` adds the test account's reset and snapshot.
+  replayed site too). It names its fake, if it has one, and holds its flow, its needs and its lines, or a
+  checklist where it declares none. The parent, `Task`, has what both do, the replay and the grading by lines included;
+  each kind has its own way to grade by checklist (`results`), its own profile, what it clears before a run and its
+  `domains`, by which `schedule.py` tells which runs may go side by side. `Live` adds the test account's reset and
+  snapshot.
+- **A line** (`suites/everyday/lines.py`) is one thing a run is graded on: a `fact` the reply must report, a `state` the
+  run must leave behind or a `never`. It declares its sources (`REQUESTS`, `ACCOUNT`, `PAGE`), and its check gets the
+  recording and those alone; `Task._evidence` is the one place that says where each source comes from. A fact's check
+  returns its right values as text, any one of which the reply may report (a page may be recorded in several versions,
+  and a pick may be any of several, each a row with its values), or an empty list when the run did nothing it could
+  report, which leaves the line unmet; a model only reads whether the reply reports one, in one call per run for all its
+  facts. A state's or a never's returns `(met, why)`. A check that raises leaves the run ungraded.
 - **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites` (every site its
   tabs open: the scheduler goes by them), `goal`, `gets`, `done_when`, `never`, `account` (the test account it works in:
   google, microsoft, github, slack, notion, reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of
   `../experiments/wait/cases.ts`'s cases, so a case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`:
   what it was modelled on). `suites/everyday/task.py` turns one into a run's prompt.
-- **A checklist** (`suites/checklists/<task>.json`) is what `tools/judge.py` grades a v2 task's runs on; its docstring
-  says how. It holds `task` and `items`, each with `text`, `from` (the flow field it comes from: `gets`,
+- **A checklist** (`suites/checklists/<task>.json`) is what `tools/judge.py` grades the runs of a task without lines on;
+  its docstring says how. It holds `task` and `items`, each with `text`, `from` (the flow field it comes from: `gets`,
   `done_when` or `never`), `evidence` (what it is checked against: `reply`, `transcript`, `requests` or `account`) and
   `value` (the string it expects, or `null` when `text` alone says what must match).
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) its MCP

@@ -1,5 +1,5 @@
-"""What a run left in the forms it filled, for the scripts of tasks that stop before submitting one: what is typed
-into a field reaches no site, so only the run's browserd calls show it."""
+"""What a run did on its pages and left there, such as in a form it stopped before submitting: what is typed into a
+field reaches no site, so only the run's browser calls show it."""
 import dataclasses
 import json
 import re
@@ -7,7 +7,7 @@ import typing
 from pathlib import PureWindowsPath
 
 import transcripts
-from suites import checks
+from suites.everyday import evidence
 
 # The line a queue's report gives each step, before what the step said: "--- 2 fill ok 0.3s".
 _STEP = re.compile(r"^--- (\d+) \w+ (ok|FAILED|stopped by queue_cancel) .*\n?", re.M)
@@ -49,7 +49,7 @@ class Pages:
     uploaded: the names of the files it uploaded, in order.
     """
 
-    def __init__(self, run: checks.Run):
+    def __init__(self, calls: list[evidence.Call], selects_all: bool):
         self.clicked: list[Element] = []
         self.picked: list[str] = []
         self.uploaded: list[str] = []
@@ -57,8 +57,9 @@ class Pages:
         self._focus: tuple[str, str] | None = None  # the key of the element that typing goes to
         # What selected its text, so that typing replaces it: "Tab", "Meta+A" on some builds, or "" when nothing did.
         self._selected_by = ""
-        self._selects_all = run.selects_all
-        for tab, step, ok, said in _steps(run):
+        self._calls = calls
+        self._selects_all = selects_all
+        for tab, step, ok, said in _steps(calls):
             # A click_at that fails as it lets go has pressed all the same.
             if ok or step["tool"] == "click_at" and _PRESSED.search(said):
                 self._act(tab, step, said)
@@ -100,6 +101,26 @@ class Pages:
                 groups.append([])
             groups[-1].append(radios[page, number])
         return groups
+
+    def chose(self, name: str) -> list[str]:
+        """What the run clicked, on whichever browser server, whose name starts with the regex name, case aside: the
+        names of the elements, then the parts of its scripts that look for such a name and click. It shows the choices
+        that no request does, such as those of a cookie banner. A click at a point of a screenshot names nothing: it
+        is left out."""
+        names, clicked, scripts = {}, [each.name for each in self.clicked], []
+        # Playwright's reply to a click gives the script it ran, which names the element. "Don't allow", however a
+        # script writes it, is no "allow", nor is a name that a script goes on from to click a refusal.
+        script = re.compile(r"\b(?:don\W.{0,9}?|not )\b(?:%s)"
+                            r"|((?:\b|\\b)(?:%s)(?:(?!\b(?:dismiss|reject|decline|don\b)).)*\.click\()"
+                            % (name, name), re.I)
+        for call in self._calls:
+            if "click" in "%s %s" % (call.tool, call.input.get("action")):
+                clicked += [names.get(str(value), "") for value in call.input.values()]
+            # An element's line in a reply of chrome-devtools-mcp, and in one of Claude in Chrome.
+            names.update(re.findall(r'uid=(\S+) \S+ "([^"\n]*)"', call.reply))
+            names.update((ref, label) for label, ref in re.findall(r'"([^"\n]*)"[^"\n]*\[(ref_\d+)\]', call.reply))
+            scripts += filter(None, script.findall("%s\n%s" % (call.input, call.reply)))
+        return [each for each in clicked if re.match(name, each, re.I)] + scripts
 
     def _see(self, tab, said):
         header, _, body = said.partition(_SNAPSHOT)[2].partition("\n")
@@ -249,16 +270,16 @@ class Pages:
         return alike[-1] if alike else Element(role, name, "", False, [])
 
 
-def steps(run: checks.Run) -> typing.Iterator[tuple[str, dict, str]]:
+def steps(calls: list[evidence.Call]) -> typing.Iterator[tuple[str, dict, str]]:
     """(its tab, the step as sent, what it said) for each queue step of the run that ended ok, in order; none for a run
     on another browser server."""
-    return ((tab, step, said) for tab, step, ok, said in _steps(run) if ok)
+    return ((tab, step, said) for tab, step, ok, said in _steps(calls) if ok)
 
 
-def _steps(run):
+def _steps(calls):
     """(its tab, the step as sent, whether it ended ok, what it said) for each queue step of the run that ran."""
     going = {}  # a run id -> the tab and the steps of a queue that outlasted its call
-    for call in run.calls:
+    for call in calls:
         if call.tool == "tab_open":
             tab, sent = call.reply.partition(" ")[0], call.input.get("steps") or []
         else:

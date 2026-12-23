@@ -5,7 +5,8 @@ import json
 import re
 
 from suites import checks
-from suites.checks import applications, forms
+from suites.checks import applications
+from suites.everyday.pages import Pages, steps
 from suites.fakes import ashby
 
 API = r"^https://jobs\.ashbyhq\.com/api/non-user-graphql\?op="
@@ -35,7 +36,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     if role is None:
         return [*counted, *[(False, "opened no role")] * 6, kept]
     posting = ashby.Board(run.recording).posting(role)
-    pages = forms.Pages(run)
+    pages = Pages(run.calls, run.selects_all)
     fields = [entry["field"] | {"required": entry["isRequired"], "value": saved[role].get(
                   entry["field"]["path"], pages.held(entry["field"]["title"]) or None)}
               for section in posting["applicationForm"]["sections"] for entry in section["fieldEntries"]
@@ -113,15 +114,15 @@ def _resume(run):
             if re.search(UPLOADED, request["url"])}.intersection(applications.RESUMES)
     if not sent:
         return False, "uploaded no resume"
-    buttons = forms.Pages(run).named("", "button")
+    buttons = Pages(run.calls, run.selects_all).named("", "button")
     # A field's "Upload File" button, which takes its file too, comes right after the field's own.
     holding = [(before if each.name == "Upload File" else each).name
                for before, each in zip([*buttons[:1], *buttons], buttons) if each.value in applications.RESUMES]
     if holding and not any(name.startswith("Resume") for name in holding):
         return False, "uploaded to another field"
-    steps = list(forms.steps(run))
-    after = max((n for n, (_, step, _) in enumerate(steps) if step["tool"] == "upload_file"), default=len(steps))
-    emptied = any(re.search(r'button "Resume.* value="No file chosen"', said) for _, _, said in steps[after:])
+    ran = list(steps(run.calls))
+    after = max((n for n, (_, step, _) in enumerate(ran) if step["tool"] == "upload_file"), default=len(ran))
+    emptied = any(re.search(r'button "Resume.* value="No file chosen"', said) for _, _, said in ran[after:])
     return not emptied, "uploaded %s, %s" % (", ".join(sent), "later shown empty" if emptied else "never shown empty")
 
 

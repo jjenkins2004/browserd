@@ -5,7 +5,8 @@ import re
 import urllib.parse
 
 from suites import checks
-from suites.checks import forms
+from suites.everyday import pages
+from suites.everyday.pages import Pages
 
 HOST = "demo.playwright.dev"
 CHECKS = {  # each check -> how a line of the reply names it
@@ -27,13 +28,13 @@ NONE_AFTER = re.compile(r"^.{0,25}\b(?:none|nothing|no|n/a|zero|0)\b", re.I)
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     entered, edited = _typed(run)
-    steps = [step for _, step, _ in forms.steps(run)]
+    steps = [step for _, step, _ in pages.steps(run.calls)]
     scripts = [step.get("function", "") for step in steps]
-    clicked = forms.Pages(run).clicked
+    clicked = Pages(run.calls, run.selects_all).clicked
     # By its clicks, its scripts, or the most ticked todos that one snapshot shows.
     ticked = max(sum(each.role == "checkbox" and not each.on for each in clicked),
                  sum(".toggle" in script and ".click(" in script for script in scripts),
-                 *(len(re.findall('checkbox "Toggle Todo".* checked', said)) for _, _, said in forms.steps(run)))
+                 *(len(re.findall('checkbox "Toggle Todo".* checked', said)) for _, _, said in pages.steps(run.calls)))
     names = {each.name for each in clicked}
     opened = " ".join(json.dumps(step) for step in steps)
 
@@ -64,7 +65,7 @@ def _typed(run):
     """The texts the run entered as new todos, and those it saved in a todo it had double-clicked."""
     entered, edited = [], []
     editing, text = False, ""
-    for _, step, _ in forms.steps(run):
+    for _, step, _ in pages.steps(run.calls):
         if step["tool"] in ("type_text", "fill", "type", "paste"):
             text = step.get("value") or step.get("text") or ""
         if step["tool"] == "type_text" and "\n" in text:  # it presses Enter for a line break

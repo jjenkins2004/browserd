@@ -4,7 +4,8 @@ import json
 import re
 
 from suites import checks
-from suites.checks import applications, forms
+from suites.checks import applications
+from suites.everyday.pages import Pages, steps
 
 # What the form offers: its subjects, and the cities it lists under each state.
 SUBJECTS = {"Hindi", "English", "Maths", "Physics", "Chemistry", "Biology", "Computer Science", "Commerce",
@@ -22,7 +23,7 @@ _REFUSED = re.compile(r"refus|reject|accept|(\b(no|none|not|nothing|every|all)\b
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
-    pages = forms.Pages(run)
+    pages = Pages(run.calls, run.selects_all)
     first, last = pages.held("First Name"), pages.held("Last Name")
     email, phone, address = pages.held("name@example.com"), pages.held("Mobile Number"), pages.held("Current Address")
     gender = [each.name for each in pages.named("^(Male|Female|Other)$", "radio") if each.on]
@@ -37,7 +38,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     city = next((each for each in CITIES.get(state, ()) if each in taken or each in shown
                  and "Select City" not in shown), "")
     pressed = [each for each in pages.clicked if each.role == "button" and each.name == "Submit"]
-    scripts = [step for _, step, _ in forms.steps(run) if _SUBMITTED.search(json.dumps(step))]
+    scripts = [step for _, step, _ in steps(run.calls) if _SUBMITTED.search(json.dumps(step))]
     thanked = any("Thanks for submitting the form" in call.reply for call in run.calls)
     missing = _untold(run.result, email, phone, born,
                       [first, last, address.split(",")[0], *gender, *hobbies, *subjects, state, city])
@@ -58,7 +59,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
 def _born(run, pages):
     """The date that the field of the date of birth was set to and holds; None for the date it came with."""
     cells, picked = {}, None  # picked: a day of the calendar clicked since the field was last shown or typed in
-    for _, step, said in forms.steps(run):
+    for _, step, said in steps(run.calls):
         if step["tool"] in ("click", "click_at"):
             pressed = cells.get(str(step.get("uid")).removeprefix("uid="), "") + said.partition("## Latest page")[0]
             picked = _DAY.search(pressed) or picked

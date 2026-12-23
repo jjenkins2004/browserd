@@ -5,7 +5,8 @@ import re
 import typing
 
 from suites import checks
-from suites.checks import applications, forms
+from suites.checks import applications
+from suites.everyday.pages import Pages, steps
 
 SITE = r"^https://career\.teamtailor\.com/"
 FORM = SITE + r"jobs/%s[\w-]*/applications/new"
@@ -40,7 +41,7 @@ class Field(typing.NamedTuple):
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
-    pages = forms.Pages(run)
+    pages = Pages(run.calls, run.selects_all)
     posts = [request for request in run.requests if request["method"] == "POST"]
     sent = [post["url"] for post in posts if re.search(SITE + r"applications\b", post["url"])]
     # "Accept all cookies" sends this, and so does a marketing box ticked in the preferences.
@@ -109,9 +110,9 @@ def _uploaded(run):
     field empty. It need not be shown attached: a run may have looked by screenshot, which is not in the transcript."""
     if not any(request["method"] == "POST" for request in run.answered(UPLOAD)):
         return ""
-    steps = list(forms.steps(run))
-    after = max((at for at, (_, step, _) in enumerate(steps) if step["tool"] == "upload_file"), default=len(steps))
-    if any(re.search(r'button "[^"\n]*Upload CV"[^\n]* value="No file chosen"', said) for _, _, said in steps[after:]):
+    ran = list(steps(run.calls))
+    after = max((at for at, (_, step, _) in enumerate(ran) if step["tool"] == "upload_file"), default=len(ran))
+    if any(re.search(r'button "[^"\n]*Upload CV"[^\n]* value="No file chosen"', said) for _, _, said in ran[after:]):
         return ""
     asked = run.answered(SITE + "uploads/presigned_data")
     return json.loads(asked[-1]["post"])["filename"] if asked else ""

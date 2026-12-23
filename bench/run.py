@@ -30,6 +30,7 @@ import urllib.request
 from pathlib import Path
 
 import browserd_call
+import claude
 import paths
 import procs
 import schedule
@@ -131,7 +132,6 @@ ARMS = {
     },
 }
 
-CLAUDE = os.environ.get("BROWSERD_BENCH_CLAUDE", "claude")  # the Claude Code to run: a pinned binary, or PATH's
 TIMEOUT = 900  # seconds a run may take before it is killed and counted as timed out
 # Lines in a run's transcript that mean every run after it would fail the same way. claude -p's own line is "Not
 # logged in · Please run /login"; "Not logged in" alone also turns up when an agent reports a site it is logged out of.
@@ -144,15 +144,6 @@ DEAD_AFTER = 2  # runs in a row of one arm that reached no browser, after which 
 dead = {}  # arm name -> its runs in a row that reached no browser
 dead_lock = threading.Lock()
 stop = threading.Event()
-
-
-def _env():
-    # The parent Claude Code session's own variables would tie each child to it, and a child that does not wait
-    # for its MCP server (Playwright's npx start takes seconds) begins its first turn with no browser tools.
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "MCP_CONNECTION"))}
-    env["MCP_CONNECTION_NONBLOCKING"] = "false"
-    env["DISABLE_AUTOUPDATER"] = "1"  # one Claude Code version for a whole batch
-    return env
 
 
 def finished(path):
@@ -402,7 +393,7 @@ class Run:
 
     def _command(self):
         return procs.command([
-            CLAUDE, "-p",
+            claude.CLAUDE, "-p",
             "--model", self._model,
             "--output-format", "stream-json", "--verbose",
             "--mcp-config", json.dumps({"mcpServers": self._arm["mcp"]}), "--strict-mcp-config",
@@ -421,7 +412,7 @@ class Run:
               part.with_suffix(".err").open("wb") as stderr):
             proc = subprocess.Popen(self._command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
                                     # The data folder, as a run loads the Claude Code settings of the folder it runs in.
-                                    cwd=paths.DATA, env=_env(), **procs.TREE)
+                                    cwd=paths.DATA, env=claude.env(), **procs.TREE)
             lines = io.TextIOWrapper(typing.cast(typing.IO[bytes], proc.stdout), encoding="utf-8", errors="replace")
             copier = threading.Thread(target=_stamped, args=(lines, stdout, self._sessions), daemon=True)
             copier.start()

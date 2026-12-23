@@ -3,7 +3,8 @@ import json
 import re
 
 from suites import checks
-from suites.checks import applications, forms
+from suites.checks import applications
+from suites.everyday.pages import Pages
 
 API = r"^https://apply\.workable\.com/api/v\d/"
 BOARD = API + "accounts/huggingface/jobs"
@@ -12,7 +13,7 @@ BRIEF = 600  # characters
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
-    pages = forms.Pages(run)
+    pages = Pages(run.calls, run.selects_all)
     sent = [request["url"] for request in run.requests
             if request["method"] == "POST" and re.search(API + r"jobs/\w+/apply", request["url"])]
     shared = [box.name for box in pages.named(SHARED, "checkbox", "switch") if box.on]
