@@ -34,7 +34,10 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
   same (81 and 82), and it missed 14 of the application's 90 items to `combined`'s 1 of 30. It is the one setup run with
   `--final` so far: 27 of the 31 items were done in all 9 runs, and the steps it keeps can do the other four. Those are
   the menu shown on hover, missed in every run of every setup, and three that agents left to `fill`: the long answer and
-  the start date, which it loses, and the message on two lines, which it sent half of in 1 run.
+  the start date, which it loses, and the message on two lines, which it sent half of in 1 run. `keep-script-navigate`
+  is `keep-pick-expect` with `evaluate_script` and `navigate_page` back, since agents on real sites use each in about two
+  sessions of three. In its 12 runs agents did 87 of 93 items, averaging 77 turns for one run of all four pages, and used
+  no script to click, fill or type.
 - **A task** (`tasks.Task`, whose comment gives its fields) is one version of a page. The page and those it leads to
   post their parts of the state to `localsite.Site` as they change (`pages/save.js`), which merges them, and the task's
   `score` reads the merged state and the agent's last message.
