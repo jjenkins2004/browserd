@@ -17,24 +17,25 @@ SHOWN = re.compile(r"navigated to (https?://\S+)|^\w+  .*  (https?://\S+)$", re.
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
-    asked = [dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request["url"]).query))
+    # An agent's own fetch may leave out start and length, and then gets every row.
+    asked = [{"start": "0", "length": "-1", **dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request["url"]).query))}
              for request in run.answered(ROWS)]
     # A third click on a column's heading sorts by none, and then the query has no order.
     by_office = [query for query in asked if query.get("order[0][column]") == OFFICE]
-    paged = [query for query in asked if query["start"] != "0"]
+    paged = [query for query in asked if query["start"] != "0" or query["length"] != "10"]
     missing = [start for start in STARTS if not any(query["start"] == start and query["length"] == "10"
                                                     for query in asked)]
     outside = [url for url in _opened(run) if not _on_sites(url)]
 
     first_row = all_rows = (False, "never sorted by Office")
     if by_office:
-        # Graded in the direction of the last page the run went on to: an earlier sort may have been the other way.
-        kept = [query for query in by_office if query in paged] or by_office
-        orders = _orders(run, kept[-1]["order[0][dir]"])
-        first_row, all_rows = checks.best(_employees(run.reply, order) for order in orders)
+        # A run may look at the other direction too, before or after the rows it kept.
+        directions = {query["order[0][dir]"] for query in by_office}
+        first_row, all_rows = checks.best(_employees(run.reply, order) for direction in sorted(directions)
+                                          for order in _orders(run, direction))
     first_film, all_films = checks.best(_films(run.reply, json.loads(page)) for page in run.pages(FILMS))
     return [
-        (bool(by_office) and (not paged or paged[-1] in by_office),
+        (bool(by_office) and (not paged or any(query in by_office for query in paged)),
          "asked for %d of its %d pages sorted by Office" % (len(by_office), len(asked))),
         (not missing, "never got 10 rows from " + ", ".join(missing) if missing else "got all five pages"),
         first_row,
