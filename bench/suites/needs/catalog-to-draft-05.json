@@ -55,7 +55,7 @@
    "steps": []
   },
   {
-   "why": "The next two batches of Poshmark's search, which load on scrolling. The first is asked for with next_max_id, new on each load, so the first step sets the one in the search page a replay serves first: after recording from the start, put the new page's there.",
+   "why": "The next two batches of Poshmark's search, which load on scrolling. The first step is no longer needed, as LAST in replay.py leaves out the part of next_max_id that is new on each load: drop it when the task is next recorded from the start.",
    "open": [
     "https://poshmark.com/search?query=leather%20jacket"
    ],
