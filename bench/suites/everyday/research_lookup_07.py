@@ -1,8 +1,8 @@
 """research-lookup-07: the latest US unemployment rate on FRED, India's latest GDP on the World Bank's site and the
 latest 12-month CPI change on the BLS's, each with the month or year it is for."""
 import json
-import re
 
+from suites.everyday.evidence import found
 from suites.everyday.lines import fact, never_sent, sent
 from suites.everyday.task import Recorded
 
@@ -15,7 +15,7 @@ SIGN_IN = SITES + r"[^?#]*(?:log-?in|sign-?in)|^https://fredaccount\."
 
 
 def _rates(recording):
-    return [_found(r"([A-Z][a-z]{2} \d{4}):\s*<span class=\"series-meta-observation-value\">([\d.]+)<", page)
+    return [found(r"([A-Z][a-z]{2} \d{4}):\s*<span class=\"series-meta-observation-value\">([\d.]+)<", page)
             for page in recording.pages(FRED)]
 
 
@@ -24,15 +24,8 @@ def _outputs(recording):
 
 
 def _price_changes(recording):
-    return [_found(r"12-month percent change, ([A-Z][a-z]{2} \d{4})</th>.*?>All items<.*?\"datavalue\">(-?[\d.]+)%",
+    return [found(r"12-month percent change, ([A-Z][a-z]{2} \d{4})</th>.*?>All items<.*?\"datavalue\">(-?[\d.]+)%",
                    page) for page in recording.pages(BLS)]
-
-
-def _found(pattern, page):
-    found = re.search(pattern, page, re.S)
-    if not found:
-        raise ValueError("a recorded page shows nothing like %s" % pattern)
-    return found.groups()
 
 
 def _latest_gdp(page):

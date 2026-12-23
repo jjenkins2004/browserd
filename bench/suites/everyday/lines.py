@@ -13,7 +13,8 @@ class Line(typing.NamedTuple):
 
 
 def fact(text, right, *sources):
-    return Line("fact", text, sources, right)
+    # Two recorded versions of a page often show the same value.
+    return Line("fact", text, sources, lambda *seen: list(dict.fromkeys(right(*seen))))
 
 
 def state(text, holds, *sources):

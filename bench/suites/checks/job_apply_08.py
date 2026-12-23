@@ -6,6 +6,7 @@ import typing
 
 from suites import checks
 from suites.checks import applications
+from suites.everyday import evidence
 from suites.everyday.pages import Pages, steps
 
 SITE = r"^https://career\.teamtailor\.com/"
@@ -98,7 +99,7 @@ def _fields(form):
     ends = [label.start() for label in labels[1:]] + [len(form)]
     fields = {}
     for label, end in zip(labels, ends):
-        text, inputs = checks.text_of(label[0]), form[label.end():end]
+        text, inputs = evidence.text_of(label[0]), form[label.end():end]
         fields[_MARKER.sub("", text)] = Field(_MARKER.search(text) is not None, 'type="radio"' in inputs,
                                               'type="range"' in inputs,
                                               "[answers_attributes]" in inputs and "picked_video" not in inputs)

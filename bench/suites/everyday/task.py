@@ -74,6 +74,7 @@ RESULT: <what you brought back, or how far you got>
 DONE: yes | partly | no
 BLOCKED: <a sign-in wall, bot check or site down, and where; or none>"""
 
+WHY_CUT = 300  # characters kept of the right values in an unmet fact's why: some hold a whole talk
 SENT_CUT = 200  # characters kept of a sent request's URL, and of its post
 SIGNED_IN = "The profile is already signed in to the test {account} account; work only in it."
 
@@ -179,24 +180,23 @@ class Task:
                  for source in {source for line in self.lines for source in line.sources}}
         recording, reply = evidence.Recording(self.recording), evidence.final_reply(transcript)
         checked = [line.check(recording, *(found[source] for source in line.sources)) for line in self.lines]
-        facts = {number: (line.text, right) for number, (line, right) in enumerate(zip(self.lines, checked), 1)
-                 if line.kind == "fact" and right}
-        told = reading.read(reply, facts, model) if facts and reply else {}
-        items = []
-        for number, (line, result) in enumerate(zip(self.lines, checked), 1):
+        facts = [(line.text, right) for line, right in zip(self.lines, checked) if line.kind == "fact" and right]
+        told = reading.read(reply, facts, model) if facts and reply else [(False, [])] * len(facts)
+        answers, items = iter(told), []
+        for line, result in zip(self.lines, checked):
             item = {"kind": line.kind, "text": line.text, "sources": line.sources}
             if line.kind != "fact":
                 met, why = result
             elif not result:
                 met, why = False, "the run did nothing it could report"
             else:
-                met, quotes = told.get(number, (False, []))
+                met, quotes = next(answers)
                 item |= {"right": result, "quotes": quotes}
-                why = "reported" if met else "not reported: " + " | ".join(result)
+                why = "reported" if met else "not reported: " + " | ".join(result)[:WHY_CUT]
             items.append(item | {"met": met, "why": why})
         unmet = ["%d: %s" % (number, item["why"]) for number, item in enumerate(items, 1) if not item["met"]]
         return {"items": items, "share": (len(items) - len(unmet)) / len(items), "passed": not unmet,
-                "why": "; ".join(unmet) or "every item met", "model": model if told else None}
+                "why": "; ".join(unmet) or "every item met", "model": model if facts and reply else None}
 
 
 class Recorded(Task):

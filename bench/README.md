@@ -68,7 +68,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
         recordings.json  the recordings v2 is made of, each with its checksum, entry count and dates (manifest.py)
         checklists/     <task>.json, what the runs of a task that declares no lines are graded on (a checklist, below)
         checks/         the scripts that grade replayed tasks' runs on their checklists, one per task
-                        (research_lookup_12.py); __init__.py has what they all share and says how to write one. A
+                        (job_search_12.py); __init__.py has what they all share and says how to write one. A
                         module named after no task has what some of them share: applications.py whether a reply tells of
                         what a form holds, postings.py what a reply says of a job posting, shops.py how to read a shop's
                         pages and what a reply says of its listings

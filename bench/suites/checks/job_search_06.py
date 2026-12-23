@@ -6,6 +6,7 @@ import typing
 
 from suites import checks
 from suites.checks import postings
+from suites.everyday import evidence
 from suites.fakes import glassdoor
 
 RESULTS = r"^https://www\.glassdoor\.com/Job/.*data-analyst-jobs"
@@ -91,7 +92,7 @@ def _posting(details):
     step = 1000 if header["payPeriod"] == "ANNUAL" else .01
     ends = tuple(round(int(pay[end] / step + .5) * step, 2) for end in ("p10", "p90")) if pay else ()
     return Posting(details["listingId"], header["jobTitleText"], header["employerNameFromSearch"], ends,
-                   checks.text_of(details["jobDescription"]))
+                   evidence.text_of(details["jobDescription"]))
 
 
 def _told(run, opened):

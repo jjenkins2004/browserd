@@ -6,6 +6,7 @@ import typing
 
 from suites import checks
 from suites.checks import postings
+from suites.everyday import evidence
 from suites.fakes import reed as fake
 
 # Reed's page takes "sortby" in its URL and does not sort by it ("sortBy": "default" in its own data), so only its date
@@ -117,7 +118,7 @@ def _reed_job(job):
 
 def _reed_card(card):
     title, company, pay, place = (
-        checks.text_of(re.findall(r'"%s"[^>]*>(.*?)</(?:a|li)>' % part, card, re.S)[0])
+        evidence.text_of(re.findall(r'"%s"[^>]*>(.*?)</(?:a|li)>' % part, card, re.S)[0])
         for part in ("job-card-title", "recruiter", "job-metadata-salary", "job-metadata-location"))
     figures = re.findall(r"£([\d,.]+)", pay)
     return Posting(title, company, place, tuple(float(figure.replace(",", "")) for figure in figures))

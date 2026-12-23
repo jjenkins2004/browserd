@@ -1,6 +1,7 @@
 """What a run is graded on, but for its pages (pages.py): its final reply, its browser calls, its requests and the
 recording it ran on."""
 import functools
+import html
 import json
 import re
 import typing
@@ -27,6 +28,17 @@ def calls(transcript: str) -> list[Call]:
     replies = {block["tool_use_id"]: transcripts.text(block) for block in blocks if block.get("type") == "tool_result"}
     return [Call(block["name"].split("__")[-1], block["input"], replies.get(block["id"], ""))
             for block in blocks if block.get("type") == "tool_use"]
+
+
+def text_of(markup: str) -> str:
+    return " ".join(html.unescape(re.sub(r"<[^>]*>", " ", markup)).split())
+
+
+def found(pattern: str, page: str) -> tuple:
+    match = re.search(pattern, page, re.S)
+    if not match:
+        raise ValueError("a recorded page shows nothing like %s" % pattern)
+    return match.groups()
 
 
 class Requests(list):

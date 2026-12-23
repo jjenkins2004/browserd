@@ -4,7 +4,7 @@ checklist (../checklists/<task>.json) in its order. met is a bool; why is a shor
 "asked for max:12B". tools/judge.py runs it, and refuses a list of any other length. A module named after no task has
 what some of them share: applications.py, postings.py, shops.py.
 
-To write one, start from research_lookup_12.py, read the task's checklist, its flow (../../tasks/flows/), its recording
+To write one, start from job_search_12.py, read the task's checklist, its flow (../../tasks/flows/), its recording
 and a transcript of a run, and keep to these:
 
 - Work the right answer out from the recorded pages (run.pages), never write it in the script: recording the task again
@@ -30,7 +30,6 @@ To try one, from bench/: checks.Run(<the transcript's text>, <the "requests" of 
 says where each file is, under <data folder>.
 """
 import collections
-import html
 import importlib
 import json
 import re
@@ -103,11 +102,6 @@ def script(task: str) -> typing.Callable[[Run], list[tuple[bool, str]]]:
 def best(results: typing.Iterable[list[tuple[bool, str]]]) -> list[tuple[bool, str]]:
     """The one of results, each a grading of the same items, with the most items met."""
     return max(results, key=lambda each: sum(met for met, _ in each))
-
-
-def text_of(markup: str) -> str:
-    """The text that markup shows, with single spaces."""
-    return " ".join(html.unescape(re.sub(r"<[^>]*>", " ", markup)).split())
 
 
 def sections(text: str, names: list[str]) -> dict[str, str]:
