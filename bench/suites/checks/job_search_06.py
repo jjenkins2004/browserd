@@ -123,7 +123,7 @@ def _told(run, opened):
 def _itemized(reply):
     lines, columns = reply.split("\n"), []
     for number, line in enumerate(lines):
-        cells = line.split("|")
+        cells = re.split(r"(?<!\\)\|", line)
         headed = [at for at, cell in enumerate(cells) if _HEADING.fullmatch(cell)]
         if len(cells) == 1:
             columns = []
@@ -132,8 +132,10 @@ def _itemized(reply):
         elif asked := [at for at in columns or [at + 1 for at in headed if at < 2] if at < len(cells)]:
             told = [cells[at] if re.search(r";|<br>", cells[at]) else _LISTED.sub(";", cells[at]) for at in asked]
             rest = [cell for at, cell in enumerate(cells) if at not in asked]
-            # Last in the row, so that _shared counts no other cell.
-            lines[number] = "|".join([*rest, "requirements: " + ";".join(told)])
+            # Fewer than three: the others are under a heading of another name, so the row stays whole.
+            if len([each for each in re.split(r";|<br>", ";".join(told)) if each.strip()]) >= 3:
+                # Last in the row, so that _shared counts no other cell.
+                lines[number] = "|".join([*rest, "requirements: " + ";".join(told)])
     return "\n".join(lines)
 
 
