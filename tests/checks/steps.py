@@ -15,7 +15,7 @@ from unittest import mock
 from browser import system
 from browser.chrome import cdp
 from browser.dashboard import page
-from browser.records import record
+from browser.records import record, recording, settle
 from browser.steps import checked, dialogs, hit, pointer, runs, screenshot, steps
 from browser.tabs import devtools
 from browser.tabs.worker import Workers
@@ -36,9 +36,10 @@ SCHEMAS = {  # the queue's tools as chrome-devtools-mcp describes them, cut to w
         "pageId": {"type": "number"}, "elements": {"type": "array", "minItems": 1, "items": {
             "type": "object", "required": ["uid", "value"],
             "properties": {"uid": {"type": "string"}, "value": {"type": "string"}}}}}}},
-    "wait_for": {"inputSchema": {"required": ["pageId", "text"], "properties": {
-        "pageId": {"type": "number"}, "text": {"type": "array", "items": {"type": "string"}},
-        "timeout": {"type": "integer"}}}},
+    "navigate_page": {"inputSchema": {"properties": {
+        "pageId": {"type": "number"}, "url": {"type": "string"}, "timeout": {"type": "integer"}}}},
+    "evaluate_script": {"inputSchema": {"required": ["pageId", "function"], "properties": {
+        "pageId": {"type": "number"}, "function": {"type": "string"}, "waitForStableDom": {"type": "boolean"}}}},
 }
 
 
@@ -71,7 +72,6 @@ class Blocked:
         raise cdp.CdpError("# Open dialog\nalert: Heads up.\nCall handle_dialog to handle it before continuing.")
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
 def queue_offline():
     """The queue's own work against a stand-in chrome-devtools-mcp: what steps.load and steps.check refuse and rewrite,
     the steps' description, views, the report and its stops, fills, a type_text's tabs, dialogs a step meets, and
@@ -118,7 +118,7 @@ def queue_offline():
         check("a step naming a tool the queue leaves out is refused, by number, saying why", "step 2" in said and "left out" in said, said)
         said = refusal(lambda: steps.check([{"tool": "click"}, {"tool": "frobnicate"}], {"click": {}}), steps.StepError)
         check("a step naming a tool that does not exist is refused, by number, naming the tools a queue runs",
-              "step 2" in said and "not a tool" in said and "it runs pick, expect, type, paste, wait, move_at, click_down, click_up, click" in said, said)
+              "step 2" in said and "not a tool" in said and "it runs pick, expect, type, paste, move_at, click_down, click_up, click" in said, said)
         check("a step whose tool name is empty is refused", "not an object with a tool name" in load(steps=[{"tool": ""}]))
         inside = os.path.join(workdir, "resume.pdf")
         # Absolute on this OS, /etc/... on macOS and C:\etc\... on Windows, and outside every folder the file tools may use.
@@ -151,7 +151,8 @@ def queue_offline():
                                                {"tool": "upload_file", "uid": "1_1", "filePaths": [inside]},
                                                {"tool": "take_snapshot", "under": "1_1", "full": True, "verbose": True},
                                                {"tool": "fill_form", "elements": [{"uid": "1_1", "value": "x"}]},
-                                               {"tool": "wait_for", "text": ["x"], "timeout": 5000.0}], SCHEMAS),
+                                               {"tool": "navigate_page", "url": "https://example.com/",
+                                                "timeout": 5000.0}], SCHEMAS),
                           steps.StepError))
 
         described = steps.describe({"fill": {"description": "Type text into an input. More detail.", "inputSchema": {
@@ -164,27 +165,36 @@ def queue_offline():
         check("the queue's own pick, expect, type and paste are described first",
               described.startswith("  pick(") and "\n  expect(" in described and "\n  type(" in described.split("\n  fill(")[0]
               and "\n  paste(text: string, uid?: string) - " in described.split("\n  fill(")[0], described[:1500])
+        line = next(line for line in described.split("\n") if line.startswith("  expect("))
+        check("expect's description gives no number of seconds, so no default reads as a deadline to pad",
+              not re.search(r"\d\s*s\b|\d+ seconds", line), line)
         said = refusal(lambda: steps.check([{"tool": "pick", "uid": "1_1", "text": "x", "txt": "x"}], {}), steps.StepError)
         check("a pick with a key it does not take is refused before anything runs", "txt" in said, said)
         for label, step, words in (
                 ("a pick without text", {"tool": "pick", "uid": "1_1"}, "needs text"),
                 ("a pick whose wait is true", {"tool": "pick", "uid": "1_1", "text": "x", "wait": True}, "wait"),
                 ("a pick with an empty search", {"tool": "pick", "uid": "1_1", "text": "x", "search": ""}, "search"),
-                ("an expect whose value is not a string", {"tool": "expect", "uid": "1_1", "value": 3}, "needs value"),
+                ("an expect whose value is not a string", {"tool": "expect", "uid": "1_1", "value": 3}, "value must be"),
                 ("a type without text", {"tool": "type", "uid": "1_1"}, "needs text"),
                 ("a type with a key it does not take", {"tool": "type", "uid": "1_1", "text": "x", "value": "x"}, "value"),
-                ("a wait with two conditions", {"tool": "wait", "gone": "x", "still": 500}, "exactly one"),
-                ("a wait with no condition", {"tool": "wait", "timeout": 500}, "exactly one"),
-                ("a wait for a value with no uid", {"tool": "wait", "value": "x"}, "uid"),
-                ("a wait whose timeout is 0", {"tool": "wait", "gone": "x", "timeout": 0}, "timeout"),
-                ("a wait whose still is not under its timeout", {"tool": "wait", "still": 5000, "timeout": 5000}, "still"),
-                ("a wait whose timeout reads as seconds", {"tool": "wait", "gone": "x", "timeout": 10}, "for 10 seconds give 10000"),
-                ("a wait whose still reads as seconds", {"tool": "wait", "still": 2}, "for 2 seconds give 2000"),
+                ("an expect with two conditions", {"tool": "expect", "text": "x", "uid": "1_1", "value": "y"}, "exactly one"),
+                ("an expect with no condition", {"tool": "expect", "timeout": 5}, "exactly one"),
+                ("an expect for a value with no uid", {"tool": "expect", "value": "x"}, "uid"),
+                ("an expect whose timeout is 0", {"tool": "expect", "gone": "x", "timeout": 0}, "timeout"),
+                ("an expect whose timeout reads as milliseconds", {"tool": "expect", "gone": "x", "timeout": 10000},
+                 "is seconds, most 45; for 10000 ms give 10"),
+                ("a wait, a step expect took over", {"tool": "wait", "gone": "x"}, "not a tool a queue can run"),
+                ("a wait_for, left out", {"tool": "wait_for", "text": ["x"]}, "expect with text checks"),
                 ("a paste without text", {"tool": "paste", "uid": "1_1"}, "paste needs text"),
                 ("a paste whose uid is empty", {"tool": "paste", "text": "x", "uid": ""}, "paste's uid"),
                 ("a paste with a key it does not take", {"tool": "paste", "text": "x", "value": "x"}, "value")):
             said = refusal(lambda: steps.check([{"tool": "take_snapshot"}, step], {"take_snapshot": {}}), steps.StepError)
             check("%s is refused before any step runs, by number" % label, "step 2" in said and words in said, said)
+        said = refusal(lambda: steps.check([{"tool": "evaluate_script", "function": "() => 1", "waitForStableDom": True}],
+                                           SCHEMAS), steps.StepError)
+        check("evaluate_script's waitForStableDom is refused, and left out of its description",
+              "does not take waitForStableDom" in said
+              and "waitForStableDom" not in steps.describe({"evaluate_script": SCHEMAS["evaluate_script"]}), said)
         check("pick and expect need no chrome-devtools-mcp tool of that name",
               not refusal(lambda: steps.check([{"tool": "pick", "uid": "1_1", "text": "x"}, {"tool": "expect", "uid": "1_1", "value": "y"}], {}),
                           steps.StepError))
@@ -223,7 +233,7 @@ def queue_offline():
         check("a screenshot of the viewport with no format is saved as browserd takes it, a JPEG",
               placed.get("filePath") == "/job/outputs/k3f9.jpeg", repr(placed))
         check("the tab-managing tools are left out of a queue",
-              steps.LEFT_OUT >= {"new_page", "close_page", "select_page", "list_pages"})
+              steps.LEFT_OUT.keys() >= {"new_page", "close_page", "select_page", "list_pages"})
 
         image = {"type": "image", "data": "AAAA", "mimeType": "image/png"}
         fake = FakeDevtools([([{"type": "text", "text": "Filled"}], False), ([{"type": "text", "text": "shot"}, image], False),
@@ -656,9 +666,6 @@ def views(workdir):
           "Button 1999" not in report and "the page now is saved whole to %s" % os.path.join(workdir, "") in report
           and len(report) < 500,
           "%d: %s" % (len(report), report[-200:]))
-    report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": "Timed out after waiting 5000ms"}], True)]), 3,
-                               [{"tool": "wait_for", "text": ["Slideshow"]}], recorded(workdir))["content"])
-    check("a failed wait_for says what it matches", "accessible name is exactly one" in report, report)
 
     # A handbook of 60 parts, each a heading and 12 lines of text, about 60,000 characters as a view.
     rows, n = [], 1
@@ -780,38 +787,49 @@ class Swapping(Page):
 
 
 def waits():
-    """checked.wait's snapshot conditions over pages whose text goes, stays, or always changes, on a Clock."""
+    """checked.expect's text and gone over pages whose text shows, goes or stays, on a Clock."""
     clock = Clock()
     saved, checked.time = checked.time, clock
     try:
         root = 'uid=1_0 RootWebArea "Form" url="https://example.com/Parsing"'
         going = Page(lambda n: root + ('\n  uid=1_1 StaticText "Parsing your resume"' if n < 3 else ""))
-        said, failed = checked.run(going, 1, {"tool": "wait", "gone": "Parsing your resume"})
-        check("a wait for text to go passes once a snapshot no longer holds it",
+        said, failed = checked.run(going, 1, {"tool": "expect", "gone": "Parsing your resume", "timeout": 30})
+        check("an expect for text to go passes once a snapshot no longer holds it",
               not failed and "is off the page" in said and going.taken == 3, said)
         late = Page(lambda n: root + ('\n  uid=1_1 StaticText "Parsing your resume"' if 2 <= n < 4 else ""))
-        said, failed = checked.run(late, 1, {"tool": "wait", "gone": "Parsing your resume"})
-        check("a wait for text to go waits for it to show first, when the page starts its work late",
+        said, failed = checked.run(late, 1, {"tool": "expect", "gone": "Parsing your resume", "timeout": 30})
+        check("an expect for text to go waits for it to show first, when the page starts its work late",
               not failed and "is off the page" in said and late.taken == 4, said)
         for text in ("Parsing", "RootWebArea"):
-            said, failed = checked.run(Page(lambda n: root), 1, {"tool": "wait", "gone": text, "timeout": 1000})
-            check("a wait for text found only in a url, uid or role fails once its time to show is up (%s)" % text,
-                  failed and "did not show on the page in the wait's first 1s" in said, said)
-        said, failed = checked.run(Page(lambda n: root), 1, {"tool": "wait", "gone": "Form", "timeout": 500})
-        check("a wait for text that stays fails at its timeout, saying so", failed and "still on the page after 500ms" in said, said)
-        began = clock.monotonic()
-        said, failed = checked.run(Page(lambda n: root), 1, {"tool": "wait", "still": 500, "timeout": 3000})
-        check("a wait for a page that does not change passes once still ms have gone by",
-              not failed and "not changed for 500ms" in said and clock.monotonic() - began >= 0.5, said)
-        said, failed = checked.run(Page(lambda n: 'uid=1_0 RootWebArea "Tick %d"' % n), 1, {"tool": "wait", "still": 500, "timeout": 1500})
-        check("a wait for a page that keeps changing fails at its timeout", failed and "did not stay unchanged" in said, said)
+            said, failed = checked.run(Page(lambda n: root), 1, {"tool": "expect", "gone": text, "timeout": 1})
+            check("an expect for text found only in a url, uid or role to go fails once its time to show is up (%s)"
+                  % text, failed and "did not show on the page in expect's first 1s" in said, said)
+        said, failed = checked.run(Page(lambda n: root), 1, {"tool": "expect", "gone": "Form", "timeout": 0.5})
+        check("an expect for text that stays to go fails at its timeout, saying so",
+              failed and "still on the page after 0.5s" in said, said)
+        shown = Page(lambda n: root + ('\n  uid=1_1 heading "Application received"' if n >= 3 else ""))
+        said, failed = checked.run(shown, 1, {"tool": "expect", "text": "Application received", "timeout": 10})
+        check("an expect for text passes once a snapshot holds it",
+              not failed and "is on the page" in said and shown.taken == 3, said)
+        said, failed = checked.run(Page(lambda n: root + '\n  uid=1_1 heading "Results" level="1"'), 1,
+                                   {"tool": "expect", "text": "1"})
+        check("an expect for text found only in an attribute, like a heading's level, fails", failed, said)
+        said, failed = checked.run(Page(lambda n: root + '\n  uid=1_1 StaticText "Enter the required details below"'), 1,
+                                   {"tool": "expect", "text": "the required details"})
+        check("but text holding an attribute's name, like required, still matches", not failed, said)
+        said, failed = checked.run(Page(lambda n: root), 1, {"tool": "expect", "text": "Parsing"})
+        check("an expect for text found only in a url fails after SETTLE, saying why text can fail to match",
+              failed and "is not on the page after %gs" % checked.SETTLE in said and "separate snapshot lines" in said, said)
         swapped = "Protocol error (DOM.resolveNode): Node with given id does not belong to the document"
-        said, failed = checked.run(Swapping(lambda n: root, 2, swapped), 1,
-                                   {"tool": "wait", "still": 500, "timeout": 3000})
-        check("a wait goes on past a snapshot the page changed under midway", not failed and "not changed" in said,
+
+        def parsing(n):
+            return root + ('\n  uid=1_1 StaticText "Parsing your resume"' if n < 4 else "")
+        said, failed = checked.run(Swapping(parsing, 2, swapped), 1,
+                                   {"tool": "expect", "gone": "Parsing your resume", "timeout": 3})
+        check("an expect goes on past a snapshot the page changed under midway", not failed and "off the page" in said,
               said)
-        said, failed = checked.run(Swapping(lambda n: root, 2, "Error: No page found"), 1,
-                                   {"tool": "wait", "still": 500, "timeout": 3000})
+        said, failed = checked.run(Swapping(parsing, 2, "Error: No page found"), 1,
+                                   {"tool": "expect", "gone": "Parsing your resume", "timeout": 3})
         check("but fails at a snapshot that failed another way", failed and "No page found" in said, said)
     finally:
         checked.time = saved
@@ -838,7 +856,6 @@ class FakeDialogs:
         pass
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
 def dialogs_offline():
     """dialogs.Answerer against a stand-in connection, and steps.run handing it a handle_dialog step."""
     connection = FakeDialogs(opens=3)
@@ -1104,7 +1121,6 @@ class Widget:
         return found if function.startswith("(...els)") else found[0]
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
 def checked_offline():
     """checked's pick, expect, type and wait, and the fills a queue judges itself, against a Widget;
     live.checked_live has what only Chrome can say."""
@@ -1198,9 +1214,12 @@ def checked_offline():
         check("type fails when the field does not end up holding exactly the text, saying the field cut it",
               failed and 'expected "902101234", but the field holds "90210"' in said
               and "keeps only its first 5 characters" in said, said)
+        began = checked.time.monotonic()
         said, failed = checked.run(widget, 7, {"tool": "type", "uid": "1_8", "text": "3105550100"})
         check("type into a masked field passes, naming what it shows, when only spacing and punctuation changed",
               not failed and 'the field shows them as "(310) 555-0100"' in said, said)
+        check("and passes once it reads so, without waiting out SETTLE",
+              checked.time.monotonic() - began < checked.SETTLE, "%.1fs" % (checked.time.monotonic() - began))
         for label, element, text, words in (
                 ("a read-only box", "1_9", "x", "is a read-only text box, so nothing was typed"),
                 ("something that is not a text box", "1_4", "x", "holds no text box and is not contenteditable"),
@@ -1213,17 +1232,11 @@ def checked_offline():
 
         widget = Widget()
         report = text_of(queue(widget, {"tool": "click", "uid": "1_12"},
-                               {"tool": "wait", "uid": "1_11", "value": "Los Angeles", "timeout": 2000})["content"])
+                               {"tool": "expect", "uid": "1_11", "value": "Los Angeles", "timeout": 2})["content"])
         reads = [arguments for tool, arguments in widget.calls if tool == "evaluate_script"]
-        check("wait for a value waits until the field holds it, read again as the page changes it",
-              "--- 2 wait ok" in report and 'the field holds "Los Angeles"' in report and len(reads) == widget.parse
+        check("expect for a value waits until the field holds it, read again as the page changes it",
+              "--- 2 expect ok" in report and 'the field holds "Los Angeles"' in report and len(reads) == widget.parse
               and all(read["function"] == checked.READ_JS for read in reads), report)
-        widget = Widget(parse=8)
-        report = text_of(queue(widget, {"tool": "click", "uid": "1_12"},
-                               {"tool": "wait", "still": 20, "timeout": 5000})["content"])
-        check("wait for the page to stop changing waits out the changes, then still ms more",
-              "--- 2 wait ok" in report and "has not changed for 20ms" in report and not widget.parsing
-              and tools(widget).count("take_snapshot") > widget.parse, report)
 
         widget = Widget()
         reports = [text_of(queue(widget, {"tool": "fill", "uid": element, "value": "x"})["content"])
@@ -1679,7 +1692,6 @@ class Named(FakeDevtools):
         return steps.SNAPSHOT + "\n" + (self.snapshots.pop(0) if self.snapshots[1:] else self.snapshots[0])
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
 def names_offline():
     """A step given name, not uid: what check takes and refuses, how hit.fit ranks a name, and the control a queue then
     acts on, waits for, or will not guess between."""
@@ -1900,7 +1912,72 @@ def names_offline():
         shutil.rmtree(workdir, ignore_errors=True)
 
 
-@mock.patch.object(steps, "GAP", 0)  # a stand-in page has nothing to react to between steps
+class Waits:
+    """Stands in for records.recorder.Recorder: each settle answers with the next (verdict, url) given, and keeps the
+    recording it waited on."""
+
+    def __init__(self, *answers):
+        self.answers, self.settled = list(answers), []
+
+    def open(self, began):
+        return recording.Recording(began)
+
+    def settle(self, made, acted, cancelled=None):
+        self.settled.append(made)
+        return self.answers.pop(0)
+
+    def ended(self, made, at):
+        pass
+
+
+def wait_offline():
+    """The wait after each action step, against a stand-in recorder: which steps wait, the report's line for what the
+    wait saw, the navigation it saw, and an includeSnapshot's snapshot taken after it."""
+    workdir = tempfile.mkdtemp(prefix="browser-wait-")
+    try:
+        called = recorded(workdir)
+        clicked = ([{"type": "text", "text": "Successfully clicked on the element"}], False)
+        shot = ([{"type": "text", "text": '## Latest page snapshot\nuid=2_0 RootWebArea "Next"'}], False)
+        busy = settle.Settled("quiet", 1.0, "new tab", tab=True)
+        waits, fake = Waits((busy, "https://shop.example/next")), FakeDevtools([clicked, shot, shot])
+        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True},
+                                             {"tool": "take_snapshot"}], called, recorder=waits)["content"])
+        check("an action step waits once it has acted, and a step that only reads does not",
+              len(waits.settled) == 1 and fake.calls[0] == ("click", {"uid": "1_1", "pageId": 7}), repr(fake.calls))
+        check("its includeSnapshot's snapshot is taken after the wait",
+              fake.calls[1] == ("take_snapshot", {"pageId": 7}) and 'RootWebArea "Next"' in report, report)
+        check("a navigation the wait saw is named as chrome-devtools-mcp names one, before the snapshot",
+              "Successfully clicked on the element\nPage navigated to https://shop.example/next.\n" in report, report)
+        check("and the report says the page opened a tab", "\n--- after this step: the page opened a new tab" in report,
+              report)
+
+        verdicts = [settle.Settled("cap", 1.0, "2 requests open"), settle.Settled("dialog", 1.0, "dialog"),
+                    settle.Settled("quiet", 1.0, "quiet"), settle.Settled("end", None, "the recorder lost the tab: gone")]
+        waits = Waits(*[(verdict, None) for verdict in verdicts])
+        report = text_of(steps.run(FakeDevtools([clicked] * 4), 7, [{"tool": "click", "uid": "1_%d" % at}
+                                                                    for at in range(4)], called, recorder=waits)["content"])
+        check("a wait cut short at its cap, a dialog, and a wait never run each have a line, a quiet page none",
+              "\n--- browserd stopped waiting 5s after this step, with the page still busy (2 requests open)\n" in report
+              and "\n--- after this step: a dialog opened; answer it with a handle_dialog step\n" in report
+              and report.count("\n--- after this step") == 1 and report.endswith(
+                  "\n--- browserd could not wait for the page to settle after this step (the recorder lost the tab: "
+                  "gone)"), report)
+
+        fake = FakeDevtools([clicked])
+        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True}], called,
+                                   recorder=Waits((settle.Settled("dialog", 1.0, "dialog"), None)))["content"])
+        check("no snapshot is taken after a wait a dialog ended, as chrome-devtools-mcp would refuse it",
+              [tool for tool, _ in fake.calls] == ["click"] and "--- 1 click ok" in report
+              and "a dialog opened" in report, report)
+        unclicked = ([{"type": "text", "text": "Error: Element uid 1_1 not found"}], True)
+        report = text_of(steps.run(FakeDevtools([unclicked]), 7, [{"tool": "click", "uid": "1_1"}], called,
+                                   recorder=Waits((settle.Settled("cap", 1.0, "2 requests open"), None)))["content"])
+        check("a failed step has no line from its wait", "click FAILED" in report and "stopped waiting" not in report,
+              report)
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
 def limits_offline():
     """What a queue refuses or stops for: its run cancelled, a fill that would do harm, a chrome-devtools-mcp timeout too
     long."""
@@ -1996,7 +2073,8 @@ def limits_offline():
                   for kind in checked.DATE_VALUES))
         check("fill refuses a select's option with spacing its label lacks, which chrome-devtools-mcp would not match",
               checked._unfillable({"kind": "select", "options": ["United States"]}, "1_4", " United  States ") is not None)
-        said = refusal(lambda: steps.check([{"tool": "wait_for", "text": "x", "timeout": 60000}], SCHEMAS), steps.StepError)
+        said = refusal(lambda: steps.check([{"tool": "navigate_page", "url": "https://example.com/", "timeout": 60000}],
+                                           SCHEMAS), steps.StepError)
         check("a chrome-devtools-mcp timeout over checked.WAIT_MOST is refused",
               "timeout must be milliseconds, up to %d" % checked.WAIT_MOST in said, said)
 
@@ -2006,7 +2084,7 @@ def limits_offline():
                 return super().call(tool, arguments, wait)
 
         fake = Waited([([{"type": "text", "text": "Found"}], False)])
-        steps.run(fake, 7, [{"tool": "wait_for", "text": ["x"], "timeout": 40000}], called)
+        steps.run(fake, 7, [{"tool": "navigate_page", "url": "https://example.com/", "timeout": 40000}], called)
         check("a chrome-devtools-mcp step keeps its own timeout, and is waited on up to STEP_MOST",
               fake.calls[0][1]["timeout"] == 40000 and fake.waited == steps.STEP_MOST, repr(fake.calls[0]))
         fake = FakeDevtools([([{"type": "text", "text": "Successfully navigated"}], False)] * 2)

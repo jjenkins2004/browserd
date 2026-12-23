@@ -20,7 +20,7 @@ import zlib
 
 from browser import server, system
 from browser.chrome import cdp, chromes, downloads, opens
-from browser.records import record, recorder
+from browser.records import record, recorder, settle
 from browser.steps import checked, pointer, screenshot, steps
 from browser.steps.runs import Runs
 from browser.tabs import devtools
@@ -36,8 +36,8 @@ from harness import (SERVE_POLL, call, check, logged, open_session, parallel, re
 
 
 # Seconds more a live step may take on Windows, where Chrome draws a background tab about once a second, and a
-# screenshot, or chrome-devtools-mcp's wait after a click, waits for its next frame (measured: a capture's median 0.2s,
-# its longest 2.0s; on a Mac they come at once).
+# screenshot, or chrome-devtools-mcp's click, waits for its next frame (measured: a capture's median 0.2s, its longest
+# 2.0s; on a Mac they come at once).
 FRAME_WAIT = 0.0 if sys.platform == "darwin" else 2.5
 # Seconds a live check's downloads.Folder and Watchers wait for each event, in place of downloads.POLL's 0.5, so one
 # stopped ends at once.
@@ -388,9 +388,9 @@ def checked_live(served, open_tab):
           not is_error and returned(text.split("--- 3")[-1]) == ["Grace Hopper", "A new letter"], text)
     text, is_error = call(httpd, "queue", session=session, tab=tab, steps=[
         {"tool": "evaluate_script", "function": "() => { parseResume() }"},
-        {"tool": "wait", "gone": "Parsing your resume", "timeout": 10000},
+        {"tool": "expect", "gone": "Parsing your resume", "timeout": 10},
         {"tool": "expect", "uid": field("textbox", "City"), "value": "Los Angeles"}])
-    check("wait for text to go waits out a parser, and the field it fills is then filled", not is_error, text)
+    check("expect for text to go waits out a parser, and the field it fills is then filled", not is_error, text)
 
 
 # A button whose click opens a confirm, on a page of its own: the 5s its confirm holds a click no handle_dialog step
@@ -630,6 +630,60 @@ def runtime_live(profile, state):
     check("with it, they are not", formats[True] == 0, repr(formats))
     check("and a step still clicks the page's elements and reads its own globals", clicked == 1, repr(clicked))
     check("and reads them in the new document after a reload, still unserialized", reloaded == 0, repr(reloaded))
+
+
+def wait_live(profile, state):
+    """chrome-devtools-mcp on one tab with no_wait and without: only without it does a click wait for the page's
+    changes and navigate_page for its load; with it, fill_form still fills each field."""
+    if _cannot_run("wait", "no_wait"):
+        return
+    workdir = tempfile.mkdtemp(prefix="browser-wait-")
+    pages = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Recorded)
+    threading.Thread(target=pages.serve_forever, args=(SERVE_POLL,), daemon=True).start()
+    base = "http://127.0.0.1:%d" % pages.server_address[1]
+    browser = cdp.Browser(profile)
+    target = opens.tab(browser)
+    try:
+        attached = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        browser.call("Page.enable", session=attached)
+        browser.call("Page.navigate", session=attached, url=base + "/busy")
+        browser.wait_for("Page.loadEventFired", session=attached, timeout=5)
+        took, filled = {}, None  # took: no_wait to (seconds the click took, seconds navigate_page took)
+        for no_wait in (True, False):
+            devtools = Devtools(os.path.join(workdir, "devtools.log"), profile.endpoint, no_wait=no_wait)
+            try:
+                page = next(int(found.group(1)) for found in PAGE_LINE.finditer(devtools.text("list_pages", {}))
+                            if base + "/busy" in found.group(2))
+                snapshot = devtools.text("take_snapshot", {"pageId": page})
+                began = time.time()
+                devtools.text("click", {"pageId": page, "uid": uid(snapshot, "button", "Busy")})
+                clicked_in = time.time() - began
+                began = time.time()
+                devtools.text("navigate_page", {"pageId": page, "url": base + "/held"})
+                took[no_wait] = (clicked_in, time.time() - began)
+                if no_wait:
+                    devtools.text("navigate_page", {"pageId": page, "url": base + "/form"})
+                    snapshot = devtools.text("take_snapshot", {"pageId": page})
+                    devtools.text("fill_form", {"pageId": page, "elements": [
+                        {"uid": uid(snapshot, "textbox", "First"), "value": "one"},
+                        {"uid": uid(snapshot, "textbox", "Second"), "value": "two"}]})
+                    filled = returned(devtools.text("evaluate_script", {
+                        "pageId": page, "function": "() => [...document.querySelectorAll('input')].map(i => i.value)"}))
+                # Back to /busy, by whose url the next pass finds the tab.
+                devtools.text("navigate_page", {"pageId": page, "url": base + "/busy"})
+            finally:
+                devtools.close()
+    finally:
+        browser.call("Target.closeTarget", targetId=target)
+        browser.close()
+        pages.shutdown()
+        pages.server_close()
+        shutil.rmtree(workdir, ignore_errors=True)
+    check("without no_wait, a click waits until the page has stopped changing, and navigate_page until an image held "
+          "%ss has loaded" % HELD, took[False][0] > 1.5 and took[False][1] >= HELD, repr(took))
+    check("with it, a click returns once it has acted, and navigate_page at DOMContentLoaded",
+          took[True][0] < took[False][0] - 1 and took[True][1] < took[False][1] - 1, repr(took))
+    check("and fill_form, which keeps the wait between its fields, fills each", filled == ["one", "two"], repr(filled))
 
 
 class Queuing:
@@ -1027,7 +1081,7 @@ def downloads_live(profile):
         shutil.rmtree(workdir, ignore_errors=True)
 
 
-# recorder_live's pages, by path; PORT is the server's port, so /nav's frame is on another site, localhost.
+# recorder_live's and wait_live's pages, by path; PORT is the server's port, so /nav's frame is on another site, localhost.
 RECORDED = {
     "/fetch": ("<title>fetch</title><style>button { transition: opacity 0.3s } .busy { opacity: 0.5 }</style>"
                "<button onclick=\"this.classList.add('busy'); fetch('/data?q=secret').then(r => r.json())"
@@ -1040,16 +1094,65 @@ RECORDED = {
     "/frame": "<p>inside</p>",
     "/ticker": ("<title>ticker</title><span id=count>0</span><button>Nothing</button><script>let n = 0; "
                 "setInterval(() => { count.firstChild.data = String(++n); }, 100);</script>"),
-    "/opener": "<title>opener</title><button onclick=\"window.open('/popup')\">Open</button>",
+    "/opener": ("<title>opener</title><button onclick=\"window.open('/popup')\">Open</button>"
+                "<a href='/popup' target=_blank>Link</a><button onclick=\"window.open()\">Blank</button>"
+                "<button onclick=\"window.open('/hang')\">Hung</button>"),
     "/popup": "<title>popup</title>",
     "/dialog": "<title>dialog</title><button onclick=\"alert('hi')\">Alert</button>",
     "/probe": PROBE,
+    "/slow": "<title>slow</title><button onclick=\"fetch('/hang')\">Hang</button>",
+    "/streaming": "<title>streaming</title><button onclick=\"fetch('/stream')\">Stream</button>",
+    "/link": "<title>link</title><a href='/frame'>Go</a>",
+    # two buttons that change the page every 30ms for about a second, a few elements in turn so none is churn: Shown
+    # what shows (a span's text, and two with no box of their own: a display:contents span's and an option added to a
+    # select), Plumb only what shows nothing (a hidden div's text, script tags added, every other one taken away, a data
+    # attribute)
+    "/plumbing": ("<title>plumbing</title><p><span id=a>0</span> <span id=b style='display: contents'>0</span></p>"
+                  "<select id=pick></select><div id=box>box</div>"
+                  "<div hidden><span id=c>0</span><span id=d>0</span></div><script>"
+                  "function every(each) { let n = 0; const tick = setInterval(() => { each(++n); "
+                  "if (n === 30) clearInterval(tick); }, 30); }</script>"
+                  "<button onclick=\"every((n) => { if (n % 3 === 2) pick.add(new Option(n)); "
+                  "else (n % 3 ? a : b).textContent = n; })\">Shown</button>"
+                  "<button onclick=\"every((n) => { (n % 2 ? c : d).textContent = n; box.dataset.tick = n; "
+                  "const tag = document.createElement('script'); tag.type = 'text/plain'; document.body.append(tag); "
+                  "if (n % 2) tag.remove(); })\">Plumb</button>"),
+    # a button that adds an element whose animation runs on the page's scroll, so its duration is a percentage
+    "/scrolled": ("<title>scrolled</title><style>@keyframes grow { to { width: 100px } } body { height: 3000px } "
+                  ".bar { animation: grow linear; animation-timeline: scroll(root) }</style>"
+                  "<button onclick=\"const bar = document.createElement('div'); bar.className = 'bar'; "
+                  "document.body.append(bar)\">Grow</button>"),
+    # wait_live's: a button that changes the page every 50ms for 2s, a page whose load an image holds, and a form
+    "/busy": ("<title>busy</title><p id=out></p><button onclick=\"let left = 40; const tick = setInterval(() => "
+              "{ out.textContent = left; if (!--left) clearInterval(tick); }, 50)\">Busy</button>"),
+    "/held": "<title>held</title><img src='/hang'>",
+    "/form": "<title>form</title><input aria-label=First><input aria-label=Second>",
 }
+HELD = 3.0  # seconds /hang holds its answer, and /stream sends a chunk each 0.1s for
+POPUP_HELD = 0.6  # seconds /popup holds its answer, so a wait that follows its tab is told from one that does not
 
 
 class Recorded(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        path = urllib.parse.urlsplit(self.path).path
+        try:
+            self._answer(urllib.parse.urlsplit(self.path).path)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # the page went on before /hang or /stream answered
+
+    def _answer(self, path):
+        if path == "/hang":
+            time.sleep(HELD)
+        if path == "/popup":
+            time.sleep(POPUP_HELD)
+        if path == "/stream":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.end_headers()
+            for _ in range(int(HELD * 10)):
+                self.wfile.write(b"x" * 100)
+                self.wfile.flush()
+                time.sleep(0.1)
+            return
         body = RECORDED.get(path, "").replace("PORT", self.headers.get("Host", "").rpartition(":")[2]).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json" if path == "/data" else "text/html")
@@ -1063,8 +1166,11 @@ class Recorded(http.server.BaseHTTPRequestHandler):
 
 def recorder_live(profile, state):
     """The page field of an action step's line: a click that fetches and renders, a navigation with a cross-site frame,
-    a ticker whose recording a read-only step does not end, a new tab, a dialog; the lines in order; and a page that
-    sees no Runtime.enable with the recorder on its tab."""
+    a ticker whose recording a read-only step does not end, a new tab, a dialog, a scroll-driven animation; the lines in
+    order; and a page that sees no Runtime.enable with the recorder on its tab. And the wait after each action step:
+    until the page has settled, a request with no response, one whose response is still coming, a link's navigation
+    and an includeSnapshot taken after it, a tab a click opens, and changes that show nothing on the page, with
+    settle.CAP cut to a second or so."""
     if _cannot_run("recorder"):
         return
     workdir = tempfile.mkdtemp(prefix="browser-recorder-")
@@ -1072,6 +1178,7 @@ def recorder_live(profile, state):
     threading.Thread(target=pages.serve_forever, args=(SERVE_POLL,), daemon=True).start()
     base = "http://127.0.0.1:%d" % pages.server_address[1]
     after, recorder.AFTER = recorder.AFTER, 1.0
+    cap, settle.CAP = settle.CAP, 1500
     devtools = Devtools(os.path.join(workdir, "tools.log"))
     try:
         allowed = steps.chrome_tools(devtools)
@@ -1094,7 +1201,7 @@ def recorder_live(profile, state):
         queue({"tool": "click", "name": "Load"})
         queue({"tool": "navigate_page", "url": base + "/nav"})
         queue({"tool": "navigate_page", "url": base + "/ticker"}, {"tool": "click", "name": "Nothing"},
-              {"tool": "wait_for", "text": ["2"]})
+              {"tool": "expect", "text": "2", "timeout": 5})
         queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Open"})
         opener = tabs.target(mine, tab)
         popped = [t for t, info in tabs.list(mine)[0] if info.get("openerId") == opener]
@@ -1102,7 +1209,19 @@ def recorder_live(profile, state):
               {"tool": "handle_dialog", "action": "accept"})
         probed = queue({"tool": "navigate_page", "url": base + "/probe"}, {"tool": "click", "name": "Count"},
                        {"tool": "evaluate_script", "function": LOGGED})
-        call(httpd, "tab_close", session=session, tabs=[tab] + popped)  # stops the recorder, which writes what it holds
+        hung = queue({"tool": "navigate_page", "url": base + "/slow"}, {"tool": "click", "name": "Hang"})
+        streamed = queue({"tool": "navigate_page", "url": base + "/streaming"}, {"tool": "click", "name": "Stream"})
+        linked = queue({"tool": "navigate_page", "url": base + "/link"}, {"tool": "click", "name": "Go"})
+        loaded = queue({"tool": "navigate_page", "url": base + "/fetch"},
+                       {"tool": "click", "name": "Load", "includeSnapshot": True})
+        grown = queue({"tool": "navigate_page", "url": base + "/scrolled"}, {"tool": "click", "name": "Grow"})
+        blank = queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Link"})
+        empty = queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Blank"})
+        queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Hung"})
+        queue({"tool": "navigate_page", "url": base + "/plumbing"}, {"tool": "click", "name": "Shown"})
+        queue({"tool": "navigate_page", "url": base + "/plumbing"}, {"tool": "click", "name": "Plumb"})
+        opened = [t for t, info in tabs.list(mine)[0] if info.get("openerId") == opener]
+        call(httpd, "tab_close", session=session, tabs=[tab] + opened)  # stops the recorder, which writes what it holds
         lines = [line for line in logged(root, mine) if line.get("tab") == tab]
         step = {(line["call"], line["step"]): line for line in lines if line["event"] == "step"}
         port = pages.server_address[1]
@@ -1120,12 +1239,19 @@ def recorder_live(profile, state):
               and columns.get("elements", [])[:3] == ["id", "tag", "how"], repr(clicked))
         check("its recording ran AFTER past the step's end, and its line is a few KB",
               clicked["by"] == "time" and len(json.dumps(clicked)) < 4000, repr(len(json.dumps(clicked))))
+        waited = clicked.get("wait", {})
+        transition = clicked.get("animations", [[0] * 6])[0]
+        check("the click waited until the page settled: past the reply, the items it then added, and the transition",
+              waited.get("by") == "quiet" and fetched and waited["end"] >= fetched[0][7] + 100
+              and waited["end"] >= transition[4] + transition[5] and step[1, 1]["took"] * 1000 >= waited["end"],
+              repr((waited, step[1, 1]["took"])))
 
         navigated = step[2, 1]["page"]
         main = [each for each in navigated.get("navigations", []) if each["frame"] == 0]
         framed = [each for each in navigated.get("frames", []) if each.get("cross")]
-        built = [row for group in navigated.get("changes", []) if group["frame"] == 0 for row in group["elements"]
-                 if row[1] == "html"]
+        # A document the wait read before it changed has a group with no elements.
+        built = [row for group in navigated.get("changes", []) if group["frame"] == 0
+                 for row in group.get("elements", []) if row[1] == "html"]
         check("a navigation's line holds its times in order, its status, its requests and its cross-site frame",
               len(main) == 1 and main[0]["url"] == "127.0.0.1:%d/nav" % port and main[0]["status"] == 200
               and main[0]["start"] <= main[0]["commit"] <= main[0]["dom"] <= main[0]["load"]
@@ -1149,6 +1275,45 @@ def recorder_live(profile, state):
         check("a click that opens a dialog names it, and when it opened and closed",
               [each["type"] for each in dialogs] == ["alert"] and 0 <= dialogs[0]["opened"] <= dialogs[0]["closed"],
               repr(step[5, 2]["page"]))
+        check("a new tab and a dialog are reported after the wait, which a dialog ends",
+              "\n--- after this step: the page opened a new tab" in step[4, 2]["reply"]
+              and step[5, 2]["page"].get("wait", {}).get("by") == "dialog", repr((step[4, 2], step[5, 2])))
+        check("a request with no response holds the wait to the cap, and the report says what still held it",
+              step[7, 2]["page"].get("wait", {}).get("by") == "cap"
+              and "\n--- browserd stopped waiting 1s after this step, with the page still busy (1 requests open)"
+              in hung[0] and step[7, 2]["took"] < HELD, repr((step[7, 2], hung[0])))
+        check("a request whose response is still coming lets the wait go at its response",
+              step[8, 2]["page"].get("wait", {}).get("by") == "quiet" and "still busy" not in streamed[0]
+              and step[8, 2]["took"] < settle.CAP / 1000, repr((step[8, 2], streamed[0])))
+        check("a link's click waits for the next page, which the report names",
+              "Page navigated to %s/frame." % base in linked[0]
+              and step[9, 2]["page"].get("wait", {}).get("by") == "quiet", repr((step[9, 2], linked[0])))
+        check("an includeSnapshot's snapshot is taken once the page has settled: it shows the items the click added",
+              re.search(r'StaticText "a"|"a b c d e"|StaticText "e"', loaded[0].partition(steps.SNAPSHOT)[2]) is not None,
+              loaded[0])
+        scrolled = step[11, 2]["page"]
+        check("a scroll-driven animation, whose duration is a percentage, has no duration, and the wait still settles",
+              [row[3] for row in scrolled.get("animations", [])] == ["animation"]
+              and [row[5] for row in scrolled["animations"]] == [None]
+              and scrolled.get("wait", {}).get("by") == "quiet" and "could not wait" not in grown[0],
+              repr((scrolled, grown[0])))
+        waits = [step[call_at, 2]["page"].get("wait", {}) for call_at in (4, 12)]
+        check("a click that opens a tab, by window.open or a target=_blank link, waits until that tab's page has loaded",
+              all(each.get("by") == "quiet" and each.get("end", 0) >= POPUP_HELD * 1000 for each in waits)
+              and "\n--- after this step: the page opened a new tab" in blank[0], repr((waits, blank[0])))
+        check("and one opened with no url, which stays empty, holds the wait no longer than the page's own",
+              step[13, 2]["page"].get("wait", {}).get("by") == "quiet", repr((step[13, 2], empty[0])))
+        check("and one whose page does not commit before the cap stops the wait there",
+              step[14, 2]["page"].get("wait", {}).get("by") == "cap" and step[14, 2]["took"] < HELD, repr(step[14, 2]))
+        shown, plumbed = (step[call_at, 2]["page"].get("wait", {}) for call_at in (15, 16))
+        check("changes that show on the page hold the wait; the same pace of changes that show nothing does not",
+              shown.get("by") in ("quiet", "cap") and shown["end"] - shown["acted"] >= 800
+              and plumbed.get("by") == "quiet" and plumbed["end"] - plumbed["acted"] < 300, repr((shown, plumbed)))
+        columns = step[16, 2]["page"].get("columns", {}).get("elements", [])
+        unshown = {row[1]: row[columns.index("unshown")] for group in step[16, 2]["page"].get("changes", [])
+                   for row in group.get("elements", []) if len(row) > columns.index("unshown")}
+        check("and the step's record counts, per element, the changes that showed nothing",
+              unshown.get("div", 0) >= 20 and unshown.get("body", 0) >= 20, repr(step[16, 2]["page"].get("changes")))
 
         order = {}
         for line in lines:
@@ -1156,11 +1321,17 @@ def recorder_live(profile, state):
         check("each call's lines stay in order though its step lines wait for their recordings",
               order == {1: ["asked", 1, "answered"], 2: ["asked", 1, "answered"], 3: ["asked", 1, 2, 3, "answered"],
                         4: ["asked", 1, 2, "answered"], 5: ["asked", 1, 2, 3, "answered"],
-                        6: ["asked", 1, 2, 3, "answered"]}, repr(order))
+                        6: ["asked", 1, 2, 3, "answered"], 7: ["asked", 1, 2, "answered"],
+                        8: ["asked", 1, 2, "answered"], 9: ["asked", 1, 2, "answered"],
+                        10: ["asked", 1, 2, "answered"], 11: ["asked", 1, 2, "answered"],
+                        12: ["asked", 1, 2, "answered"], 13: ["asked", 1, 2, "answered"],
+                        14: ["asked", 1, 2, "answered"], 15: ["asked", 1, 2, "answered"],
+                        16: ["asked", 1, 2, "answered"]}, repr(order))
         check("the page sees no Runtime.enable with the recorder on its tab: its console calls are not serialized",
               returned(probed[0]) == 0, probed[0][-300:])
     finally:
         recorder.AFTER = after
+        settle.CAP = cap
         workers.stop_all()
         httpd.shutdown()
         httpd.server_close()

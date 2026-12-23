@@ -1,5 +1,5 @@
-// The wait branch's recorder and wait (its browser/records/) in Node, over a Wire. The rule is experiments/wait's
-// design1.ts; what that branch's settle.py changed of it, its cap included, is done here as the events come in.
+// browserd's recorder and wait (browser/records/) in Node, over a Wire. The rule is experiments/wait's design1.ts; what
+// browser/records/settle.py changed of it, its cap included, is done here as the events come in.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
