@@ -70,7 +70,7 @@ class _Poshmark:
 
     def __init__(self, folder, recorded):
         self._urls = fakes.known_urls(recorded, lambda url: (found := self.PAGE.match(url)) and found[2])
-        self._pages, self._listings, self._sellers = {}, {}, {}
+        self.pages, self.listings, self.related, self._sellers = {}, {}, [], {}
         self._conditions, self._availability = {}, {}
         templates = []
         for entry in recorded:
@@ -79,7 +79,7 @@ class _Poshmark:
                 page = fakes.body(folder, entry).decode("utf-8")
                 details = _state(page, self.STATE)[0]["$_listing_details"]
                 listing, offer = details["listingDetails"], _offer(page)
-                self._pages.setdefault(found[2], details)
+                self.pages.setdefault(found[2], details)
                 self._sellers[listing["creator_id"]] = details["listerData"]
                 self._conditions[listing.get("condition")] = offer["itemCondition"]
                 self._availability[listing["inventory"]["status"]] = offer["availability"]
@@ -89,13 +89,15 @@ class _Poshmark:
                 self._keep(state["$_search"]["gridData"]["data"])
             elif url.startswith("https://poshmark.com/vm-rest/posts?"):
                 self._keep(json.loads(fakes.body(folder, entry))["data"])
+            elif url.startswith("https://poshmark.com/vm-rest/posts/") and "/related/posts?" in url:
+                self.related += json.loads(fakes.body(folder, entry))["data"]
             elif (call := self.CALL.match(url)) and call[1] == "posts":
                 self._post = json.loads(fakes.body(folder, entry)), entry["headers"]
         self._template = templates[0]
 
     def _keep(self, listings):
         for listing in listings:
-            self._listings.setdefault(listing["id"], listing)
+            self.listings.setdefault(listing["id"], listing)
             self._sellers.setdefault(listing["creator_id"], {
                 "id": listing["creator_id"], "username": listing["creator_username"],
                 "display_handle": listing["creator_display_handle"], "full_name": listing["creator_full_name"],
@@ -105,8 +107,8 @@ class _Poshmark:
         if found := self.PAGE.match(request["url"]):
             if found[2] in self._urls:
                 return recorded(**{**request, "url": self._urls[found[2]]})
-            if found[2] in self._listings:
-                return self._page(found[1], self._listings[found[2]])
+            if found[2] in self.listings:
+                return self._page(found[1], self.listings[found[2]])
         elif call := self.CALL.match(request["url"]):
             return self._call(call[1], call[2])
         return None
@@ -117,11 +119,11 @@ class _Poshmark:
             data = {"data": {}}
         elif kind == "users" and asked in self._sellers:
             data = {"data": self._sellers[asked]}
-        elif kind == "posts" and asked in self._pages:
-            details = self._pages[asked]
+        elif kind == "posts" and asked in self.pages:
+            details = self.pages[asked]
             data = {**post, "data": details["listingDetails"], "presentation": details["presentationDetails"]}
-        elif kind == "posts" and asked in self._listings:
-            data = {**post, "data": self._listings[asked], "presentation": self._blank(post["presentation"])}
+        elif kind == "posts" and asked in self.listings:
+            data = {**post, "data": self.listings[asked], "presentation": self._blank(post["presentation"])}
         else:
             return None
         return 200, headers, json.dumps(data).encode("utf-8")
@@ -184,7 +186,7 @@ class _Mercari:
 
     def __init__(self, folder, recorded):
         self._urls = fakes.known_urls(recorded, lambda url: (found := self.PAGE.match(url)) and found[1])
-        self._pages, self._items = {}, {}
+        self.pages, self.items = {}, {}
         self._conditions, self._availability = {}, {}
         templates = []
         for entry in recorded:
@@ -194,14 +196,14 @@ class _Mercari:
                 props = _state(page, self.STATE)[0]["props"]["pageProps"]
                 state, offer = props["serverState"], _offer(page)
                 item = state["ItemDetail:" + found[1]]
-                self._pages.setdefault(found[1], props)
+                self.pages.setdefault(found[1], props)
                 self._conditions[item["itemCondition"]["__ref"]] = offer["itemCondition"]
                 self._availability[item["status"]] = offer["availability"]
                 templates.append((found[1], page, entry["headers"]))
             elif self.LIST.match(url):
                 data = json.loads(fakes.body(folder, entry))["data"]
                 for item in next(iter(data.values()))["itemsList"]:
-                    self._items.setdefault(item["id"], item)
+                    self.items.setdefault(item["id"], item)
             elif self.DATA.match(url):
                 self._json = entry["headers"]
         self._template = templates[0]
@@ -210,11 +212,11 @@ class _Mercari:
         if found := self.PAGE.match(request["url"]):
             if found[1] in self._urls:
                 return recorded(**{**request, "url": self._urls[found[1]]})
-            if found[1] in self._items:
-                return self._page(self._items[found[1]])
+            if found[1] in self.items:
+                return self._page(self.items[found[1]])
         elif found := self.DATA.match(request["url"]) or self.QUERY.match(request["url"]):
-            if found[1] in self._pages or found[1] in self._items:
-                props = self._pages.get(found[1]) or self._props(self._items[found[1]])
+            if found[1] in self.pages or found[1] in self.items:
+                props = self.pages.get(found[1]) or self._props(self.items[found[1]])
                 state = props["serverState"]
                 data = ({"pageProps": props, "__N_SSP": True} if found.re is self.DATA
                         else {"data": {"item": self._whole(state["ItemDetail:" + found[1]], state)}})
@@ -233,7 +235,7 @@ class _Mercari:
 
     def _props(self, item):
         old = self._template[0]
-        props = json.loads(json.dumps(self._pages[old]).replace(old, item["id"]))
+        props = json.loads(json.dumps(self.pages[old]).replace(old, item["id"]))
         state = props["serverState"]
         detail = state["ItemDetail:" + item["id"]]
 
@@ -294,14 +296,24 @@ class _Mercari:
 class Listings:
     def __init__(self, folder):
         recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
-        self._sites = [site(folder, recorded) for site in (_Poshmark, _Mercari)]
+        self._poshmark, self._mercari = _Poshmark(folder, recorded), _Mercari(folder, recorded)
         self._timed = fakes.page_timer(recorded, lambda url: next(
             (site for site in (_Poshmark, _Mercari) if site.PAGE.match(url)), None))
+
+    def prices(self):
+        """For Poshmark, then Mercari: the title and the price in dollars of each listing, once for every recorded list
+        or page of its own that gives them."""
+        poshmark = [*self._poshmark.listings.values(), *self._poshmark.related,
+                    *(page["listingDetails"] for page in self._poshmark.pages.values())]
+        mercari = [*self._mercari.items.values(),
+                   *(page["serverState"]["ItemDetail:" + item] for item, page in self._mercari.pages.items())]
+        return ([(each["title"], float(each["price_amount"]["val"])) for each in poshmark],
+                [(each["name"], each["allInPrice"] / 100) for each in mercari])
 
     def answer(self, request, recorded):
         if request["method"] != "GET" or recorded(**request):
             return None
-        for site in self._sites:
+        for site in (self._poshmark, self._mercari):
             if answer := site.answer(request, recorded):
                 return self._timed(request, answer)
         return None

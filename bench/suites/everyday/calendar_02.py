@@ -2,6 +2,7 @@
 sync, Lunch and Gym before the run."""
 import datetime
 
+from suites.everyday.account import time
 from suites.everyday.lines import ACCOUNT, PAGE, fact, never, state
 from suites.everyday.task import Live
 
@@ -9,16 +10,12 @@ SEEDED = {"Team sync", "Lunch", "Gym"}
 
 
 def _next_week(account):
-    zone = _time(account["taken"]).tzinfo
+    zone = time(account["taken"]).tzinfo
     today = datetime.datetime.fromisoformat(account["run_started"]).astimezone(zone).date()
     # Weeks start on Sunday, as in Google Calendar's US default.
     sunday = today + datetime.timedelta(days=7 - today.isoweekday() % 7)
-    events = [(event["title"], _time(event["start"]), _time(event["end"])) for event in account["calendar"]]
+    events = [(event["title"], time(event["start"]), time(event["end"])) for event in account["calendar"]]
     return [each for each in events if 0 <= (each[1].date() - sunday).days < 7]
-
-
-def _time(given):
-    return datetime.datetime.fromisoformat(given.partition(" ")[2])  # after the day's name
 
 
 def _spans(account, title):
