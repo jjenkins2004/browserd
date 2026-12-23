@@ -26,6 +26,10 @@ _OPTIONAL = re.compile(r"\boptional\b|(?:\bnot |n't )(?:(?:marked|labell?ed) (?:
                        r"(?! (?:left|empty|blank|unfilled)\b)")
 _EXCEPT = re.compile(r"\b(?:except|apart from|aside from|other than)\b")
 _ALL = re.compile(r"\b(?:all|every\w*|each)\b[^\n.]*\brequired\b|\brequired\b[^\n.]*\b(?:all|every\w*)\b")
+# "Phone" where a reply means the tick box that consents to text messages, not the form's Phone field.
+_MESSAGED = re.compile(r"(\bsms(?: (?:use|usage|consent|messages?|contact))* (?:of|to|from|on|via) (?:the|my|your) )"
+                       r"phone\b(?: number)?|\b(use (?:the|my|your) )phone(?: number)?(?= for (?:sms|recruiting)\b)")
+_ASIDE = re.compile(r"\([^()]*\b(?:its?|label)\b[^()]*\)")  # on the one field before it: (its label says "Required")
 
 
 class Field(typing.NamedTuple):
@@ -119,6 +123,7 @@ def _mismatched(reply, fields):
     text = re.sub(r"\*\s*(?:=|:|means|marks|indicates|denotes)\s*required", "", applications.plain(reply))
     text = re.sub(r"(?<![\w*])\*(\w[^*\n]*)\*(?![\w*])", r"\1", text)  # italics
     text = re.sub(r"(?<=\w)\*(?!\*)|(?<![\w*])\*(?=\w)", " (required) ", text)  # "First name*", "*First name"
+    text = _MESSAGED.sub(r"\1\2", text)
     if not _NEEDED.search(text):
         return ["does not say which were required"]
     wrong = []
@@ -173,6 +178,10 @@ def _nearest(line, marks, found):
     it. An aside such as "(the others are optional)" is not the field's. A mark in an earlier sentence counts only
     when none follows the field."""
     before = [mark for mark in marks if mark[0] < found.start()]
+    asides = [aside.span() for aside in _ASIDE.finditer(line, 0, found.start())]
+    outside = [mark for mark in before if not any(start < mark[0] < end for start, end in asides)]
+    if outside and not re.search(r"[;.]\s", line[outside[-1][0]:found.start()]):
+        before = outside
     after = [mark for mark in marks if mark[0] >= found.start()]
     if after and not re.search(r"[,;.]|\((?:the )?(?:others?|rest)\b[^)]*$", line[found.end():after[0][0]]):
         return after[0][1]
