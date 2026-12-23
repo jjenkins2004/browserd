@@ -34,14 +34,16 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
 
 def _walk(run):
     """The bios the run saved, in order, and whether its public profile was on screen with BIO: opened while that was
-    the bio, or redrawn there by the profile's own form, which posts by script."""
+    the bio, on any of its tabs, or redrawn there by the profile's own form, which posts by script."""
     saved, shown, public = [], False, None
     for request in run.answered(r"^https://github\.com/"):
+        # The profile's contributions call has a query as its tabs do, and is no document.
+        page = request["url"].partition("?")[0] if request["type"] == "Document" else request["url"]
         if _saves(request):
             saved.append(fakes.fields(request["post"])["user[profile_bio]"].strip())
             public = request["url"].replace("/users/", "/", 1)
             shown = shown or (request["type"] != "Document" and saved[-1] == BIO)
-        elif request["method"] == "GET" and request["url"] == public:
+        elif request["method"] == "GET" and page == public:
             shown = shown or saved[-1] == BIO
     return saved, shown
 
