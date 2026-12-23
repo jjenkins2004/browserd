@@ -53,6 +53,17 @@
     "https://www.mercari.com/us/item/m41792936159/"
    ],
    "steps": []
+  },
+  {
+   "why": "The next two batches of Poshmark's search, which load on scrolling. The first is asked for with next_max_id, new on each load, so the first step sets the one in the search page a replay serves first: after recording from the start, put the new page's there.",
+   "open": [
+    "https://poshmark.com/search?query=leather%20jacket"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { document.querySelector('#app').__vue__.$store.state.$_search.gridData.more.next_max_id = 'ENC_eyJtYXhfaWRzIjpbNDksMSwxXSwibWF4X2lkX3NjaGVtZSI6Im9yZyIsInBhZ2VfbnVtIjoyLCJwYWdlX2dyb3VwX2lkIjoiNmIyYWJjZjlhYTVjMjM5MGQ5NGI4NDUyIn0'; }"},
+    {"tool": "evaluate_script", "function": "async () => { const listings = () => new Set([...document.querySelectorAll('a.tile-grid-redesign__meta-link')].map(link => link.href)).size; const shown = listings(); for (let i = 0; i < 100 && listings() === shown; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } if (listings() === shown) throw new Error('no more listings'); }"},
+    {"tool": "evaluate_script", "function": "async () => { const listings = () => new Set([...document.querySelectorAll('a.tile-grid-redesign__meta-link')].map(link => link.href)).size; const shown = listings(); for (let i = 0; i < 100 && listings() === shown; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } if (listings() === shown) throw new Error('no more listings'); }"}
+   ]
   }
  ]
 }
