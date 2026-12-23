@@ -175,6 +175,42 @@
    "steps": [
     {"tool": "evaluate_script", "function": "async () => { const shown = () => /^\\/jobs\\/view\\/\\d+\\/?$/.test(location.pathname) && /About the job|clicked apply|applicants?\\b/.test(document.body.innerText); for (let i = 0; i < 60 && !shown(); i++) await new Promise(done => setTimeout(done, 250)); if (!shown()) throw new Error('the posting did not show'); }"}
    ]
+  },
+  {
+   "why": "New York, NY picked and all three filters set at once in All filters, then each of the first three postings opened by its title and left again with Back, and the list reloaded.",
+   "open": [
+    "https://www.linkedin.com/jobs/"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Describe the job you want"},
+    {"tool": "type_text", "text": "data analyst", "submitKey": "Enter"},
+    {"tool": "click", "name": "Location"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a[href*=\"geoId=102571732\"]')].find(a => a.checkVisibility()).click(); }"},
+    {"tool": "click", "name": "All filters"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Past week').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Entry-level').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Remote').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Hybrid').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Show results').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60 && !document.querySelector('[aria-label^=\"Dismiss \"]'); i++) await new Promise(done => setTimeout(done, 250)); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelectorAll('[aria-label^=\"Dismiss \"]')[0].parentElement.closest('[role=button]').click(); await new Promise(done => setTimeout(done, 5000)); }"},
+    {"tool": "evaluate_script", "function": "async () => { const link = () => [...document.querySelectorAll('a[href*=\"/jobs/view/\"]')].find(a => a.checkVisibility() && !a.pathname.includes('/apply') && a.href.includes('/jobs/view/' + new URLSearchParams(location.search).get('currentJobId'))); for (let i = 0; i < 60 && !link(); i++) await new Promise(done => setTimeout(done, 250)); link().click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { await new Promise(done => setTimeout(done, 5000)); const shown = () => /^\\/jobs\\/view\\/\\d+\\/?$/.test(location.pathname) && /About the job|clicked apply|applicants?\\b/.test(document.body.innerText); for (let i = 0; i < 60 && !shown(); i++) await new Promise(done => setTimeout(done, 250)); if (!shown()) throw new Error('the posting did not show'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { const shown = () => document.querySelector('[aria-label^=\"Dismiss \"]'); for (let i = 0; i < 60 && !shown(); i++) await new Promise(done => setTimeout(done, 250)); if (!shown()) throw new Error('the list did not show'); }"},
+    {"tool": "evaluate_script", "function": "async () => { const id = () => new URLSearchParams(location.search).get('currentJobId'), before = id(); document.querySelectorAll('[aria-label^=\"Dismiss \"]')[1].parentElement.closest('[role=button]').click(); await new Promise(done => setTimeout(done, 5000)); if (!id() || id() === before) throw new Error('the card was not selected'); }"},
+    {"tool": "evaluate_script", "function": "async () => { const link = () => [...document.querySelectorAll('a[href*=\"/jobs/view/\"]')].find(a => a.checkVisibility() && !a.pathname.includes('/apply') && a.href.includes('/jobs/view/' + new URLSearchParams(location.search).get('currentJobId'))); for (let i = 0; i < 60 && !link(); i++) await new Promise(done => setTimeout(done, 250)); link().click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { await new Promise(done => setTimeout(done, 5000)); const shown = () => /^\\/jobs\\/view\\/\\d+\\/?$/.test(location.pathname) && /About the job|clicked apply|applicants?\\b/.test(document.body.innerText); for (let i = 0; i < 60 && !shown(); i++) await new Promise(done => setTimeout(done, 250)); if (!shown()) throw new Error('the posting did not show'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { const shown = () => document.querySelector('[aria-label^=\"Dismiss \"]'); for (let i = 0; i < 60 && !shown(); i++) await new Promise(done => setTimeout(done, 250)); if (!shown()) throw new Error('the list did not show'); }"},
+    {"tool": "evaluate_script", "function": "async () => { const id = () => new URLSearchParams(location.search).get('currentJobId'), before = id(); document.querySelectorAll('[aria-label^=\"Dismiss \"]')[2].parentElement.closest('[role=button]').click(); await new Promise(done => setTimeout(done, 5000)); if (!id() || id() === before) throw new Error('the card was not selected'); }"},
+    {"tool": "evaluate_script", "function": "async () => { const link = () => [...document.querySelectorAll('a[href*=\"/jobs/view/\"]')].find(a => a.checkVisibility() && !a.pathname.includes('/apply') && a.href.includes('/jobs/view/' + new URLSearchParams(location.search).get('currentJobId'))); for (let i = 0; i < 60 && !link(); i++) await new Promise(done => setTimeout(done, 250)); link().click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { await new Promise(done => setTimeout(done, 5000)); const shown = () => /^\\/jobs\\/view\\/\\d+\\/?$/.test(location.pathname) && /About the job|clicked apply|applicants?\\b/.test(document.body.innerText); for (let i = 0; i < 60 && !shown(); i++) await new Promise(done => setTimeout(done, 250)); if (!shown()) throw new Error('the posting did not show'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { const shown = () => document.querySelector('[aria-label^=\"Dismiss \"]'); for (let i = 0; i < 60 && !shown(); i++) await new Promise(done => setTimeout(done, 250)); if (!shown()) throw new Error('the list did not show'); }"},
+    {"tool": "navigate_page", "type": "reload"},
+    {"tool": "evaluate_script", "function": "async () => { const shown = () => document.querySelector('[aria-label^=\"Dismiss \"]'); for (let i = 0; i < 60 && !shown(); i++) await new Promise(done => setTimeout(done, 250)); if (!shown()) throw new Error('the list did not show'); }"}
+   ]
   }
  ]
 }
