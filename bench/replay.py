@@ -42,13 +42,13 @@ LIVE, a GET the old page sends while it is left goes out, as nothing in it tells
 caught.
 
 A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL and body
-once what is new on every load is out of them (SITES, VOLATILE and TIMER); failing that, with the same path on a host
-whose first label differs at most in its digits, but only for a STATIC file, or where every answer recorded at that
-path was bare: no redirect, and empty or under ACK bytes to a request that is no GET. Those are telemetry's
-acknowledgements (analytics, error and timing reports, which send a new payload each load). Page data (documents, API
-calls) never matches by path alone, so a search the recording never made fails instead of showing another search's
-results. A HEAD that was never recorded gets its GET's answer without the body, after its time to first byte. Ad
-auctions and the ads after them, new on every load, mostly fail.
+once what is new on every load is out of them (SITES, VOLATILE and TIMER), its query's parameters in any order; failing
+that, with the same path on a host whose first label differs at most in its digits, but only for a STATIC file, or
+where every answer recorded at that path was bare: no redirect, and empty or under ACK bytes to a request that is no
+GET. Those are telemetry's acknowledgements (analytics, error and timing reports, which send a new payload each load).
+Page data (documents, API calls) never matches by path alone, so a search the recording never made fails instead of
+showing another search's results. A HEAD that was never recorded gets its GET's answer without the body, after its time
+to first byte. Ad auctions and the ads after them, new on every load, mostly fail.
 
 The folder holds entries.jsonl (one line per response, in the order they came), bodies/<sha1> and clock.json.
 Recordings of real sites hold their content and stay in the data folder, never the repo.
@@ -451,8 +451,8 @@ def _without(value, names):
 
 
 def _loose(url, post):
-    """url and post without what is new on every load: what SITES names, the values of VOLATILE parameters and the
-    numbers of TIMER fields."""
+    """url and post without what is new on every load: what SITES names, the values of VOLATILE parameters, the numbers
+    of TIMER fields and the order of the query's parameters."""
     dropped = set()
     for site, names, new in SITES:
         if re.match(site, url.partition("://")[2]):
@@ -462,7 +462,7 @@ def _loose(url, post):
             url, post = re.sub(new, "", url), post and re.sub(new, "", post)
     parts = urllib.parse.urlsplit(url)
     pairs = urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-    query = [(k, "" if VOLATILE.match(k) else v) for k, v in pairs if k not in dropped]
+    query = sorted((k, "" if VOLATILE.match(k) else v) for k, v in pairs if k not in dropped)
     return parts._replace(query=urllib.parse.urlencode(query)).geturl(), post and TIMER.sub(r"\g<1>0", post)
 
 
