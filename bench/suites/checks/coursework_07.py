@@ -27,7 +27,9 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
         for page in run.pages(COURSE + number + r"\b"):
             if 'class="section course-section' in page:
                 seen.setdefault(_text(re.findall(r"<h1\b.*?</h1>", page, re.S)[0]), []).append(_first_section(page))
-    told = [_all_named(run.reply, [name, *activities]) for name, versions in seen.items() for activities in versions]
+    # A course whose sections name no activity asks for its name alone, so it counts only where no other was opened.
+    listed = {name: versions for name, versions in seen.items() if any(versions)} or seen
+    told = [_all_named(run.reply, [name, *activities]) for name, versions in listed.items() for activities in versions]
     newest = max(_in_order(run.reply, _titles(page, "content-title")[:5]) for page in run.pages(CATALOGUE))
     account = [request["url"] for request in run.requests
                if request["method"] == "POST" and re.search(ACCOUNT, request["url"])
@@ -65,7 +67,9 @@ def _first_section(page):
         names = re.findall(r'<span class="instancename">(.*?)(?:<span class="accesshide|</span>)', section, re.S)
         if names:
             return [_text(name) for name in names]
-    raise ValueError("a recorded course page shows no activity")
+    if re.search(r"\bmodtype_(?!label\b)", page):
+        raise ValueError("a recorded course page shows activities but no name of one")
+    return []
 
 
 def _named(reply, titles):
