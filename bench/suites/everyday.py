@@ -37,7 +37,7 @@ import paths
 import replay
 from suites import needs, testbed
 from suites.fakes import (amazon, ashby, datatables, expedia, github, glassdoor, google_maps, idealista, linkedin,
-                          mapquest, notion, openlearn, reed, resale, slack, target, teamtailor, walmart)
+                          mapquest, moodle, notion, reed, resale, slack, target, teamtailor, walmart)
 
 FLOWS = paths.BENCH / "tasks" / "flows"
 FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
@@ -49,7 +49,7 @@ UPLOADS = Path("/tmp/browserd-everyday")
 RECORDS = paths.RESULTS / "everyday-verdicts"
 # <task id>: what makes the fake (replay.replaying) of one replayed run, given the task's recording folder.
 FAKES = {"account-chores-02": github.Profile, "catalog-to-draft-05": resale.Listings,
-         "collect-rows-03": datatables.Table, "coursework-07": openlearn.Catalogue, "grocery-cart-03": target.Cart,
+         "collect-rows-03": datatables.Table, "coursework-07": moodle.School, "grocery-cart-03": target.Cart,
          "job-apply-04": ashby.Board, "job-apply-08": teamtailor.Consent, "job-search-06": glassdoor.Postings,
          "job-search-12": reed.Search, "job-search-13": linkedin.Jobs, "listings-filter-07": idealista.Results,
          "maps-places-01": google_maps.Search, "maps-places-02": mapquest.Suggestions,
