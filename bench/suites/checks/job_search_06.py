@@ -109,6 +109,8 @@ def _count(posting, about):
     items = _ITEM.split(about)
     if len(items) < 3:
         items = re.split(r",|\band\b|\n|\. |\|", "\n".join(items))
+    # The last one runs on into what the reply says after its list; an indented paragraph is still the item's own.
+    items[-1] = re.split(r"\n\s*\n(?!\s)", items[-1].strip())[0]
     description = postings.plain(posting.description)
     for value, word in enumerate(_NUMBERS):
         description = re.sub(r"\b%s\b" % word, str(value), description)

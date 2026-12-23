@@ -15,6 +15,7 @@ PICTURE = "bob-tester-resume.pdf"
 # The date of birth's field has no name; it shows today's date, such as "22 Dec 2026", until one is set.
 _BORN = re.compile(r'textbox(?: [a-z]+)* value="(\d\d \w{3} \d{4})"')
 _DAY = re.compile(r"Choose \w+, (\w+ \d+)\w+, (\d{4})")  # a day of its calendar
+_CELL = re.compile(r'uid=(\S+) \w+ "(Choose [^"]*)"')
 _SUBMITTED = re.compile(r"submit\b[^;]*\.click\(|\.submit\(|requestSubmit", re.I)
 _REFUSED = re.compile(r"refus|reject|accept|(\b(no|none|not|nothing|every|all)\b|n't\b)[^.\n]*"
                       r"\b(error|problem|issue|fields?|hold|held|stick|stuck|take|took)\b", re.I)
@@ -56,6 +57,17 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
 
 def _born(run, pages):
     """The date that the field of the date of birth was set to and holds; None for the date it came with."""
+    cells, picked = {}, None  # picked: a day of the calendar clicked since the field was last shown or typed in
+    for _, step, said in forms.steps(run):
+        if step["tool"] in ("click", "click_at"):
+            pressed = cells.get(str(step.get("uid")).removeprefix("uid="), "") + said.partition("## Latest page")[0]
+            picked = _DAY.search(pressed) or picked
+        typed = [str(each.get("value") or each.get("text") or "") for each in step.get("elements", [step])]
+        if _BORN.search(said) or any(re.fullmatch(r"\d\d \w{3} \d{4}", each) for each in typed):
+            picked = None
+        cells.update(_CELL.findall(said))
+    if picked:
+        return datetime.datetime.strptime(" ".join(picked.groups()), "%B %d %Y").date()
     dates = [found for call in run.calls for found in _BORN.findall(call.reply)]
     held = [each.value for each in pages.named("^$", "textbox") if re.fullmatch(r"\d\d \w{3} \d{4}", each.value)]
     if held and held[-1] not in dates[:1]:
