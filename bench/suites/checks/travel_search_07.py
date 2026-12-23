@@ -1,5 +1,6 @@
 """travel-search-07: the three cheapest hotels rated 8+ or of 4 stars or more, in Lisbon on Expedia and in Bangkok on
 Agoda. Expedia's results come in its page's Apollo state and in GraphQL answers, Agoda's in its citySearch answers."""
+import calendar
 import collections
 import json
 import re
@@ -8,6 +9,7 @@ import typing
 from suites import checks
 
 NIGHTS = 3
+MONTHS = {month.lower() for month in calendar.month_name[1:]}
 HOSTEL = 33  # Agoda's type of property
 ITEM = r"^\s*(?:[-•+*|#]|\d+[.)]).*"  # a list item, a heading or a table row
 CLOSING = r"( (boutique|hotel|suites|guest ?house|lisbon|bangkok))+$"  # the words a reply may leave off a name
@@ -86,20 +88,30 @@ def _agoda(run):
     url = r"^https://www\.agoda\.com/graphql/search\b"
     posts = [entry["post"] or "" for entry in run.recorded
              if entry["status"] == 200 and entry.get("body") and re.search(url, entry["url"])]
-    for number, (page, post) in enumerate(zip(run.pages(url), posts, strict=True)):
+    answers = [json.loads(page)["data"].get("citySearch", {}) for page in run.pages(url)]
+    featured = collections.defaultdict(set)  # the page also shows some hotels on cards that may have another price
+    for card in [card for answer in answers for card in answer.get("featuredPulseProperties") or []]:
+        for _, totals in _rates(card):
+            featured[card["content"]["informationSummary"]["displayName"].strip()] |= totals
+    for number, (answer, post) in enumerate(zip(answers, posts, strict=True)):
         # A list of one star class alone lacks cheaper hotels of the other, so it counts as not sorted.
         ranked = '"sortField":"Price"' in post and not re.search(r'"StarRatingWithLuxury","ids":\[\d\]', post)
-        for listed in json.loads(page)["data"].get("citySearch", {}).get("properties", []):
+        for listed in answer.get("properties", []):
             about, reviews = listed["content"]["informationSummary"], listed["content"]["reviews"]["cumulative"]
             name, kind = about["displayName"].strip(), about["accommodationType"]
-            for price in [each["price"] for offer in listed["pricing"]["offers"] for room in offer["roomOffers"]
-                          for each in room["room"]["pricing"]]:
-                nightly = [price["perRoomPerNight"][taxes]["display"] for taxes in ("exclusive", "inclusive")]
-                stay = [price["perBook"][taxes]["display"] for taxes in ("exclusive", "inclusive")]
-                # The page shows whole dollars, so hotels a few cents apart cost the same there.
-                yield Hotel(name, {round(nightly[0])}, {*stay, *(NIGHTS * round(night) for night in nightly)},
-                            {(ranked, number)}, bool(reviews) and reviews["score"] >= 8,
-                            about["rating"] >= 4, kind == HOSTEL or "hostel" in name.lower())
+            for nightly, totals in _rates(listed):
+                yield Hotel(name, {nightly}, totals | featured[name], {(ranked, number)},
+                            bool(reviews) and reviews["score"] >= 8, about["rating"] >= 4,
+                            kind == HOSTEL or "hostel" in name.lower())
+
+
+def _rates(listed):
+    for price in [each["price"] for offer in listed["pricing"]["offers"] for room in offer["roomOffers"]
+                  for each in room["room"]["pricing"]]:
+        nightly = [price["perRoomPerNight"][taxes]["display"] for taxes in ("exclusive", "inclusive")]
+        stay = [price["perBook"][taxes]["display"] for taxes in ("exclusive", "inclusive")]
+        # The page shows whole dollars, so hotels a few cents apart cost the same there.
+        yield round(nightly[0]), {*stay, *(NIGHTS * round(night) for night in nightly)}
 
 
 def _merged(sightings):
@@ -117,7 +129,8 @@ def _merged(sightings):
 
 def _told(reply, hotels):
     """{name: what reply says before and after each mention of the hotel, up to the next mention of any}, in the order
-    it first names them. A mention is one of the name's _forms, and may hold a stray word between any two of its own."""
+    it first names them. A mention is one of the name's _forms, may hold a stray word between any two of its own, and
+    may shorten a month."""
     full, short = {}, collections.defaultdict(set)
     for hotel in hotels:
         whole, *cut = _forms(checks.unaccented(hotel.name))
@@ -126,7 +139,7 @@ def _told(reply, hotels):
             short[form].add(hotel.name)
     names = {form: min(owners) for form, owners in short.items() if len(owners) == 1} | full
     forms = sorted(names, key=len, reverse=True)
-    mention = re.compile(r"\b(?:%s)\b" % "|".join("(%s)" % r"\W+(?:\w+\W+)?".join(form) for form in forms))
+    mention = re.compile(r"\b(?:%s)\b" % "|".join("(%s)" % r"\W+(?:\w+\W+)?".join(map(_word, form)) for form in forms))
     table = [line.strip().strip("|").split("|") for line in reply.splitlines() if line.lstrip().startswith("|")]
     if table and len(mention.findall("|".join(table[0]))) > 2:  # a column for each hotel
         reply += "\n" + "\n".join("|".join(column) for column in zip(*table))
@@ -137,6 +150,11 @@ def _told(reply, hotels):
         name = names[next(form for form, said in zip(forms, found.groups()) if said)]
         told[name] = told.get(name, "") + reply[before:found.start()] + "\n" + reply[found.end():after] + "\n"
     return told
+
+
+def _word(word):
+    # The t is for "sept".
+    return "%s(?:t|%s)?" % (word[:3], word[3:]) if word in MONTHS else word
 
 
 def _forms(name):
