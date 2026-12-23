@@ -47,7 +47,8 @@ whose first label differs at most in its digits, but only for a STATIC file, or 
 path was bare: no redirect, and empty or under ACK bytes to a request that is no GET. Those are telemetry's
 acknowledgements (analytics, error and timing reports, which send a new payload each load). Page data (documents, API
 calls) never matches by path alone, so a search the recording never made fails instead of showing another search's
-results. Ad auctions and the ads after them, new on every load, mostly fail.
+results. A HEAD that was never recorded gets its GET's answer without the body, after its time to first byte. Ad
+auctions and the ads after them, new on every load, mostly fail.
 
 The folder holds entries.jsonl (one line per response, in the order they came), bodies/<sha1> and clock.json.
 Recordings of real sites hold their content and stay in the data folder, never the repo.
@@ -652,6 +653,9 @@ def replaying(port, folder, fake=None):
         for key in _keys(method, url, post, type):
             if answers[key]:
                 return key, answers[key][min(given[key], len(answers[key]) - 1)]
+        if method == "HEAD" and (got := find("GET", url, post, type)):
+            key, entry = got
+            return "HEAD " + key, {**entry, "body": None, "ms": entry["first"]}  # its own key: GET's turn stays
         return None
 
     def faked(request):
