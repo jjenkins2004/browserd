@@ -61,16 +61,15 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
         everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py; task.py is what
                         a task is, Recorded or Live, and how it grades a run; lines.py the kinds of line a task
                         declares; evidence.py and pages.py what a line is checked against; reading.py the model that
-                        reads a reply; shops.py what the shopping tasks share
+                        reads a reply; shops.py what the shopping tasks share, forms.py what the form tasks share
         testbed.py      a profile's Chrome over DevTools, for everyday's prepare and during: clears sites and resets
                         the test accounts, Google through testbed_reset.gs, which also gives the snapshot of what a
                         run left there, and Outlook through testbed_outlook.js
         recordings.json  the recordings v2 is made of, each with its checksum, entry count and dates (manifest.py)
         checklists/     <task>.json, what the runs of a task that declares no lines are graded on (a checklist, below)
         checks/         the scripts that grade replayed tasks' runs on their checklists, one per task
-                        (job_search_11.py); __init__.py has what they all share and says how to write one. A
-                        module named after no task has what some of them share: applications.py whether a reply tells of
-                        what a form holds, postings.py what a reply says of a job posting
+                        (job_search_11.py); __init__.py has what they all share and says how to write one;
+                        postings.py what a reply says of a job posting
         needs/          <task>.json, what recording a task takes besides its runs: cookies kept, routes, what a person
                         undoes by hand; __init__.py says what each key is
         fakes/          one module per faked site (a store's search has a second, as target_search.py), for the part

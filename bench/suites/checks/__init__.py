@@ -1,8 +1,8 @@
 """The scripts that grade everyday's replayed tasks that declare no lines: one module per task, named after its id with underscores
 (job_search_11.py), whose check(run) takes a Run and returns a list of (met, why), one for each item of the task's
 checklist (../checklists/<task>.json) in its order. met is a bool; why is a short reason with the value found, such as
-"asked for max:12B". tools/judge.py runs it, and refuses a list of any other length. A module named after no task has
-what some of them share: applications.py, postings.py.
+"asked for max:12B". tools/judge.py runs it, and refuses a list of any other length. postings.py is
+no task's script: job_search_11.py reads a reply's postings with it.
 
 To write one, start from job_search_11.py, read the task's checklist, its flow (../../tasks/flows/), its recording
 and a transcript of a run, and keep to these:
@@ -10,7 +10,7 @@ and a transcript of a run, and keep to these:
 - Work the right answer out from the recorded pages (run.pages), never write it in the script: recording the task again
   may change it. A page's own data (JSON in a script tag, an attribute or an API's answer) is steadier than its markup.
 - Where the task's fake made what the run saw (a list for another filter or sort, an item's own page), make the fake
-  from run.recording and ask it, as job_apply_04.py does: the check then grades what the run was
+  from run.recording and ask it, as ../everyday/job_apply_04.py does: the check then grades what the run was
   served, not a recorded page it never saw.
 - A task is recorded 2 or 3 times, so a page may be there in as many versions, and a run is given the first at its first
   load, the next at its next. A reply that matches any one of them is right: grade it on each, and take the result

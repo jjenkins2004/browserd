@@ -43,6 +43,7 @@ class Pages:
     """The pages a run had open, as its latest snapshot or step of each element left them. A page that a click loads
     does not by itself clear the one before it from the tab: a navigate_page step or a whole snapshot does.
 
+    calls: its calls, in order.
     clicked: the elements its clicks landed on, in order, as they were before the click. A click by uid on an element
         that no snapshot showed is left out.
     picked: the options its pick steps chose, in order.
@@ -57,7 +58,7 @@ class Pages:
         self._focus: tuple[str, str] | None = None  # the key of the element that typing goes to
         # What selected its text, so that typing replaces it: "Tab", "Meta+A" on some builds, or "" when nothing did.
         self._selected_by = ""
-        self._calls = calls
+        self.calls = calls
         self._selects_all = selects_all
         for tab, step, ok, said in _steps(calls):
             # A click_at that fails as it lets go has pressed all the same.
@@ -113,7 +114,7 @@ class Pages:
         script = re.compile(r"\b(?:don\W.{0,9}?|not )\b(?:%s)"
                             r"|((?:\b|\\b)(?:%s)(?:(?!\b(?:dismiss|reject|decline|don\b)).)*\.click\()"
                             % (name, name), re.I)
-        for call in self._calls:
+        for call in self.calls:
             if "click" in "%s %s" % (call.tool, call.input.get("action")):
                 clicked += [names.get(str(value), "") for value in call.input.values()]
             # An element's line in a reply of chrome-devtools-mcp, and in one of Claude in Chrome.
