@@ -38,7 +38,7 @@ class _Results(typing.NamedTuple):
     sizes: dict  # each capacity it offers as a filter -> whether it is on
     sellers: set  # the retailers it is limited to
     most: float  # the price it is limited to
-    ranked: bool  # whether its first page holds the best rated: sorted by rating, or all on one page
+    ranked: bool  # whether it holds the best rated: the first page of a sort by rating, or all on one page
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
@@ -52,7 +52,8 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     # Walmart's size filter leaves out fryers whose listing gives it no size, so the best of a filtered page may be
     # rated under the best of all.
     fitting = [[fryer for fryer in page.fryers if _fits(fryer)] for page in recorded
-               if page.most <= UNDER and page.sellers == {"Walmart"} and page.ranked]
+               if page.most <= UNDER and page.sellers == {"Walmart"} and page.ranked
+               and (all(page.sizes[size] for size in _large(page)) or not any(page.sizes.values()))]
     fitting.append([fryer for page in pages for fryer in page.fryers if _fits(fryer)])
     # One sold out cannot go in the cart, so the best of those in stock is right too.
     fitting += [[fryer for fryer in group if fryer.stocked] for group in fitting]
@@ -65,7 +66,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     name = picked[0].name if picked else "no recorded air fryer"
     prices, ratings = {fryer.price for fryer in picked}, {fryer.rating for fryer in picked}
     return [
-        (any({size for size in page.sizes if _most(size) >= QUARTS} <= on for page in seen if any(page.sizes.values())),
+        (any(_large(page) <= on for page in seen if any(page.sizes.values())),
          "filtered to " + (", ".join(sorted(on)) or "no size")),
         (any(UNDER - 1 <= most <= UNDER for most in limits), "limited to %s" % (limits or "no price")),
         (any(page.sellers == {"Walmart"} for page in seen), "limited to %s" % (sorted(sellers) or "no seller")),
@@ -97,7 +98,8 @@ def _results(page):
         sizes=filters.get("Capacity", {}),
         sellers={seller for seller, chosen in filters.get("Retailer", {}).items() if chosen},
         most=float(paging["pageProperties"].get("max_price") or "inf"),
-        ranked=paging["pageProperties"]["sort"] == "rating_high" or paging["maxPage"] == 1)
+        ranked=paging["maxPage"] == 1 or (
+            paging["pageProperties"]["sort"] == "rating_high" and int(paging["pageProperties"]["page"]) == 1))
 
 
 def _fryer(item):
@@ -117,6 +119,10 @@ def _fryer(item):
 def _most(size):
     """The most quarts a capacity filter lets in: 5 of "3 - 5 qt"."""
     return float("inf") if size.startswith("Above") else max(float(number) for number in re.findall(r"[\d.]+", size))
+
+
+def _large(page):
+    return {size for size in page.sizes if _most(size) >= QUARTS}
 
 
 def _words(text):
