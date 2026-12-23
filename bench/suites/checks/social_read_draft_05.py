@@ -2,6 +2,7 @@
 on browsers."""
 import collections
 import html
+import itertools
 import json
 import re
 import typing
@@ -74,20 +75,34 @@ def _words(text):
 
 def _parts(text):
     """{site: what text says of it}: the rest of a line that heads a site's part and each line after it, until the
-    other site's. A heading names one site, near its start unless it is marked with # or ends in a colon, and is no
-    list item, unless a short one or one that ends in a colon. A reply of one line has a sentence for a line, and one
-    without three themes under each heading may have a table with columns for each site."""
+    other site's or one headed "Comparison". A heading names one site, near its start unless it is marked with # or
+    ends in a colon, and is no list item, unless a short one, one that ends in a colon or one with three indented
+    numbered items of its own. A line that begins like "Mastodon, theme 1" also starts that site's part, or goes on with
+    it, and is kept whole as a theme, the first time. A reply of one line has a sentence for a line, and
+    one without three themes under each heading may have a table with columns for each site."""
     if "\n" not in text:
         text = re.sub(r"(?<=[.;]) (?=\W*(?:on )?(?:mastodon|#browsers|lobste))", "\n", text, flags=re.I)
-    parts, site = dict.fromkeys(SITES, ""), None
-    for line in text.splitlines():
+    parts, site, told = dict.fromkeys(SITES, ""), None, set()
+    lines = text.splitlines()
+    for number, line in enumerate(lines, 1):
         bare = re.sub(r"[*_]+|#+(?=\s)|\([^)]*\)", "", line).strip()
         bared, whole = ([each for each, pattern in SITES.items() if re.search(pattern, said, re.I)]
                         for said in (bare, line))
         named = bared or whole  # a heading may name its site in brackets alone
         item = re.match(r"\s*([-*•+]|\d+[.)])\s", line)
         example = re.match(r"\W*(example|e\.g|such as)", line, re.I)
-        if len(named) == 1 and not example and (not item or bare.endswith(":") or len(bare) < 50):
+        numbered = [(each, theme[1]) for each, pattern in SITES.items()
+                    if (theme := re.match(r"\W*(?:%s)\W+theme (\d)" % pattern, line, re.I))]
+        own = itertools.takewhile(lambda each: re.match(r"\s", each), lines[number:])
+        nests = item and not line.startswith(" ") and sum(bool(re.match(r"\s+\d+[.)]\s", each)) for each in own) >= 3
+        compares = re.match(r"\W*comparison(?! ?\w)", line, re.I)
+        if compares and (told or len(whole) == 2 or not _words(line[compares.end():])):  # else a theme of that title
+            site = None
+        elif numbered and numbered[0] not in told:  # a comparison may name a theme again
+            told.add(numbered[0])
+            site, line = numbered[0][0], (item[0] if item else "# ") + line[item.end() if item else 0:]
+        elif len(named) == 1 and not example and (not item or bare.endswith(":") or len(bare) < 50
+                                                        or nests and site != named[0]):
             match = re.search(SITES[named[0]], line, re.I)
             if match and (match.start() < (12 if item else 30) or line.startswith("#") or bare.endswith(":")):
                 site, line = named[0], line[match.end():].lstrip("*_|: ")

@@ -78,19 +78,28 @@ def _bare(text):
 
 
 def _csv(reply, find):
-    """The rows of the CSV in reply that holds the most recorded ones, each as find gives it: the recorded row a line
-    is, or None. A line with no digit or fewer than two delimiters is a heading or prose, and so is one that counts
-    rows, such as "oscars.csv: 16 rows, in the site's order"."""
+    """The rows of the CSV in reply that holds the most different recorded ones, each as find gives it: the recorded
+    row a line is, or None. Rows may also stand inside lines, each in backticks. A line with no digit
+    or fewer than two delimiters is a heading or prose, and so is one that counts rows, such as "oscars.csv: 16 rows, in
+    the site's order"."""
     blocks = re.split(r"^\s*(?:```.*)?$", reply, flags=re.M)
+    # Without a first row quoted ahead of the rows that hold it.
+    unquoted = [re.sub(r"(?is)(first row\b[^`\n]*)(`[^`\n]+`)(?=.*\2)", r"\1", block) for block in blocks]
+    blocks += ["\n".join(re.findall(r"`([^`\n]+)`", block)) for block in unquoted]
     tables = [[find(line) for line in block.splitlines()
                if re.search(r"\d", line) and re.search(r"[,|;\t].*[,|;\t]", line)
                and not re.search(r"\.csv\b|\brows?\b", line, re.I)] for block in blocks]
-    return max(tables, key=lambda rows: sum(row is not None for row in rows))
+    return max(tables, key=lambda rows: len(set(rows) - {None}))
 
 
 def _first(reply, rows, recorded, find):
     """The result of the item on a CSV's row count and first row."""
-    prose = "\n".join(line for line in reply.splitlines() if find(line) is None)
+    prose = "\n".join(line for line in reply.splitlines()
+                      if find(line) is None or any(map(find, line.split("`")[1::2])))
+    prose = re.sub(r"^[^\w\n`]*\d+[^\w\n`]+(?=`)", "", prose, flags=re.M)  # a list's own numbers count nothing
+    prose = "\n".join(line for line in prose.replace("`", "\n").splitlines() if find(line) is None)
+    # Nor does "Rows 2–16", after the first row.
+    prose = re.sub(r"\brows \W*2 ?(?:[-–—]|to|through) ?\d+", "", prose, flags=re.I)
     counted, first = checks.gives(prose, len(rows)), rows[:1] == recorded[:1]
     return counted and first, "%s its %d rows; its first row is %s" % (
         "counts" if counted else "does not count", len(rows), "right" if first else "not the recorded one")

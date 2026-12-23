@@ -24,7 +24,9 @@ COMMON = set("""about after all also and any are around because been before bein
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     talks = [_data(page)["initial"]["results"] for page in run.pages(SEARCH)]
     tops = {results[0]["slug"]: results[0]["title"] for results in talks}
-    ted, lex = _parts(run.result, [talk["title"] for results in talks for talk in results])
+    # The summaries may stand above the label.
+    written = run.result if _bullets(run.result) else run.reply.partition("RESULT:")[0] + run.result
+    ted, lex = _parts(written, [talk["title"] for results in talks for talk in results])
     named = _named(ted, {talk["title"]: talk for results in talks for talk in results})
     passages = _transcript(run, named["slug"]) if named else []
     bullets = _bullets(ted)
