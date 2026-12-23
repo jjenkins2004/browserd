@@ -34,11 +34,12 @@ Done: every item can be decided from the reply, the transcript, the logged reque
 
 ## 2. Record it
 
-- `python bench/record.py --tasks <task>`, in a terminal, with the Testbed profile served by `nextserver.py` on 9250 and
-  no one else using its Chrome. It makes three passes, records the routes, checks each as it lands, and
-  lists the recording. Its docstring says the rest: read it. Quit that Chrome first: the command then
-  starts it with no other tab and with pages of 1200x836, the size replays run at, which some requests carry (Google
-  Maps'). It refuses to record at another size or while a site is open in a tab.
+- `python bench/record.py --tasks <task>`, in a terminal, with the Testbed profile served by `nextserver.py` on 9250
+  from a worktree of the `wait` branch (the `needs` files use its `expect` step) and no one else using its Chrome. It
+  makes three passes, records the routes, checks each as it lands, and lists the recording. Its docstring says the rest:
+  read it. Quit that Chrome first: the command then starts it with no other tab and with pages of 1200x836, the size
+  replays run at, which some requests carry (Google Maps'). It refuses to record at another size or while a site is open
+  in a tab.
 - What the task needs besides its runs goes in `bench/suites/needs/<task>.json`; `needs/__init__.py` there says what
   each key is. Write it before the first pass:
   - Routes. A recording holds only the way its run took: a video opened by its URL leaves a click on the search result
