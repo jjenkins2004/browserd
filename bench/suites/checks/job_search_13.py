@@ -30,7 +30,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     ids = next((search.filters for search in reversed(searches) if search.filters), frozenset())
     on = {jobs.labels.get(each, each) for each in ids}
     searched = any("data analyst" in search.keywords.lower() for search in searches)
-    # The places that the Location box lists, the recent ones too, are links with an origin of their own.
+    # The places that the Location box lists are links with an origin of their own.
     located = any("LOCATION" in search.origin and search.place in NEW_YORK for search in searches)
     count, shown = jobs.first(frozenset(each for each, label in jobs.labels.items() if label in WANTED), 3)
     first = [_posting(card, texts) for card, texts in shown]

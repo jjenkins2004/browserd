@@ -213,7 +213,7 @@
    ]
   },
   {
-   "why": "The recent search on LinkedIn's Jobs page, where most runs start. It opens with only Past week on, whatever its URL says, so Workplace type and Experience level are set, then each of the first three postings is opened by its title and left with Back, and the list reloaded.",
+   "why": "The address of a recent search, which the recorded account's Jobs page lists and a replay's does not. It opens with only Past week on, whatever its URL says, so Workplace type and Experience level are set, then each of the first three postings is opened by its title and left with Back, and the list reloaded.",
    "open": [
     "https://www.linkedin.com/jobs/search-results/?keywords=data+analyst&origin=SEMANTIC_SEARCH_HISTORY&f_f_SA_id_227001=276001&f_f_SA_id_225001=1621001%2C272001&f_TPR=r604800&distance=25&geoId=102571732"
    ],

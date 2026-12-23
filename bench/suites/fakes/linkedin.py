@@ -13,6 +13,8 @@ the browser, and the page drops an answer whose hashes differ: so an answer is a
   its own title, company, place and date, with a line in place of the description. How many applied and the kind of job
   are that recorded one's, and the parts the page asks for by the job's id, such as the company's, are left empty.
 - A place typed that is in none of the recorded suggestions is made up, and takes the place of the first of them.
+- The account has made no searches: those it had made are left out of the jobs home page and of the lists that the
+  keyword and location boxes open.
 - An address of the old search page leads to the new one, with only its date, Entry-level and workplace filters.
 - Left to the recording, and so refused where it has none: applying, saving, alerts, messages and every other page.
 """
@@ -33,6 +35,8 @@ VIEW = re.compile(r"/(flagship-web/)?jobs/view/(\d+)/?")
 CALL = re.compile(r"/flagship-web/rsc-action/actions/(component|server-request)")
 PLACES = "com.linkedin.sdui.impl.jobseeker.jobsearch.data.requests.semanticLocationTypeaheadRequest"
 RECENT = "com.linkedin.sdui.requests.jobseeker.semanticLocationRecentsTypeaheadRequest"
+KEYWORD_LIST = "com.linkedin.sdui.jobseeker.requests.keywordTypeaheadRequestAction"
+HOME_MODULE = "com.linkedin.sdui.requests.jobsHome.aboveTheFoldModuleDataUpdate"
 NOTHING = b"0:null\n"  # a component's answer when it has nothing to show
 LEVEL, EMPLOYMENT, WORKPLACE = "227001", "226001", "225001"  # LinkedIn's ids of these kinds of filter
 OLD_FILTERS = {"f_E": {"2": "Entry-level"}, "f_WT": {"1": "On-site", "2": "Remote", "3": "Hybrid"}}
@@ -58,6 +62,11 @@ _PILL = re.compile(r'(?:TIME_POSTED_CHECKED|PillSelectBindingKey_(\d+))"(?=.*"va
 _ANY, _PLAIN = r'(?:(?!\{"\$case").)*?', r'[^{},]*'  # a state's value, and one that is no list
 _LABEL = re.compile(r'_(r\d+|\d+:\d+)_CHECKED"(?:(?!_CHECKED").){0,3000}?"role":"\w+","aria-label":"([^"]*)"')
 _TEXT = re.compile(r'"children":\["([^$"\\](?:[^"\\]|\\.)*)"')
+_HOME_SEARCHES = re.compile(r'\["\$","\$L[0-9a-f]+",null,\{"componentKey":"[^"]*","isComponentKeyGenerated":true,'
+                            r'"viewTrackingSpecs":\{"viewName":"jobs-home-recent-searches-jobs-feed-module"')
+_SEARCHED = re.compile('"viewName":"(?:job-search-recent-search|jobs-home-action-recent-searches-recent-search-click)')
+_HEADING = r'\["\$","\$\w+","\d+",\{"children":\["\$","p",null,\{"className":"[^"]*","children":\["%s"\]'
+_RECENT_PLACES = re.compile(_HEADING % "Recent" + ".*?(?=%s)" % _HEADING % "Try searching for")
 _DESCRIPTION = re.compile(r'"children":"\$L[0-9a-f]+"(?=,"linkColorTokens")')
 
 
@@ -137,9 +146,15 @@ class Jobs:
                 return 200, self.calls[PLACES, ""]["headers"], NOTHING
             if not job and (name, job) in self.calls:  # recorded for some searches only
                 entry = self.calls[name, job]
-                return recorded(**request) or (200, entry["headers"], self._body(entry).encode())
+                status, headers, body = recorded(**request) or (200, entry["headers"], self._body(entry).encode())
+                if name in (KEYWORD_LIST, HOME_MODULE):
+                    body = flight.text_of(_unsearched(flight.rows_of(body.decode()))).encode()
+                return status, headers, body
         if ELSEWHERE.fullmatch(url.path):
             self.shown = None
+            if request["type"] == "Document" and "jobs" in url.path and (page := recorded(**request)):
+                status, headers, body = page
+                return status, headers, flight.rebuilt(body.decode(), _unsearched).encode()
         return None
 
     def first(self, filters: frozenset[str], count: int) -> tuple[str, list[tuple[Card, set[str]]]]:
@@ -307,7 +322,7 @@ class Jobs:
         if not any(_matches(name, typed) for name, _ in places):
             name, geo = places[0]
             rows = _edited(rows, {'"%s"' % name: flight.compact(typed), geo: self._made(typed)}, {})
-        return 200, entry["headers"], flight.text_of(self._told_apart(rows)).encode()
+        return 200, entry["headers"], flight.text_of(self._told_apart(_unsearched(rows))).encode()
 
     def _made(self, place):
         geo = str(zlib.crc32(place.lower().encode()))
@@ -431,6 +446,18 @@ def _edited(rows, swaps, states):
                         found["before"], flight.compact(value), found["after"]), row)
         edited[key] = row
     return edited
+
+
+def _unsearched(rows):
+    left = {}
+    for key, row in rows.items():
+        if _SEARCHED.search(row):
+            row = "null"
+        elif found := _HOME_SEARCHES.search(row):
+            _, end = json.JSONDecoder().raw_decode(row, found.start())
+            row = row[:found.start()] + "null" + row[end:]
+        left[key] = _RECENT_PLACES.sub("", row)
+    return left
 
 
 def _strings(values):
