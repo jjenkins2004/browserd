@@ -98,12 +98,8 @@ TIMER = re.compile(r'("(?:time_?taken|elapsed\w*)"\s*:\s*)[\d.]+', re.I)
 # that is a JSON object; a pattern cut from the URL and the body, for what has no name of its own or is in a body that
 # is a JSON list).
 SITES = [
-    # A tracing id, and the random id beside each keyword, place and job of a job search, sent outside jobs/ too.
+    # A tracing id, and the random id beside each keyword, place and job of a job search.
     (r"www\.linkedin\.com/", {"parentSpanId"}, r'(?<="id": ")[\da-f-]{36}(?=")'),
-    # Where a job search was opened from, ids and the app's version, and what rounding adds to a distance (25.00006).
-    (r"www\.linkedin\.com/(flagship-web/)?jobs/",
-     {"origin", "contentTrackingId", "viewName", "upsellOrderOrigin", "screenHash", "version"},
-     r"\.000\d+"),
     # The ids and place in the list that a job's link brings from its search, inside the address the call sends.
     (r"www\.glassdoor\.com/job-listing/api/job-details\?", set(),
      r"(?<=%3F|%26)(pos|guid|cs|cb|jrtk)%3D.*?(?=%26|&|$)"),
@@ -122,11 +118,9 @@ SITES = [
     # brings from its results page.
     (r"www\.expedia\.com/([^?]*Hotel-Information\?|graphql)", set(),
      r'&guestRating=\d+|\b(pwa_ts=\d+|searchId(=|","value":")[\w-]+|(duaid|offerTimestamp|queryTriggeredBy)":"[\w-]+)'),
-    # The page's id with the time, and a count of its calls that starts from the time of day.
-    (r"www\.google\.com/", {"psi", "_reqid"}, ""),
-    # ech, the count since the page loaded of characters typed (/s) or of results pages asked for (/search), and the
-    # count of what Maps has shown, which follows the page's id.
-    (r"www\.google\.com/(maps/|(s|search)\?tbm=map)", {"ech"}, r"(?<=[\w-]{22})(:|%3A)\d+"),
+    (r"www\.google\.com/", {"_reqid"}, ""),  # a count of the page's calls that starts from the time of day
+    # What follows an id or a token: the count of what Maps has shown, or a time in ms.
+    (r"www\.google\.com/maps/", set(), r"(?<=[\w-]{22})(:|%3A)\d+"),
     # The part of the map in view, which moves as Maps glides to a route, and an id out of the answer before.
     (r"www\.google\.com/maps/preview/directions\?", set(),
      r"!1d[\d.]+!2d-?[\d.]+!3d-?[\d.]+(?=!)|(?<=!15m4!1s)[\w-]+"),
@@ -149,20 +143,9 @@ SITES = [
 # As SITES, but what may change the answer a little, so left out only once a request matches nothing with it in: a page
 # gets the answer recorded with all of that the same, where there is one, and else those recorded, in turn.
 LAST = [
-    # How a search was typed, the page's id, and the ids of the links in the list before.
-    (r"www\.google\.com/(s|search)\?(.*&)?tbm=map", {"gs_l"},
-     r"(?<=%211s)[\w-]{22,23}(?=%21)|(?<=%2117s)[\w-]{22,23}(?=%21|&|$)"
-     r"|(?<=%2Cp%3A)[\w-]{22,23}|(?<=%219s)2ahUKE[\w-]+"),
     # The version of Poshmark's scripts, and the end of max_id, an id new on each load of a search. max_id is base64:
     # the 84 characters kept after ENC_ say where the next batch of listings starts and which batch it is.
     (r"poshmark\.com/vm-rest/", {"pm_version"}, r"(?<=ENC_[\w-]{84})[\w-]+"),
-    # The id of the list a job search was filtered from, and the tracking ids that a posting selected in a list adds to
-    # the address. The posting's own id (currentJobId) stays.
-    (r"www\.linkedin\.com/(flagship-web/)?jobs/search-results/", set(),
-     r'\b(referralSearchId|refId|trackingId|eBP)(=|": ?")[^"&]+'),
-    # What a posting's link brings from the results list, and the slash that may end its address.
-    (r"www\.linkedin\.com/(flagship-web/)?jobs/view/",
-     {"trackingId", "refId", "eBP", "alternateChannel", "isJobSearch"}, r"(?<=\d)/(?=\?|$)"),
     # The GraphQL query (the fields wanted back), matrixGroup (the filters whose counts are) and the visitor's id: none
     # says what is searched for.
     (r"www\.agoda\.com/graphql/search", {"query", "matrixGroup", "userId", "rawUserId"}, ""),
