@@ -123,6 +123,10 @@ PIECE = 16384  # bytes of a streamed document sent at a time
 # Bytes under which an answer to a request that is no GET is an acknowledgement, too small to hold page content.
 ACK = 1024
 UNTIMED = 200
+# A missed request sent again within AGAIN s of failing fails later each time: after WAITS[0] s, then twice as long, up
+# to WAITS[1] s. Some pages whose request fails at once ask again thousands of times a minute.
+AGAIN = 1
+WAITS = (0.1, 5)
 ATTACH = {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True}
 PAGES = ("page", "iframe")
 WORKERS = ("worker", "shared_worker", "service_worker")
@@ -568,8 +572,8 @@ def _answers(folder):
 @contextlib.contextmanager
 def replaying(port, folder, fake=None):
     """Answer each request of a tab off LIVE from folder while the block runs, after its recorded time, and fail one
-    folder has no answer to. Yields the tally: {"served": n, "live": n, "requests": [...], "errors": [...]}, a run with
-    errors having left requests hanging.
+    folder has no answer to, later each time if the page keeps asking (WAITS). Yields the tally: {"served": n,
+    "live": n, "requests": [...], "errors": [...]}, a run with errors having left requests hanging.
 
     fake stands in for a part of a site that a recording cannot hold, such as a store's cart, whose pages depend on what
     the run did. Each request off LIVE, of every host, is offered to it first, as fake.answer(request, recorded):
@@ -599,7 +603,8 @@ def replaying(port, folder, fake=None):
     answers, times = _answers(folder)
     given = collections.Counter()  # key -> how many of its responses were given
     tally = {"served": 0, "live": 0, "requests": [], "errors": []}
-    due = []  # (when, n, requestId, entry): answers waiting out their time
+    due = []  # (when, n, requestId, entry): answers waiting out their time, entry None for a miss
+    failing = {}
     hung = []  # requestIds the fake raised on, left paused
     order = itertools.count()
     wake = threading.Condition()
@@ -674,6 +679,23 @@ def replaying(port, folder, fake=None):
         return {"url": request["url"], "status": status, "headers": headers, "body": bytes(body), "first": first,
                 "ms": ms}
 
+    def fails(request, start):
+        key = request["method"], request["url"], request["post"]
+        when, wait = failing.get(key, (-math.inf, 0))
+        if start > when:
+            wait = min(max(2 * wait, WAITS[0]), WAITS[1]) if start - when < AGAIN else 0
+            when = start + wait
+            failing[key] = when, wait
+        return when
+
+    def answer_at(chrome, when, request_id, entry):
+        with wake:
+            if running[0]:
+                heapq.heappush(due, (when, next(order), request_id, entry))
+                wake.notify()
+                return
+        chrome.post("Fetch.failRequest", requestId=request_id, errorReason="Aborted")
+
     def paused(chrome, tabs, p):
         try:
             answer(chrome, tabs, p)
@@ -693,7 +715,7 @@ def replaying(port, folder, fake=None):
             found = find(**request)
             if found is None:
                 tally["requests"].append({**request, "answer": "missed"})
-                chrome.post("Fetch.failRequest", requestId=p["requestId"], errorReason="ConnectionRefused")
+                answer_at(chrome, fails(request, start), p["requestId"], None)
                 return
             key, entry = found
             given[key] += 1
@@ -705,9 +727,7 @@ def replaying(port, folder, fake=None):
             tabs.loading(p["frameId"])
             chrome.post("Fetch.continueRequest", requestId=p["requestId"], url=local + p["requestId"])
             return
-        with wake:
-            heapq.heappush(due, (start + entry["ms"] / 1000, next(order), p["requestId"], entry))
-            wake.notify()
+        answer_at(chrome, start + entry["ms"] / 1000, p["requestId"], entry)
 
     def deliver(chrome):
         while True:
@@ -717,6 +737,9 @@ def replaying(port, folder, fake=None):
                 if not running[0]:
                     return
                 _, _, request_id, entry = heapq.heappop(due)
+            if entry is None:
+                chrome.post("Fetch.failRequest", requestId=request_id, errorReason="ConnectionRefused")
+                continue
             params = {"requestId": request_id, "responseCode": entry["status"], "responseHeaders": entry["headers"]}
             if entry.get("body"):
                 params["body"] = base64.b64encode(content(entry)).decode("ascii")
@@ -733,6 +756,8 @@ def replaying(port, folder, fake=None):
             time.sleep(0.05)
         time.sleep(0.5)  # the beacons the pages sent as they closed come after that
         with wake:
+            running[0] = False
+            wake.notify()
             unanswered = [request_id for _, _, request_id, _ in due] + hung
         for request_id in unanswered:
             chrome.post("Fetch.failRequest", requestId=request_id, errorReason="Aborted")
