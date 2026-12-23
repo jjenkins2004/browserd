@@ -277,13 +277,22 @@ def _carts(run):
 
 def _told_carted(reply, kinds):
     """Whether some passage of reply about the cart names the ingredients kinds and no other: a sentence, a line, all
-    the lines that speak of it, or the list under one."""
+    the lines that speak of it, the list under one, or one with only the lines indented under it."""
     about = r"\b(?:cart|added)\b"
-    lines = [line for line in reply.splitlines() if re.search(about, line, re.I)]
+    every = reply.splitlines()
+    lines = [line for line in every if re.search(about, line, re.I)]
     passages = lines + ["\n".join(lines)] + [each for each in re.split(r"(?<=[.!?;])\s", reply)
                                              if re.search(about, each, re.I)]
     for found in re.finditer(about, reply, re.I):
         blocks = re.split(r"\n\s*\n", reply[found.start():])
         passages += [blocks[0], "\n".join(blocks[:2])]
+    for at, line in enumerate(every):
+        if re.search(about, line, re.I):
+            deeper = itertools.takewhile(lambda each: _indent(each) > _indent(line), every[at + 1:])
+            passages.append("\n".join([line, *deeper]))
     return any({key for key, each in INGREDIENTS.items() if re.search(each.named, passage, re.I)} == kinds
                for passage in passages)
+
+
+def _indent(line):
+    return len(line) - len(line.lstrip())
