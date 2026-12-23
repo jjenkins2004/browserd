@@ -7,11 +7,14 @@ presses did.
 import json
 import re
 
-# A press's report names what it landed on: "pressed the left button at 5,6 on button "Go"; it stays down ...".
-LANDED = re.compile(r"pressed the \w+ button at [\d.]+,[\d.]+ on (.*?)(?:, as click \d of a \w+ click)?; it stays down")
+PRESSES = ("click_down", "click_at")  # browserd's steps that press at a point; click_at is a whole click in one step
+# A press's report names what it landed on: "pressed the left button at 5,6 on button "Go"", and after a click_down
+# "; it stays down ...". A name that holds a line break is not read.
+LANDED = re.compile(r'pressed the \w+ button at [\d.]+,[\d.]+ on ([^"\n]*?(?:".*?")?)(?:, as click \d of a \w+ click)?'
+                    r"(?:; it stays down|$)", re.M)
 # browserd's word on a press: sent, not sent for what was there, or a queue refused before any step for want of an on
 # ("step 2: click_down needs on: ...").
-SAID = re.compile(r"^(?:pressed the \w+ button at .*|Not pressed: .*|.*\bclick_down needs on.*)$", re.M)
+SAID = re.compile(r"^(?:pressed the \w+ button at .*|Not pressed: .*|.*\bclick_(?:down|at) needs on.*)$", re.M)
 CLICK_RAN = re.compile(r"^--- (\d+) click ok ", re.M)  # a queue's report of a click by uid that ran
 # The line browserd's report of a stopped queue begins with (its steps.STOPPED), after tab_open's tab line if any;
 # such a report is not an error result.
@@ -47,15 +50,16 @@ def failed(block):
 
 
 def presses(transcript):
-    """What a run's presses did: how many click_down steps it sent, how many gave a non-empty on (named) and on ""
-    (empty); how many replies said pressed, what each press landed on (landed) and each refusal's line (refused); and
-    how many clicks by uid it asked for, and what each one that ran was on (clicked)."""
+    """What a run's presses did: how many of its steps were PRESSES (sent), how many gave a non-empty on (named) and on
+    "" (empty); how many presses the replies report (pressed; a double click_at is two), what each landed on (landed)
+    and each refusal's line (refused); and how many clicks by uid it asked for, and what each one that ran was on
+    (clicked)."""
     sent, said, uid_clicks, ran, tabs, replies = [], [], [], {}, {}, []
     for block in blocks(transcript):
         if block.get("type") == "tool_use" and block.get("name", "").endswith(("__queue", "__tab_open")):
             steps = (block.get("input") or {}).get("steps") or []
             tabs[block.get("id")] = (block.get("input") or {}).get("tab")  # tab_open's comes with its reply
-            sent += [step.get("on") for step in steps if isinstance(step, dict) and step.get("tool") == "click_down"]
+            sent += [step.get("on") for step in steps if isinstance(step, dict) and step.get("tool") in PRESSES]
             uid_clicks += [(block.get("id"), number, step.get("uid")) for number, step in enumerate(steps, 1)
                            if isinstance(step, dict) and step.get("tool") == "click"]
         elif block.get("type") == "tool_result":

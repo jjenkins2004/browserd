@@ -16,6 +16,7 @@ _RUNNING = re.compile(r"^--- still running: run (\S+):", re.M)
 # The element that a step given a name acted on: its uid, role and name.
 _NAMED = re.compile(r'^name ".*" (?:is|fits the value of) uid=(\S+) (\S+)(?: "(.*?)")?', re.M)
 _KEPT = re.compile(r'^expected ".*", but the field holds (".*") \(read as ', re.M)  # what a failed step left there
+_PRESSED = re.compile(r"^pressed the .*", re.M)  # what a step at a point says of each press it sent
 _SNAPSHOT = "## Latest page snapshot"
 _LINE = re.compile(r"\n(?=\s*(?:uid=|\(\d+ lines? left out|--- ))")  # an element's text may hold line breaks of its own
 # An element's name and value are as the page has them, quotes included; a native select's value follows its name.
@@ -56,7 +57,8 @@ class Pages:
         # Whether its text is selected, so that typing replaces it. A Tab selects it; press_key's Meta+A does not.
         self._all = False
         for tab, step, ok, said in _steps(run):
-            if ok:
+            # A click_at that fails as it lets go has pressed all the same.
+            if ok or step["tool"] == "click_at" and _PRESSED.search(said):
                 self._act(tab, step, said)
             elif (kept := _KEPT.search(said)) and (element := self._at(tab, step, said)):
                 element.value = "" if "the text box was emptied" in said else json.loads(kept[1])
@@ -136,8 +138,8 @@ class Pages:
             for each in step["elements"]:
                 self._set(tab, self._elements.get((tab, _uid(each["uid"]))), each["value"])
             return
-        element = self._landed(tab, said) if tool == "click_down" else self._at(tab, step, said)
-        if (tool in ("press_key", "click_down", "evaluate_script")
+        element = self._at(tab, step, said)
+        if (tool in ("press_key", "evaluate_script", *transcripts.PRESSES)
                 or tool == "click" and element and element.role == "slider"):
             for slider in self.named("", "slider"):
                 slider.value = ""
@@ -156,9 +158,14 @@ class Pages:
             if element and tool != "expect":  # the others leave the focus in their field
                 self._focus = next(key for key, each in self._elements.items() if each is element)
                 self._all = False
-        elif tool in ("click", "click_down") and element:
+        elif tool == "click" and element:
             self.clicked.append(dataclasses.replace(element))
             self._click(tab, element)
+        elif tool in transcripts.PRESSES:
+            for press in _PRESSED.findall(said):
+                element = self._landed(tab, press)
+                self.clicked.append(dataclasses.replace(element))
+                self._click(tab, element)
 
     def _type(self, parts):
         """Type parts where the focus is, with a Tab between them."""
@@ -217,9 +224,9 @@ class Pages:
                  if on == tab and each.role in _TICKED and each.name == text.name}
         return min(boxes, key=lambda each: (boxes[each][0] != page, abs(boxes[each][1] - number)), default=None)
 
-    def _landed(self, tab, said):
-        """What a press at a point landed on, by the words its step's reply gives, such as `radio "Male"`."""
-        landed = transcripts.LANDED.search(said)
+    def _landed(self, tab, press):
+        """What a press at a point landed on, by the words of its _PRESSED line, such as `radio "Male"`."""
+        landed = transcripts.LANDED.search(press)
         role, _, name = (landed.group(1) if landed else "").partition(" ")
         name = name.strip('"')
         alike = [each for (on, _), each in self._elements.items()
