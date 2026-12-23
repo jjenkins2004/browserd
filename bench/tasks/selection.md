@@ -64,8 +64,8 @@ Each site a task visits runs one way:
 
 - **Live:** Google Docs, Sheets, Slides, Drive, Gmail, Outlook and Google Calendar, on the real site, in the Testbed
   profile's accounts.
-- **Faked:** a store's cart and wish lists, GitHub's profile bio, a Slack channel and a Notion workspace, each on a
-  fake of it; the rest of the site is replayed.
+- **Faked:** a store's cart and wish lists, GitHub's profile bio, a Slack channel, a Notion workspace and the cookie
+  choice on Teamtailor's career site, each on a fake of it; the rest of the site is replayed.
 - **Replayed:** every other site, on a recording of it.
 
 A task that fails in a trial run of the set before it is frozen, because its replay or fake breaks, is swapped for the
