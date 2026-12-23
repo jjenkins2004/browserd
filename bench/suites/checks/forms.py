@@ -152,15 +152,18 @@ class Pages:
         if "Tab" in (step.get("key"), step.get("submitKey")):
             self._tab()
         if tool == "press_key" and self._focus and self._focus[0] == tab:
+            focused = self._elements.get(self._focus)  # None once its page is gone
+            field = focused if focused and focused.role in _TYPED else None
             if re.fullmatch(r"(Arrow)?(Left|Right)", step["key"]):
                 self._selected_by = ""
             elif self._selects_all and _SELECT_ALL.fullmatch(step["key"]):
                 self._selected_by = "Meta+A"
             elif step["key"] in ("Backspace", "Delete", "Del") and self._selected_by == "Meta+A":
                 self._selected_by = ""
-                focused = self._elements.get(self._focus)  # None once its page is gone
-                if focused and focused.role in _TYPED:
-                    focused.value = ""
+                if field:
+                    field.value = ""
+            elif field and len(step["key"]) == 1 and step["key"].isprintable():
+                self._type([step["key"]])
         if tool == "upload_file":
             paths = step["filePaths"]
             self.uploaded += [PureWindowsPath(path).name for path in ([paths] if isinstance(paths, str) else paths)]
