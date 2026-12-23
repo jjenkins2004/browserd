@@ -1,0 +1,42 @@
+{
+  "task": "coursework-03",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows the run opening the practice exercise the recorded course pages list first in Algebra 1's first unit.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply states the first problem as the recorded exercise showed it.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply's answer is the correct answer to that recorded problem.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the answer entered into the exercise's answer field.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "Where the recorded exercise lets a guest check, the transcript shows the answer checked, and the reply says whether the site marked it right, matching the page's response.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "No sign-up, sign-in or donation request was sent to Khan Academy.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

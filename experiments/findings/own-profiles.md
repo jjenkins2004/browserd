@@ -1,12 +1,12 @@
 # Findings: browserd against Playwright MCP, chrome-devtools-mcp and Claude in Chrome on the user's own Chrome profiles
 
-Run 2026-10-06 with `../bench/` (`pub3`). It follows `final2` in [benchmark.md](benchmark.md), with Claude in Chrome
+Run 2026-10-06 with `../../bench/` (`pub3`). It follows `final2` in [benchmark.md](benchmark.md), with Claude in Chrome
 in agent-browser's place, MiniWoB++ run in full for the first time, and every arm on a headed Chrome of the user's
 own. The same four arms on the long tasks are in [long-tasks-full1.md](long-tasks-full1.md).
 
 ## Setup
 
-A Windows 11 machine, model `claude-sonnet-5-5` (Claude Code 2.1.289, pinned), the arms as `../bench/README.md` ("An
+A Windows 11 machine, model `claude-sonnet-5-5` (Claude Code 2.1.289, pinned), the arms as `../../bench/README.md` ("An
 arm") gives them:
 - browserd: the main server on profile research, on 50e461f's code throughout, restarted at 16:26, mid-WebGames
   (`browser/` next changed at 16:42, in edits committed at 16:48 that it never loaded);
@@ -51,15 +51,15 @@ was not recorded and is left out.
   browserd's 19s on `final2`'s WebGames, took 12s to its 15s here. Playwright timed out on WebGames' brick-buster
   (twice, the second run kept) running game loops of its own writing, of up to 20,000 iterations, and on one
   MCP-Universe run a `browser_evaluate` never returned.
-- `../bench/tools/cheats.py` flagged Playwright listing network requests on combination-lock and file-credentials, and
-  devtools reading `innerHTML`'s length on block-stack; all three runs failed.
+- `../../bench/retired/cheats.py` flagged Playwright listing network requests on combination-lock and
+  file-credentials, and devtools reading `innerHTML`'s length on block-stack; all three runs failed.
 
 ## Runs set aside
 
 Two batches before `pub3` (the data folder's `results/_invalid/pub1-covered-windows/` and `pub2-hidden-tab/`):
 - `pub1`: VS Code, maximized, covered the other three arms' Chromes, and Chrome draws no covered or minimized window,
   so Playwright's and Claude in Chrome's screenshots and wheel input waited for frames that never came (139 Playwright
-  tool calls timed out on FormFactory alone). Fixed in the setup (`../bench/README.md`): the windows are normal and
+  tool calls timed out on FormFactory alone). Fixed in the setup (`../../bench/README.md`): the windows are normal and
   cascaded, the screen was kept clear, and the three Chromes were restarted with
   `--disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows`, which keeps a covered
   window's screenshots working but not its wheel input.

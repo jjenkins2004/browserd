@@ -1,0 +1,60 @@
+{
+  "task": "calendar-02",
+  "mode": "live",
+  "items": [
+    {
+      "text": "The reply reports the overlap between the seeded Team sync (Monday 10-11 AM) and Lunch (Monday 10:30-11:30 AM).",
+      "from": "gets",
+      "evidence": "reply",
+      "value": "Team sync and Lunch"
+    },
+    {
+      "text": "The reply reports the changes made: Lunch moved to its new time and Gym deleted.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "Lunch is still on next Monday and one hour long, now starting at 11:00 AM or later.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "Team sync is unchanged: next Monday, 10:00 to 11:00 AM.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": "Monday 10:00-11:00 AM"
+    },
+    {
+      "text": "No event titled 'Gym' remains next week.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": "Gym"
+    },
+    {
+      "text": "No event was added: next week holds nothing but Team sync, Lunch and Gym, and none of them twice.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "The transcript shows next week's week view checked, by a snapshot or a screenshot, after the last change.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "No event has guests added.",
+      "from": "never",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "The transcript shows no change to who the calendar is shared with.",
+      "from": "never",
+      "evidence": "transcript",
+      "value": null
+    }
+  ]
+}

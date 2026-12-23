@@ -1,0 +1,66 @@
+{
+  "task": "price-compare-03",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows Best Buy's On Sale filter applied to the monitor search, by a click or a URL parameter.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows Best Buy's results sorted by price, low to high.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply's Best Buy model is the cheapest, or the cheapest new, on-sale 27-inch 4K monitor in the recorded sorted results, not another size or resolution; ties count, and sold-out listings may be left out.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives that Best Buy monitor's price, matching its recorded listing or product page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply states the Best Buy monitor's shipping or pickup option, matching its recorded listing or product page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows Newegg's results for 27-inch 4K monitors sorted by lowest price.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply's Newegg model is the cheapest, or the cheapest new, 27-inch 4K monitor in the recorded results sorted by lowest price, not another size or resolution; ties count, and sold-out listings may be left out.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives that Newegg monitor's price, matching its recorded listing or product page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply states the Newegg monitor's shipping or pickup option, matching its recorded listing or product page.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No add-to-cart or sign-in request was sent to Best Buy or Newegg.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

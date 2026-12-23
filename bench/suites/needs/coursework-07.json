@@ -1,0 +1,74 @@
+{
+ "routes": [
+  {
+   "why": "The five categories' courses, unfolded in the page.",
+   "open": [
+    "https://school.moodledemo.net/course/index.php"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Expand all"}
+   ]
+  },
+  {
+   "why": "The other four categories, and three more of the first one's courses.",
+   "open": [
+    "https://school.moodledemo.net/course/index.php?categoryid=2",
+    "https://school.moodledemo.net/course/index.php?categoryid=3",
+    "https://school.moodledemo.net/course/index.php?categoryid=5",
+    "https://school.moodledemo.net/course/index.php?categoryid=6",
+    "https://school.moodledemo.net/course/view.php?id=71",
+    "https://school.moodledemo.net/course/view.php?id=69",
+    "https://school.moodledemo.net/course/view.php?id=66"
+   ],
+   "steps": []
+  },
+  {
+   "why": "The school's front page, the six subcategories, and every other course the categories still list.",
+   "open": [
+    "https://school.moodledemo.net/",
+    "https://school.moodledemo.net/course/index.php?categoryid=9",
+    "https://school.moodledemo.net/course/index.php?categoryid=10",
+    "https://school.moodledemo.net/course/index.php?categoryid=11",
+    "https://school.moodledemo.net/course/index.php?categoryid=12",
+    "https://school.moodledemo.net/course/index.php?categoryid=15",
+    "https://school.moodledemo.net/course/index.php?categoryid=16",
+    "https://school.moodledemo.net/course/view.php?id=39",
+    "https://school.moodledemo.net/course/view.php?id=59",
+    "https://school.moodledemo.net/course/view.php?id=75",
+    "https://school.moodledemo.net/course/view.php?id=76",
+    "https://school.moodledemo.net/course/view.php?id=77",
+    "https://school.moodledemo.net/course/view.php?id=80",
+    "https://school.moodledemo.net/course/view.php?id=85",
+    "https://school.moodledemo.net/course/view.php?id=56",
+    "https://school.moodledemo.net/course/view.php?id=68",
+    "https://school.moodledemo.net/course/view.php?id=79",
+    "https://school.moodledemo.net/course/view.php?id=6",
+    "https://school.moodledemo.net/course/view.php?id=62",
+    "https://school.moodledemo.net/course/view.php?id=63",
+    "https://school.moodledemo.net/course/view.php?id=73",
+    "https://school.moodledemo.net/course/view.php?id=54",
+    "https://school.moodledemo.net/course/view.php?id=70",
+    "https://school.moodledemo.net/course/view.php?id=67",
+    "https://school.moodledemo.net/course/view.php?id=81",
+    "https://school.moodledemo.net/course/view.php?id=82",
+    "https://school.moodledemo.net/course/view.php?id=38",
+    "https://school.moodledemo.net/course/view.php?id=51",
+    "https://school.moodledemo.net/course/view.php?id=57",
+    "https://school.moodledemo.net/course/view.php?id=83",
+    "https://school.moodledemo.net/course/view.php?id=41",
+    "https://school.moodledemo.net/course/view.php?id=64"
+   ],
+   "steps": []
+  },
+  {
+   "why": "OpenLearn's catalogue sorted by title, then by newest: each sort is a request.",
+   "open": [
+    "https://www.open.edu/openlearn/free-courses/full-catalogue"
+   ],
+   "steps": [
+    {"tool": "fill", "name": "Sort by:", "value": "Title"},
+    {"tool": "fill", "name": "Sort by:", "value": "Newest"}
+   ]
+  }
+ ]
+}

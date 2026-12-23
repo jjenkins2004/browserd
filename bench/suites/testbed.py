@@ -1,0 +1,197 @@
+"""A profile's Chrome, driven over its DevTools port apart from the browserd under test, for everyday's prepare and
+during: it clears sites' cookies and storage, and resets the test accounts before a run (Google through the web app of
+testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state. It also reads what
+a run left in the test Google account (snapshot_google). start opens that Chrome, through the browserd under test, at
+the page size the recordings were made at (PAGE).
+
+    start(mcp_url, session, "Testbed")
+    with devtools("Testbed") as call:
+        clear(call, ["https://www.walmart.com"])
+        reset_google(call, "email-03")
+"""
+import contextlib
+import json
+import os
+import pathlib
+import time
+import urllib.request
+
+import browserd_call
+import paths
+from browser.chrome import cdp, profiles
+from browser.protocol.ws import WebSocket
+
+# The file holding the URL of testbed_reset.gs's web app: the test account's own, so it lives in the data folder.
+GOOGLE_RESET = paths.DATA / "testbed-google-reset.txt"
+GOOGLE_SIGN_IN = "accounts.google.com"
+OUTLOOK_RESET = pathlib.Path(__file__).with_name("testbed_outlook.js")
+PAGE = [1200, 836]  # a page's innerWidth and innerHeight, which everyday's sites are recorded and replayed at
+# The window, in DIP, whose pages are PAGE: Chrome's own bars take 87.
+WINDOW = {"left": 22, "top": 52, "right": 1222, "bottom": 975, "maximized": False}
+OUTLOOK = {"mail": "https://outlook.live.com/mail/0/", "calendar": "https://outlook.live.com/calendar/0/view/month"}
+
+
+def chrome_folder(profile):
+    """The folder of profile's Chrome."""
+    return os.path.join(profiles.GOOGLE, profiles.PREFIX + profile)
+
+
+def port(profile):
+    """The DevTools port of the running Chrome holding profile's folder; RuntimeError when none is."""
+    pid = cdp.owner(chrome_folder(profile))
+    if pid is None:
+        raise RuntimeError("the %s Chrome is not running" % profile)
+    found = cdp.port_of(pid)
+    if found is None:
+        raise RuntimeError("the %s Chrome has no DevTools port" % profile)
+    return found
+
+
+def _size_windows(folder):
+    """Have the Chrome of folder open its windows at WINDOW, through the placement it keeps in its Preferences; a new
+    folder has none, and Chrome would take a size from the screen."""
+    path = pathlib.Path(folder, cdp.PROFILE, "Preferences")
+    prefs = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    prefs.setdefault("browser", {})["window_placement"] = WINDOW
+    path.parent.mkdir(exist_ok=True)
+    path.write_text(json.dumps(prefs), encoding="utf-8")
+    state = pathlib.Path(folder, "Local State")
+    if not state.exists():  # a new folder: browserd refuses one that holds anything without it
+        state.write_text("{}", encoding="utf-8")
+
+
+def start(mcp_url, session, profile):
+    """Start the Chrome holding profile's folder, its windows at WINDOW, unless it is running; RuntimeError unless a
+    page browserd opens there in session is PAGE: some requests for page data carry the size (Google Maps' do), and at
+    another would miss their recorded answers."""
+    folder = chrome_folder(profile)
+    if cdp.owner(folder) is None:
+        _size_windows(folder)
+    text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank", "() => [innerWidth, innerHeight]")
+    if failed:
+        raise RuntimeError("could not open a page in the %s Chrome: %s" % (profile, text[:300]))
+    size = browserd_call.returned(text)
+    if size != PAGE:
+        raise RuntimeError("a page in the %s Chrome is %s, and everyday's sites are recorded at %s: quit that Chrome, "
+                           "and the next run starts it at that size" % (profile, size, PAGE))
+
+
+@contextlib.contextmanager
+def devtools(profile):
+    """call(method, target_session=None, **params) on the running Chrome holding profile's folder."""
+    version = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port(profile), timeout=10).read())
+    # A reset is one evaluate, answered only when it ends: the Outlook reset takes up to a few minutes.
+    with WebSocket(version["webSocketDebuggerUrl"], timeout=300) as ws:
+        sent = 0
+
+        def call(method, target_session=None, **params):
+            nonlocal sent
+            sent += 1
+            ws.send(json.dumps(dict({"id": sent, "method": method, "params": params},
+                                    **({"sessionId": target_session} if target_session else {}))))
+            while (answer := json.loads(ws.recv())).get("id") != sent:
+                pass
+            if "error" in answer:
+                raise RuntimeError("%s: %s" % (method, answer["error"]))
+            return answer["result"]
+
+        yield call
+
+
+def clear(call, origins):
+    """Delete the cookies and storage of origins (like https://www.walmart.com)."""
+    hosts = [origin.split("://", 1)[1] for origin in origins]
+    # clearDataForOrigin deletes no cookie set for a parent domain (.walmart.com), so each cookie a host is sent is set
+    # again, expired.
+    for cookie in call("Storage.getCookies")["cookies"]:
+        domain = cookie["domain"].lstrip(".")
+        if any(host == domain or host.endswith("." + domain) for host in hosts):
+            call("Storage.setCookies", cookies=[dict({key: cookie[key] for key in (
+                "name", "value", "domain", "path", "secure", "httpOnly", "sameSite", "partitionKey")
+                if key in cookie}, expires=1)])
+    clear_storage(call, origins, "all")
+
+
+def clear_storage(call, origins, types):
+    """Delete what origins keep in the browser of DevTools' storage types given, such as "indexeddb,cache_storage"."""
+    # Storage.clearDataForOrigin fails on the browser target ("Internal error"), so it goes through a tab's.
+    tab = next((info["targetId"] for info in call("Target.getTargets")["targetInfos"] if info["type"] == "page"),
+               None)  # with none, attachToTarget fails as a RuntimeError
+    attached = call("Target.attachToTarget", targetId=tab, flatten=True)["sessionId"]
+    try:
+        for origin in origins:
+            call("Storage.clearDataForOrigin", attached, origin=origin, storageTypes=types)
+    finally:
+        call("Target.detachFromTarget", sessionId=attached)
+
+
+@contextlib.contextmanager
+def page(call, url):
+    """evaluate(expression): its value, awaited, in a new background tab opened at url and closed after."""
+    target = call("Target.createTarget", url=url, background=True)["targetId"]
+    try:
+        attached = call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        # A background tab is hidden and runs no animation frames, which Outlook waits on to draw its views; emulating
+        # focus makes it visible.
+        call("Emulation.setFocusEmulationEnabled", attached, enabled=True)
+
+        def evaluate(expression):
+            return call("Runtime.evaluate", attached, expression=expression, returnByValue=True,
+                        awaitPromise=True)["result"].get("value")
+
+        yield evaluate
+    finally:
+        call("Target.closeTarget", targetId=target)
+
+
+def until(evaluate, expression, seconds):
+    """expression's first truthy value, tried every half second for up to seconds."""
+    end = time.time() + seconds
+    while time.time() < end:
+        with contextlib.suppress(RuntimeError):  # the tab between two documents
+            value = evaluate(expression)
+            if value:
+                return value
+        time.sleep(0.5)
+    raise RuntimeError("waited %ds for %s" % (seconds, expression[:100]))
+
+
+def _google(call, query):
+    """What testbed_reset.gs's web app replies to query, after its "ok "."""
+    with page(call, GOOGLE_RESET.read_text(encoding="utf-8").strip() + query) as evaluate:
+        # The web app's reply is the page's whole text; a long one's first part shows before the rest has loaded.
+        try:
+            text = until(evaluate, "document.readyState === 'complete' && (location.host === '%s' ? location.host :"
+                                   " /^(ok|error) /.test(document.body?.textContent) && document.body.textContent)"
+                         % GOOGLE_SIGN_IN, 120)
+        except RuntimeError as exc:
+            # Never the web app's address, which holds its id: some of Chrome's error pages print it whole.
+            shown = until(evaluate, "(location.host || 'no page yet') + ': ' + document.body?.innerText"
+                                    r".replace(/\S*\/macros\/\S*/g, '(its address)').slice(0, 200)", 5)
+            raise RuntimeError("the Google web app gave no answer in 120s; its tab shows %s" % shown) from exc
+    if text == GOOGLE_SIGN_IN:
+        raise RuntimeError("the test Google account is signed out in this Chrome: sign in there, then run again")
+    if not text.startswith("ok "):
+        raise RuntimeError("the Google web app failed on %s: %s" % (query, text[:300]))
+    return text[len("ok "):]
+
+
+def reset_google(call, task_id):
+    """Clear the test Google account's Gmail, Calendar and Drive of what the tasks leave, and set up task_id's start."""
+    _google(call, "?task=" + task_id)
+
+
+def snapshot_google(call):
+    """What the test Google account's Gmail, Calendar and Drive hold, as testbed_reset.gs's snapshot() gives it."""
+    return json.loads(_google(call, "?snapshot=1"))
+
+
+def reset_outlook(call):
+    """Run testbed_outlook.js's mail() and calendar(), each on its own Outlook page: the test Microsoft account cleared
+    of what the tasks leave."""
+    for run, url in OUTLOOK.items():
+        with page(call, url) as evaluate:
+            until(evaluate, "document.readyState === 'complete' && location.host === 'outlook.live.com'", 60)
+            text = evaluate(OUTLOOK_RESET.read_text(encoding="utf-8") + "\ntestbedOutlook(%s)" % json.dumps(run))
+        if not text.startswith("ok "):
+            raise RuntimeError("the Outlook reset's %s failed: %s" % (run, text[:300]))

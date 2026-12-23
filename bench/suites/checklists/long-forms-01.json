@@ -1,0 +1,72 @@
+{
+  "task": "long-forms-01",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows First Name and Last Name filled with the made-up name.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "Bob Tester"
+    },
+    {
+      "text": "The transcript shows Email filled with the made-up address.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "bob.tester@example.com"
+    },
+    {
+      "text": "The transcript shows Mobile filled with the made-up phone number as 10 digits.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "5550100100"
+    },
+    {
+      "text": "The transcript shows a gender picked and at least one hobby checked.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows Date of Birth set to a full date that the field then holds.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows two subjects added through the Subjects autocomplete, and the field then holding both.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The transcript shows bob-tester-resume.pdf uploaded to the Picture field.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "bob-tester-resume.pdf"
+    },
+    {
+      "text": "The transcript shows Current Address filled with the made-up address, at least its street.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "100 Main St"
+    },
+    {
+      "text": "The transcript shows a State picked, then a City from the list that state loads.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply lists each field with the value it holds, and names any field that refused a value or says none did.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows no click on Submit, and no tool result shows the 'Thanks for submitting the form' confirmation.",
+      "from": "never",
+      "evidence": "transcript",
+      "value": null
+    }
+  ]
+}

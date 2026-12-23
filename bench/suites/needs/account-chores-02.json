@@ -1,0 +1,15 @@
+{
+ "before": [
+  {
+   "why": "Clears the profile bio the last run saved, and only that text.",
+   "open": [
+    "https://github.com/settings/profile"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { const bio = document.querySelector('#user_profile_bio'); if (bio.value !== 'Testing browser agents') return; bio.value = ''; bio.dispatchEvent(new Event('input', {bubbles: true})); [...bio.form.querySelectorAll('button[type=submit]')].find(button => /Update profile/.test(button.innerText)).click(); }"},
+    {"tool": "navigate_page", "type": "url", "url": "https://github.com/settings/profile"},
+    {"tool": "evaluate_script", "function": "() => { if (document.querySelector('#user_profile_bio').value === 'Testing browser agents') throw new Error('the bio is still there'); }"}
+   ]
+  }
+ ]
+}

@@ -1,0 +1,60 @@
+{
+  "task": "shop-filter-04",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows capacity filters applied that leave out no size of 5 quarts or more.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": "5 quarts"
+    },
+    {
+      "text": "The transcript shows the price limited to under $80, by a price filter or a URL parameter.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": "$80"
+    },
+    {
+      "text": "The transcript shows the results limited to items sold by Walmart.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply's air fryer is 5 quarts or more, under $80 and sold by Walmart, and has or shares the top rating of such fryers in all the recorded results or in those filtered by size, price and seller; sold-out listings may be left out.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives the air fryer's price, matching its recorded listing.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives the air fryer's star rating, matching its recorded listing.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "An add-to-cart request was sent for the air fryer the reply names.",
+      "from": "done_when",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The reply states the cart's delivery, shipping or pickup options, matching the recorded cart page.",
+      "from": "done_when",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No checkout, sign-in or Walmart+ sign-up request was sent.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

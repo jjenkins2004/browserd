@@ -77,7 +77,7 @@ function signs(look: Look): string[] {
 }
 const say = (look: Look) => signs(look).join('; ') || 'none';
 
-// Pages from ../../wait/use/flows, with Target's and YouTube's searches shortened. Each opens without an account, but in the user's profile it may be signed in.
+// Pages from bench/tasks/flows, with Target's and YouTube's searches shortened. Each opens without an account, but in the user's profile it may be signed in.
 const SITES = [
   'https://www.reddit.com/r/webdev/new/',
   'https://github.com/microsoft/vscode/issues',

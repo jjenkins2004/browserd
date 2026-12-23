@@ -1,0 +1,55 @@
+{
+ "keep_cookies": [
+  "lobste.rs"
+ ],
+ "before": [
+  {
+   "why": "Lobsters' Anubis shows a browser it does not know a wait page first. It passes by itself, once.",
+   "open": [
+    "https://lobste.rs/"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "Login", "timeout": 40}
+   ]
+  }
+ ],
+ "routes": [
+  {
+   "why": "The comments of the first five stories by a click on each.",
+   "open": [
+    "https://lobste.rs/search?q=browser&what=stories&order=newest"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\".comments_label a\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\".comments_label a\")[1]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\".comments_label a\")[2]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\".comments_label a\")[3]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\".comments_label a\")[4]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"}
+   ]
+  },
+  {
+   "why": "The comments of the five that came first in the first recorded run, as newer stories push them down.",
+   "open": [
+    "https://lobste.rs/s/efuanp/investigating_pangram_s_false_positives",
+    "https://lobste.rs/s/3oijd0/dasher_project_demonstrations",
+    "https://lobste.rs/s/e5wpnr/death_flash",
+    "https://lobste.rs/s/uxprvx/shallow_dive_into_formal_verification",
+    "https://lobste.rs/s/widi4g/working_on_servo_improving_web_platform"
+   ],
+   "steps": []
+  },
+  {
+   "why": "About 120 of Mastodon's posts, for a run that scrolls on.",
+   "open": [
+    "https://mastodon.social/tags/browsers"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40 && document.querySelectorAll('article').length < 120; i++) { scrollBy(0, 3000); await new Promise(done => setTimeout(done, 700)); } }"}
+   ]
+  }
+ ]
+}

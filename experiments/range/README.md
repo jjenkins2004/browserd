@@ -6,7 +6,7 @@ Tests which queue steps an agent needs. An agent gets a setup, a list of steps w
 works on one of four local pages that copy the controls of real sites. Each page keeps its own state, and the score is
 read from that and from the agent's last message, never from which steps were used, so any two setups can be compared.
 Its Chrome reaches nothing but this machine; only `run.py`'s agents need the network, and they cost money. Four pages
-say little about real sites; the everyday benchmark (`bench/` on the `everyday-bench` branch) has the last word.
+say little about real sites; the everyday benchmark (`../../bench/`) has the last word.
 
 ## Directory Layout
 
@@ -51,9 +51,8 @@ say little about real sites; the everyday benchmark (`bench/` on the `everyday-b
     the time 1 time in 16, and 3% of the time the one that hits 1 time in 4.
   - Why fixed, and not made up for each run: details made up each time could be harder for one setup than for another, and
     kept scores stay good to compare a new setup with, while the pages and browserd stay the same.
-- **What the pages cover**, against the everyday benchmark's own list on the `everyday-bench` branch:
-  `bench/coverage.md` sections 2 and 3, by the tags `bench/tasks/tag.py` gives its lines. A line added there needs a row
-  here.
+- **What the pages cover**, against the everyday benchmark's own list: `../../bench/coverage.md` sections 2 and 3, by the
+  tags `../../bench/tasks/tag.py` gives its lines. A line added there needs a row here.
 
   | Tag | What covers it |
   |---|---|

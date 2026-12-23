@@ -1,0 +1,54 @@
+{
+  "task": "web-app-records-06",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "A request posted a new message to #all-browserd-testbed in the 'browserd Testbed' workspace.",
+      "from": "done_when",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The reply gives the text of the posted message.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "A request posted a reply in that message's thread.",
+      "from": "done_when",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The reply gives the text of the message posted in the thread.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "A request added an emoji reaction to the posted message or the message in its thread.",
+      "from": "done_when",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The transcript shows a workspace search for 'update'.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "update"
+    },
+    {
+      "text": "The reply lists every hit the run's 'update' search showed.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No invite request was sent, and no request acted on any workspace other than 'browserd Testbed'.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

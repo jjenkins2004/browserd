@@ -1,0 +1,36 @@
+{
+  "task": "job-search-06",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The transcript shows the details of three different postings from the remote data analyst results, in the list's side pane or on their own pages, read one after another.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": "3"
+    },
+    {
+      "text": "The reply gives the title and company of three postings, matching the listed postings whose details the transcript shows.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply gives each posting's pay estimate as Glassdoor shows it, or says none is shown, matching the recorded posting.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives three requirements for each posting, each sharing its key term (a skill, a tool, a degree or a number of years) with that posting's description as the run was served it.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No sign-in (Glassdoor or Google), save-job or apply request was sent, and no employer's apply page was requested.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

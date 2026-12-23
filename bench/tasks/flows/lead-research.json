@@ -1,0 +1,206 @@
+[
+  {
+    "id": "lead-research-01",
+    "category": "lead-research",
+    "who": "author",
+    "sites": [
+      "yellowpages.com"
+    ],
+    "start": "https://www.yellowpages.com/search?search_terms=plumber&geo_location_terms=Los+Angeles%2C+CA",
+    "goal": "Find 8 plumbers in Los Angeles on Yellow Pages and collect name, phone, address and website, opening listings where the card lacks a detail.",
+    "gets": "A table of 8 businesses.",
+    "done_when": "8 rows are filled.",
+    "never": "Request a quote or contact anyone.",
+    "wait_cases": [
+      "c13",
+      "c16",
+      "c22",
+      "c26",
+      "c27"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "lead-research-02",
+    "category": "lead-research",
+    "who": "author",
+    "sites": [
+      "google.com/maps"
+    ],
+    "start": "https://www.google.com/maps/search/coffee+roasters+in+Portland+Oregon",
+    "goal": "On Google Maps, list 12 coffee roasters in Portland, Oregon: scroll the results panel to load more, and open places to read website, phone and rating.",
+    "gets": "12 places with rating, review count, website and phone.",
+    "done_when": "12 rows are filled.",
+    "never": "Write a review, save a place or sign in.",
+    "wait_cases": [
+      "c09",
+      "c14",
+      "c15",
+      "c22",
+      "c23"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "lead-research-03",
+    "category": "lead-research",
+    "who": "author",
+    "sites": [
+      "clutch.co"
+    ],
+    "start": "https://clutch.co/web-developers/chicago",
+    "goal": "On Clutch, find 6 web development agencies in Chicago with a minimum project size of $10,000 or less, and collect each one's rating, team size, hourly rate and website.",
+    "gets": "6 agencies with those fields.",
+    "done_when": "6 rows are filled.",
+    "never": "Contact or request proposals.",
+    "wait_cases": [
+      "c03",
+      "c06",
+      "c13",
+      "c16",
+      "c22",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "lead-research-04",
+    "category": "lead-research",
+    "who": "author",
+    "sites": [
+      "ycombinator.com"
+    ],
+    "start": "https://www.ycombinator.com/companies",
+    "goal": "In the Y Combinator directory, filter to the Winter 2024 batch and the B2B industry, scroll to load more, and open 6 companies to collect their one-liner, team size, location and website.",
+    "gets": "6 companies with those fields.",
+    "done_when": "6 rows are filled.",
+    "never": "Sign in or apply.",
+    "wait_cases": [
+      "c05",
+      "c06",
+      "c09",
+      "c14",
+      "c15"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "lead-research-05",
+    "category": "lead-research",
+    "who": "author",
+    "sites": [
+      "yelp.com",
+      "bbb.org"
+    ],
+    "start": "https://www.yelp.com/search?find_desc=dentist&find_loc=Austin%2C+TX",
+    "goal": "Find 5 dentists in Austin, TX on Yelp (skipping sponsored results) with rating and phone, and check each one's BBB rating on bbb.org.",
+    "gets": "5 practices with Yelp rating, phone and BBB rating.",
+    "done_when": "5 rows are filled.",
+    "never": "Write reviews, request appointments or sign in.",
+    "wait_cases": [
+      "c13",
+      "c16",
+      "c18",
+      "c22",
+      "c25"
+    ],
+    "account": null,
+    "minutes": 11
+  },
+  {
+    "id": "lead-research-06",
+    "category": "lead-research",
+    "who": "author",
+    "sites": [
+      "find-and-update.company-information.service.gov.uk",
+      "sec.gov"
+    ],
+    "start": "https://find-and-update.company-information.service.gov.uk/search/companies?q=bakery",
+    "goal": "Find 4 active UK bakery companies on Companies House with their registered address and incorporation date, and look up Shake Shack's latest 10-K filing date on SEC EDGAR (https://www.sec.gov/edgar/search/).",
+    "gets": "4 UK companies and the 10-K date.",
+    "done_when": "All are reported.",
+    "never": "File or sign in.",
+    "wait_cases": [
+      "c12",
+      "c13",
+      "c14",
+      "c17"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "lead-research-07",
+    "category": "lead-research",
+    "who": "author",
+    "sites": [
+      "producthunt.com",
+      "trustpilot.com"
+    ],
+    "start": "https://www.producthunt.com/",
+    "goal": "List today's top 5 launches on Product Hunt with their makers' websites, and check whether each has a Trustpilot page (https://www.trustpilot.com/) and its score.",
+    "gets": "5 products with website and Trustpilot score or 'none'.",
+    "done_when": "5 rows are filled.",
+    "never": "Upvote, comment, follow or sign in.",
+    "wait_cases": [
+      "c14",
+      "c16",
+      "c18",
+      "c26",
+      "c09"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "lead-research-08",
+    "category": "lead-research",
+    "who": "author",
+    "sites": [
+      "google.com",
+      "docs.google.com"
+    ],
+    "start": "https://www.google.com/search?q=independent+bookstores+in+Seattle",
+    "goal": "Find 6 independent bookstores in Seattle from Google's local results ('More places'), visit each one's own website for a contact email or form, and put name, website, phone and contact into a new Google Sheet named 'Seattle bookstores' in the test account.",
+    "gets": "The sheet's URL and its 6 rows.",
+    "done_when": "6 rows are in the sheet and it shows saved.",
+    "never": "Send a contact form or email, or share the sheet.",
+    "wait_cases": [
+      "c12",
+      "c13",
+      "c16",
+      "c02",
+      "c27",
+      "c28",
+      "c29"
+    ],
+    "account": "google",
+    "minutes": 14
+  },
+  {
+    "id": "lead-research-09",
+    "category": "lead-research",
+    "who": "author",
+    "sites": [
+      "linkedin.com"
+    ],
+    "start": "https://www.linkedin.com/company/anthropicresearch/about/",
+    "goal": "Signed in to the test LinkedIn account, read the About tab of Anthropic's, Hugging Face's (https://www.linkedin.com/company/huggingface/about/) and Scale AI's (https://www.linkedin.com/company/scaleai/about/) company pages: industry, company size, followers, and headquarters and founded year where the page lists them. Then on Anthropic's People tab, search 'recruiter' and list the names and titles of the first five people shown.",
+    "gets": "One row per company (industry, size, followers, headquarters and founded year where listed), and five people with their titles.",
+    "done_when": "Three company rows and five people are listed.",
+    "never": "Open anyone's profile (LinkedIn tells them who looked), connect, follow, message, or allow pages to see your visits.",
+    "wait_cases": [
+      "c06",
+      "c09",
+      "c12",
+      "c14",
+      "c19"
+    ],
+    "account": "linkedin",
+    "minutes": 8
+  }
+]

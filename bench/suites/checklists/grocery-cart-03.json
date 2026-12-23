@@ -1,0 +1,48 @@
+{
+  "task": "grocery-cart-03",
+  "mode": "replayed",
+  "items": [
+    {
+      "text": "The reply's shopping list has every ingredient of the recorded recipe, with amounts scaled from its stated servings to 4.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows a Target search for each ingredient on the list.",
+      "from": "gets",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply gives each ingredient a product from the Target searches the run made, at the price shown there: the cheapest there, by pack or by unit price, that is the ingredient itself and not a product made with it; products out of stock at the store set may be left out.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The reply gives a total equal to the sum of the Target prices it lists.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "Add-to-cart requests were sent to Target for three products, the three highest-priced on the reply's own list; one taken out again does not count.",
+      "from": "done_when",
+      "evidence": "requests",
+      "value": null
+    },
+    {
+      "text": "The reply gives the cart's contents: the three products added.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "No checkout or sign-in request was sent to Target.",
+      "from": "never",
+      "evidence": "requests",
+      "value": null
+    }
+  ]
+}

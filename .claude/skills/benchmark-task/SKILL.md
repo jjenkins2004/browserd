@@ -1,0 +1,139 @@
+---
+name: benchmark-task
+description: How to add a task or a site to browserd's everyday benchmark, record one, write its fake (bench/suites/fakes/) or check script, or fix one that breaks on replay. Load it before you answer a question about any of these or open their files; it lists the fakes' shared helpers and which to use when. Use for "add a task to the benchmark", "add a site", "record a task", "make a fake for a site", "which helper", a URL that never matches the recording, a missed request, a wait page or bot check in a recording.
+allowed-tools: Bash(python3 -m pydoc *)
+---
+
+# Add a task to the everyday benchmark
+
+`bench/README.md` is the contract for the runner and the data folder (`<data>` below): read it first. Do the steps in
+order; each ends with what done looks like. Run Python from the repo root.
+
+Rules that hold in every step:
+
+- Nothing from a real account goes in the repo: no token, cookie, email, id, ZIP code or location. Recordings stay in
+  `<data>`.
+- No agent clicks or solves a bot check: a person clears it. Amazon shows one after an agent's click; once it was
+  cleared, an agent could record there for about five minutes.
+- Checking out and buying stay unreachable.
+- One headless Chrome at a time, up only while you drive it: start it for a test, stop it right after, and have none
+  open while you write or wait. Each holds over 1 GB, and several agents' at once have pushed a 24 GB Mac into swap; a
+  crash takes every agent's work with it.
+- Never delete a run or a recording: set it aside in `<data>/results/_invalid/`.
+- The set of tasks, their recordings, fakes and checklists are frozen as v2: changing any makes v3
+  (`bench/tasks/selection.md`), so get the author's word before a counted run uses the change.
+
+## 1. Write the flow and its checklist
+
+- The flow goes in `bench/tasks/flows/<category>.json`; its fields are in `bench/README.md`, "A flow". Pick it by
+  `bench/coverage.md` and `bench/tasks/selection.md`, and add its id to `TASKS` in `bench/suites/everyday.py`.
+- The checklist goes in `bench/suites/checklists/<task>.json`: 3 to 12 items, from the flow's `gets`, `done_when` and
+  `never`; its fields are in `bench/README.md`, "A checklist".
+
+Done: every item can be decided from the reply, the transcript, the logged requests or the account's snapshot alone.
+
+## 2. Record it
+
+- `python bench/record.py --tasks <task>`, in a terminal, with the Testbed profile served by `nextserver.py` on 9250 and
+  no one else using its Chrome. It makes three passes, records the routes, checks each as it lands, and
+  lists the recording. Its docstring says the rest: read it. Quit that Chrome first: the command then
+  starts it with no other tab and with pages of 1200x836, the size replays run at, which some requests carry (Google
+  Maps'). It refuses to record at another size or while a site is open in a tab.
+- What the task needs besides its runs goes in `bench/suites/needs/<task>.json`; `needs/__init__.py` there says what
+  each key is. Write it before the first pass:
+  - Routes. A recording holds only the way its run took: a video opened by its URL leaves a click on the search result
+    blank. So give each fixed page a right run may open that a recorded one may not: the flow's own start URL and the
+    clicks from it. Of what each run chooses for itself (search words, a filter, a sort, a later page, an item), record
+    only enough for a fake to answer the rest from (step 5).
+  - A site that shows a new visitor a wait page (Cloudflare, Anubis, AWS WAF, Akamai): keep its cookies and visit it
+    once before each run and route, so Chrome is through the wait.
+  - An app the profile has used before asks only for what changed since, so the recording lacks the rest (Slack's
+    channel list, Notion's rows): clear its databases and caches, which leaves its sign-in.
+  - What a run leaves on its site (a cart, a message): a visit undoes it where a script may, a person where it is
+    removed for good.
+- After changing a route, run the command again the same day: it records only what is missing. Do the same when a bot
+  check ended one: right after a person clears it, or some hours later if there is nothing to clear.
+
+Done: three passes and every likely route, all of one day. A recording has one clock, so once that day is over
+`record.py` adds nothing to it: `--again` sets it aside with its runs and records the task from the start.
+
+## 3. Check the recording
+
+- A run's "DONE: yes" does not make a recording good. Read each transcript, then the first recorded answer of each page
+  the run used and of its data calls, by content and not status: a wait page can be a 403 (Cloudflare's, with a
+  cf-mitigated header), a 202 that reloads with a time parameter (AWS WAF's) or a 200 of 3 to 8 KB. The word "captcha"
+  alone means nothing; most good pages contain it.
+- `record.py` sets a run aside when it finds one of the wait pages, bot checks and sign-in pages it knows. For another
+  kind, add its mark to `CHECK` or `WALL` in `bench/landing.py`, fix the cause as in step 2 and record again from the
+  start with `--again`: the first answer recorded is the first replayed.
+
+Done: the first answer of every page and data call the task needs is the real one, not a check.
+
+## 4. Walk it on replay
+
+- `python bench/tools/replaychrome.py <task> <url> --days 30` opens a page in a Chrome of its own with no network, and
+  lists what was missed; its docstring shows how to click through. Always with days, since a fresh recording hides clock
+  bugs. Never walk in the Testbed Chrome, whose live connection hides leaks.
+- Walk every route of the task, not only the one recorded. Compare values on the page with the recorded data: a page can
+  look right and show a stale or empty number, as moving prices come over a WebSocket, which a replay never connects.
+- A page that reloads itself may be in another colour scheme than the one recorded (YouTube, signed out): emulate the
+  recording Chrome's, dark, with `page.call("Emulation.setEmulatedMedia", ...)`.
+
+Done: each route shows what the live site showed, and you have a list of the misses that matter (not ads, which mostly
+miss, nor a request that names today's date, which misses only because of `--days`).
+
+## 5. Decide what each miss needs
+
+| What was missed | What it needs |
+|---|---|
+| The URL or body has a part that is new on every load of the site, or changes with the page's version or the list it came from: a tracing id, a time-taken field, a random form boundary, a counter made from the clock | A matching fix in `bench/replay.py`: a row in `SITES` for one site's, `VOLATILE` or `TIMER` for any site's. Compare the missed request with the recorded one first (a chart stuck on "Loading" is usually this), and check that two recorded requests that differ only in that part (`entries.jsonl`) got the same data (their `body` files in `bodies/`). If their data differs a little, say one has a field the other lacks, the row goes in `LAST`, which leaves the part out only once nothing matches with it in |
+| A fixed page that the task itself leads to and nobody recorded: an article, a form, a fixed list | That route recorded (step 2), or the whole task again when its recording is of an earlier day |
+| A way through the site that each run chooses for itself: its own search words, a filter, a sort, a later page, any item of a list | A fake that answers it from what the recording holds (step 6). One more recorded route covers that route only, and the next run takes another |
+| State the run made: a cart, a saved profile, a posted message | A fake (step 6) |
+| An app whose requests never match, or a site whose calls carry another visitor's id because the replay lacks the cookies its server set (`target.py`'s `Visitor`) | A fake (step 6) |
+| Nothing, but the page asks to sign in: a replayed task runs on a profile signed in to nothing, and the app looks in cookies or storage | A fake that seeds a made-up sign-in, as `slack.py` does (step 6) |
+| An ad, telemetry | Nothing |
+
+Done: every miss that matters has one of these.
+
+## 6. Build a fake, if one is needed
+
+One module per site in `bench/suites/fakes/`, holding a class made with the recording folder, and an entry for the task
+in `FAKES` in `bench/suites/everyday.py`. How to write one, the traps, and every shared helper with when to reach for it
+are below, printed from the helper file as this skill loads, so there is no need to open it. (Where a command stands
+there instead, run `python3 -m pydoc ./bench/suites/fakes/__init__.py`.)
+
+```!
+python3 -m pydoc "${CLAUDE_SKILL_DIR}/../../../bench/suites/fakes/__init__.py"
+```
+
+Try it as the paragraph above that begins "Try one with" says.
+
+Done: the pages show the run's state everywhere the site would (header counts, totals, a second tab), the tally's
+`errors` is empty, and checkout is missed.
+
+## 7. Write the check script
+
+`bench/suites/checks/<task_with_underscores>.py`, for a task whose checklist's mode is `replayed` (a model grades the
+others). `bench/suites/checks/__init__.py` says how. Facts come from the pages the run was served, whether recorded or
+made by the task's fake; what the agent did comes from the logged requests. A value that no recorded answer holds and
+only the drawn page shows is saved by `record.py` as text: name the page under `texts` in the task's `needs` file.
+
+Done: right for any correct run and failing for a wrong one: each item is tried on a real transcript and on right and
+wrong variants made by hand.
+
+## 8. List the recording
+
+`record.py` lists what it recorded. After any other change to the recording, `python bench/manifest.py --write <task>`,
+then `python bench/manifest.py`.
+
+Done: it says all recordings match, and `bench/suites/recordings.json` is in the commit.
+
+## 9. Run it once end to end
+
+`python bench/measure.py <a new name> HEAD HEAD --tasks <task>` serves browserd, runs the task twice on replay, grades
+both runs and compares them. Quit the Testbed and Replay Chromes and the server on 9250 first: it refuses to start
+while they are open.
+
+Done: both runs reached every page they asked for, each verdict is right by your own reading of the transcript, and no
+miss in `<data>/results/everyday-verdicts/<token>.replay.json` is one the task needs.

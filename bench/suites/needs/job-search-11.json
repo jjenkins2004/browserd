@@ -1,0 +1,92 @@
+{
+ "routes": [
+  {
+   "why": "The Design role picked from the list the task starts on, then loaded again.",
+   "open": [
+    "https://www.workatastartup.com/jobs"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { document.querySelector('a[href*=\"role=design\"]').click(); }"},
+    {"tool": "navigate_page", "type": "reload"}
+   ]
+  },
+  {
+   "why": "The Design role by the addresses the site gives it, as a run may open them.",
+   "open": [
+    "https://www.workatastartup.com/jobs/v2?role=design",
+    "https://www.workatastartup.com/jobs/l/designer"
+   ],
+   "steps": []
+  },
+  {
+   "why": "The first six Design postings' own pages, each opened by its address and left with Back.",
+   "open": [
+    "https://www.workatastartup.com/jobs/v2?role=design"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[0].href; }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[1].href; }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[2].href; }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[3].href; }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[4].href; }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[5].href; }"},
+    {"tool": "navigate_page", "type": "back"}
+   ]
+  },
+  {
+   "why": "A Design posting opened by a click in the list, which may load it in the page, and Back.",
+   "open": [
+    "https://www.workatastartup.com/jobs/v2?role=design"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; links[0].click(); }"},
+    {"tool": "navigate_page", "type": "back"}
+   ]
+  },
+  {
+   "why": "Wellfound's list and its second page, by its page 2 link and by its address.",
+   "open": [
+    "https://wellfound.com/role/l/software-engineer/san-francisco"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { document.querySelector('a[href$=\"san-francisco?page=2\"]').click(); }"},
+    {"tool": "navigate_page", "type": "reload"}
+   ]
+  },
+  {
+   "why": "The first six Wellfound postings' own pages, each opened by its address and left with Back.",
+   "open": [
+    "https://wellfound.com/role/l/software-engineer/san-francisco"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[0].href; }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[1].href; }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[2].href; }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[3].href; }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[4].href; }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; location.href = links[5].href; }"},
+    {"tool": "navigate_page", "type": "back"}
+   ]
+  },
+  {
+   "why": "A Wellfound posting opened by a click in the list, which may load it in the page, and Back.",
+   "open": [
+    "https://wellfound.com/role/l/software-engineer/san-francisco"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { const links = [...new Map([...document.querySelectorAll('a[href*=\"/jobs/\"]')].filter(a => /\\/jobs\\/\\d/.test(a.pathname)).map(a => [a.pathname, a])).values()]; links[0].click(); }"},
+    {"tool": "navigate_page", "type": "back"}
+   ]
+  }
+ ]
+}

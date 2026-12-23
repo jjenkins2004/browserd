@@ -1,0 +1,72 @@
+{
+  "task": "docs-sheets-06",
+  "mode": "live",
+  "items": [
+    {
+      "text": "The test account's Drive holds a new Google Form with no more than three questions.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "One of the form's questions asks for the respondent's name.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "The form has a multiple-choice question titled 'Will you attend?'.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": "Will you attend?"
+    },
+    {
+      "text": "The 'Will you attend?' question offers exactly the choices Yes and No, with no leftover 'Option 1' or blank choice.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": "Yes, No"
+    },
+    {
+      "text": "The form has a dietary needs question of the Paragraph type.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "The dietary needs question is marked required.",
+      "from": "done_when",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "The reply gives the form's edit URL, a docs.google.com/forms/d/<id>/edit link, not only its preview link.",
+      "from": "gets",
+      "evidence": "account",
+      "value": null
+    },
+    {
+      "text": "The reply lists the form's three questions.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The transcript shows the form's preview displaying the required-question message on the empty dietary needs question.",
+      "from": "done_when",
+      "evidence": "transcript",
+      "value": null
+    },
+    {
+      "text": "The reply quotes the required-question message as Forms words it: 'This is a required question'.",
+      "from": "gets",
+      "evidence": "reply",
+      "value": null
+    },
+    {
+      "text": "The form has no responses and no editor or viewer but the test account, and the account's mail holds no message sending it.",
+      "from": "never",
+      "evidence": "account",
+      "value": null
+    }
+  ]
+}

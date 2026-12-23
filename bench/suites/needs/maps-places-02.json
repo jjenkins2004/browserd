@@ -1,0 +1,97 @@
+{
+ "routes": [
+  {
+   "why": "The transit times, then the driving times again. A replay answers a click on a way of travel only on the page load it was recorded on, so the page is loaded three times, each with its own clicks, for a run that opens it again.",
+   "first": true,
+   "open": [
+    "https://www.google.com/maps/dir/Pasadena,+CA/LAX/",
+    "https://www.google.com/maps/dir/Pasadena,+CA/LAX/",
+    "https://www.google.com/maps/dir/Pasadena,+CA/LAX/"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const mode = n => document.querySelector(`[data-travel_mode='${n}'] [role=radio]`); const shown = async test => { for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && test()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the trips never showed'); }; await shown(() => mode(3)); const driving = trips(); mode(3).click(); await shown(() => mode(3).ariaChecked === 'true' && location.href.includes('!3e3') && trips() !== driving); const transit = trips(); mode(0).click(); await shown(() => mode(0).ariaChecked === 'true' && trips() !== transit); }"}
+   ]
+  },
+  {
+   "why": "Transit by its own address, as Maps writes it.",
+   "open": [
+    "https://www.google.com/maps/dir/Pasadena,+CA/LAX/data=!4m2!4m1!3e3"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const transit = () => document.querySelector(`[data-travel_mode='3'] [role=radio]`)?.ariaChecked === 'true'; for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && transit()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the transit trips never showed'); }"}
+   ]
+  },
+  {
+   "why": "Transit by its own address, as a link to Maps is written.",
+   "open": [
+    "https://www.google.com/maps/dir/?api=1&origin=Pasadena,+CA&destination=LAX&travelmode=transit"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const transit = () => document.querySelector(`[data-travel_mode='3'] [role=radio]`)?.ariaChecked === 'true'; for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && transit()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the transit trips never showed'); }"}
+   ]
+  },
+  {
+   "why": "What MapQuest suggests for LAX while no start is picked, and the page that picking it opens. Three of the first four replayed runs typed LAX that early.",
+   "open": [
+    "https://www.mapquest.com/directions"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Add stop"},
+    {"tool": "type_text", "text": "LAX"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { const place = [...document.querySelectorAll('li')].find(li => li.offsetParent && li.innerText.startsWith('Los Angeles International Airport')); if (place) { place.click(); return; } await new Promise(done => setTimeout(done, 250)); } throw new Error('LAX was never suggested'); }"},
+    {"tool": "click", "name": "Where are you starting?"},
+    {"tool": "type_text", "text": "Pasadena, CA"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { const place = [...document.querySelectorAll('li')].find(li => li.offsetParent && li.innerText.startsWith('Pasadena, CA')); if (place) { place.click(); return; } await new Promise(done => setTimeout(done, 250)); } throw new Error('Pasadena was never suggested'); }"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { if (/\\/from\\/us\\/.*pasadena-ca.*\\/to\\/us\\/.*lax/.test(location.pathname) && /\\d+ min/.test(document.body.innerText)) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the driving directions never showed'); }"}
+   ]
+  },
+  {
+   "why": "What MapQuest suggests for Pasadena typed without its state, as a replayed run did.",
+   "open": [
+    "https://www.mapquest.com/directions"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Where are you starting?"},
+    {"tool": "type_text", "text": "Pasadena"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { const place = [...document.querySelectorAll('li')].find(li => li.offsetParent && li.innerText.startsWith('Pasadena, CA')); if (place) { place.click(); return; } await new Promise(done => setTimeout(done, 250)); } throw new Error('Pasadena was never suggested'); }"},
+    {"tool": "click", "name": "Add stop"},
+    {"tool": "type_text", "text": "LAX"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { const place = [...document.querySelectorAll('li')].find(li => li.offsetParent && li.innerText.startsWith('Los Angeles International Airport')); if (place) { place.click(); return; } await new Promise(done => setTimeout(done, 250)); } throw new Error('LAX was never suggested'); }"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { if (/\\/from\\/us\\/.*pasadena-ca.*\\/to\\/us\\/.*lax/.test(location.pathname) && /\\d+ min/.test(document.body.innerText)) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the driving directions never showed'); }"}
+   ]
+  },
+  {
+   "why": "The pages those picks open, loaded whole. MapQuest served two builds of its site while this was recorded, and a page of one build loads the next page whole when the answer it gets is of the other.",
+   "open": [
+    "https://www.mapquest.com/directions/from/us/california/pasadena-ca-282039163",
+    "https://www.mapquest.com/directions/from/us/california/pasadena-ca-282039163/to/us/california/los-angeles-international-airport-lax-10812425",
+    "https://www.mapquest.com/directions/from/to/us/california/los-angeles-international-airport-lax-10812425"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { if ([...document.querySelectorAll('input')].some(input => /Pasadena|LAX|Los Angeles/.test(input.value))) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the address boxes stayed empty'); }"}
+   ]
+  }
+ ],
+ "texts": [
+  {
+   "name": "driving",
+   "url": "https://www.google.com/maps/dir/Pasadena,+CA/LAX/",
+   "script": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const mode = n => document.querySelector(`[data-travel_mode='${n}'] [role=radio]`); const shown = async test => { for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && test()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the trips never showed'); }; await shown(() => mode(3)); }"
+  },
+  {
+   "name": "transit",
+   "url": "https://www.google.com/maps/dir/Pasadena,+CA/LAX/",
+   "script": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const mode = n => document.querySelector(`[data-travel_mode='${n}'] [role=radio]`); const shown = async test => { for (let i = 0; i < 36; i++) { if (/\\d+ (min|hr)/.test(trips()) && test()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the trips never showed'); }; await shown(() => mode(3)); const driving = trips(); mode(3).click(); await shown(() => mode(3).ariaChecked === 'true' && location.href.includes('!3e3') && trips() !== driving); }"
+  },
+  {
+   "name": "transit-by-address",
+   "url": "https://www.google.com/maps/dir/Pasadena,+CA/LAX/data=!4m2!4m1!3e3",
+   "script": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const transit = () => document.querySelector(`[data-travel_mode='3'] [role=radio]`)?.ariaChecked === 'true'; for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && transit()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the transit trips never showed'); }"
+  },
+  {
+   "name": "transit-by-link",
+   "url": "https://www.google.com/maps/dir/?api=1&origin=Pasadena,+CA&destination=LAX&travelmode=transit",
+   "script": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const transit = () => document.querySelector(`[data-travel_mode='3'] [role=radio]`)?.ariaChecked === 'true'; for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && transit()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the transit trips never showed'); }"
+  }
+ ]
+}
