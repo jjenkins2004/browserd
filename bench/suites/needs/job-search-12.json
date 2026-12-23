@@ -50,6 +50,15 @@
    ]
   },
   {
+   "why": "The same three by the filter's own parameter in the URL, where agents often put it.",
+   "open": [
+    "https://www.reed.co.uk/jobs/accountant-jobs-in-manchester?dateCreatedOffSet=today",
+    "https://www.reed.co.uk/jobs/accountant-jobs-in-manchester?dateCreatedOffSet=lastthreedays",
+    "https://www.reed.co.uk/jobs/accountant-jobs-in-manchester?dateCreatedOffSet=lastweek"
+   ],
+   "steps": []
+  },
+  {
    "why": "Naukri's start page, sorted by date with its own control, and page 2.",
    "open": [
     "https://www.naukri.com/data-analyst-jobs-in-bengaluru"
