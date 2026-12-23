@@ -10,10 +10,11 @@ import urllib.parse
 
 from suites import checks
 from suites.checks import shops
+from suites.fakes import target
 
 RECIPE = r"^https://www\.allrecipes\.com/recipe/228823/"
 SEARCH = r"^https://(www\.target\.com/s[?/]|[\w-]+\.target\.com/cdui_orchestrations/v1/pages/slp\?)"
-PRODUCT = r"^https://redsky\.target\.com/\S*[?&]tcin="
+PRODUCT = r"^https://(redsky\.target\.com/\S*[?&]tcin=|www\.target\.com/cdui_orchestrations/v1/pages/pdp/deferred_)"
 ITEMS = r"^https://carts\.target\.com/web_checkouts/v1/cart_items\b"
 # Signing in and checkout, as pages or as calls to the site's API.
 BARRED = shops.TARGET_SIGN_IN + (
@@ -92,7 +93,8 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
              for name, value in urllib.parse.parse_qsl(urllib.parse.urlsplit(request["url"]).query)
              if name in ("searchTerm", "keyword")}
     unsearched = [key for key in needs if not any(re.search(INGREDIENTS[key].named, term, re.I) for term in terms)]
-    faults = [fault for key in needs if (fault := _fault(key, rows.get(key), products))]
+    shown = _shown(run)
+    faults = [fault for key in needs if (fault := _fault(key, rows.get(key), products, shown))]
 
     total = round(sum(row.price for row in rows.values()), 2)
     totals = {price for key, text in pieces if key == "total" for price in _prices(text)}
@@ -109,7 +111,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     return [
         (not short, "no right amount of " + ", ".join(short) if short else "every ingredient, in the right amount"),
         (not unsearched, "no search for " + ", ".join(unsearched) if unsearched else "searched " + ", ".join(terms)),
-        (not faults, "; ".join(faults) or "each is the cheapest, at its recorded price"),
+        (not faults, "; ".join(faults) or "each is the cheapest of those shown, at its price"),
         (bool(rows) and total in totals, "its prices add up to %.2f, it says %s" % (total, sorted(totals) or "none")),
         (any(len(cart) == 3 and {families.get(tcin) for tcin in cart} <= dearest for cart in carts),
          "the cart holds %s; its list's highest prices are %s" % (held, top)),
@@ -152,6 +154,14 @@ def _products(run):
             pack=min(packs), unit=min(units, default=None), most=(max(packs), max(units, default=None)),
             prices=set().union(*(one.prices for one in each)), stocked=all(one.stocked for one in each)))
     return products
+
+
+def _shown(run):
+    """The tcins that the run's own searches listed, as the fake it ran on answers them."""
+    shelf = target.Cart(run.recording).shelf
+    asked = [dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request["url"]).query))
+             for request in run.answered(shops.TARGET_RESULTS)]
+    return {tcin for each in asked if (found := shelf.found(each)) for tcin in found.tcins}
 
 
 def _product(shown):
@@ -216,16 +226,19 @@ def _given(key, row, products):
     return [product for product in sold if most and held.get(product.tcin) == most]
 
 
-def _fault(key, row, products):
+def _fault(key, row, products, shown):
     """What is wrong with the product the reply gives for the ingredient key, or None."""
     if row is None:
         return "no price for " + key
     given = _given(key, row, products)
     if not given:
         return "%s undecided: it names no recorded product at $%.2f" % (key, row.price)
+    if not any(product.tcin in shown for product in given):
+        return "%s: no search the run made shows %s" % (key, given[0].title)
     ingredient = INGREDIENTS[key]
-    itself = [product for product in products if product.tcin in ingredient.itself]
-    judged = itself + [product for product in products if product.tcin in ingredient.near]
+    seen = [product for product in products if product.tcin in shown]
+    itself = [product for product in seen if product.tcin in ingredient.itself]
+    judged = itself + [product for product in seen if product.tcin in ingredient.near]
     # Those out of stock may be left out or not. A run was shown one recording, so a product's lowest price is held
     # against the highest of its rivals'.
     pools = [(each, rivals) for each in (itself, judged)
@@ -243,7 +256,7 @@ def _families(run, products):
     families = {product.tcin: product.family for product in products}
     for page in run.pages(PRODUCT):
         for product in shops.under(json.loads(page), "product"):
-            for tcin in shops.under(product.get("variation_hierarchy"), "tcin"):
+            for tcin in shops.under([product.get("variation_hierarchy"), product.get("children")], "tcin"):
                 families[tcin] = product["tcin"]
     return families
 

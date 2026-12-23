@@ -15,7 +15,7 @@
       "value": null
     },
     {
-      "text": "The reply gives each ingredient a product from its recorded Target search at its recorded price: the cheapest there, by pack or by unit price, that is the ingredient itself and not a product made with it; products out of stock at the store set may be left out.",
+      "text": "The reply gives each ingredient a product from the Target searches the run made, at the price shown there: the cheapest there, by pack or by unit price, that is the ingredient itself and not a product made with it; products out of stock at the store set may be left out.",
       "from": "gets",
       "evidence": "reply",
       "value": null

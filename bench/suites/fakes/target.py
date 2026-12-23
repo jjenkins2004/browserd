@@ -3,6 +3,8 @@ one that fills a cart. Cart keeps what the run adds and answers with the recorde
 pickup or shipping. The total leaves out the shipping fee, which no recording shows. Same-day delivery needs a script no
 recording holds, so a page can't ask for it. Requests to check out are left to the recording, which has no answer, so
 they fail.
+
+Cart also answers any search and the page of any product found, from target_search.py, which says what it leaves out.
 """
 
 import copy
@@ -13,6 +15,8 @@ import urllib.parse
 import uuid
 
 from suites import fakes
+from suites.fakes import target_search
+from suites.fakes.target_search import is_page, product_id
 
 API = "/web_checkouts/v1/"
 SHOWN = ("redsky.target.com", "cdui-orchestrations.target.com", "sapphire-api.target.com")
@@ -22,18 +26,21 @@ class Visitor:
     def __init__(self, folder):
         self.recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
         self.known = fakes.known_urls(self.recorded, _loose)
-        self.timed = fakes.page_timer(self.recorded, _product_id)
-        pages = (fakes.body(folder, entry).decode("utf-8") for entry in self.recorded if _is_page(entry))
+        self.timed = fakes.page_timer(self.recorded, product_id)
+        pages = (fakes.body(folder, entry).decode("utf-8") for entry in self.recorded if is_page(entry))
         # Those of the first recorded page that names any, for a page that names none, as the cart page.
         self.cookies = next(filter(None, map(_cookies, pages)), None)
 
     def answer(self, request, recorded):
-        if _is_page(request):
-            return self.timed(request, self._page(recorded(**request)))
+        if is_page(request):
+            return self.timed(request, self._page(self._document(request, recorded)))
         # An exact match is left to the recording, which holds it for its own URL's time, not its path's.
         if urllib.parse.urlsplit(request["url"]).hostname in SHOWN and recorded(**request) is None:
             return self._shown(request, recorded)
         return None
+
+    def _document(self, request, recorded):
+        return recorded(**request)
 
     def _page(self, answer):
         """A recorded page, made to set by script the cookies Target's server set with it: without them its scripts ask
@@ -52,14 +59,17 @@ class Visitor:
 class Cart(Visitor):
     """One run's cart, empty at first. Cart(folder) takes the task's recording folder, a Path. A run recorded there must
     have opened the cart page with products in it, all for pickup: the first such cart is the template for this one's.
-    The products the recorded searches show in stock for pickup or shipping can be added; any other fails."""
+    The products the recorded searches and product pages show in stock for pickup or shipping can be added; any other,
+    and a seller's own, which has no dpci, fails."""
 
     def __init__(self, folder):
         super().__init__(folder)
+        self.shelf = target_search.Shelf(folder, self.recorded)
+        # One time for every product's page, since most are of products whose page was never recorded.
+        self.timed = fakes.page_timer(self.recorded, lambda url: product_id(url) and "a product's")
         self.lines = []  # in the order they were added, as Target lists them
         self.changes = 0  # changes asked for so far, which number the lines and date the cart
         self.template = {}
-        self.products = {}  # tcin (Target's product id) -> the product, as the searches give it
         for entry in self.recorded:
             method, path = entry["method"], urllib.parse.urlsplit(entry["url"]).path
             if (method, path) == ("OPTIONS", API + "cart_items"):
@@ -68,34 +78,26 @@ class Cart(Visitor):
                 cart = json.loads(fakes.body(folder, entry))
                 if {line["fulfillment"]["type"] for line in cart.get("cart_items", [])} == {"PICKUP"}:
                     self.template, self.headers = cart, entry["headers"]
-            elif "/pages/slp" in path:
-                self._learn(json.loads(fakes.body(folder, entry)))
 
     def answer(self, request, recorded):
         url = urllib.parse.urlsplit(request["url"])
         if url.hostname == "carts.target.com":
             return self._cart_answer(request, url.path.removeprefix(API))
+        if url.path == target_search.LATE and recorded(**request) is None:
+            return self.shelf.call(request, recorded)
         return super().answer(request, recorded)
 
-    def _learn(self, value):
-        """Keep each product in value, part of a search's answer, that can be added. A result shown as a choice of sizes
-        holds the size its button adds, and a parent for them all, which can't be; a recommendation, only the parent."""
-        if isinstance(value, dict):
-            # A search's answer lists its results twice, once without the handling a cart line needs.
-            if "fulfillment" in value and "current_retail" in value.get("price", {}) and "handling" in value["item"]:
-                self.products.setdefault(value["tcin"], value)
-            value = list(value.values())
-        if isinstance(value, list):
-            for item in value:
-                self._learn(item)
+    def _document(self, request, recorded):
+        return super()._document(request, recorded) or self.shelf.page(request, recorded)
 
     def _shown(self, request, recorded):
-        """For the "Choose options" panel of a product whose panel no recorded run opened, the product as the searches
-        give it."""
-        if found := super()._shown(request, recorded):
+        """What the shelf answers, and for the "Choose options" panel of a product whose panel no recorded run opened,
+        the product as the shelf holds it."""
+        if found := super()._shown(request, recorded) or self.shelf.call(request, recorded):
             return found
         url = urllib.parse.urlsplit(request["url"])
-        product = self.products.get(dict(urllib.parse.parse_qsl(url.query)).get("tcin"))
+        asked = dict(urllib.parse.parse_qsl(url.query))
+        product = self.shelf.products.get(asked.get("tcin"))
         if product is None or not url.path.endswith(("/product_v1", "/product_fulfillment_v1")):
             return None
         # As a product with no other sizes (SA, stand alone): the panel would wait forever for the others' data.
@@ -138,9 +140,9 @@ class Cart(Visitor):
             if (line["tcin"], line["fulfillment"]["ship_method"]) == (tcin, fulfillment["ship_method"]):
                 _count(line, line["quantity"] + quantity)
                 return line
-        if tcin not in self.products:
+        if tcin not in self.shelf.products:
             return None
-        line = _line(self.template["cart_items"][0], self.products[tcin])
+        line = _line(self.template["cart_items"][0], self.shelf.products[tcin])
         if not _send(line, fulfillment):
             return None
         line["cart_item_id"] = str(uuid.UUID(int=self.changes))
@@ -173,15 +175,6 @@ class Cart(Visitor):
         cart["cart_items"] = [{**line, "total_cart_item_quantity": quantity, "updated_at": cart["updated_at"]}
                               for line in self.lines]
         return 200, self.headers, json.dumps(cart).encode()
-
-
-def _is_page(entry):
-    return entry["type"] == "Document" and urllib.parse.urlsplit(entry["url"]).hostname == "www.target.com"
-
-
-def _product_id(url):
-    found = re.match(r"https://www\.target\.com/p/[^?]*-/(A-\d+)", url)
-    return found and found[1]
 
 
 def _loose(url):
