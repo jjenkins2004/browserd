@@ -54,6 +54,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                       allows every permission prompt
       coverage.md     what a benchmark here must cover (kinds of task, of action and of page behaviour) and how it picks
                       its tasks, each line with its source
+      checklist-audit.md  every line of v2's checklists marked kept or cut under the grading rule of 2026-12-23,
+                      and where the evidence for each kept state or never line comes from today
       suites/         everyday.py, the benchmark's suite: its tasks, each a Recorded or a Live
         testbed.py      a profile's Chrome over DevTools, for everyday's prepare and during: clears sites and resets
                         the test accounts, Google through testbed_reset.gs, which also gives the snapshot of what a
