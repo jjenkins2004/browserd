@@ -123,8 +123,9 @@ SITES = [
      r'&guestRating=\d+|\b(pwa_ts=\d+|searchId(=|","value":")[\w-]+|(duaid|offerTimestamp|queryTriggeredBy)":"[\w-]+)'),
     # The page's id with the time, and a count of its calls that starts from the time of day.
     (r"www\.google\.com/", {"psi", "_reqid"}, ""),
-    # The count of what Maps has shown, which follows the page's id.
-    (r"www\.google\.com/(maps/|(s|search)\?tbm=map)", set(), r"(?<=[\w-]{22})(:|%3A)\d+"),
+    # ech, the count since the page loaded of characters typed (/s) or of results pages asked for (/search), and the
+    # count of what Maps has shown, which follows the page's id.
+    (r"www\.google\.com/(maps/|(s|search)\?tbm=map)", {"ech"}, r"(?<=[\w-]{22})(:|%3A)\d+"),
     # The part of the map in view, which moves as Maps glides to a route, and an id out of the answer before.
     (r"www\.google\.com/maps/preview/directions\?", set(),
      r"!1d[\d.]+!2d-?[\d.]+!3d-?[\d.]+(?=!)|(?<=!15m4!1s)[\w-]+"),
