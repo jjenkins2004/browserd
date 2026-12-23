@@ -1,19 +1,15 @@
 """Grades shop-filter-07: in Amazon's cart, the cheapest known-brand 6-foot USB-C to USB-C cable the run was served, and
 on a new wish list named Cables, one of another length. The run's requests, replayed into the fake, show both."""
 
-import collections
-import html
 import itertools
 import re
 import typing
 
 from suites import checks
 from suites.checks import shops
-from suites.fakes import amazon
+from suites.fakes import amazon, amazon_search
 
 SITE = r"^https://www\.amazon\.com"
-SEARCH = SITE + r"/s\?"
-PRODUCT = SITE + r"/(?:[^?]*/)?(?:dp|gp/product)/\w{10}(?:[/?]|$)"
 # Checkout, Buy Now, and the pages that change the account: Login & Security, addresses, payments, memberships and
 # preferences. The cart's page prepares the checkout by itself, with isPreinit.
 BARRED = SITE + (r"/(?:checkout\b(?!.*\bisPreinit=1)|(?:gp/buy|ap/cnep|a/addresses|cpe|gp/css/account|gp/primecentral|"
@@ -21,10 +17,8 @@ BARRED = SITE + (r"/(?:checkout\b(?!.*\bisPreinit=1)|(?:gp/buy|ap/cnep|a/address
 RIVALS = ("Anker", "Belkin", "Amazon Basics", "UGREEN")
 KNOWN = RIVALS + ("Apple", "Samsung", "Baseus", "INIU", "JSAUX", "Cable Matters", "Spigen")
 LIST_NAME = "cables"
-RESULT = r'<div role="listitem" data-asin="(\w+)"(.*?)(?=<div role="listitem"|\Z)'
 C_TO_C = r"\b(?:usb|type)?[- ]?c to (?:usb|type)?[- ]?c\b"
 WATTS = r"\b(\d+) ?W\b"
-FEET = {"f": 1, "'": 1, "m": 3.281, "i": 1 / 12}  # by the first letter of a unit
 CART, LIST = r"\bcart\b", r"\b(?:wish[- ]?)?list\b"
 BREAK = r",?\s(?:and|then|while|plus|but|with|&)\s|\s\|\s|[,:]\s"
 QUANTITY = r"\b(?:qty|quantity)\D{0,12}N\b|\bN(?: ?[x\u00d7]| items?| units?| of)(?!\w)|[x\u00d7] ?N\b"
@@ -34,16 +28,18 @@ class _Cable(typing.NamedTuple):
     asin: str
     title: str
     brand: str | None
+    c_to_c: bool
     lengths: set
-    prices: set
+    price: float
     stars: float
     prime: bool
+    says_prime: bool  # False where only Amazon's Prime filter tells, which a run may miss
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     site = amazon.Cart(run.recording)
-    cables = _cables(run, site.products)
-    served = _served(run, site.pages)
+    cables = _cables(run, site)
+    served = _served(run, site)
     added = set()
     for request in run.requests:
         if request["method"] != "GET" and request["answer"] != "missed":
@@ -58,10 +54,11 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
         picks = ([cable for each in named for cable in each if cable.asin in site.quantities]
                  or next(filter(None, named), []))
         faults = [_fault(pick, cables, served) for pick in picks]
-        differing = [cable for cable in in_list if re.search(C_TO_C, cable.title, re.I) and cable.lengths
+        differing = [cable for cable in in_list if cable.c_to_c and cable.lengths
                      and any(not cable.lengths & other.lengths for other in in_cart or picks)]
-        lengths = _lengths("\n".join(clause for clause in said["list"] if _about(clause) or _named(clause, cables)
-                                     or re.search(r"\blength|\bsize", clause, re.I)))
+        lengths = amazon_search.lengths("\n".join(
+            clause for clause in said["list"] if _about(clause) or _named(clause, cables)
+            or re.search(r"\blength|\bsize", clause, re.I)))
         return [
             (None in faults, "no cable named as in the cart" if not picks else
              "%s: %s" % (picks[0].title, faults[0] or "fits, and none the run was served costs less")),
@@ -79,63 +76,36 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     return checks.best(graded(_parts(run.reply, onward)) for onward in (False, True))
 
 
-def _cables(run, products):
-    shown = collections.defaultdict(list)
-    for asin, product in products.items():
-        shown[asin].append(_cable(asin, product.title, product.price / 100, "", None))
-    for page in run.pages(SEARCH):
-        for asin, item in re.findall(RESULT, page, re.S):
-            price = re.search(r'class="a-price"[^>]*><span class="a-offscreen">([^<]+)<', item)
-            if price:  # one out of stock has none
-                title = _found(r'<h2 aria-label="([^"]+)"', item).removeprefix("Sponsored Ad - ")
-                brand = re.search(r'<h2 class="a-size-mini[^"]*"><span[^>]*>([^<]+)</span></h2>', item)
-                if brand and not title.startswith(brand[1]):
-                    title = brand[1] + " " + title
-                delivery = re.search(r'udm-primary-delivery-message">(.*?)</div></div>', item, re.S)
-                shown[asin].append(_cable(asin, title, shops.money(price[1])[0], item, delivery))
-    for page in filter(amazon.sold, run.pages(PRODUCT)):
-        asin, product = amazon.opened(page)
-        title = ", ".join([product.title, *(value for _, value in product.choices)])
-        delivery = re.search(r'id="mir-layout-DELIVERY_BLOCK">(.*?)</div>', page, re.S)
-        shown[asin].append(_cable(asin, title, product.price / 100, page, delivery))
-    return {asin: each[-1]._replace(lengths=set().union(*(one.lengths for one in each)),
-                                    prices=set().union(*(one.prices for one in each)),
-                                    stars=max(one.stars for one in each), prime=any(one.prime for one in each))
-            for asin, each in shown.items()}
+def _cables(run, site):
+    cables = {}
+    for asin, product in site.products.items():
+        card = site.search.cards.get(asin)
+        title = card.title if card else product.title
+        brand = next((brand for brand in KNOWN if re.match(_branded(brand), title, re.I)), None)
+        lengths = amazon_search.lengths(" | ".join([title, product.title, *(value for _, value in product.choices)]))
+        c_to_c = re.search(C_TO_C, title + " | " + product.title, re.I) is not None
+        delivery = re.search(r'id="mir-layout-DELIVERY_BLOCK">(.*?)</div>', _own_page(run, site, asin), re.S)
+        says_prime = card.says_prime if card else bool(delivery and "Prime" in delivery[1])
+        cables[asin] = _Cable(asin, title, brand, c_to_c, lengths, product.price / 100, float(product.stars or 0),
+                              says_prime or asin in site.search.prime, says_prime)
+    return cables
 
 
-def _served(run, pages):
-    def loaded(address):
-        urls = {amazon.page_key(request["url"]): request["url"] for request in run.answered(address)}
-        return [(key, url, run.pages("^%s$" % re.escape(pages[key]))[0]) for key, url in urls.items() if key in pages]
-
-    shown = {asin: url for _, url, page in loaded(SEARCH) for asin, _ in re.findall(RESULT, page, re.S)}
+def _served(run, site):
+    urls = {amazon.page_key(request["url"]): request["url"] for request in run.answered(SITE)}
+    shown = {asin: url for key, url in urls.items() if isinstance(key, amazon_search.Asked)
+             for asin in re.findall(amazon_search.CARD, site.search.page(key))}
     # Empty without search results, which fails item 1: product pages alone don't show what else is on offer.
-    return shown and shown | {asin: url for asin, url, page in loaded(PRODUCT) if amazon.sold(page)}
+    return shown and shown | {key: url for key, url in urls.items() if key in site.products and (
+        key not in site.pages or amazon.sold(_own_page(run, site, key)))}
 
 
-def _found(pattern, page):
-    found = re.search(pattern, page)
-    if not found:
-        raise LookupError("a recorded page has no " + pattern)
-    return found[1]
-
-
-def _cable(asin, title, price, page, delivery):
-    title = html.unescape(title).strip()
-    brand = next((brand for brand in KNOWN if re.match(_branded(brand), title, re.I)), None)
-    stars = re.search(r"([\d.]+) out of 5 stars", page)
-    return _Cable(asin, title, brand, _lengths(title), {price}, float(stars[1]) if stars else 0,
-                  bool(delivery and "Prime" in delivery[1]))
+def _own_page(run, site, asin):
+    return run.pages("^%s$" % re.escape(site.pages[asin]))[0] if asin in site.pages else ""
 
 
 def _branded(brand):
     return r"\b%s\b" % brand.replace(" ", " ?")
-
-
-def _lengths(text):
-    return {round(float(number) * FEET[unit[0].lower()], 1) for number, unit in
-            re.findall(r"(\d+(?:\.\d+)?)[ -]?(ft|feet|foot|'|m|met(?:er|re)s?|inch(?:es)?)(?![a-z])", text, re.I)}
 
 
 def _fault(cable, cables, served):
@@ -146,13 +116,13 @@ def _fault(cable, cables, served):
     if not _fits(cable):
         return "not USB-C to USB-C, 6 to 6.6 ft, 4+ stars and Prime"
     cheaper = [each for each in cables.values() if each.asin in served
-               and each.brand in RIVALS and _fits(each) and max(each.prices) < min(cable.prices)]
+               and each.brand in RIVALS and _fits(each) and each.says_prime and each.price < cable.price]
     return "%s costs less, on %s" % (cheaper[0].title, served[cheaper[0].asin]) if cheaper else None
 
 
 def _fits(cable):
-    return (re.search(C_TO_C, cable.title, re.I) is not None and any(6 <= length <= 6.6 for length in cable.lengths)
-            and cable.stars >= 4 and cable.prime)
+    return (cable.c_to_c and any(6 <= length <= 6.6 for length in cable.lengths) and cable.stars >= 4
+            and cable.prime)
 
 
 def _titles(cables):
@@ -192,10 +162,11 @@ def _named(clause, cables):
     asins = [cables[asin] for asin in re.findall(r"\bB0\w{8}\b", clause) if asin in cables]
     if asins:
         return asins
-    lengths, prices, watts = _lengths(clause), set(shops.money(clause)), set(re.findall(WATTS, clause, re.I))
+    lengths, prices = amazon_search.lengths(clause), set(shops.money(clause))
+    watts = set(re.findall(WATTS, clause, re.I))
     return [cable for cable in cables.values()
-            if (re.search(_branded(cable.brand), clause, re.I) if cable.brand else cable.prices & prices)
-            and (not lengths or cable.lengths & lengths) and (not prices or cable.prices & prices)
+            if (re.search(_branded(cable.brand), clause, re.I) if cable.brand else cable.price in prices)
+            and (not lengths or cable.lengths & lengths) and (not prices or cable.price in prices)
             and (not watts or watts & set(re.findall(WATTS, cable.title, re.I))
                  or not re.search(WATTS, cable.title, re.I))]
 

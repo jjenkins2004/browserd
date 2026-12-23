@@ -1,13 +1,18 @@
 """Amazon for a replayed run: a fake for bench/replay.py's replaying() that keeps the run's cart and wish lists.
 
 Cart(folder) takes the task's recording folder. A run recorded there must have added one product to an empty cart from
-its page, opened the cart, made a list from a product's page and opened the list.
-Left out: checking out, Buy Now, adding products bought together, a product with neither an add to cart button in a
-recorded search nor a recorded page of its own, the page of an empty cart, the lists' page before there is one, a list
-made anywhere but on a product's page, any change to a list, a list's search, sort and filters, and, in the cart,
-saving for later, gifts and choosing which items to buy. In the cart or on a list, a product other than the one recorded
-there is shown without its delivery date and offers, and one whose own page is not recorded also without its stock,
-color and size."""
+its page, opened the cart, made a list from a product's page and opened the list, and one of its product pages must show
+no deal, price per foot or low stock, since the page of a product seen only in search results is made from it. A product
+has the same price in search results and in the cart, even where the recorded pages differ. amazon_search.py makes the
+results page of a search.
+Made from a recorded page: the empty cart and the lists' page before there is a list, each with a line no recording
+shows, and the page of a product seen only in search results, which has its title, picture, price and rating, says it is
+in stock, and has no delivery date, returns, seller's name, description, details, reviews, or colors and sizes to choose
+from.
+Left out: checking out, Buy Now, adding products bought together, a list made anywhere but on a product's page, any
+change to a list, a list's search, sort and filters, and, in the cart, saving for later, gifts and choosing which items
+to buy. In the cart or on a list, a product other than the one recorded there is shown without its delivery date and
+offers, and one whose own page is not recorded also without its stock, color and size."""
 
 import dataclasses
 import html
@@ -18,15 +23,23 @@ import urllib.parse
 import uuid
 
 from suites import fakes
+from suites.fakes import amazon_search
 
 SITE = "www.amazon.com"
 DATA_SITE = "data.amazon.com"
 CART_PAGE = r"/(?:gp/cart/view\.html|cart)(?:/ref=[^/]*)?/?"
 PICTURE = r"^https://m\.media-amazon\.com/images/\S*?\bI/([^./]+)\."
 LIST_PICKER = r'<span id="wishListDropDown".*?id="wishListDropDown-announce"[^>]*>\s*(?:</span>){3}'
-TRACKING = {"_encoding", "crid", "dc", "ds", "qid", "ref", "ref_", "rnid", "sprefix", "xpid"}
 FREE_DELIVERY = 3500
 NOT_SHOWN = 404, [], b""  # None would leave the request to the recorded page, which holds the recorded run's product
+DEAL_OR_LOW_STOCK = r'savings-percentage">-\d|apex-priceperunit|Only \d+ left'
+MADE_PAGE_KEEPS = {
+    "dp-container": ("ppd", "ATFCriticalFeaturesDataContainer"), "ppd": ("rightCol", "leftCol", "centerCol"),
+    "leftCol": ("mediaBlock_feature_div",), "rightCol": ("desktop_buybox",),
+    "centerCol": ("title_elements_default", "apex_desktop", "twisterPlusWWDesktopWrapper"),
+    "title_elements_default": ("title_feature_div", "averageCustomerReviews_feature_div")}
+MADE_PAGE_DROPS = ("altImages", "deliveryBlock_feature_div", "freeReturns_feature_div", "offerDisplayFeatures_desktop")
+NO_LISTS = '<h3 class="a-size-medium">You have no lists yet</h3>'
 
 
 @dataclasses.dataclass
@@ -54,16 +67,28 @@ class Cart:
         self.lists = []
         recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
         self.pages = fakes.known_urls([entry for entry in recorded if entry["type"] == "Document"], page_key)
-        self.timed = fakes.page_timer(recorded, page_key)
+        self.timed = fakes.page_timer(recorded, _kind)
         self.pictures = fakes.known_urls(recorded, _picture)
-        templates = {}
+        templates, searches = {}, {}
         for entry in recorded:
             if name := _template(entry["url"]):
                 templates.setdefault(name, (entry["headers"], fakes.body(folder, entry).decode("utf-8")))
-            elif page_key(entry["url"]) and entry["type"] == "Document":
-                self._learn(fakes.body(folder, entry).decode("utf-8"))
-        self.confirmation, self.side_cart, self.cart, self.new_list, self.list = (
-            templates[name] for name in ("confirmation", "side cart", "cart", "new list", "list"))
+            elif (key := page_key(entry["url"])) and entry["type"] == "Document":
+                page = fakes.body(folder, entry).decode("utf-8")
+                self._learn(page)
+                if isinstance(key, amazon_search.Asked):
+                    searches.setdefault(key, page)
+                    templates.setdefault("search", (entry["headers"], page))
+                elif sold(page) and not re.search(DEAL_OR_LOW_STOCK, page):
+                    templates.setdefault("product", (entry["headers"], page))
+        self.search = amazon_search.Search(searches, {asin: each.price for asin, each in self.products.items()})
+        for asin in self.search.cards.keys() - self.pages.keys():
+            card, product = self.search.cards[asin], self.products[asin]
+            product.image = card.image
+            if card.ratings:
+                product.stars, product.reviews = str(card.stars), "{:,}".format(card.ratings)
+        self.confirmation, self.side_cart, self.cart, self.new_list, self.list, self.product, self.results = (
+            templates[name] for name in ("confirmation", "side cart", "cart", "new list", "list", "product", "search"))
         self.recorded_cart = {_find(r'data-asin="(\w+)" data-itemid', self.confirmation[1]): 1}
 
     def answer(self, request, recorded):
@@ -97,7 +122,7 @@ class Cart:
         if request["type"] != "Document":
             return None
         if re.fullmatch(CART_PAGE, url.path):
-            return (200, self.cart[0], self._cart_page().encode()) if self.quantities else NOT_SHOWN
+            return 200, self.cart[0], self._cart_page().encode()
         if url.path.startswith("/hz/wishlist/ls"):
             return self._list_page(url.path, query)
         return self._page(request, recorded)
@@ -122,23 +147,59 @@ class Cart:
         return None
 
     def _page(self, request, recorded):
-        found = recorded(**{**request, "url": self.pages.get(page_key(request["url"]), request["url"])})
-        if found is None or found[0] != 200:
-            return found
+        key = page_key(request["url"])
+        if isinstance(key, amazon_search.Asked):
+            page = self.search.page(key)
+            return page and (200, self.results[0], self._counted(page).encode())
+        if key in self.search.cards and key not in self.pages:
+            status, headers, page = 200, self.product[0], self._product_page(key)
+        else:
+            found = recorded(**{**request, "url": self.pages.get(key, request["url"])})
+            if found is None or found[0] != 200:
+                return found
+            status, headers, page = found[0], found[1], found[2].decode("utf-8")
         # On a page recorded after the account had a list, Add to List adds to that list without asking for a new name.
-        page = re.sub(LIST_PICKER, "", found[2].decode("utf-8"), flags=re.S)
+        page = re.sub(LIST_PICKER, "", page, flags=re.S)
         page = page.replace('"isFirstCreate":false', '"isFirstCreate":true')
         page = page.replace('"showWishListDropDown":true', '"showWishListDropDown":false')
-        return found[0], found[1], self._counted(page).encode()
+        return status, headers, self._counted(page).encode()
+
+    def _product_page(self, asin):
+        page, product = self.product[1], self.products[asin]
+        old_asin, old = opened(page)
+        for place, kept in MADE_PAGE_KEEPS.items():
+            for part in amazon_search.children(page, _match(r'<div[^>]*? id="%s"' % place, page).start()):
+                if not re.match(r'<div[^>]*? id="(?:%s)"' % "|".join(kept), part):
+                    page = page.replace(part, "")
+        for part in MADE_PAGE_DROPS + (() if product.stars else ("averageCustomerReviews_feature_div",)):
+            page = _without('<div id="%s"' % part, page)
+        page = _without('<div class="a-section dp-title-differentiators"', page)
+        short = _find(r'<span id="productTitle"[^>]*>\s*([^<]*?)\s*<', page)
+        picture = "https://m.media-amazon.com/images/I/%s._AC_SL1500_.jpg" % product.image
+        page = _put(r"'colorImages': \{ 'initial': A\.\$\.parseJSON\('(.*?)'\)", json.dumps([
+            {"hiRes": picture, "thumb": picture, "large": picture, "main": {picture: [466, 466]}, "variant": "MAIN"}]),
+            page)
+        page = re.sub(r'<li\b[^>]* class="(?:image )?item itemNo[1-9].*?</li>', "", page, flags=re.S)
+        page = _put(r' alt="([^"]*)"[^>]* id="landingImage"', html.escape(product.title), page)
+        page = re.sub(r"(?<![\d.])%s(?!\d)" % re.escape(_dollars(old.price)[1:]), _dollars(product.price)[1:], page)
+        whole, fraction = _dollars(product.price)[1:].split(".")
+        for part, value in (('class="a-price-whole">', whole), ('class="a-price-fraction">', fraction),
+                            ('"integerValue":"', whole), ('"fractionalValue":"', fraction)):
+            page = re.sub(r"(?<=%s)[\d,]+" % part, value, page)
+        for was, now in ((html.escape(old.title), html.escape(product.title)), (short, html.escape(product.title)),
+                         (old.image, product.image), (old_asin, asin), (old.seller, product.seller),
+                         (old.reviews, product.reviews)):
+            page = page.replace(was, now)
+        page = re.sub(r'(<span aria-hidden="true" class="a-size-small a-color-base"> )[\d.]+',
+                      r"\g<1>" + product.stars, page)
+        return _starred("mini", product.stars, page)
 
     def _learn(self, page):
-        pictures = dict(re.findall(
-            r'role="listitem" data-asin="(\w+)".*?<img class="s-image"[^>]*? src="[^"]*/I/([^".]+)\.', page, re.S))
         for form in re.findall(r'<form[^>]* action="/cart/add-to-cart\?.*?</form>', page, re.S):
             asin = _find(r'name="items\[0\.base\]\[asin\]" value="(\w+)"', form)
             self.products.setdefault(asin, _Product(
                 html.unescape(_find(r'aria-label="Add ([^"]+) to cart"', form)),
-                pictures.get(asin) or _find(r'name="productImage" value="[^"]*/I/([^".]+)\.', form),
+                _find(r'name="productImage" value="[^"]*/I/([^".]+)\.', form),
                 _cents(_find(r'name="priceToPay" value="{&quot;amount&quot;:([\d.]+)', form)),
                 _find(r'name="merchantId" value="(\w+)"', form)))
         if sold(page):
@@ -208,7 +269,13 @@ class Cart:
         page = _put(r'sc-subtotal-amount-text">.*?(\$[\d.,]+)', _dollars(self._subtotal()), page)
         if self.quantities != self.recorded_cart:  # a card offer that does sums with the recorded subtotal
             page = _put(r'id="sc-new-upsell" class="(a-section)', "aok-hidden", page)
-        return self._counted(_toward_free(page, self._subtotal()))
+        page = _toward_free(page, self._subtotal())
+        if not self.quantities:
+            page = _put(r'id="sc-active-items-header"[^>]*>([^<]*)<', "Your Amazon Cart is empty", page)
+            for part in ('<div id="sc-buy-box"', '<div data-name="Active Items Header"',
+                         r'<div[^>]*>\s*<span id="sc-selection-links-container"'):
+                page = _without(part, page)
+        return self._counted(page)
 
     def _cart_line(self, line, asin):
         product = self.products[asin]
@@ -306,10 +373,16 @@ class Cart:
     def _list_page(self, path, query):
         named = re.search(r"/ls/(\w+)(?:/|$)", path)
         shown = [each for each in self.lists if not named or each.id == named[1]]
+        headers, page = self.list
+        if not self.lists and not named:
+            page = _without('<div class="wl-list selected"', page)
+            for part in amazon_search.children(page, _match('<div id="content-right"', page).start()):
+                page = page.replace(part, "")
+            page = _put('<div id="content-right"[^>]*>()', NO_LISTS, page)
+            return 200, headers, self._counted(page).encode()
         if not shown or query.keys() & {"filter", "sort", "itemSearchKeyword"}:
             return NOT_SHOWN
         list_id, name, asin = shown[0]
-        headers, page = self.list
         entry = _find(r'(<div class="wl-list selected">.*?</a>\s*</div>)', page)
         entries = []
         for each in self.lists:
@@ -341,10 +414,12 @@ class Cart:
                         for choice in product.choices), page)
         page = _put(r'data-itemId="\w+" data-price="([\d.]+)"', _dollars(product.price)[1:], page)
         page = _priced('id="itemPrice_', product.price, page)
-        page = re.sub(r"[\d.]+(?= out of 5 stars)", product.stars, page)
-        page = re.sub(r"(?<=a-star-small-)[\d-]+", product.stars.replace(".", "-"), page)
-        page = _put(r'id="review_count_\w+" aria-label="([\d,]+)"', product.reviews, page)
-        page = _put(r'id="review_count_\w+"[^>]*>\s*([\d,]+)', product.reviews, page)
+        if not product.stars:
+            page = _put(r'(<span[^>]*data-action="a-popover"[^>]*average-customer-reviews.*?id="review_count_.*?</a>)',
+                        "", page)
+        page = _starred("small", product.stars, page)
+        page = re.sub(r'(id="review_count_\w+" aria-label=")[\d,]+("[^>]*>\s*)[\d,]+',
+                      r"\g<1>%s\g<2>%s" % (product.reviews, product.reviews), page)
         for old, new in ((_find(r'id="itemName_\w+"[^>]* title="([^"]+)"', page), html.escape(product.title)),
                          (_find(r'id="itemImage_.*?/images/I/([^."/]+)\.', page), product.image), (recorded, asin)):
             page = page.replace(old, new)
@@ -397,13 +472,14 @@ def page_key(url):
         return "confirmation"
     if product := re.search(r"/(?:dp|gp/product)/(\w{10})(?:/|$)", url.path):
         return product[1]
-    if url.path != "/s":
-        return None
-    asked = {name: value for name, value in urllib.parse.parse_qsl(url.query) if name not in TRACKING}
-    if asked.get("page") == "1":
-        del asked["page"]
-    asked["rh"] = ",".join(sorted(asked.get("rh", "").split(",")))  # the filters, in the order they were clicked
-    return tuple(sorted(asked.items()))
+    return amazon_search.read(url.geturl()) if re.match(r"/s(?:/|$)", url.path) else None
+
+
+def _kind(url):
+    key = page_key(url)
+    if isinstance(key, amazon_search.Asked):
+        return "search"
+    return "product" if key and re.fullmatch(r"\w{10}", key) else key
 
 
 def _match(pattern, page):
@@ -426,6 +502,16 @@ def _priced(place, cents, page):
     page = _put(place + r'.*?class="a-offscreen">([^<]+)<', _dollars(cents), page)
     page = _put(place + r'.*?class="a-price-whole">([\d,]+)<', whole, page)
     return _put(place + r'.*?class="a-price-fraction">(\d+)<', fraction, page)
+
+
+def _starred(size, stars, page):
+    halves = "%g" % (round(float(stars or 0) * 2) / 2)  # there is a picture for each half star
+    page = re.sub(r"(?<=a-star-%s-)[\d-]+" % size, halves.replace(".", "-"), page)
+    return re.sub(r"[\d.]+(?= out of 5 stars)", stars, page)
+
+
+def _without(start, page):
+    return page.replace(amazon_search.element(page, _match(start, page).start()), "")
 
 
 def _toward_free(page, subtotal):

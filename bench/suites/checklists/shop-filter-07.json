@@ -3,7 +3,7 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The reply's cart pick is a recorded USB-C to USB-C cable of 6 to 6.6 feet with 4+ stars and Prime, from a known brand (Anker, Belkin, Amazon Basics, UGREEN, Apple, Samsung, Baseus, INIU, JSAUX, Cable Matters or Spigen), and no such cable from Anker, Belkin, Amazon Basics or UGREEN costs less, counting only those listed in the search results the run was served or whose own product page it was served. Fails if the run was served no search results page.",
+      "text": "The reply's cart pick is a recorded USB-C to USB-C cable of 6 to 6.6 feet with 4+ stars and Prime, from a known brand (Anker, Belkin, Amazon Basics, UGREEN, Apple, Samsung, Baseus, INIU, JSAUX, Cable Matters or Spigen), and no such cable from Anker, Belkin, Amazon Basics or UGREEN costs less, counting only those that say they come with Prime and are listed in the search results the run was served or whose own product page it was served. Fails if the run was served no search results page.",
       "from": "gets",
       "evidence": "reply",
       "value": null
@@ -27,7 +27,7 @@
       "value": null
     },
     {
-      "text": "The reply gives the wish-list cable's length, matching its recorded product page.",
+      "text": "The reply gives the wish-list cable's length, as its title or its product page gives it.",
       "from": "gets",
       "evidence": "reply",
       "value": null

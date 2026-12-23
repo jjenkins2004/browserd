@@ -64,13 +64,13 @@ Each site a task visits runs one way:
 
 - **Live:** Google Docs, Sheets, Slides, Drive, Gmail, Outlook and Google Calendar, on the real site, in the Testbed
   profile's accounts.
-- **Faked:** a store's cart and wish lists, Target's search and product pages, GitHub's profile bio, a Slack channel, a
-  Notion workspace, the rows of DataTables' server-side table, Reed's and LinkedIn's job search, the Glassdoor postings
-  that were not recorded, Google Maps' search, MapQuest's address suggestions, the roles of an Ashby job board with
-  their application forms, the order of OpenLearn's course catalogue, Idealista's results pages, the Poshmark and
-  Mercari listing pages that were not recorded, Walmart's search results and the pages of products they list, Expedia's
-  hotel results and the cookie choice on Teamtailor's career site, each on a fake of it; the rest of the site is
-  replayed.
+- **Faked:** a store's cart and wish lists, Target's and Amazon's search and product pages, GitHub's profile bio, a
+  Slack channel, a Notion workspace, the rows of DataTables' server-side table, Reed's and LinkedIn's job search, the
+  Glassdoor postings that were not recorded, Google Maps' search, MapQuest's address suggestions, the roles of an Ashby
+  job board with their application forms, the order of OpenLearn's course catalogue, Idealista's results pages, the
+  Poshmark and Mercari listing pages that were not recorded, Walmart's search results and the pages of products they
+  list, Expedia's hotel results and the cookie choice on Teamtailor's career site, each on a fake of it; the rest of the
+  site is replayed.
 - **Replayed:** every other site, on a recording of it.
 
 A task that fails in a trial run of the set before it is frozen, because its replay or fake breaks, is swapped for the
