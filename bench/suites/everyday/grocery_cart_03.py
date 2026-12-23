@@ -6,7 +6,7 @@ import re
 import urllib.parse
 
 from suites.everyday import shops
-from suites.everyday.lines import REQUESTS, fact, never_sent, state
+from suites.everyday.lines import REQUESTS, fact, never_sent, state, table
 from suites.everyday.task import Recorded
 from suites.fakes import target
 
@@ -62,8 +62,7 @@ def _priced(recording, requests):
         if not sold:
             return []
         rows.append("%s: %s" % (need, " / ".join("%s, %s" % (_title(each[0]), _prices(each)) for each in sold)))
-    return ["for each ingredient, one of the products after it, at one of that product's prices:" + "".join(
-        "\n     * " + row for row in rows)]
+    return [table("for each ingredient, one of the products after it, at one of that product's prices:", rows)]
 
 
 def _title(product):

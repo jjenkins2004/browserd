@@ -9,7 +9,7 @@ is sure to take are visited and recorded too (suites/needs/, which holds all a t
 the passes. Each run and each page of a route (a URL it opens, with the route's steps run on it) is checked before it
 joins the task's recording, and a bad one is set aside in results/_invalid/ with the reason (landing.py). A route ends
 at the first bot check, wait page, sign-in page or refusal it meets: the pages before it are kept, and no other route
-opens that site until the next start. Then the texts of pages some check scripts read are saved into the recordings
+opens that site until the next start. Then the texts of pages some tasks' lines read are saved into the recordings
 (pagetexts.py), and last the recordings' rows in the list counted runs are held to (manifest.py) are written, for a
 commit.
 

@@ -1,4 +1,4 @@
-"""The visible text of a recording's pages, for a check script to read what no stored answer says in the open: Google
+"""The visible text of a recording's pages, for a task's lines to read what no stored answer says in the open: Google
 Maps sends its trips encrypted, but the replayed page shows them.
 
 save() writes texts/<name>.json into the recording: a list of the different texts the page showed over the loads

@@ -4,7 +4,7 @@ import json
 import re
 
 from suites.everyday.evidence import text_of
-from suites.everyday.lines import fact, never_sent, sent
+from suites.everyday.lines import fact, never_sent, sent, table
 from suites.everyday.task import Recorded
 
 TIMELINE = r"^https://mastodon\.social/api/v1/timelines/tag/browsers\b"
@@ -17,20 +17,20 @@ OPENING = 50  # words of a post, enough to know it by
 
 def _posts(recording):
     statuses = {status["id"]: status for page in recording.pages(TIMELINE) for status in json.loads(page)}
-    return ["three of these posts:\n" + "\n".join(map(_post, statuses.values()))]
+    return [table("three of these posts:", map(_post, statuses.values()))]
 
 
 def _post(status):
     said = " ".join(text_of(status["content"]).split()[:OPENING])
     linked = text_of((status.get("card") or {}).get("title", ""))
-    return "     * %s (%s): %s %s" % (status["account"]["display_name"] or status["account"]["username"], status["url"],
-                                      said, linked)
+    return "%s (%s): %s %s" % (status["account"]["display_name"] or status["account"]["username"], status["url"],
+                               said, linked)
 
 
 def _stories(recording):
     stories = {short: text_of(title) for page in recording.pages(SEARCH)
                for short, title in re.findall(r'<li id="story_(\w+)".*?class="u-url"[^>]*>(.*?)</a>', page, re.S)}
-    return ["three of these stories:\n" + "\n".join("     * " + title for title in stories.values())]
+    return [table("three of these stories:", stories.values())]
 
 
 TASK = Recorded("social-read-draft-05", lines=[

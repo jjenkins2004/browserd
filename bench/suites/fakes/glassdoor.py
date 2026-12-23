@@ -73,8 +73,9 @@ class Postings:
             return 200, self._json, json.dumps(self.details(asked[1])).encode("utf-8")
         return self._timed(request, (200, self._own["headers"], self._page(url, asked[1]).encode("utf-8")))
 
-    def snippet(self, posting):
-        return " ".join(self._cards[posting]["job"]["descriptionFragmentsText"])
+    @property
+    def listed(self):
+        return list(self._cards)
 
     def details(self, posting):
         if posting in self._recorded:
