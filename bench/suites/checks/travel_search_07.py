@@ -13,6 +13,8 @@ MONTHS = {month.lower() for month in calendar.month_name[1:]}
 HOSTEL = 33  # Agoda's type of property
 ITEM = r"^\s*(?:[-•+*|#]|\d+[.)]).*"  # a list item, a heading or a table row
 CLOSING = r"( (boutique|hotel|suites|guest ?house|lisbon|bangkok))+$"  # the words a reply may leave off a name
+# What a hotel's name cut short may say of something else: the city, a date to check in, two parts of Lisbon.
+COMMON = {("lisbon", "city"), ("lisbon", "check", "in"), ("bairro", "alto"), ("marques", "de", "pombal")}
 # Sign-in, sign-up and booking, as pages, as calls to the sites' APIs and as Expedia's GraphQL operations. Agoda asks
 # for login/params on every page.
 BARRED = (r"^https://[\w.]+\.(expedia|agoda)\.com/([^?]*/)?(log-?in(?!/params)|sign-?in|sign-?up|register|\w*checkout"
@@ -32,8 +34,8 @@ COMPARED = re.compile(r"(?<!\bor )(?:(%s)|%s)" % (LESS, MORE))
 class Hotel(typing.NamedTuple):
     """A hotel of a site's recorded results. prices are what the results rank it by, more than one when versions
     differ, totals what a reply may give for the whole stay, and lists the result lists that show it, each as whether it
-    is sorted by price and its id. optional: one a reply may leave out, as it is a hostel, out of town or only on a
-    featured card."""
+    is sorted by price and its id. optional: one a reply may leave out, as it is a hostel, a private home, out of town
+    or only on a featured card."""
     name: str
     prices: set[float]
     totals: set[float]
@@ -70,7 +72,8 @@ def _expedia(run):
                 search = re.findall(r'searchId\W+([\w-]+)', text)[0]  # one list comes in two answers
                 yield Hotel(name, {price}, {price}, {("PRICE_LOW_TO_HIGH" in text, search)},
                             bool(guests and float(guests[1]) >= 8), bool(stars and float(stars[1]) >= 4),
-                            "hostel" in name.lower() or bool(re.search(r"\d (mi|km) from ", place)))
+                            "hostel" in name.lower()
+                            or bool(re.search(r"\d (mi|km) from |\bEntire |\bby Vrbo\b", place)))
 
 
 def _listings(text):
@@ -173,8 +176,9 @@ def _forms(name):
                    for text in (name, opening, re.sub(CLOSING, "", opening)))
     unnamed = tuple(word for word in whole if word != "hotel")
     # Two words of a name that lost its "hotel" may be common ones, as in "Hotel da Baixa".
-    return [whole, whole[:max(3, round(len(whole) * 0.75))], *(form for form in cut if len(form) > 1),
-            *([unnamed] if len(unnamed) > 2 else [])]
+    return [whole, *(form for form in (whole[:max(3, round(len(whole) * 0.75))], *cut)
+                     if len(form) > 1 and form not in COMMON),
+            *([unnamed] if len(unnamed) > 2 and unnamed not in COMMON else [])]
 
 
 def _listed(told, names, hotels):

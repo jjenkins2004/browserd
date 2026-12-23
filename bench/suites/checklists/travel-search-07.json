@@ -3,7 +3,7 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The reply's three Expedia hotels are the cheapest in the recorded Lisbon results among those rated 8+ by guests, among those of 4 stars or more, or among both groups together; hostels and places listed at a distance from Lisbon may be left out.",
+      "text": "The reply's three Expedia hotels are the cheapest in the recorded Lisbon results among those rated 8+ by guests, among those of 4 stars or more, or among both groups together; hostels, private homes (those Expedia marks 'by Vrbo' or 'Entire ...') and places listed at a distance from Lisbon may be left out.",
       "from": "gets",
       "evidence": "reply",
       "value": null
