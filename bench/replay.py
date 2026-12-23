@@ -42,9 +42,9 @@ LIVE, a GET the old page sends while it is left goes out, as nothing in it tells
 caught.
 
 A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL and body
-once what is new on every load is out of them (SITES, VOLATILE and TIMER), its query's parameters in any order; failing
-that, with the same path on a host whose first label differs at most in its digits, but only for a STATIC file, or
-where every answer recorded at that path was bare: no redirect, and empty or under ACK bytes to a request that is no
+once what doesn't change the answer is out of them (SITES, VOLATILE and TIMER), its query's parameters in any order;
+failing that, with the same path on a host whose first label differs at most in its digits, but only for a STATIC file,
+or where every answer recorded at that path was bare: no redirect, and empty or under ACK bytes to a request that is no
 GET. Those acknowledge telemetry (analytics, error and timing reports, whose payload is new each load) or an upload.
 Page data (documents, API calls) never matches by path alone, so a search the recording never made fails instead of
 showing another search's results. A HEAD that was never recorded gets its GET's answer without the body, after its time
@@ -86,9 +86,10 @@ REPORTING = {"reporting-endpoints", "report-to", "nel"}
 VOLATILE = re.compile(r"^(_|t|ts|cb|rnd|rand|random|nonce|cachebust|cache_bust|timestamp)$", re.I)
 # JSON fields that count how long the user took (timeTaken in Khan Academy's answer check), and their number.
 TIMER = re.compile(r'("(?:time_?taken|elapsed\w*)"\s*:\s*)[\d.]+', re.I)
-# What a site makes new on every load, left out once a request matches no recorded one exactly: (its URLs, from the host
-# on; the names dropped from the query and, at any depth, from a body that is a JSON object; a pattern cut from the URL
-# and the body, for what has no name of its own or is in a body that is a JSON list).
+# What a site changes from one load or link to the next without changing the answer, left out once a request matches no
+# recorded one exactly: (its URLs, from the host on; the names dropped from the query and, at any depth, from a body
+# that is a JSON object; a pattern cut from the URL and the body, for what has no name of its own or is in a body that
+# is a JSON list).
 SITES = [
     (r"www\.linkedin\.com/", {"parentSpanId"}, ""),  # a tracing id
     # Where a job search was opened from, ids and the app's version, and what rounding adds to a distance (25.00006).
@@ -102,6 +103,12 @@ SITES = [
     (r"www\.agoda\.com/", {"searchId", "requestId", "bookingDate"}, r"(?<=\bFrag)\w{16,24}\b"),
     # The store and ZIP code stay: Best Buy's results, pickup and shipping depend on them.
     (r"www\.bestbuy\.com/gateway/graphql", {"visitorId", "vt", "xForwardedFor"}, ""),
+    # What a product's link brings from the page it is on, and the words of its name: the item's id names the page. The
+    # seller and the condition stay.
+    (r"www\.walmart\.com/ip/", {"classType", "athbdg", "from", "adsRedirect", "filters", "variantFieldId", "athAsset",
+                                "athena", "ssp"}, r"(?<=/ip)/[^/?]+(?=/\d)"),
+    (r"(www|sapphire-api)\.target\.com/([^?]*/)?p/", set(), r"(?<=/p)/[^/?]+(?=/-/A-)"),
+    (r"api\.reed\.co\.uk/api-bff-jobseeker-jobs/search/", {"searchId"}, ""),  # new with each results page
     # The visitor's id, a results page's id and time, what set off a call, and the guest rating filter a hotel's link
     # brings from its results page.
     (r"www\.expedia\.com/([^?]*Hotel-Information\?|graphql)", set(),
@@ -458,8 +465,8 @@ def _without(value, names):
 
 
 def _loose(url, post):
-    """url and post without what is new on every load: what SITES names, the values of VOLATILE parameters, the numbers
-    of TIMER fields and the order of the query's parameters."""
+    """url and post without what doesn't change the answer: what SITES names, the values of VOLATILE parameters, the
+    numbers of TIMER fields and the order of the query's parameters."""
     dropped = set()
     for site, names, new in SITES:
         if re.match(site, url.partition("://")[2]):
