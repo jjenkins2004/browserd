@@ -14,7 +14,8 @@ that needs any of it. The keys, each left out where the task has none of it:
                      script may (GitHub's bio), or let a wait page pass, so that what is recorded next, with its cookies
                      kept, meets none
     routes           visits recorded once for each URL of open: ways through a site that a right run may take and no
-                     recorded run is sure to, such as a click on a search result, a filter or another wording
+                     recorded run is sure to, such as a click on a search result, a filter or another wording, or a
+                     fetch of a file that only replayed pages ask for
     texts            pages whose visible text a check script reads (../../pagetexts.py): {"name", "url", "script"},
                      script a function the replayed page runs first, done within 20 s, which throws when the page does
                      not come to show what is wanted
