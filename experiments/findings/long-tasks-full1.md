@@ -21,7 +21,7 @@ this file. The same four arms on the public benchmarks are in [own-profiles.md](
     the batch; it batches steps in one `queue` call;
   - Playwright MCP 0.0.82 over `--cdp-endpoint`;
   - chrome-devtools-mcp 1.9.0 over `--browserUrl`;
-  - Claude in Chrome (`claude --chrome`, with `../../bench/allow.py` answering its site prompts), which batches with
+  - Claude in Chrome (`claude --chrome`, with `../bench/allow.py` answering its site prompts), which batches with
     `browser_batch`.
 - **Agent:** `claude-sonnet-5-5` on Claude Code 2.1.289, as all 36 transcripts' init events say; no user settings, the
   arm's tools alone.

@@ -41,6 +41,6 @@ into every action step).
 - A tool description tuned on these scenarios cannot show that it works beyond them: test a rewrite on scenarios
   written after it too.
 - Never commit run data: `tools.json` holds the checkout's own paths (the queue tool's outputs folder).
-- The sessions run as the bench's do (`../../bench/run.py`): only browserd's tools (`--tools ""`), no settings but the
-  run folder's, which has none, and `SYSTEM` copied from the bench's everyday suite and its `wait-old` and
-  `wait-new` arms: change both together.
+- The sessions run as the bench's do (`../bench/run.py`): only browserd's tools (`--tools ""`), no settings but the
+  run folder's, which has none, and `SYSTEM` copied from the everyday suite (`bench/suites/everyday.py`) and its
+  `wait-old` and `wait-new` arms (`bench/run.py`), both on the `everyday-bench` branch: change both together.

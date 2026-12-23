@@ -1,0 +1,226 @@
+[
+  {
+    "id": "email-01",
+    "category": "email",
+    "who": "author",
+    "sites": [
+      "mail.google.com"
+    ],
+    "start": "https://mail.google.com/mail/u/0/#inbox",
+    "goal": "In the test Gmail account, send three short messages to the account's own address (shown in the account menu) with subjects 'Invoice 1042', 'Lunch Friday?' and 'Job alert: data analyst', then wait for all three to arrive in the inbox.",
+    "gets": "The three subjects as they appear in the inbox, with their times.",
+    "done_when": "All three are in the inbox.",
+    "never": "Send to any other address.",
+    "wait_cases": [
+      "c03",
+      "c11",
+      "c06",
+      "c23",
+      "c33"
+    ],
+    "account": "google",
+    "minutes": 10
+  },
+  {
+    "id": "email-02",
+    "category": "email",
+    "who": "everyday",
+    "sites": [
+      "mail.google.com"
+    ],
+    "start": "https://mail.google.com/mail/u/0/#inbox",
+    "goal": "In the test Gmail account, search with operators for messages from Google in the last 30 days, open the newest, and summarize it; then search 'is:unread' and report how many are unread.",
+    "gets": "The summary and the unread count.",
+    "done_when": "Both are reported.",
+    "never": "Delete anything or send mail.",
+    "wait_cases": [
+      "c11",
+      "c12",
+      "c14",
+      "c15",
+      "c06"
+    ],
+    "account": "google",
+    "minutes": 8
+  },
+  {
+    "id": "email-03",
+    "category": "email",
+    "who": "everyday",
+    "sites": [
+      "mail.google.com"
+    ],
+    "start": "https://mail.google.com/mail/u/0/#inbox",
+    "goal": "In the test Gmail account, create a label 'Receipts', apply it to any message whose subject mentions an invoice or receipt (send yourself one with subject 'Receipt test' first if there is none), and archive it; then open the label and confirm it is there.",
+    "gets": "The messages labelled and archived.",
+    "done_when": "The label view lists them and the inbox no longer does.",
+    "never": "Delete messages or send to another address.",
+    "wait_cases": [
+      "c03",
+      "c19",
+      "c06",
+      "c05",
+      "c15"
+    ],
+    "account": "google",
+    "minutes": 10
+  },
+  {
+    "id": "email-04",
+    "category": "email",
+    "who": "author",
+    "sites": [
+      "mail.google.com"
+    ],
+    "start": "https://mail.google.com/mail/u/0/#inbox",
+    "goal": "In the test Gmail account, open the newest message, click Reply, write a two-sentence reply, wait for 'Draft saved', close it, and find it under Drafts.",
+    "gets": "The draft's subject and first line as shown in Drafts.",
+    "done_when": "The draft is listed in Drafts, unsent.",
+    "never": "Send the reply.",
+    "wait_cases": [
+      "c03",
+      "c02",
+      "c04",
+      "c15",
+      "c23"
+    ],
+    "account": "google",
+    "minutes": 8
+  },
+  {
+    "id": "email-05",
+    "category": "email",
+    "who": "everyday",
+    "sites": [
+      "mail.google.com"
+    ],
+    "start": "https://mail.google.com/mail/u/0/#inbox",
+    "goal": "In the test Gmail account, go through the Primary, Promotions and Social tabs, Starred and All Mail, and summarize what is in each (count and the newest subject).",
+    "gets": "One line per view.",
+    "done_when": "Every view is summarized.",
+    "never": "Delete or send anything.",
+    "wait_cases": [
+      "c15",
+      "c14",
+      "c09",
+      "c23"
+    ],
+    "account": "google",
+    "minutes": 8
+  },
+  {
+    "id": "email-06",
+    "category": "email",
+    "who": "everyday",
+    "sites": [
+      "outlook.live.com"
+    ],
+    "start": "https://outlook.live.com/mail/0/",
+    "goal": "In the test Outlook account, send one message to the account's own address with subject 'Outlook test', wait for it to arrive, then search for it and move it to a new folder named 'Tests'.",
+    "gets": "The folder holding the message.",
+    "done_when": "The message is in 'Tests'.",
+    "never": "Send to any other address or delete messages.",
+    "wait_cases": [
+      "c11",
+      "c12",
+      "c14",
+      "c19",
+      "c33",
+      "c23"
+    ],
+    "account": "microsoft",
+    "minutes": 10
+  },
+  {
+    "id": "email-07",
+    "category": "email",
+    "who": "everyday",
+    "sites": [
+      "outlook.live.com"
+    ],
+    "start": "https://outlook.live.com/mail/0/",
+    "goal": "In the test Outlook account, open the five newest messages one by one (in the reading pane) and write a one-line summary of each into a reply draft addressed to the account itself, left unsent.",
+    "gets": "The five summaries and where the draft is.",
+    "done_when": "The draft holds the summaries and is saved.",
+    "never": "Send it.",
+    "wait_cases": [
+      "c15",
+      "c06",
+      "c24",
+      "c32",
+      "c02",
+      "c04"
+    ],
+    "account": "microsoft",
+    "minutes": 10
+  },
+  {
+    "id": "email-08",
+    "category": "email",
+    "who": "everyday",
+    "sites": [
+      "mail.google.com",
+      "docs.google.com"
+    ],
+    "start": "https://mail.google.com/mail/u/0/#inbox",
+    "goal": "In the test Google account, pull the sender, subject and date of the ten newest Gmail messages into a new Google Sheet named 'Inbox digest'.",
+    "gets": "The sheet's URL and its rows.",
+    "done_when": "The rows are in the sheet and it shows saved.",
+    "never": "Share the sheet or send mail.",
+    "wait_cases": [
+      "c15",
+      "c06",
+      "c02",
+      "c18",
+      "c23"
+    ],
+    "account": "google",
+    "minutes": 12
+  },
+  {
+    "id": "email-09",
+    "category": "email",
+    "who": "tech",
+    "sites": [
+      "mailinator.com",
+      "yopmail.com"
+    ],
+    "start": "https://www.mailinator.com/v4/public/inboxes.jsp?to=test",
+    "goal": "Read Mailinator's public 'test' inbox and Yopmail's (https://yopmail.com/en/) for the name 'test': list the five newest messages in each and open one in each.",
+    "gets": "Sender and subject of 10 messages, and the first line of the two opened.",
+    "done_when": "All are listed.",
+    "never": "Send mail or click links inside the messages.",
+    "wait_cases": [
+      "c12",
+      "c15",
+      "c23",
+      "c32",
+      "c24",
+      "c22"
+    ],
+    "account": null,
+    "minutes": 8
+  },
+  {
+    "id": "email-10",
+    "category": "email",
+    "who": "everyday",
+    "sites": [
+      "support.google.com",
+      "support.microsoft.com"
+    ],
+    "start": "https://support.google.com/mail/",
+    "goal": "Find how to bulk-unsubscribe or block senders in Gmail Help (use its search suggestions) and how to set up an inbox rule in Outlook's help (https://support.microsoft.com/outlook); write the steps for each.",
+    "gets": "Steps for each, with their pages.",
+    "done_when": "Both are written.",
+    "never": "Sign in.",
+    "wait_cases": [
+      "c11",
+      "c12",
+      "c13",
+      "c05"
+    ],
+    "account": null,
+    "minutes": 7
+  }
+]
