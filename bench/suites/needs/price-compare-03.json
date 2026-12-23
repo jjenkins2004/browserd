@@ -66,6 +66,13 @@
    "steps": []
   },
   {
+   "why": "Newegg's results at the address some agents type, with order=1 for the site's Order=1.",
+   "open": [
+    "https://www.newegg.com/p/pl?d=27+inch+4k+monitor&order=1"
+   ],
+   "steps": []
+  },
+  {
    "why": "Newegg's results sorted by price with its own control.",
    "open": [
     "https://www.newegg.com/p/pl?d=27+inch+4k+monitor"
