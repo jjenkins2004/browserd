@@ -32,8 +32,8 @@ of the headers Fetch shows, so no recorded response sets a cookie; a page's own 
 also attach to every page and worker as Chrome makes it, before it runs (Target.setAutoAttach), to learn which tab each
 frame is in and to give every one off LIVE the same SCRIPT: a clock that starts at the recording's time and a seeded
 Math.random, so a page asks for what it asked for when recorded and shows what it showed. Where runs share the Chrome,
-each with its recording's clock, a tab whose run is not known yet as it opens gets the SCRIPT just before its first
-page.
+each with its recording's clock, a new tab is held until its run is known, up to CLAIM s; one still unknown then gets no
+SCRIPT, and the tally's errors say so if a run takes it later.
 
 A replay may run in a Chrome signed in to the sites it replays, so nothing of a replayed page may reach the real site.
 Requests that never pass through Fetch are closed off, in recording too, so a page is recorded as it will be replayed:
@@ -66,7 +66,6 @@ import base64
 import collections
 import concurrent.futures
 import contextlib
-import functools
 import hashlib
 import heapq
 import http.client
@@ -166,6 +165,7 @@ UNTIMED = 200
 # to WAITS[1] s. Some pages whose request fails at once ask again thousands of times a minute.
 AGAIN = 1
 WAITS = (0.1, 5)
+CLAIM = 2
 ATTACH = {"autoAttach": True, "waitForDebuggerOnStart": True, "flatten": True}
 PAGES = ("page", "iframe")
 WORKERS = ("worker", "shared_worker", "service_worker")
@@ -381,7 +381,6 @@ class _Tabs:
         self._made = {}  # id of an iframe or a tab's worker -> the URL of the tab's page that made it
         self._root = {}  # id of a tab a page opened -> that of the first tab of the chain that opened it
         self._page_tabs = set()
-        self._unscripted = {}  # target id -> its session, for one whose run was not known as it opened
 
     def attached(self, session, info, parent):
         target, url = info["targetId"], info["url"]
@@ -426,13 +425,6 @@ class _Tabs:
         tab = self._tab.get(frame, frame)
         return self._root.get(tab, tab)
 
-    def script_later(self, target, session):
-        self._unscripted[target] = session
-
-    def take_unscripted(self, frame):
-        """The session of the tab frame is in, the first time it is asked for, where that tab has no SCRIPT yet."""
-        return self._unscripted.pop(self._tab.get(frame, frame), None)
-
     def source(self, p):
         # A page sends beacons while it is left, when its tab may show the next one: a tab's own frame keeps its id, so
         # there the Origin header tells, which every POST has.
@@ -468,14 +460,14 @@ def _script(folder):
 @contextlib.contextmanager
 def _watching(port, tabs, script_of, paused, failed):
     """A connection to the Chrome on port that keeps tabs, a _Tabs, gives every page and worker off LIVE the SCRIPT that
-    script_of(info) returns for its target's info (None: not known yet), and hands paused(chrome, params) each
+    script_of(info) returns for its target's info (None: it gets none), and hands paused(chrome, params) each
     Fetch.requestPaused (a request before it starts, or its response when asked for), until the block ends. failed is
     _Chrome's."""
-    def ready(session, script):
+    def ready(session, info):
         with contextlib.suppress(WebSocketError):  # the block ended meanwhile
             try:
                 chrome.call("Page.enable", session)
-                if script:
+                if script := script_of(info):
                     chrome.call("Page.addScriptToEvaluateOnNewDocument", session, source=script)
                 # The bypass holds only while the Network domain is on; its buffers are tiny, as nothing reads them.
                 chrome.call("Network.enable", session, maxTotalBufferSize=1, maxResourceBufferSize=1)
@@ -490,10 +482,7 @@ def _watching(port, tabs, script_of, paused, failed):
         tabs.attached(p["sessionId"], p["targetInfo"], parent)
         session, info = p["sessionId"], p["targetInfo"]
         if info["type"] in PAGES:
-            script = script_of(info)
-            if not script:
-                tabs.script_later(info["targetId"], session)
-            chrome.submit(ready, session, script)
+            chrome.submit(ready, session, info)
             return
         if info["type"] in WORKERS and tabs.replayed_worker(info["targetId"], info["url"]):
             chrome.post("Runtime.evaluate", session, expression=script_of(info))
@@ -806,6 +795,7 @@ class _Replayer:
         self._wake = threading.Condition()
         self._running = True
         self._builds = {}
+        self._unclaimed = set()
         self._tabs = _Tabs()
         with contextlib.ExitStack() as opened:
             self._pages = _PageServer()
@@ -838,10 +828,21 @@ class _Replayer:
         return next((run for run in self.runs if site(url) in run.sites), None)
 
     def _script_of(self, info):
-        run = self._run_of(info["targetId"])
-        if run is None and info["type"] in WORKERS:
-            run = self._run_at(info["url"]) or self.runs[0]  # any run's SCRIPT closes the ways out that Fetch can't see
-        return run.script if run else None
+        target = info["targetId"]
+        run = self._run_of(target)
+        if info["type"] in WORKERS:
+            # Any run's SCRIPT closes the ways out that Fetch can't see.
+            return (run or self._run_at(info["url"]) or self.runs[0]).script
+        # A tab is held blank until its run is known, as browserd notes whose it is only once it has its id.
+        # Later is too late: Chrome adds no script while a tab's first request is paused.
+        end = time.monotonic() + CLAIM
+        while run is None and self._running and time.monotonic() < end:
+            time.sleep(0.01)
+            run = self._run_of(target)
+        if run is None:
+            self._unclaimed.add(target)
+            return None
+        return run.script
 
     def _answer_at(self, chrome, when, request_id, entry, run):
         with self._wake:
@@ -879,31 +880,20 @@ class _Replayer:
                 other.tally["strays"].append(request["url"])
             chrome.post("Fetch.failRequest", requestId=p["requestId"], errorReason="ConnectionRefused")
             return
+        if frame in self._unclaimed:
+            self._unclaimed.remove(frame)
+            run.tally["errors"].append("a tab got no clock: no run owned it %d s after it opened" % CLAIM)
         run.taken.append(p["requestId"])
         entry = run.answer(request, self._builds.get(frame))
         if entry and request["type"] == "Document" and entry.get("body") and tabs.top(frame):
             body = run.content(entry)
             self._builds[frame] = _build(body)
             tabs.loading(frame)
-            send = functools.partial(chrome.post, "Fetch.continueRequest", requestId=p["requestId"],
-                                     url=self._pages.add(p["requestId"], entry, body, start))
+            chrome.post("Fetch.continueRequest", requestId=p["requestId"],
+                        url=self._pages.add(p["requestId"], entry, body, start))
         else:
             when = start + entry["ms"] / 1000 if entry else run.fails_at(request, start)
-            send = functools.partial(self._answer_at, chrome, when, p["requestId"], entry, run)
-        session = tabs.take_unscripted(frame) if request["type"] == "Document" and self._running else None
-        if session:
-            chrome.submit(self._script_first, chrome, session, p["requestId"], run, send)
-        else:
-            send()
-
-    def _script_first(self, chrome, session, request_id, run, send):
-        try:
-            chrome.call("Page.addScriptToEvaluateOnNewDocument", session, source=run.script)
-        except RuntimeError as exc:
-            chrome.post("Fetch.failRequest", requestId=request_id, errorReason="Aborted")
-            run.tally["errors"].append("a tab got no clock: %s" % exc)
-            return
-        send()
+            self._answer_at(chrome, when, p["requestId"], entry, run)
 
     def _deliver(self):
         chrome = self._chrome
@@ -982,7 +972,8 @@ def replaying(port, folder, fake=None, owns=None):
     folder has no answer to, later each time if the page keeps asking (WAITS). Yields the tally: {"served": n,
     "live": n, "requests": [...], "errors": [...], "strays": [...]}, errors holding what each handler that failed
     raised, the fake's included, what kept an answer from being sent (the local server only prints what stops one of its
-    pages), and a note when the replayed tabs were not all seen to close.
+    pages), a note for each tab that became the block's more than CLAIM s after it opened, and one when the replayed
+    tabs were not all seen to close.
 
     Blocks of one process may overlap on one Chrome, whose cookies and storage they share, so no site that one opens in
     a tab may be a page's or a frame's in another's recording. Each answers its own tabs: those owns(the tab's DevTools
