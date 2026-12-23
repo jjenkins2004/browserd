@@ -45,12 +45,13 @@ apart; its POSTs are caught.
 
 A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL and body
 once what doesn't change the answer is out of them (SITES, VOLATILE and TIMER), its query's parameters in any order;
-failing that, with the same path on a host whose first label differs at most in its digits, but only for a STATIC file,
-or where every answer recorded at that path was bare: no redirect, and empty or under ACK bytes to a request that is no
-GET. Those acknowledge telemetry (analytics, error and timing reports, whose payload is new each load) or an upload.
-Page data (documents, API calls) never matches by path alone, so a search the recording never made fails instead of
-showing another search's results. A HEAD that was never recorded gets its GET's answer without the body, after its time
-to first byte. Ad auctions and the ads after them, new on every load, mostly fail.
+failing that, once what LAST names is out too; failing that, with the same path on a host whose first label differs at
+most in its digits, but only for a STATIC file, or where every answer recorded at that path was bare: no redirect, and
+empty or under ACK bytes to a request that is no GET. Those acknowledge telemetry (analytics, error and timing reports,
+whose payload is new each load) or an upload. Page data (documents, API calls) never matches by path alone, so a search
+the recording never made fails instead of showing another search's results. A HEAD that was never recorded gets its
+GET's answer without the body, after its time to first byte. Ad auctions and the ads after them, new on every load,
+mostly fail.
 
 The folder holds entries.jsonl (one line per response, in the order they came), bodies/<sha1> and clock.json.
 Recordings of real sites hold their content and stay in the data folder, never the repo.
@@ -136,6 +137,14 @@ SITES = [
     (r"www\.youtube\.com/youtubei/v1/get_watch",
      {"params", "startTimeSecs", "referer", "vis", "lactMilliseconds", "signatureTimestamp", "watchAmbientModeContext"},
      r'&(pp|t)=[^"&]*'),
+]
+# As SITES, but what may change the answer a little, so left out only once a request matches nothing with it in: a page
+# gets the answer recorded for its own code and visitor, or list, where there is one, and else the first recorded.
+LAST = [
+    # The id of the list a job search was filtered from.
+    (r"www\.linkedin\.com/flagship-web/jobs/search-results/", set(), r'(?<=\breferralSearchId)(=|": ?")[^"&]+'),
+    # The GraphQL query, which names the fields wanted back and not what is searched for, and the visitor's id.
+    (r"www\.agoda\.com/graphql/search", {"query", "userId", "rawUserId"}, ""),
 ]
 # Resource types that hold no page data, so a recorded file at the same path answers for one under another query.
 STATIC = {"Script", "Stylesheet", "Image", "Font", "Media"}
@@ -471,11 +480,11 @@ def _without(value, names):
     return [_without(v, names) for v in value] if isinstance(value, list) else value
 
 
-def _loose(url, post):
-    """url and post without what doesn't change the answer: what SITES names, the values of VOLATILE parameters, the
-    numbers of TIMER fields and the order of the query's parameters."""
+def _loose(url, post, sites):
+    """url and post without what sites names, the values of VOLATILE parameters, the numbers of TIMER fields and the
+    order of the query's parameters."""
     dropped = set()
-    for site, names, new in SITES:
+    for site, names, new in sites:
         if re.match(site, url.partition("://")[2]):
             dropped |= names
             if names and post and post.startswith("{"):
@@ -498,7 +507,8 @@ def _keys(method, url, post, kind, bare=True):
     """The keys a request matches, best first, or a recorded answer is kept under; the last, "bare " and its path, only
     where bare: an answer is kept under it only when every answer recorded at its path was bare."""
     path = _path(method, url)
-    exact = [_key(method, url, post), _key(method, *_loose(url, post))]
+    loose = _loose(url, post, SITES)
+    exact = [_key(method, url, post), _key(method, *loose), _key(method, *_loose(*loose, LAST))]
     return exact + ([path] if kind in STATIC else []) + (["bare " + path] if bare else [])
 
 
