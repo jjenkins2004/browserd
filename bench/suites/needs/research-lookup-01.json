@@ -9,7 +9,7 @@
     "https://www.npmjs.com/package/playwright"
    ],
    "steps": [
-    {"tool": "expect", "text": "Weekly Downloads", "timeout": 40}
+    {"tool": "expect", "text": "Showing weekly downloads", "timeout": 40}
    ]
   }
  ],
