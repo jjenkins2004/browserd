@@ -130,6 +130,8 @@ SITES = [
     # The part of the map in view, which moves as Maps glides to a route, and an id out of the answer before.
     (r"www\.google\.com/maps/preview/directions\?", set(),
      r"!1d[\d.]+!2d-?[\d.]+!3d-?[\d.]+(?=!)|(?<=!15m4!1s)[\w-]+"),
+    # Yahoo Finance asks either of two hosts for the same data.
+    (r"query[12]\.finance\.yahoo\.com/", set(), r"(?<=://query)[12](?=\.finance\.yahoo\.com/)"),
     # A token new with each call that asks Google Finance for a stock's outlook and suggested questions.
     (r"www\.google\.com/finance/", set(), r"(?<=%22)![\w-]{100,}"),
     # A results page loads again by itself with themeRefresh, a link to a video carries the search that led to it (pp)
