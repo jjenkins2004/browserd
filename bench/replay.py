@@ -91,11 +91,12 @@ TIMER = re.compile(r'("(?:time_?taken|elapsed\w*)"\s*:\s*)[\d.]+', re.I)
 # that is a JSON object; a pattern cut from the URL and the body, for what has no name of its own or is in a body that
 # is a JSON list).
 SITES = [
-    (r"www\.linkedin\.com/", {"parentSpanId"}, ""),  # a tracing id
+    # A tracing id, and the random id beside each keyword, place and job of a job search, sent outside jobs/ too.
+    (r"www\.linkedin\.com/", {"parentSpanId"}, r'(?<="id": ")[\da-f-]{36}(?=")'),
     # Where a job search was opened from, ids and the app's version, and what rounding adds to a distance (25.00006).
     (r"www\.linkedin\.com/(flagship-web/)?jobs/",
      {"origin", "contentTrackingId", "viewName", "upsellOrderOrigin", "screenHash", "version"},
-     r'\.000\d+|(?<="id": ")[\da-f-]{36}(?=")'),
+     r"\.000\d+"),
     # The ids and place in the list that a job's link brings from its search, inside the address the call sends.
     (r"www\.glassdoor\.com/job-listing/api/job-details\?", set(),
      r"(?<=%3F|%26)(pos|guid|cs|cb|jrtk)%3D.*?(?=%26|&|$)"),
