@@ -9,6 +9,9 @@ and a transcript of a run, and keep to these:
 
 - Work the right answer out from the recorded pages (run.pages), never write it in the script: recording the task again
   may change it. A page's own data (JSON in a script tag, an attribute or an API's answer) is steadier than its markup.
+- Where the task's fake made what the run saw (a list for another filter or sort, an item's own page), make the fake
+  from run.recording and ask it, as job_search_12.py and job_apply_04.py do: the check then grades what the run was
+  served, not a recorded page it never saw.
 - A task is recorded 2 or 3 times, so a page may be there in as many versions, and a run is given the first at its first
   load, the next at its next. A reply that matches any one of them is right: grade it on each, and take the result
   it fits best (best).

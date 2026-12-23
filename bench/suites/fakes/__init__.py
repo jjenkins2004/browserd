@@ -1,10 +1,12 @@
 """The fakes: classes that answer for a replayed site where a recording cannot, because its pages depend on what the run
-did (a store's cart, a saved profile, a posted message) or its requests match no recorded one, as an app's, or a store's
-that lacks the cookies its server set. One module per site (target.py), or one for the sites of a task that share their
-helpers (resale.py). A fake is made with one argument, the task's recording folder, a Path, and answers requests as
-../../replay.py's replaying() says: read that docstring and the module's first, they are the contract.
+did (a store's cart, a saved profile, a posted message) or on the way it took (its own search words, a filter, a sort, a
+later page, any item of a list), or its requests match no recorded one, as an app's, or a store's that lacks the cookies
+its server set. One module per site (target.py), or one for the sites of a task that share their helpers (resale.py). A
+fake is made with one argument, the task's recording folder, a Path, and answers requests as ../../replay.py's
+replaying() says: read that docstring and the module's first, they are the contract.
 
-To write one, start from target.py (a store), slack.py (an app) or github.py (a saved setting), and keep to these:
+To write one, start from target.py (a store), slack.py (an app), github.py (a saved setting) or reed.py (a search), and
+keep to these:
 
 - Take what the site says from the recording (entries, body), never write it in the module: recording the task again
   may change it. Where the recording lacks what the fake cannot do without, raise in __init__, before the run starts.
@@ -15,8 +17,12 @@ To write one, start from target.py (a store), slack.py (an app) or github.py (a 
   looked unused at load gave "Items (NaN)" on a click. A missing field and a null can differ. A page may also need a
   time that moves on with each change (Target's updated_at), or it goes back to what it showed before.
 - Serve an app's shell page at every address of the app: it is recorded at one, and a reload or a link asks for others.
-- Never make up a page or a value no recording shows: return None, so that the request fails, and say in the module's
-  docstring what is left out. Checking out and buying are always left out.
+- Make a list or a page the site would show and nobody recorded out of what the recording holds: a results list for
+  another filter, sort or page out of the recorded items, an item's own page out of a recorded one with that item's own
+  recorded values. Leave a value the recording lacks off the page; where the page cannot do without one, make up as
+  little as will do. Return None for what the recorded items cannot settle (a filter on something no item records), so
+  that the request fails and no run is shown a wrong list. The module's docstring says what is made up and what is left
+  out. Checking out and buying are always left out.
 - An app may take one refused API call for being offline and send nothing more, as Slack does: the fake of such an app
   answers every call, those it knows nothing of too.
 - Give a long poll's answer a fourth item, the ms the site holds it. Without one, at a path that was never recorded, it
@@ -27,9 +33,10 @@ To write one, start from target.py (a store), slack.py (an app) or github.py (a 
   account goes in the module: no token, cookie, email, id, ZIP code or location. What the recording holds of the
   visitor (Target's cookies) is read from it as the fake is made.
 
-Try one with ../../tools/replaychrome.py, whose replayed() takes a fake, with days=30: every write of the task with
-words or products no run recorded, by every way the site offers (a button in the header, the page's own URL, a form on
-another page), the same steps in another order, two of something and taking it back, then what the fake should refuse.
+Try one with ../../tools/replaychrome.py, whose replayed() takes a fake, with days=30: every write, search, filter, sort
+and later page of the task, with words or products no run recorded, by every way the site offers (a button in the
+header, the page's own URL, a form on another page), the same steps in another order, two of something and taking it
+back, then what the fake should refuse.
 After each step read the tally as well as the page: a page can show a message it never sent. Watch the page for some
 seconds, since it can show the right count and then go back.
 

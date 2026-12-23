@@ -15,8 +15,7 @@ Rules that hold in every step:
   `<data>`.
 - No agent clicks or solves a bot check: a person clears it. Amazon shows one after an agent's click; once it was
   cleared, an agent could record there for about five minutes.
-- No page is made up. What was not recorded is left out, and the fake's docstring or your report says so. Checking out
-  and buying stay unreachable.
+- Checking out and buying stay unreachable.
 - One headless Chrome at a time, up only while you drive it: start it for a test, stop it right after, and have none
   open while you write or wait. Each holds over 1 GB, and several agents' at once have pushed a 24 GB Mac into swap; a
   crash takes every agent's work with it.
@@ -43,8 +42,9 @@ Done: every item can be decided from the reply, the transcript, the logged reque
 - What the task needs besides its runs goes in `bench/suites/needs/<task>.json`; `needs/__init__.py` there says what
   each key is. Write it before the first pass:
   - Routes. A recording holds only the way its run took: a video opened by its URL leaves a click on the search result
-    blank. So give each way a right run may take that a recorded one may not: the flow's own start URL and the clicks
-    from it (agents often go straight to a URL with the filter in it), a filter, another wording, the next page.
+    blank. So give each fixed page a right run may open that a recorded one may not: the flow's own start URL and the
+    clicks from it. Of what each run chooses for itself (search words, a filter, a sort, a later page, an item), record
+    only enough for a fake to answer the rest from (step 5).
   - A site that shows a new visitor a wait page (Cloudflare, Anubis, AWS WAF, Akamai): keep its cookies and visit it
     once before each run and route, so Chrome is through the wait.
   - An app the profile has used before asks only for what changed since, so the recording lacks the rest (Slack's
@@ -87,7 +87,8 @@ miss, nor a request that names today's date, which misses only because of `--day
 | What was missed | What it needs |
 |---|---|
 | The URL or body has a part that is new on every load of the site, or changes with the page's version or the list it came from: a tracing id, a time-taken field, a random form boundary, a counter made from the clock | A matching fix in `bench/replay.py`: a row in `SITES` for one site's, `VOLATILE` or `TIMER` for any site's. Compare the missed request with the recorded one first (a chart stuck on "Loading" is usually this), and check that two recorded requests that differ only in that part (`entries.jsonl`) got the same data (their `body` files in `bodies/`). If their data differs a little, say one has a field the other lacks, the row goes in `LAST`, which leaves the part out only once nothing matches with it in |
-| A route nobody recorded | That route recorded (step 2), or the whole task again when its recording is of an earlier day |
+| A fixed page that the task itself leads to and nobody recorded: an article, a form, a fixed list | That route recorded (step 2), or the whole task again when its recording is of an earlier day |
+| A way through the site that each run chooses for itself: its own search words, a filter, a sort, a later page, any item of a list | A fake that answers it from what the recording holds (step 6). One more recorded route covers that route only, and the next run takes another |
 | State the run made: a cart, a saved profile, a posted message | A fake (step 6) |
 | An app whose requests never match, or a site whose calls carry another visitor's id because the replay lacks the cookies its server set (`target.py`'s `Visitor`) | A fake (step 6) |
 | Nothing, but the page asks to sign in: a replayed task runs on a profile signed in to nothing, and the app looks in cookies or storage | A fake that seeds a made-up sign-in, as `slack.py` does (step 6) |
@@ -114,9 +115,9 @@ Done: the pages show the run's state everywhere the site would (header counts, t
 ## 7. Write the check script
 
 `bench/suites/checks/<task_with_underscores>.py`, for a task whose checklist's mode is `replayed` (a model grades the
-others). `bench/suites/checks/__init__.py` says how. Facts come from the recorded pages, what the agent did from the
-logged requests. A value that no recorded answer holds and only the drawn page shows is saved by `record.py` as text:
-name the page under `texts` in the task's `needs` file.
+others). `bench/suites/checks/__init__.py` says how. Facts come from the pages the run was served, whether recorded or
+made by the task's fake; what the agent did comes from the logged requests. A value that no recorded answer holds and
+only the drawn page shows is saved by `record.py` as text: name the page under `texts` in the task's `needs` file.
 
 Done: right for any correct run and failing for a wrong one: each item is tried on a real transcript and on right and
 wrong variants made by hand.
