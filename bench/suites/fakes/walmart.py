@@ -13,6 +13,8 @@ import re
 import urllib.parse
 import zoneinfo
 
+from suites import fakes
+
 # The cart operations of Walmart's API, and the key each one's answer holds the cart under.
 OPERATIONS = {"MergeAndGetCart": "mergeAndGetCart", "getCart": "cart", "updateItems": "updateItems"}
 KINDS = ("SHIPPING", "PICKUP", "DELIVERY")
@@ -66,6 +68,11 @@ def _product(shown):
         flags=(shown.get("badges") or {}).get("flags") or [])
 
 
+def _product_id(url):
+    found = re.match(r"https://www\.walmart\.com/ip/(?:[^/?]+/)?(\d+)", url)
+    return found and found[1]
+
+
 def _listed(data):
     """Every product in a page's data, however deep."""
     if isinstance(data, list):
@@ -80,13 +87,14 @@ def _listed(data):
 
 class Cart:
     """One run's cart, empty at first: replay.replaying's fake for a recording of walmart.com. Cart(folder) takes
-    the task's recording folder, as every fake does, and reads nothing there: it learns from the pages the run opens. A
-    run recorded there must have opened the cart page, or that page fails."""
+    the task's recording folder, as every fake does, and reads only how long its product pages took: it learns the
+    products from the pages the run opens. A run recorded there must have opened the cart page, or that page fails."""
 
     def __init__(self, folder):
         self._products = {}  # offer id -> _Product, as the last page that listed it showed it
         self._quantities = {}  # offer id -> how many are in the cart, in the order they were added
         self._template = None  # the recorded cart that answers are made from: its headers and the cart
+        self._timed = fakes.page_timer(fakes.entries(folder), _product_id)
 
     def answer(self, request, recorded):
         url = urllib.parse.urlsplit(request["url"])
@@ -95,7 +103,7 @@ class Cart:
         operation = re.search(r"/graphql/(\w+)/", url.path)
         key = OPERATIONS.get(operation[1]) if operation else None
         if key is None:
-            return self._page(recorded(**request))
+            return self._timed(request, self._page(recorded(**request)))
         if key == "updateItems":
             if not self._update(json.loads(request["post"])["variables"]["input"]["items"]):
                 return None

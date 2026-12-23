@@ -96,8 +96,9 @@ class Page:
     def open(self, url, timeout=40):
         """Go to url and wait for its load, or for timeout: a page that never ends loading is there to look at."""
         try:
-            self.call("Page.navigate", url=url, wait=timeout)
-        except RuntimeError as exc:  # no answer: a fake that raised leaves its request hanging
+            if self.call("Page.navigate", url=url, wait=timeout).get("errorText") == "net::ERR_ABORTED":
+                raise RuntimeError("Page.navigate: net::ERR_ABORTED")  # as when the fake raised on it
+        except RuntimeError as exc:
             raise RuntimeError("; ".join([str(exc), *self.tally.get("errors", [])])) from exc
         with contextlib.suppress(TimeoutError):
             self.wait("document.readyState === 'complete' && location.href !== 'about:blank'", timeout)

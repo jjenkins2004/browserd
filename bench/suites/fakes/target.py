@@ -22,13 +22,14 @@ class Visitor:
     def __init__(self, folder):
         self.recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
         self.known = fakes.known_urls(self.recorded, _loose)
+        self.timed = fakes.page_timer(self.recorded, _product_id)
         pages = (fakes.body(folder, entry).decode("utf-8") for entry in self.recorded if _is_page(entry))
         # Those of the first recorded page that names any, for a page that names none, as the cart page.
         self.cookies = next(filter(None, map(_cookies, pages)), None)
 
     def answer(self, request, recorded):
         if _is_page(request):
-            return self._page(recorded(**request))
+            return self.timed(request, self._page(recorded(**request)))
         # An exact match is left to the recording, which holds it for its own URL's time, not its path's.
         if urllib.parse.urlsplit(request["url"]).hostname in SHOWN and recorded(**request) is None:
             return self._shown(request, recorded)
@@ -176,6 +177,11 @@ class Cart(Visitor):
 
 def _is_page(entry):
     return entry["type"] == "Document" and urllib.parse.urlsplit(entry["url"]).hostname == "www.target.com"
+
+
+def _product_id(url):
+    found = re.match(r"https://www\.target\.com/p/[^?]*-/(A-\d+)", url)
+    return found and found[1]
 
 
 def _loose(url):

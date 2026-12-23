@@ -37,9 +37,11 @@ Requests that never pass through Fetch are closed off, in recording too, so a pa
 SCRIPT makes WebSockets that never connect, takes WebTransport, service workers and FedCM sign-in away and leaves
 WebRTC no way to a peer, and Chrome's "Preload pages" setting is off while the block runs, since a page's speculation
 rules load pages out of Fetch's sight. A service worker installed earlier is bypassed. Before a replay lets go of Fetch
-it closes the tabs that still show a replayed page. One gap is left: when a tab goes from a replayed page to one on
-LIVE, a GET the old page sends while it is left goes out, as nothing in it tells the two pages apart; its POSTs are
-caught.
+it closes the tabs that still show a replayed page and fails every request it took that is still paused, which Chrome
+would send on. Three gaps are left. A tab not closed 30 s later sends its requests to the real site, and the tally's
+errors say so. An interrupt (Ctrl-C) while the tabs close lets what they send last through. And when a tab goes from a
+replayed page to one on LIVE, a GET the old page sends while it is left goes out, as nothing in it tells the two pages
+apart; its POSTs are caught.
 
 A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL and body
 once what doesn't change the answer is out of them (SITES, VOLATILE and TIMER), its query's parameters in any order;
@@ -237,7 +239,7 @@ class _Chrome:
         self._ids = itertools.count(1)
         self._waiting = {}  # id -> [Event, answer]
         self._closing = False
-        self.errors = []  # what each handler that failed raised
+        self.errors = []  # what each handler that failed raised, and replaying()'s note of tabs not seen to close
         self._pool = concurrent.futures.ThreadPoolExecutor(32)
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
@@ -437,6 +439,8 @@ def _watching(port, folder, paused):
         yield chrome, tabs
     finally:
         with contextlib.suppress(RuntimeError, OSError, WebSocketError):
+            # First, and a call: by its answer a replay has handled each request paused so far, which Fetch.disable
+            # would send to the real site.
             chrome.call("Target.setAutoAttach", **{**ATTACH, "autoAttach": False})
             chrome.call("Fetch.disable")
             _preload(port, preload)
@@ -592,7 +596,8 @@ def _answers(folder):
 def replaying(port, folder, fake=None):
     """Answer each request of a tab off LIVE from folder while the block runs, after its recorded time, and fail one
     folder has no answer to, later each time if the page keeps asking (WAITS). Yields the tally: {"served": n,
-    "live": n, "requests": [...], "errors": [...]}, a run with errors having left requests hanging.
+    "live": n, "requests": [...], "errors": [...]}, errors holding what each handler that failed raised, the fake's
+    included, and a note when the replayed tabs were not all seen to close.
 
     fake stands in for a part of a site that a recording cannot hold, such as a store's cart, whose pages depend on what
     the run did. Each request off LIVE, of every host, is offered to it first, as fake.answer(request, recorded):
@@ -617,14 +622,14 @@ def replaying(port, folder, fake=None):
     The calls come one at a time, in the order of the requests, and every other request waits meanwhile, so a fake keeps
     its state (what is in the cart) in plain attributes, needs no lock and must be quick. It holds one run's state: give
     each run a new one. An answer that names no time waits as long as those recorded at its method and path took, or
-    UNTIMED where there are none, so a fake never sleeps. One that raises leaves its request hanging and out of the
-    tally's requests; what it raised goes to errors."""
+    UNTIMED where there are none, so a fake never sleeps. When one raises, its request fails at once and stays out
+    of the tally's requests; what it raised goes to errors."""
     answers, times = _answers(folder)
     given = collections.Counter()  # key -> how many of its responses were given
     tally = {"served": 0, "live": 0, "requests": [], "errors": []}
     due = []  # (when, n, requestId, entry): answers waiting out their time, entry None for a miss
     failing = {}
-    hung = []  # requestIds the fake raised on, left paused
+    taken = []  # the requestId of every request off LIVE
     order = itertools.count()
     wake = threading.Condition()
     running = [True]
@@ -722,7 +727,8 @@ def replaying(port, folder, fake=None):
         try:
             answer(chrome, tabs, p)
         except Exception:
-            hung.append(p["requestId"])
+            # Left paused, it would go to the real site once the replay ends.
+            chrome.post("Fetch.failRequest", requestId=p["requestId"], errorReason="Aborted")
             raise
 
     def answer(chrome, tabs, p):
@@ -732,6 +738,7 @@ def replaying(port, folder, fake=None):
             tally["requests"].append({**request, "post": None, "answer": "live"})
             chrome.post("Fetch.continueRequest", requestId=p["requestId"])
             return
+        taken.append(p["requestId"])
         entry, how = faked(request), "fake"
         if entry is None:
             found = find(**request)
@@ -762,27 +769,27 @@ def replaying(port, folder, fake=None):
             if entry is None:
                 chrome.post("Fetch.failRequest", requestId=request_id, errorReason="ConnectionRefused")
                 continue
-            params = {"requestId": request_id, "responseCode": entry["status"], "responseHeaders": entry["headers"]}
+            params = {"requestId": request_id, "responseCode": entry["status"], "responseHeaders": entry["headers"],
+                      # Chrome refuses a status it knows no phrase for, such as 520, unless given one.
+                      "responsePhrase": http.client.responses.get(entry["status"], "-")}
             if entry.get("body"):
                 params["body"] = base64.b64encode(content(entry)).decode("ascii")
             chrome.post("Fetch.fulfillRequest", **params)  # one the page gave up on meanwhile errs, unread
 
-    def close(chrome, replayed):
-        """Close the replayed tabs still open and fail the requests not answered yet: once the replay ends, Chrome sends
-        to the real site what a page still asks for and every request still paused."""
-        for tab in replayed:
-            chrome.post("Target.closeTarget", targetId=tab)  # one closed already errs, unread
-        end = time.monotonic() + 5
-        while time.monotonic() < end and any(info["targetId"] in replayed for info in
-                                             chrome.call("Target.getTargets")["targetInfos"]):
+    def close(chrome, tabs):
+        told, end = set(), time.monotonic() + 30
+        while time.monotonic() < end:
+            for tab in set(tabs.replayed()) - told:
+                chrome.post("Target.closeTarget", targetId=tab)  # one closed already errs, unread
+                told.add(tab)
+            with contextlib.suppress(RuntimeError):  # Chrome was too busy to answer in time
+                shown = {info["targetId"] for info in chrome.call("Target.getTargets")["targetInfos"]}
+                if shown.isdisjoint(tabs.replayed()):  # asked again, as a page may have opened a tab meanwhile
+                    break
             time.sleep(0.05)
+        else:
+            chrome.errors.append("replayed tabs may still be open after 30 s: their requests reach the real site")
         time.sleep(0.5)  # the beacons the pages sent as they closed come after that
-        with wake:
-            running[0] = False
-            wake.notify()
-            unanswered = [request_id for _, _, request_id, _ in due] + hung
-        for request_id in unanswered:
-            chrome.post("Fetch.failRequest", requestId=request_id, errorReason="Aborted")
 
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -793,12 +800,17 @@ def replaying(port, folder, fake=None):
             try:
                 yield tally
             finally:
-                with contextlib.suppress(RuntimeError, OSError, WebSocketError):  # the Chrome is gone, its tabs too
-                    close(chrome, tabs.replayed())
-                with wake:
-                    running[0] = False
-                    wake.notify()
-                deliverer.join(timeout=5)
+                try:
+                    with contextlib.suppress(RuntimeError, OSError, WebSocketError):  # the Chrome is gone, its tabs too
+                        close(chrome, tabs)
+                finally:
+                    with wake:
+                        running[0] = False
+                        wake.notify()
+                    deliverer.join(timeout=5)
+                    with contextlib.suppress(OSError, WebSocketError):
+                        for request_id in list(taken):  # Chrome refuses it for one answered already, unread
+                            chrome.post("Fetch.failRequest", requestId=request_id, errorReason="Aborted")
     finally:
         server.shutdown()
         server.server_close()
