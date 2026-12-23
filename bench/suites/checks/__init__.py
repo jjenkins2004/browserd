@@ -1,8 +1,8 @@
 """The scripts that grade everyday's replayed tasks that declare no lines: one module per task, named after its id with underscores
-(shop_filter_04.py), whose check(run) takes a Run and returns a list of (met, why), one for each item of the task's
+(job_search_12.py), whose check(run) takes a Run and returns a list of (met, why), one for each item of the task's
 checklist (../checklists/<task>.json) in its order. met is a bool; why is a short reason with the value found, such as
 "asked for max:12B". tools/judge.py runs it, and refuses a list of any other length. A module named after no task has
-what some of them share: applications.py, postings.py, shops.py.
+what some of them share: applications.py, postings.py.
 
 To write one, start from job_search_12.py, read the task's checklist, its flow (../../tasks/flows/), its recording
 and a transcript of a run, and keep to these:
