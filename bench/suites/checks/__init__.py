@@ -23,8 +23,8 @@ and a transcript of a run, and keep to these:
   then leaves the run not graded, since the recording or the script is what failed.
 
 To try one, from bench/: checks.Run(<the transcript's text>, <the "requests" of its <token>.replay.json>,
-<the task's recording folder>), then check(run) of its script. ../../README.md's Directory Layout says where each file
-is, under <data folder>.
+<the task's recording folder>, <Run's selects_all>), then check(run) of its script. ../../README.md's Directory Layout
+says where each file is, under <data folder>.
 """
 import collections
 import html
@@ -73,9 +73,10 @@ class Run:
         "type", "answer"}.
     recording: the folder of the task's recording.
     recorded: the responses recorded there, in order, as entries.jsonl holds them.
+    selects_all: whether Meta+A selected what a box held on the browserd the run used, as ../../tools/judge.py finds.
     """
 
-    def __init__(self, transcript: str, requests: list[dict], recording: Path):
+    def __init__(self, transcript: str, requests: list[dict], recording: Path, selects_all: bool = False):
         self.reply = final_reply(transcript)
         labelled = _LABEL.split(self.reply)
         said = {label: text.strip() for label, text in zip(labelled[1::2], labelled[2::2])}
@@ -87,6 +88,7 @@ class Run:
                       for block in blocks if block.get("type") == "tool_use"]
         self.requests = requests
         self.recording = recording
+        self.selects_all = selects_all
         self.recorded = [json.loads(line) for line in
                          (recording / "entries.jsonl").read_text(encoding="utf-8").splitlines()]
 

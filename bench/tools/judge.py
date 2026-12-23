@@ -145,8 +145,18 @@ def judge(task, transcript, items, account, lines, model):
             for number in range(1, len(items) + 1)]
 
 
-def grade(suite, task, transcript, run_token, model):
-    """The verdict on one run of task."""
+def selects_all(commit):
+    """Whether Meta+A selects what a box holds on browserd at commit, by the test of it there: no transcript shows it.
+    Raises RuntimeError when git has no such commit."""
+    found = subprocess.run(["git", "-C", str(paths.ROOT), "grep", "-qF", "Meta+A selects what a box holds", commit,
+                            "--", "tests"], capture_output=True, text=True)
+    if found.returncode > 1:
+        raise RuntimeError(found.stderr.strip())
+    return found.returncode == 0
+
+
+def grade(suite, task, transcript, run_token, model, meta_a):
+    """The verdict on one run of task. meta_a is what selects_all says of its browserd."""
     checklist = json.loads((suite.CHECKLISTS / (task["id"] + ".json")).read_text(encoding="utf-8"))
     items = checklist["items"]
     replay = suite.RECORDS / (run_token + ".replay.json")
@@ -154,7 +164,7 @@ def grade(suite, task, transcript, run_token, model):
         model = None
         check = checks.script(task["id"])
         requests = json.loads(replay.read_text(encoding="utf-8"))["requests"]
-        results = check(checks.Run(transcript, requests, manifest.RECORDINGS / task["id"]))
+        results = check(checks.Run(transcript, requests, manifest.RECORDINGS / task["id"], meta_a))
         if len(results) != len(items):
             raise ValueError("its script gives %d results for %d items" % (len(results), len(items)))
     else:
@@ -178,7 +188,9 @@ def main():
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
     exp = paths.RESULTS / args.exp
-    suite = run.SUITES[json.loads((exp / "config.json").read_text(encoding="utf-8"))["suite"]]
+    config = json.loads((exp / "config.json").read_text(encoding="utf-8"))
+    suite = run.SUITES[config["suite"]]
+    meta_a = {side: selects_all(commit) for side, commit in config.get("commits", {}).items()}
     tasks = suite.load()
     suite.RECORDS.mkdir(parents=True, exist_ok=True)
     todo = []
@@ -191,7 +203,8 @@ def main():
     def one(path, name, run_token):
         label = "%s/%s" % (path.parent.name, path.stem)
         try:
-            found = grade(suite, tasks[name], path.read_text(encoding="utf-8", errors="replace"), run_token, args.model)
+            found = grade(suite, tasks[name], path.read_text(encoding="utf-8", errors="replace"), run_token, args.model,
+                          meta_a[path.parent.name] if meta_a else False)  # no commits: taken as a build without it
             (suite.RECORDS / (run_token + ".json")).write_text(json.dumps(found, indent=2), encoding="utf-8")
         except Exception as exc:  # a script reads real sites' pages, and one that fails must not stop the others
             return "%s: not graded (%s: %s)" % (label, type(exc).__name__, exc)

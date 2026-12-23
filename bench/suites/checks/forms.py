@@ -17,6 +17,7 @@ _RUNNING = re.compile(r"^--- still running: run (\S+):", re.M)
 _NAMED = re.compile(r'^name ".*" (?:is|fits the value of) uid=(\S+) (\S+)(?: "(.*?)")?', re.M)
 _KEPT = re.compile(r'^expected ".*", but the field holds (".*") \(read as ', re.M)  # what a failed step left there
 _PRESSED = re.compile(r"^pressed the .*", re.M)  # what a step at a point says of each press it sent
+_SELECT_ALL = re.compile(r"(Meta|Cmd|Command)\+a", re.I)  # browserd takes the other two names for Meta
 _SNAPSHOT = "## Latest page snapshot"
 _LINE = re.compile(r"\n(?=\s*(?:uid=|\(\d+ lines? left out|--- ))")  # an element's text may hold line breaks of its own
 # An element's name and value are as the page has them, quotes included; a native select's value follows its name.
@@ -54,8 +55,9 @@ class Pages:
         self.uploaded: list[str] = []
         self._elements: dict[tuple[str, str], Element] = {}  # by tab and uid, those of the latest snapshot last
         self._focus: tuple[str, str] | None = None  # the key of the element that typing goes to
-        # Whether its text is selected, so that typing replaces it. A Tab selects it; press_key's Meta+A does not.
+        # Whether its text is selected, so that typing replaces it. A Tab selects it, and so does Meta+A on some builds.
         self._all = False
+        self._selects_all = run.selects_all
         for tab, step, ok, said in _steps(run):
             # A click_at that fails as it lets go has pressed all the same.
             if ok or step["tool"] == "click_at" and _PRESSED.search(said):
@@ -149,6 +151,11 @@ class Pages:
             self._type(step["text"].split("\t") if tool == "type_text" else [step["text"]])
         if "Tab" in (step.get("key"), step.get("submitKey")):
             self._tab()
+        if tool == "press_key" and self._focus and self._focus[0] == tab:
+            if re.fullmatch(r"(Arrow)?(Left|Right)", step["key"]):
+                self._all = False
+            elif _SELECT_ALL.fullmatch(step["key"]):
+                self._all = self._all or self._selects_all
         if tool == "upload_file":
             paths = step["filePaths"]
             self.uploaded += [PureWindowsPath(path).name for path in ([paths] if isinstance(paths, str) else paths)]
