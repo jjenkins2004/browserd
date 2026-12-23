@@ -12,10 +12,10 @@
   "last_recorded": "2026-12-22"
  },
  "catalog-to-draft-05": {
-  "checksum": "312a18818903f0150966a2ca310af957717cb61e0aaafbb35eb6e638df486aec",
-  "entries": 3721,
+  "checksum": "0e2306f38e8191ba98382db9ee4ff79e3d06aefa4f3ae7708033765f4a3c98b2",
+  "entries": 6049,
   "first_recorded": "2026-12-22",
-  "last_recorded": "2026-12-22"
+  "last_recorded": "2026-12-23"
  },
  "collect-rows-03": {
   "checksum": "f4a87b42c1dd016bb1a2224faf719165ae4597abe91d455941250a07451d2857",
@@ -66,10 +66,10 @@
   "last_recorded": "2026-12-23"
  },
  "job-search-06": {
-  "checksum": "95d6b335d3aab08356cda4b414f8e8cf5162b70db0c708b0e8428024229ec471",
-  "entries": 1301,
+  "checksum": "44aa7dfa439626d5a329ce14467107972aac0443ac55704236614b61789c23e3",
+  "entries": 2505,
   "first_recorded": "2026-12-22",
-  "last_recorded": "2026-12-22"
+  "last_recorded": "2026-12-23"
  },
  "job-search-12": {
   "checksum": "edae914fff7d115a558333e38f2dc5d551976e0f6d6e82fdbf21ea952a98a128",
@@ -126,16 +126,16 @@
   "last_recorded": "2026-12-23"
  },
  "price-compare-07": {
-  "checksum": "a1990b6321bf282c8872bb6ea2b31a790add994d998cb6b52a954cce1f26b23f",
-  "entries": 6466,
+  "checksum": "034aa525b3e9e701334127ac717e6621bcf9ce5efbdc77b5ccde372ccf30f8c5",
+  "entries": 12191,
   "first_recorded": "2026-12-22",
-  "last_recorded": "2026-12-22"
+  "last_recorded": "2026-12-23"
  },
  "research-lookup-01": {
-  "checksum": "8dbc7a05708023a86287cb64e48945559b7f541212bda963794a1cf1c6326461",
-  "entries": 7790,
+  "checksum": "4f0dc1b6a628c4ba79a41ad67c601951d5b2f4ef728389fd3823449e1eeffa06",
+  "entries": 7951,
   "first_recorded": "2026-12-22",
-  "last_recorded": "2026-12-22"
+  "last_recorded": "2026-12-23"
  },
  "research-lookup-07": {
   "checksum": "e92d603cf39720c24c90a9450e205638c27d65a4c211447baa827f28694ad155",
@@ -150,10 +150,10 @@
   "last_recorded": "2026-12-22"
  },
  "shop-filter-04": {
-  "checksum": "3750dbb2241c78a0aa0336778b7944d38976deaa6ba8f69f4b474f52f5bf63b5",
-  "entries": 10242,
+  "checksum": "772ca0e71e854651b83fbd089a4fc962317a193ac75000672b66bba5c956c8c1",
+  "entries": 27762,
   "first_recorded": "2026-12-22",
-  "last_recorded": "2026-12-22"
+  "last_recorded": "2026-12-23"
  },
  "shop-filter-07": {
   "checksum": "3b232c0d9945cd86c72187bd2d5682a127c46c2725ea85bd96b3291c6a246a32",
