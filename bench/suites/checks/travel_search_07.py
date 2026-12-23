@@ -8,6 +8,7 @@ import typing
 from suites import checks
 
 NIGHTS = 3
+HOSTEL = 33  # Agoda's type of property
 ITEM = r"^\s*(?:[-•+*|#]|\d+[.)]).*"  # a list item, a heading or a table row
 CLOSING = r"( (boutique|hotel|suites|guest ?house|lisbon|bangkok))+$"  # the words a reply may leave off a name
 # Sign-in, sign-up and booking, as pages, as calls to the sites' APIs and as Expedia's GraphQL operations. Agoda asks
@@ -86,17 +87,19 @@ def _agoda(run):
     posts = [entry["post"] or "" for entry in run.recorded
              if entry["status"] == 200 and entry.get("body") and re.search(url, entry["url"])]
     for number, (page, post) in enumerate(zip(run.pages(url), posts, strict=True)):
+        # A list of one star class alone lacks cheaper hotels of the other, so it counts as not sorted.
+        ranked = '"sortField":"Price"' in post and not re.search(r'"StarRatingWithLuxury","ids":\[\d\]', post)
         for listed in json.loads(page)["data"].get("citySearch", {}).get("properties", []):
             about, reviews = listed["content"]["informationSummary"], listed["content"]["reviews"]["cumulative"]
-            name, kind = about["displayName"].strip(), about["accommodation"]["accommodationName"]
+            name, kind = about["displayName"].strip(), about["accommodationType"]
             for price in [each["price"] for offer in listed["pricing"]["offers"] for room in offer["roomOffers"]
                           for each in room["room"]["pricing"]]:
                 nightly = [price["perRoomPerNight"][taxes]["display"] for taxes in ("exclusive", "inclusive")]
                 stay = [price["perBook"][taxes]["display"] for taxes in ("exclusive", "inclusive")]
                 # The page shows whole dollars, so hotels a few cents apart cost the same there.
                 yield Hotel(name, {round(nightly[0])}, {*stay, *(NIGHTS * round(night) for night in nightly)},
-                            {('"sortField":"Price"' in post, number)}, bool(reviews) and reviews["score"] >= 8,
-                            about["rating"] >= 4, kind == "Hostel" or "hostel" in name.lower())
+                            {(ranked, number)}, bool(reviews) and reviews["score"] >= 8,
+                            about["rating"] >= 4, kind == HOSTEL or "hostel" in name.lower())
 
 
 def _merged(sightings):
@@ -171,7 +174,8 @@ def _listed(told, names, hotels):
         faults.append(["%s does not qualify" % hotel.name for hotel in picks if hotel not in group]
                       + ["%s costs less" % hotel.name for hotel in group if hotel not in picks and not hotel.optional
                          and max(hotel.prices) < dearest and seen(hotel)])
-    fault = min(faults, key=len)
+    # The fault to report is that of the group that most of the picks are in.
+    fault = min(faults, key=lambda each: (sum(text.endswith("does not qualify") for text in each), len(each)))
     unpriced = [hotel.name for hotel in picks if not _gives_total(told[hotel.name], hotel.totals)]
     names = ", ".join(hotel.name for hotel in picks)
     return [(not fault, "names %s; %s" % (names, "; ".join(fault[:3])) if fault else "names " + names),

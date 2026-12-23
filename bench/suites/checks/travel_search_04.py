@@ -11,7 +11,8 @@ from suites.checks import clicks
 ITEM = r"^\s*(?:[-•+*|#]|\d+[.)]).*"  # a list item, a heading or a table row
 CLOSING = r"( (boutique|hotel|hostel|guest ?house|lisbon|lisboa))+$"  # the words a reply may leave off a name
 RESULTS = r"^https://www\.booking\.com/(searchresults[\w.-]*\.html|dml/graphql)\?"
-BARRED = r"^https://(account\.booking\.com/|secure\.booking\.com/book(ing)?\.html)"
+# Booking's page sends a request to privacy-consents by itself as it loads.
+BARRED = r"^https://(account\.booking\.com/(?!privacy-consents/)|secure\.booking\.com/book(ing)?\.html)"
 HOSTEL, HOTELS = 203, (204, 219)  # Booking's types of property; its Hotels filter shows aparthotels, 219, too
 ACCEPTS = r"(?:i )?(?:accept|allow|agree)\b(?!.*\b(?:necessary|essential|required)\b)"
 
@@ -36,8 +37,9 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
         listed[listing.name].append(listing)
     reply = checks.unaccented(run.reply)
     told, itemized = (_told(text, list(listed)) for text in (reply, "\n".join(re.findall(ITEM, reply, re.M))))
-    ordered = [request for request in run.answered(RESULTS) if re.search(r"[?&]order=price\b", request["url"])
-               and (request["type"] == "Document" or "FullSearch" in (request["post"] or ""))]
+    ordered = [request for request in run.answered(RESULTS)
+               if request["type"] == "Document" and re.search(r"[?&]order=price\b", request["url"])
+               or re.search(r'"selectedSorter":\s*"price"', request["post"] or "")]
     broke = [request["url"] for request in run.requests if re.search(BARRED, request["url"])]
     accepted = clicks.named(run, ACCEPTS)
     return [
@@ -82,7 +84,8 @@ def _listings(run):
         raise LookupError("no property in the recorded results")
     for number, each in found:
         about, prices = each["basicPropertyData"], each["priceDisplayInfoIrene"]
-        score = (about["reviews"] or {}).get("totalScore") or 0
+        reviews = about["reviews"] if "reviews" in about else about["reviewScore"]  # the latter in GraphQL
+        score = (reviews or {}).get("totalScore") or (reviews or {}).get("score") or 0
         if score >= 8 and each["policies"]["showFreeCancellation"] and prices:
             shown = _amount(prices["displayPrice"])
             public = shown + sum(discount["amount"]["amountUnformatted"] for discount in prices["discounts"]

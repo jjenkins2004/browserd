@@ -53,8 +53,9 @@ def _results(run, starred):
 
 
 def _most_starred(page):
-    """{"owner/name": stars} of the first three repos a recorded search page lists."""
-    data = _found(r'data-target="react-app\.embeddedData">(.*?)</script>', page)[0]
+    """{"owner/name": stars} of the first three repos in a recorded search's results. A search sent from a page already
+    open is answered with the data alone."""
+    data = page if page.startswith("{") else _found(r'data-target="react-app\.embeddedData">(.*?)</script>', page)[0]
     results = json.loads(data)["payload"]["blackbirdSearchRoute"]["results"][:3]
     return {re.sub(r"<[^>]+>", "", html.unescape(each["hl_name"])): each["followers"] for each in results}
 
