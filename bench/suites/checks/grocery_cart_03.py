@@ -214,16 +214,18 @@ def _words(text):
 
 
 def _given(key, row, products):
-    """The products row, of the ingredient key, may mean: of those it gives a price of, sold under the brand it names if
-    it names one, the ones it holds most words of beyond the ingredient's own. More than one when it says too little to
-    tell them apart, none when it names no product."""
     said = _words(re.sub(shops.MONEY, "", row.text)) - _words(key) - MEASURES
     sold = [product for product in products if re.search(INGREDIENTS[key].named, product.title, re.I)]
     brands = {product.brand for product in sold if product.brand and _words(product.brand) <= said}
-    held = {product.tcin: len(said & _words(product.title)) for product in sold
-            if product.prices & set(shops.money(row.text)) and (not brands or product.brand in brands)}
-    most = max(held.values(), default=0)
-    return [product for product in sold if most and held.get(product.tcin) == most]
+    named = [product for product in sold if not brands or product.brand in brands]
+    priced = ([product for product in named if row.price in product.prices]
+              or [product for product in named if product.prices & set(shops.money(row.text))])
+    before_price = said & _words(row.text.partition("%.2f" % row.price)[0])
+    if not any(_words(brand) <= before_price for brand in brands):
+        before_price = set()  # with no brand there it may be only the recipe's line, the product coming after
+    held = {product.tcin: [len(words & _words(product.title)) for words in (before_price, said)] for product in priced}
+    most = max(held.values(), default=[0, 0])
+    return [product for product in sold if any(most) and held.get(product.tcin) == most]
 
 
 def _fault(key, row, products, shown):
