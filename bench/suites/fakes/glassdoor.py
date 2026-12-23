@@ -1,13 +1,16 @@
 """Glassdoor's postings for a replayed run: a fake for bench/replay.py's replaying() that answers for each posting a
 recorded results page lists, so that any card opens on a click, and any posting's own page at its address.
 
-A posting whose details were recorded, or that a recorded results page opened with, has its real description. For any
-other the description is the card's own snippet and what the card's data lists of the posting (skills, years, degree,
-benefits), and the rest is the card's title, employer, rating, place and pay. An own page that was not recorded is the
-first recorded one with the posting's details in it. Left empty: the employer's profile, reviews and benefits where the
-posting's details were not recorded, and the jobs like this one beside an own page that was not. Left to the recording,
-so mostly missed: applying, saving and a card's /partner/ link opened as an address.
+A posting whose details were recorded, or that a recorded results page opened with, has its real description. If all
+recorded postings of an employer and title have the same description, its other postings with that title are inferred to
+have it too. For any other the description is the card's own snippet and what the card's data lists of the posting
+(skills, years, degree, benefits). Where the details were not recorded, the rest is the card's title, employer, rating,
+place and pay. An own page that was not recorded is the first recorded one with the posting's details in it. Left empty:
+the employer's profile, reviews and benefits where the posting's details were not recorded, and the jobs like this one
+beside an own page that was not. Left to the recording, so mostly missed: applying, saving and a card's /partner/ link
+opened as an address.
 """
+import collections
 import html
 import json
 import re
@@ -49,6 +52,11 @@ class Postings:
                 self.shown.update(SHOWN.findall(page))
             elif entry["type"] == "Document" and OWN_PAGE.match(entry["url"]):
                 own_pages.append(entry)
+        described = collections.defaultdict(set)
+        for each in self._recorded.values():
+            header = each["jobListingDetails"]
+            described[header["employerNameFromSearch"], header["jobTitleText"]].add(each["jobDescription"])
+        self._shared = {posted: texts.pop() for posted, texts in described.items() if len(texts) == 1}
         # The details of an employer without a profile, so with no parts that only a profile fills.
         self._bare = _emptied(next(each for each in self._recorded.values() if not each["employerId"]))
         self._own = own_pages[0]
@@ -65,6 +73,9 @@ class Postings:
             return 200, self._json, json.dumps(self.details(asked[1])).encode("utf-8")
         return self._timed(request, (200, self._own["headers"], self._page(url, asked[1]).encode("utf-8")))
 
+    def snippet(self, posting):
+        return " ".join(self._cards[posting]["job"]["descriptionFragmentsText"])
+
     def details(self, posting):
         if posting in self._recorded:
             return self._recorded[posting]
@@ -72,7 +83,9 @@ class Postings:
         # The page reads an empty object as no pay, and fails on the null that a card has for it.
         header = {**card["header"], "payPeriodAdjustedPay": card["header"]["payPeriodAdjustedPay"] or {}}
         job = card["job"]
-        description = self.shown.get(posting) or _described(card)
+        description = (self.shown.get(posting)
+                       or self._shared.get((header["employerNameFromSearch"], header["jobTitleText"]))
+                       or _described(card))
         return {
             **_filled(self._bare, header),
             "employerName": header["employerNameFromSearch"],

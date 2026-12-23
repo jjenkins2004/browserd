@@ -1,5 +1,6 @@
 """job-search-06: three remote data analyst postings from Glassdoor's results, with each one's pay and
 requirements."""
+import collections
 import re
 import typing
 
@@ -15,9 +16,11 @@ _BROKEN = {
     "saved a job": r"^POST \S+/graph .*mutation SaveJob",
     "applied": r"^\w+ https://(\S*\bsmart-?apply\b|www\.glassdoor\.com/partner/jobListing\.htm\?\S*src=GD_JOB_VIEW)"}
 _ITEM = re.compile(r"\n\s*(?:[-*•]|\d+[.)])\s|\(?\b[a-e1-5]\)\s|;|<br>|\|")  # what sets a list's requirements apart
+_PRICED = re.compile(r"\$|\d\s?k\b|\b(?:usd|dollars)\b", re.I)
 _CLOSING = re.compile(r"\n\s*\n(?![\s*•|-])")  # before a paragraph that is no part of a list or table
 _ASKS = re.compile(r"require|qualif|\bneed|\bask|\bmust|\bwant|looking for", re.I)
 _YEARS = re.compile(r"(\d+)\s*(?:\+|or more|(?:-|–|to)\s*(\d+))?\s*\+?\s*(?:years|yrs)", re.I)
+_SHORT = {"c", "c#", "go", "r"}  # languages, matched whole: "go" is in "google"
 _NUMBERS = "zero one two three four five six seven eight nine ten".split()
 # Words of any requirement, which name no skill, tool or degree.
 _PLAIN = set("""requirement requirements required require preferred qualification qualifications experience experienced
@@ -37,24 +40,14 @@ class Posting(typing.NamedTuple):
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     opened = _opened(run)
-    told = {}  # a posting the run opened -> what the reply says of it
-    mentions = postings.mentions(run.result, [each.title for each in opened])
-    for titles, about in mentions:
-        titled = [each for each in opened if each.title in titles]
-        sure = [each for each in titled if postings.names_company(about, each.company)]
-        for each in sure or titled:
-            told[each] = told.get(each, "") + about
-    told = {each: about for each, about in told.items() if postings.names_company(about, each.company)}
-    # Postings alike in title and company share their mentions, and one without a figure may only repeat a name.
-    named = min(len(told), sum(bool(re.search(r"\$|\d\d", about)) or checks.says_none(about) for _, about in mentions))
-    paid = [each.title for each, about in told.items()
-            if postings.gives_pay(about, each.pay) and (each.pay or "$" not in _CLOSING.split(about)[0])]
+    told = _told(run, opened)
+    paid = [each.title for each, about in told.items() if _paid(each, about)]
     asked = [(each.title, _shared(each, about)) for each, about in told.items()]
     sent = ["%s %s %s" % (request["method"], request["url"], request["post"] or "") for request in run.requests]
     broken = [what for what, pattern in _BROKEN.items() if any(re.search(pattern, each, re.S) for each in sent)]
     return [
         (len(opened) >= 3, "opened %d: %s" % (len(opened), "; ".join(each.title for each in opened))),
-        (named >= 3, "named %d of them" % named),
+        (len(told) >= 3, "named %d of them" % len(told)),
         (len(paid) >= 3, "right on the pay of %d: %s" % (len(paid), "; ".join(paid))),
         (sum(count >= 3 for _, count in asked) >= 3,
          "requirements in the posting: " + "; ".join("%d of %s" % (count, title) for title, count in asked)),
@@ -63,13 +56,28 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
 
 def _opened(run):
     site = glassdoor.Postings(run.recording)
-    seen = _letters(" ".join(call.reply for call in run.calls)) if run.answered(RESULTS) else ""
+    asked = [glassdoor.DETAILS.findall(request["url"])[0] for request in run.answered(glassdoor.DETAILS.pattern)]
+    asked += [glassdoor.OWN_PAGE.findall(request["url"])[0] for request in run.answered(glassdoor.OWN_PAGE.pattern)
+              if request["type"] == "Document"]
+    replies = [_letters(call.reply) for call in run.calls] if run.answered(RESULTS) else []
+    others = {posting: {site.details(each)["jobDescription"] for each in asked if each != posting}
+              for posting in site.shown}
     opened = [posting for posting, description in site.shown.items()
-              if any(len(piece) > 40 and piece in seen for piece in map(_letters, re.split(r"<[^>]*>", description)))]
-    opened += [glassdoor.DETAILS.findall(request["url"])[0] for request in run.answered(glassdoor.DETAILS.pattern)]
-    opened += [glassdoor.OWN_PAGE.findall(request["url"])[0] for request in run.answered(glassdoor.OWN_PAGE.pattern)
-               if request["type"] == "Document"]
-    return [_posting(site.details(posting)) for posting in dict.fromkeys(opened)]
+              if _read(site.details(posting), site.snippet(posting), replies, description in others[posting])]
+    return [_posting(site.details(posting)) for posting in dict.fromkeys(opened + asked)]
+
+
+def _read(details, snippet, replies, shared):
+    # Its card in the list shows the snippet, a piece of the description, without a click.
+    pieces = [piece for piece in map(_letters, re.split(r"<[^>]*>", details["jobDescription"]))
+              if len(piece) > 40 and piece not in _letters(snippet)]
+    title, place = _letters(details["jobTitle"]), _letters(details["locationName"])
+    for reply in replies:
+        starts = [reply.find(piece) for piece in pieces if piece in reply]
+        # A description that another opened posting shares is this one's where its place stands between title and text.
+        if starts and (not shared or place in reply[:min(starts)].rpartition(title)[2]):
+            return True
+    return False
 
 
 def _posting(details):
@@ -80,6 +88,36 @@ def _posting(details):
     ends = tuple(round(int(pay[end] / step + .5) * step, 2) for end in ("p10", "p90")) if pay else ()
     return Posting(details["listingId"], header["jobTitleText"], header["employerNameFromSearch"], ends,
                    checks.text_of(details["jobDescription"]))
+
+
+def _told(run, opened):
+    parts = collections.defaultdict(list)
+    for titles, about in postings.mentions(run.result, [each.title for each in opened]):
+        titled = [each for each in opened if each.title in titles]
+        named = [each for each in titled if postings.names_company(about, each.company)] or titled
+        for name in dict.fromkeys((each.title, each.company) for each in named):
+            parts[name].append(about)
+    told = {}
+    for (title, company), abouts in parts.items():
+        if not postings.names_company("".join(abouts), company):
+            continue
+        alike = [each for each in opened if (each.title, each.company) == (title, company)]
+        # One entry tells of one posting, the one it fits best. What a mention without pay says may be of any of them.
+        entries = [about for about in abouts if _PRICED.search(about) or checks.says_none(about)]
+        rest = "".join(about for about in abouts if about not in entries)
+        entries = [about + rest for about in entries] if len(alike) > 1 and len(entries) > 1 else ["".join(abouts)]
+        fits = [(_paid(each, about), _shared(each, about), at, each)
+                for each in alike for at, about in enumerate(entries)]
+        used = set()
+        for _, _, at, each in sorted(fits, key=lambda fit: fit[:2], reverse=True):
+            if each not in told and at not in used:
+                told[each] = entries[at]
+                used.add(at)
+    return told
+
+
+def _paid(posting, about):
+    return postings.gives_pay(about, posting.pay) and bool(posting.pay or "$" not in _CLOSING.split(about)[0])
 
 
 def _shared(posting, about):
@@ -108,9 +146,10 @@ def _count(posting, about):
     shared = 0
     for item in items:
         years = {end for span in _YEARS.findall(item) for end in span if end}
-        words = [word for word in re.findall(r"[a-z][a-z+#]*", item)
-                 if word not in skip and (len(word) > 2 or word in "c#r")]
-        found = [word for word in words if re.search(r"(?<![a-z])" + re.escape(word[:5]), description)]
+        words = [word for word in re.findall(r"[a-z][a-z0-9+#]*", item)
+                 if word not in skip and (len(word) > 2 or word in _SHORT)]
+        found = [word for word in words if re.search(
+            r"(?<![a-z])" + re.escape(word[:5]) + (r"(?![a-z0-9+#])" if word in _SHORT else ""), description)]
         if (words or years) and len(found) * 2 >= len(words) and all(
                 re.search(r"\b%s\b[^.\n]{0,12}(years|yrs)" % each, description) for each in years):
             shared += 1
