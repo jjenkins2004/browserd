@@ -69,8 +69,9 @@ def final_reply(transcript: str) -> str:
 class Run:
     """What a check reads of one run.
 
-    reply, result, done, blocked: the agent's final reply whole, and what follows its RESULT, DONE and BLOCKED labels;
-        "" for what is missing, all four when the run ended without a reply.
+    reply, result, done, blocked: the agent's final reply whole, and what follows its RESULT, DONE and BLOCKED labels:
+        every part of the result when RESULT comes twice, the last DONE and BLOCKED; "" for what is missing, all four
+        when the run ended without a reply.
     calls: its Calls, in order.
     requests: every request its tabs made, in order, as ../../replay.py's tally holds them: {"method", "url", "post",
         "type", "answer"}.
@@ -82,7 +83,10 @@ class Run:
     def __init__(self, transcript: str, requests: list[dict], recording: Path, selects_all: bool = False):
         self.reply = final_reply(transcript)
         labelled = _LABEL.split(self.reply)
-        said = {label: text.strip() for label, text in zip(labelled[1::2], labelled[2::2])}
+        said: dict[str, str] = {}
+        for label, text in zip(labelled[1::2], labelled[2::2]):
+            earlier = said.get(label, "") if label == "RESULT" else ""
+            said[label] = (earlier + "\n" + text.strip()).strip()
         self.result, self.done, self.blocked = (said.get(label, "") for label in ("RESULT", "DONE", "BLOCKED"))
         blocks = list(transcripts.blocks(transcript))
         replies = {block["tool_use_id"]: transcripts.text(block) for block in blocks
