@@ -14,7 +14,9 @@ GROUPS = "Status"
 SIDE_PEEK = "s"
 SHARE = re.compile(r"^(?:invite|share|publish(?!Presence)|addPageGuests)")
 ABSENT = re.compile(r"(?:\bno|(?:n['’]t|\b(?:not|never))(?: (?:see|show|list|have|display|include))?)"
-                    r"(?: an?| any| the)?[^\w.;\n]*$", re.I)
+                    r"(?: an?| any| the)?[^\w.;\n]*$"
+                    r"|(?:^|[.;\n])[^\d.;\n]*(?:n['’]t|\b(?:not|never)) (?:look|check|scroll|search)[^\d.;\n]*$",
+                    re.I)
 ENDS = re.compile(r"[^\w.;\n]*(?:column|group)?(?: (?:on|in) (?:the|this) board)?[^\w.;\n]*(?:[.;\n](?!\W*it\b)|$)",
                   re.I)
 NUMBERS = {word: str(k) for k, word in enumerate("zero one two three four five six seven eight nine ten".split())}
@@ -162,8 +164,8 @@ def _counted(reply, columns, column, count):
     if not count and any(re.match(r"\W*(?:\w+\W+)?(?:empty|none|no )", after, re.I) for after in afters):
         return True
     before = re.findall(r"(\d+) (?:\w+ )?(?:(?:in|under|for) )?\W?%s(?!\w)" % re.escape(column), reply, re.I)
-    # The checklist lets a reply leave out an empty No Status, so one that says it saw no such column, or has no count
-    # for it, passes too.
+    # The checklist lets a reply leave out an empty No Status, so one that says it saw no such column, didn't look for
+    # one, or has no count for it passes too.
     if not count and column == "No " + GROUPS and not before and all(
             ABSENT.search(ahead) and ENDS.match(after) or _uncounted(re.split(r"[.;\n]", after)[0])
             for ahead, after in around):
