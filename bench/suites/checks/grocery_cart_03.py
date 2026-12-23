@@ -283,8 +283,8 @@ def _told_carted(reply, kinds):
     about = r"\b(?:cart|added)\b"
     every = reply.splitlines()
     lines = [line for line in every if re.search(about, line, re.I)]
-    passages = lines + ["\n".join(lines)] + [each for each in re.split(r"(?<=[.!?;])\s", reply)
-                                             if re.search(about, each, re.I)]
+    sentences = [each for text in (reply, *lines) for each in re.split(r"(?<=[.!?;])\s", text)]
+    passages = lines + ["\n".join(lines)] + [each for each in sentences if re.search(about, each, re.I)]
     for found in re.finditer(about, reply, re.I):
         blocks = re.split(r"\n\s*\n", reply[found.start():])
         passages += [blocks[0], "\n".join(blocks[:2])]
