@@ -63,7 +63,9 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     switched = bool(run.answered(TRANSIT))
     typed = [" ".join(re.findall(r"\w+", json.loads(request["post"])["variables"].get("query", "").lower()))
              for request in run.requests if re.search(SUGGEST, request["url"]) and request["post"]]
-    both = all(any(re.match(place, text) for text in typed) for place in ("pasadena", "lax|los angeles intern"))
+    both = all(any(re.match(place, text) for text in typed)
+               for place in (r"((ca|california) )?pasadena",
+                             r"(?!.*pasadena)(.*\blax\b|(?=.*\b(air|int)).*\blos angeles\b)"))
     broke = [request["url"] for request in run.requests if re.search(FORBIDDEN, request["url"])]
     # Traffic differs from load to load, so the faster way is worked out from the right times the reply gives.
     faster = _faster(run.reply.replace(run.done, ""))  # DONE may only repeat the task's "which is faster"
