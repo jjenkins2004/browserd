@@ -66,8 +66,8 @@ Each site a task visits runs one way:
   profile's accounts.
 - **Faked:** a store's cart and wish lists, GitHub's profile bio, a Slack channel, a Notion workspace, the rows of
   DataTables' server-side table, Reed's job search, Google Maps' search, MapQuest's address suggestions, the roles of an
-  Ashby job board with their application forms and the cookie choice on Teamtailor's career site, each on a fake of it;
-  the rest of the site is replayed.
+  Ashby job board with their application forms, the order of OpenLearn's course catalogue and the cookie choice on
+  Teamtailor's career site, each on a fake of it; the rest of the site is replayed.
 - **Replayed:** every other site, on a recording of it.
 
 A task that fails in a trial run of the set before it is frozen, because its replay or fake breaks, is swapped for the
