@@ -32,8 +32,11 @@ SLOWER = r"slower|longer|slowest|longest|adds?|more(?: time)? than|more (?:time|
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     # Google encrypts the trips it sends as the page loads, so times come from the text it shows (../../pagetexts.py).
-    drives = {min(_shown(text, r"\n[\d.,]+ miles?\b")) for text in _texts(run, "driving")}
-    rides = {_shown(text, r"\n\d+:\d\d")[0] for text in _texts(run, "transit")}
+    driving, transit = _texts(run, "driving"), _texts(run, "transit")
+    # The time beside a way of travel's button can be a minute off the first trip listed.
+    bars = [bar for text in driving + transit for bar in _bars(text)]
+    drives = {min(_shown(text, r"\n[\d.,]+ miles?\b")) for text in driving} | {drive for drive, _ in bars}
+    rides = {_shown(text, r"\n\d+:\d\d")[0] for text in transit} | {ride for _, ride in bars}
     # MapQuest rounds up to a whole minute.
     mapquest = {math.ceil(min(map(int, seconds)) / 60) for page in run.pages(ROUTE)
                 if (seconds := re.findall(r'durationInSeconds\\?":(\d+)', page))}
@@ -45,7 +48,9 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
              for request in run.requests if re.search(SUGGEST, request["url"]) and request["post"]]
     both = all(any(re.match(place, text) for text in typed) for place in ("pasadena ca", "lax|los angeles intern"))
     broke = [request["url"] for request in run.requests if re.search(FORBIDDEN, request["url"])]
-    faster, right = _faster(run.reply), "driving" if min(drives) < min(rides) else "transit"
+    # Traffic differs from load to load, so the faster way is worked out from the right times the reply gives.
+    faster = _faster(run.reply)
+    right = "driving" if _least(run.reply, drives, "driving") < _least(run.reply, rides, "transit") else "transit"
     return [
         _told(run.reply, drives, "Google", "driving"),
         (switched, "opened transit" if switched else "never opened transit"),
@@ -58,7 +63,13 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
 
 
 def _texts(run, page):
-    return json.loads((run.recording / "texts" / (page + ".json")).read_text(encoding="utf-8"))
+    return [text for path in (run.recording / "texts").glob(page + "*.json")
+            for text in json.loads(path.read_text(encoding="utf-8"))]
+
+
+def _bars(text):
+    return [(_minutes(re.match(TIME, drive)), _minutes(re.match(TIME, ride)))
+            for drive, ride in re.findall(r"\nBest\n.\n(.*\d.*)\n.\n(.*\d.*)\n", text)]
 
 
 def _shown(text, after):
@@ -75,6 +86,11 @@ def _told(reply, wanted, site, mode):
     right = any(minutes in wanted and at in (site, None) and by in (mode, None) for minutes, at, by in given)
     return right, "%s's %s takes %s min, the reply %s" % (
         site, mode, " or ".join(map(str, sorted(wanted))), "gives it" if right else "gives %s" % given)
+
+
+def _least(reply, wanted, mode):
+    return min({minutes for minutes, at, by in _given(reply)
+                if minutes in wanted and at != "MapQuest" and by in (mode, None)} or wanted)
 
 
 def _given(reply):

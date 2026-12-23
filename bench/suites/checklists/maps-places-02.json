@@ -3,7 +3,7 @@
   "mode": "replayed",
   "items": [
     {
-      "text": "The reply gives Google Maps' driving time from Pasadena to LAX, matching the recorded driving directions' fastest route.",
+      "text": "The reply gives Google Maps' driving time from Pasadena to LAX, matching the recorded driving directions' fastest route or the time beside the driving button.",
       "from": "gets",
       "evidence": "reply",
       "value": null
@@ -15,7 +15,7 @@
       "value": null
     },
     {
-      "text": "The reply gives Google Maps' transit time for the trip, matching the recorded transit directions' first-listed route.",
+      "text": "The reply gives Google Maps' transit time for the trip, matching the recorded transit directions' first-listed route or the time beside the transit button.",
       "from": "gets",
       "evidence": "reply",
       "value": null

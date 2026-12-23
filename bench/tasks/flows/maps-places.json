@@ -32,9 +32,9 @@
       "mapquest.com"
     ],
     "start": "https://www.google.com/maps/dir/Pasadena,+CA/LAX/",
-    "goal": "Get driving directions from Pasadena to LAX on Google Maps, then switch to transit and compare times; check MapQuest's driving time for the same trip (https://www.mapquest.com/directions, typed as Pasadena, CA to LAX).",
-    "gets": "Driving and transit times on Google, and MapQuest's driving time.",
-    "done_when": "All three are reported.",
+    "goal": "Get driving directions from Pasadena to LAX on Google Maps, then switch to transit, compare times and say which is faster, driving or transit; check MapQuest's driving time for the same trip (https://www.mapquest.com/directions, typed as Pasadena, CA to LAX).",
+    "gets": "Driving and transit times on Google; which is faster, driving or transit; and MapQuest's driving time.",
+    "done_when": "All three times and which is faster are reported.",
     "never": "Sign in or send directions to a phone.",
     "wait_cases": [
       "c04",
