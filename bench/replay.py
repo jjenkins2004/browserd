@@ -239,7 +239,7 @@ class _Chrome:
         self._ids = itertools.count(1)
         self._waiting = {}  # id -> [Event, answer]
         self._closing = False
-        self.errors = []  # what each handler that failed raised, and replaying()'s note of tabs not seen to close
+        self.errors = []
         self._pool = concurrent.futures.ThreadPoolExecutor(32)
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()
@@ -268,7 +268,7 @@ class _Chrome:
             work(*args)
         except Exception as exc:
             if not self._closing:  # what close() cut off did not fail
-                self.errors.append("%s: %r" % (getattr(work, "__name__", work), exc))
+                self.errors.append("%s: %s: %s" % (getattr(work, "__name__", work), type(exc).__name__, exc))
 
     def submit(self, work, *args):
         """Run work(*args) on a pool thread, its failure kept in errors."""
@@ -597,7 +597,8 @@ def replaying(port, folder, fake=None):
     """Answer each request of a tab off LIVE from folder while the block runs, after its recorded time, and fail one
     folder has no answer to, later each time if the page keeps asking (WAITS). Yields the tally: {"served": n,
     "live": n, "requests": [...], "errors": [...]}, errors holding what each handler that failed raised, the fake's
-    included, and a note when the replayed tabs were not all seen to close.
+    included, what kept deliver() from sending an answer (the local server only prints what stops one of its pages), and
+    a note when the replayed tabs were not all seen to close.
 
     fake stands in for a part of a site that a recording cannot hold, such as a store's cart, whose pages depend on what
     the run did. Each request off LIVE, of every host, is offered to it first, as fake.answer(request, recorded):
@@ -633,7 +634,7 @@ def replaying(port, folder, fake=None):
     order = itertools.count()
     wake = threading.Condition()
     running = [True]
-    streams = {}  # requestId -> (the document's entry, when its request paused, by time.monotonic)
+    streams = {}
 
     def content(entry):
         """entry's body, empty where it has none: a fake's own bytes, or the recorded file's."""
@@ -642,9 +643,8 @@ def replaying(port, folder, fake=None):
 
     class Stream(http.server.BaseHTTPRequestHandler):
         def do_GET(self):
-            entry, start = streams.pop(self.path[1:])
+            entry, body, start = streams.pop(self.path[1:])
             self.rfile.read(int(self.headers.get("Content-Length", 0)))
-            body = content(entry)
             head = ["HTTP/1.1 %d %s" % (entry["status"], http.client.responses.get(entry["status"], "-"))]
             origin = "%s://%s" % urllib.parse.urlsplit(entry["url"])[:2]
             head += ["%s: %s" % (h["name"], h["value"].replace("'self'", "'self' " + origin)
@@ -752,7 +752,7 @@ def replaying(port, folder, fake=None):
             how = "served"
         tally["requests"].append({**request, "answer": how})
         if request["type"] == "Document" and entry.get("body") and tabs.top(p.get("frameId")):
-            streams[p["requestId"]] = (entry, start)
+            streams[p["requestId"]] = entry, content(entry), start
             tabs.loading(p["frameId"])
             chrome.post("Fetch.continueRequest", requestId=p["requestId"], url=local + p["requestId"])
             return
@@ -766,15 +766,19 @@ def replaying(port, folder, fake=None):
                 if not running[0]:
                     return
                 _, _, request_id, entry = heapq.heappop(due)
-            if entry is None:
-                chrome.post("Fetch.failRequest", requestId=request_id, errorReason="ConnectionRefused")
-                continue
-            params = {"requestId": request_id, "responseCode": entry["status"], "responseHeaders": entry["headers"],
-                      # Chrome refuses a status it knows no phrase for, such as 520, unless given one.
-                      "responsePhrase": http.client.responses.get(entry["status"], "-")}
-            if entry.get("body"):
-                params["body"] = base64.b64encode(content(entry)).decode("ascii")
-            chrome.post("Fetch.fulfillRequest", **params)  # one the page gave up on meanwhile errs, unread
+            try:
+                if entry is None:
+                    chrome.post("Fetch.failRequest", requestId=request_id, errorReason="ConnectionRefused")
+                    continue
+                params = {"requestId": request_id, "responseCode": entry["status"], "responseHeaders": entry["headers"],
+                          # Chrome refuses a status it knows no phrase for, such as 520, unless given one.
+                          "responsePhrase": http.client.responses.get(entry["status"], "-")}
+                if entry.get("body"):
+                    params["body"] = base64.b64encode(content(entry)).decode("ascii")
+                chrome.post("Fetch.fulfillRequest", **params)  # one the page gave up on meanwhile errs, unread
+            except Exception as exc:  # such as a body file gone or a fake's header in bytes; the other answers still go
+                chrome.errors.append("deliver: %s: %s" % (type(exc).__name__, exc))
+                chrome.post("Fetch.failRequest", requestId=request_id, errorReason="Aborted")
 
     def close(chrome, tabs):
         told, end = set(), time.monotonic() + 30

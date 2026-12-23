@@ -7,8 +7,10 @@ gets one as <token>.json in the suite's RECORDS, which the suite's score reads.
 On a task whose mode is replayed, its script grades (../suites/checks/). On a live or mixed one a model does, told
 nothing of the run's arm: it reads the prompt the run got, its reply, the trail of its browser calls with their replies
 and, where there is one, the snapshot of the test Google account taken after the run (<token>.account.json in RECORDS);
-on a mixed one also what the run sent to the replayed sites, from <token>.replay.json there. A run whose grading fails,
-or whose task has no script yet, gets no verdict, so the next judge.py tries it again. A verdict holds:
+on a mixed one also what the run sent to the replayed sites, from <token>.replay.json there. A run whose replay reported
+errors there is void, and gets no verdict however often it is judged: the replay failed, not the agent. To run it again,
+set it aside (../README.md, "The stops"). One whose grading fails, or whose task has no script yet, gets none either,
+and the next judge.py tries it again. A verdict holds:
 
     items    each of the checklist's: {"text", "met", "why"}
     share    the share of them met
@@ -158,21 +160,20 @@ def selects_all(commit):
 def grade(suite, task, transcript, run_token, model, meta_a):
     """The verdict on one run of task. meta_a is what selects_all says of its browserd."""
     checklist = json.loads((suite.CHECKLISTS / (task["id"] + ".json")).read_text(encoding="utf-8"))
-    items = checklist["items"]
-    replay = suite.RECORDS / (run_token + ".replay.json")
+    items, tally = checklist["items"], {"requests": [], "errors": []}
+    if checklist["mode"] != "live":
+        tally = json.loads((suite.RECORDS / (run_token + ".replay.json")).read_text(encoding="utf-8"))
+    if tally["errors"]:
+        raise ValueError("void, its replay failed: " + tally["errors"][0])
     if checklist["mode"] == "replayed":
         model = None
         check = checks.script(task["id"])
-        requests = json.loads(replay.read_text(encoding="utf-8"))["requests"]
-        results = check(checks.Run(transcript, requests, manifest.RECORDINGS / task["id"], meta_a))
+        results = check(checks.Run(transcript, tally["requests"], manifest.RECORDINGS / task["id"], meta_a))
         if len(results) != len(items):
             raise ValueError("its script gives %d results for %d items" % (len(results), len(items)))
     else:
         account = suite.RECORDS / (run_token + ".account.json")
-        lines = None
-        if checklist["mode"] == "mixed":
-            requests = json.loads(replay.read_text(encoding="utf-8"))["requests"]
-            lines = sent(requests, suite.hosts(task))
+        lines = sent(tally["requests"], suite.hosts(task)) if checklist["mode"] == "mixed" else None
         results = judge(suite.prompt(task, run_token), transcript, items,
                         account.read_text(encoding="utf-8") if account.exists() else None, lines, model)
     unmet = ["%d: %s" % (number, why) for number, (met, why) in enumerate(results, 1) if not met]

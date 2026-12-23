@@ -168,7 +168,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   the next starts when all are done, so the arms see a live site at about the same time and no arm has two runs at
   once. A run whose `.jsonl` ends in a result is done, so running an experiment again runs only what is missing, a run
   cut off before its cleanup included.
-- **Scoring** is `report.py`, through each suite's `score`: `passed` (`None` for a run not graded yet, which is counted
+- **Scoring** is `report.py`, through each suite's `score`: `passed` (`None` for a run not graded, which is counted
   apart) and, on a suite graded by checklists, `share`, the share of its task's checklist items the run met.
   `everyday`'s reads the verdict `tools/judge.py` wrote for the run, so run the judge first. How the retired suites
   score is in `retired/README.md`. `tools/paired.py` gives sign tests between arms.
