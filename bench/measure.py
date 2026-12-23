@@ -2,8 +2,8 @@
 """Measure a browserd change: run the everyday suite on the old commit, then on the new one, grade both and print
 report.py's comparison.
 
-    python bench/measure.py <name> <old commit> <new commit> [--k 1] [--tasks a,b]
-    python bench/measure.py <name>                                                  only show the result again
+    python bench/measure.py <name> <old commit> <new commit> [--k 1] [--tasks a,b] [--width 4]
+    python bench/measure.py <name>                                       only show the result again
 
 The runs are those of experiment <name>-everyday. The work is done by a process of its own, which goes on when this
 window closes: this one only follows its log, results/<name>-everyday.log in the data folder. On macOS and Linux
@@ -32,7 +32,7 @@ from browser import system
 from browser.chrome import cdp
 from suites import testbed
 
-TREE = paths.ROOT.parent / "browserd-measure"
+TREE = paths.MEASURE
 PORTS = (9250, 9251)  # nextserver.py's, which run.py's old and new arms name
 MODEL = "claude-sonnet-5-5"  # wait1-everyday's and wait2-everyday's; run.py's default is claude-sonnet-5
 everyday = run.SUITES["everyday"]
@@ -128,7 +128,7 @@ def show(exp, commits):
     do([sys.executable, str(paths.BENCH / "report.py"), exp])
 
 
-def measure(name, commits, k, tasks):
+def measure(name, commits, k, tasks, width):
     """Run, grade and compare; exits with the reason when a side cannot be run to its end."""
     procs.keep_awake()
     lock = (paths.RESULTS / "measure.lock").open("w")  # held until this process ends: two at once would share TREE
@@ -137,9 +137,10 @@ def measure(name, commits, k, tasks):
     for side, commit in commits.items():
         print("--- %s: %s" % (side, commit), flush=True)
         with serving(commit, paths.RESULTS / (exp + "-server.log")):
-            if any(task.get("account") == "google" for task in chosen.values()):
+            if any(task.flow.get("account") == "google" for task in chosen.values()):
                 check_google(run.ARMS[side])
-            if not chain.suite(name, side, "everyday", "--k %d --model %s --tasks %s" % (k, MODEL, ",".join(chosen))):
+            if not chain.suite(name, side, "everyday", "--k %d --model %s --width %d --tasks %s" % (
+                    k, MODEL, width, ",".join(chosen))):
                 raise SystemExit("the %s side stopped, as said above: the same command again goes on from there" % side)
     do([sys.executable, str(paths.BENCH / "tools" / "judge.py"), exp])
     show(exp, commits)
@@ -166,6 +167,7 @@ def main():
     parser.add_argument("commits", nargs="*", metavar="commit", help="the old one, then the new one")
     parser.add_argument("--k", type=int, default=1, help="runs of each task on each side")
     parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
+    parser.add_argument("--width", type=int, default=1, help="replayed tasks run at once, in one Chrome")
     args = parser.parse_args()
     # chain.suite's own names for the experiment and its log, so run.py's lines land in the log followed here.
     exp = args.name + "-everyday"
@@ -180,7 +182,7 @@ def main():
         parser.error("give the old commit and the new one, or neither to show the result again")
     commits = dict(zip(("old", "new"), map(resolve, args.commits)))
     if os.environ.get("MEASURE_DETACHED"):
-        measure(args.name, commits, args.k, args.tasks)
+        measure(args.name, commits, args.k, args.tasks, args.width)
         return
     folder = paths.RESULTS / exp
     if folder.exists() and known != commits:
@@ -197,7 +199,8 @@ def main():
     with log.open("a", encoding="utf-8") as out:
         process = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), args.name, *commits.values(), "--k", str(args.k),
-             "--tasks", args.tasks], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+             "--tasks", args.tasks, "--width", str(args.width)],
+            stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
             env=dict(os.environ, MEASURE_DETACHED="1", PYTHONUTF8="1"), **procs.DETACHED)
     print("measuring as pid %d, which goes on if this window closes; log: %s" % (process.pid, log), flush=True)
     follow(process, log, start)

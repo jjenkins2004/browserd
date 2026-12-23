@@ -72,9 +72,7 @@ def closed(task_id):
 
 
 def walls(task, token):
-    # An app may run on a host its site only leads to, as Notion's does.
-    hosts = everyday.hosts(task) + needs.load(task["id"])["clear_app_data"]
-    return landing.walls(landing.LANDINGS / token, hosts)
+    return landing.walls(landing.LANDINGS / token, task.page_hosts)
 
 
 def end_if_stopped():
@@ -124,7 +122,7 @@ def land(task, token, name, why, *files):
         hanging = json.loads(tally.read_text(encoding="utf-8"))["errors"]
         why = "; ".join(walls(task, token) + hanging) or None
     if why is None:
-        landing.add(task["id"], token)
+        landing.add(task.id, token)
         return None
     if not folder.exists():  # it never began
         return why
@@ -133,17 +131,17 @@ def land(task, token, name, why, *files):
 
 def land_run(task, rep):
     """land() for an agent run, which is bad too when it did not finish or says it was blocked."""
-    path = transcript(task["id"], rep)
-    token = run.token(EXP, ARM, task["id"], rep)
+    path = transcript(task.id, rep)
+    token = run.token(EXP, ARM, task.id, rep)
     if run.finished(path):
         text = path.read_text(encoding="utf-8", errors="replace")
         said = checks.Run(text, [], landing.LANDINGS / token).blocked
         why = None if said.lower().startswith("none") else "its reply says BLOCKED: %s" % (said or "(nothing)")
     else:
         why = "the run did not finish: see %s" % LOG
-    problem = land(task, token, "%s-%s-r%d" % (EXP, task["id"], rep), why,
+    problem = land(task, token, "%s-%s-r%d" % (EXP, task.id, rep), why,
                    path, path.with_suffix(".part"), path.with_suffix(".err"))
-    print("%s r%d: %s" % (task["id"], rep, problem or "recorded"), flush=True)
+    print("%s r%d: %s" % (task.id, rep, problem or "recorded"), flush=True)
     return problem
 
 
@@ -159,10 +157,10 @@ def person_did(task_id, steps):
 
 
 def make_ready(task):
-    if why := closed(task["id"]):
+    if why := closed(task.id):
         return why
-    for entry in needs.load(task["id"])["before"]:
-        label = "before recording " + task["id"]
+    for entry in needs.load(task.id)["before"]:
+        label = "before recording " + task.id
         # A wait page can take the tab away as it passes, which fails the visit; the next one then meets no wait page.
         if problem := visit(entry, label) and visit(entry, label):
             return "not recorded, as a visit before it failed (%s): %s" % (entry["why"], problem)
@@ -173,7 +171,7 @@ def one_run(task, rep):
     """The task's before visits, then its agent run: what went wrong, or None."""
     if why := make_ready(task):
         return why
-    going = chain.suite(CHAIN, ARM, SUITE, "--tasks %s --k %d --jobs 1 --model %s" % (task["id"], rep, MODEL))
+    going = chain.suite(CHAIN, ARM, SUITE, "--tasks %s --k %d --jobs 1 --model %s" % (task.id, rep, MODEL))
     problem = land_run(task, rep)
     if not going:
         raise SystemExit("the batch stopped, and again when resumed: see %s" % LOG)
@@ -213,26 +211,26 @@ def opened_hosts(visits):
 
 
 def record_route(task, route, checked):
-    asked, landed = pages(task["id"], route), landing.landed(task["id"])
+    asked, landed = pages(task.id, route), landing.landed(task.id)
     due = {token: page for token, page in asked.items() if token not in landed}
     if not due:
         return None
     if route.get("first") and set(landed) - asked.keys():
         return "the route it has to begin with is not all in it; --again sets the recording aside"
-    if not route.get("first") and not (manifest.RECORDINGS / task["id"]).exists():
+    if not route.get("first") and not (manifest.RECORDINGS / task.id).exists():
         return "not recorded, as the task has no agent run yet"
-    if met := opened_hosts([route, *needs.load(task["id"])["before"]]) & checked:
+    if met := opened_hosts([route, *needs.load(task.id)["before"]]) & checked:
         return "%s left for the next start, as a route met a bot check on %s" % (route["open"][0], ", ".join(met))
     arm = run.ARMS[ARM]
-    if why := make_ready(task) or run.prepare(everyday, task, arm, next(iter(due))):
+    if why := make_ready(task) or run.prepare(task, arm, next(iter(due))):
         return why
     for token, page in due.items():
-        with everyday.during(task, arm, token):
-            problem = visit(page, "route of " + task["id"], lambda: walls(task, token))
+        with task.during(arm, token):
+            problem = visit(page, "route of " + task.id, lambda: walls(task, token))
         if walls(task, token):
             checked |= opened_hosts([route])
-        problem = land(task, token, "%s-%s-route" % (EXP, task["id"]), problem)
-        print("%s, the route's page %s: %s" % (task["id"], page["open"][0], problem or "recorded"), flush=True)
+        problem = land(task, token, "%s-%s-route" % (EXP, task.id), problem)
+        print("%s, the route's page %s: %s" % (task.id, page["open"][0], problem or "recorded"), flush=True)
         if problem:
             return problem
     return None
@@ -275,7 +273,7 @@ def main():
     args = parser.parse_args()
     if args.again and not args.tasks:
         parser.error("--again takes --tasks")
-    tasks = {task_id: task for task_id, task in everyday.load().items() if everyday.on_recording(task)}
+    tasks = {task_id: task for task_id, task in everyday.load().items() if task.on_recording}
     if args.tasks:
         tasks = {task_id: tasks[task_id] for task_id in args.tasks.split(",")}
     else:

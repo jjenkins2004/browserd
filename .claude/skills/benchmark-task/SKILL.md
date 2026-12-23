@@ -26,7 +26,8 @@ Rules that hold in every step:
 ## 1. Write the flow and its checklist
 
 - The flow goes in `bench/tasks/flows/<category>.json`; its fields are in `bench/README.md`, "A flow". Pick it by
-  `bench/coverage.md` and `bench/tasks/selection.md`, and add its id to `TASKS` in `bench/suites/everyday.py`.
+  `bench/coverage.md` and `bench/tasks/selection.md`, and add its id to `TASKS` in `bench/suites/everyday.py`. Name in
+  `sites` every site a run may open in a tab: which runs go side by side depends on it.
 - The checklist goes in `bench/suites/checklists/<task>.json`: 3 to 12 items, from the flow's `gets`, `done_when` and
   `never`; its fields are in `bench/README.md`, "A checklist".
 

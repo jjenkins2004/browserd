@@ -17,7 +17,8 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
 (`retired/README.md`); `../.claude/skills/benchmark/SKILL.md` walks an agent through a rerun of them, and
 `../.claude/skills/benchmark-task/SKILL.md` through adding a task or a site to `everyday`.
 
-    python bench/measure.py <name> <old commit> <new commit>    measure a change: everyday on both, graded, compared
+    python bench/measure.py <name> <old commit> <new commit>    measure a change: everyday on both, graded, compared;
+                                               --width 4 runs up to 4 replayed tasks at once
     python bench/nextserver.py --tree <tree>   browserd from a worktree of its own, on 9250, for the next arm
     python bench/chain.py <name> <arms> "<suite>[:<run.py args>]"...     suites one after another, detached
     python bench/run.py --exp <name> --suite <suite> --arms <arms>    one suite, in the foreground
@@ -35,7 +36,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 
     bench/
       measure.py      one change measured, start to finish: serves each commit in turn, runs everyday, grades, compares
-      run.py          ARMS and SUITES, the claude -p call, the rounds, cleanup, the stops
+      run.py          ARMS and SUITES, a Run (the claude -p call, its cleanup, the stops), the order runs go in
+      schedule.py     which runs go side by side, by the sites each uses
       chain.py        several suites as one detached batch, each resumed once if it stops
       report.py       results/<exp>/scores.json, the per-arm summary, the task-by-arm table
       nextserver.py   browserd from a worktree on 9250/9251, beside the main server
@@ -52,7 +54,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                       allows every permission prompt
       coverage.md     what a benchmark here must cover (kinds of task, of action and of page behaviour) and how it picks
                       its tasks, each line with its source
-      suites/         everyday.py, the benchmark's suite
+      suites/         everyday.py, the benchmark's suite: its tasks, each a Recorded or a Live
         testbed.py      a profile's Chrome over DevTools, for everyday's prepare and during: clears sites and resets
                         the test accounts, Google through testbed_reset.gs, which also gives the snapshot of what a
                         run left there, and Outlook through testbed_outlook.js
@@ -109,30 +111,33 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 ## Core Abstractions & Shared Pieces
 
 - **A suite** is a module of `suites/` (or `retired/`) giving `SYSTEM`, `MAX_TURNS`, `load()` ({task name: task}),
-  `prompt(task, token)` and `score(task, answer, token)`, and optionally `check()`, which refuses to start while its
-  site is down (or, for `everyday`, a recording is not the one in the repo's list; an arm that records skips it), and
-  `RECORDS`, the folder of `<token>.*` files its score reads, left by each run or, for `everyday`, by
-  `tools/judge.py` after the batch. On an arm with a `profile`, a suite may also give `profile(task, arm)`, the browserd
-  profile a run uses in place of the arm's; `prepare(task, arm, session, token)`, which sets its page up before the run
-  in a browserd session of the runner's own, and `collect(task, token, transcript, mcp_url)`, which reads what the run
-  left on its tabs before the runner closes its sessions, both through `browserd_call.py`; and `during(task, arm,
-  token)`, a context held from claude's start until the run's sessions are closed (everyday's keeps the task's sites on
-  its recording, then, on a task in the test Google account, takes the account's snapshot). `token` (`run.token`) names
-  one run, so a suite whose scoring reads what the run did on a page (the retired formfactory, miniwob, clicks, traps,
-  canvas, popups, slides) finds that run's own record. `run.SUITES` lists them.
-- **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites`, `goal`,
-  `gets`, `done_when`, `never`, `account` (the test account it works in: google, microsoft, github, slack, notion,
-  reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of `../experiments/wait/cases.ts`'s cases, so a
-  case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`: what it was modelled on).
-  `suites/everyday.py` turns one into a run's prompt.
+  `score(task, answer, token)` and, but for `everyday`, `prompt(task, token)`, and optionally `check()`, which refuses
+  to start while its site is down (or, for `everyday`, a recording is not the one in the repo's list; an arm that
+  records skips it), and `RECORDS`, the folder of `<token>.*` files its score reads, left by each run or, for
+  `everyday`, by `tools/judge.py` after the batch. On an arm with a `profile`, a suite may also give `prepare(task, arm,
+  session, token)`, which sets its page up before the run in a browserd session of the runner's own, and `collect(task,
+  token, transcript, mcp_url)`, which reads what the run left on its tabs before the runner closes its sessions, both
+  through `browserd_call.py`. `run.SuiteTask` makes a task of these functions; `everyday`'s tasks are objects of their
+  own. `token` (`run.token`) names one run, so a suite whose scoring reads what the run did on a page (the retired
+  formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that run's own record. `run.SUITES` lists them.
+- **An `everyday` task** is a `Recorded` (every site replayed) or a `Live` (in a test account's live apps; it may have a
+  replayed site too), by its checklist's `mode`. The parent, `Task`, has what both do, the replay included; each kind
+  has its own profile, what it clears before a run, how one is graded and its `domains`, by which `schedule.py` tells
+  which runs may go side by side. `Live` adds the test account's reset and snapshot.
+- **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites` (every site its
+  tabs open: the scheduler goes by them), `goal`, `gets`, `done_when`, `never`, `account` (the test account it works in:
+  google, microsoft, github, slack, notion, reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of
+  `../experiments/wait/cases.ts`'s cases, so a case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`:
+  what it was modelled on). `suites/everyday.py` turns one into a run's prompt.
 - **A checklist** (`suites/checklists/<task>.json`) is what `tools/judge.py` grades a v2 task's runs on; its docstring
-  says how. It holds `task`, `mode` (`live`, `replayed` or `mixed`: how its sites run, which decides what grades it and
-  which profile it runs on) and `items`, each with `text`, `from` (the flow field it comes from: `gets`, `done_when` or
-  `never`), `evidence` (what it is checked against: `reply`, `transcript`, `requests` or `account`) and `value` (the
-  string it expects, or `null` when `text` alone says what must match).
-- **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) its
-  MCP URL, the page URL whose Close session the run's cleanup uses and its runs' default profile, or for an arm on a
-  Chrome profile of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port
+  says how. It holds `task`, `mode` (`live`, `replayed` or `mixed`: how its sites run, which makes the task a `Recorded`
+  or a `Live`) and `items`, each with `text`, `from` (the flow field it comes from: `gets`, `done_when` or `never`),
+  `evidence` (what it is checked against: `reply`, `transcript`, `requests` or `account`) and `value` (the string it
+  expects, or `null` when `text` alone says what must match).
+- **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) its MCP
+  URL, the page URL whose Close session the run's cleanup uses, its runs' default profile and, where it is known, its
+  server's `state.db`, which says whose each tab is and without which `run.py` refuses a `--width` above 1, or for an
+  arm on a Chrome profile of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port
   `run.ready` reads from browserd's records as a batch starts. The lineup is `browserd`, `playwright`, `devtools` and
   `claudechrome`, each on a Chrome of its own, so `--jobs 4` runs a round at once. The current arms:
   - `old`, `new`: `measure.py`'s two sides, for `everyday`: each commit in turn, served by `nextserver.py` on 9250 from
@@ -162,13 +167,14 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     Design 1, given both profiles by `nextserver.py --profile` and served by `nextserver.py` on 9250 once the main
     server's Chromes on those folders have quit.
   - `record`: `wait-new`'s server with `record=True`, by which `everyday` records the live sites; `record.py` runs it.
-- **A run** is `run.run_one`: `claude -p` (PATH's, or `$BROWSERD_BENCH_CLAUDE`) with the arm's servers only
+- **A run** is a `run.Run`: `claude -p` (PATH's, or `$BROWSERD_BENCH_CLAUDE`) with the arm's servers only
   (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), the suite's max turns, and its transcript
   streamed to `results/<exp>/<arm>/<task>-r<n>.part`, each line stamped `_t` (when it arrived), renamed `.jsonl` once
-  its collect and cleanup are done. Runs go in rounds: a round is one task on every arm (up to `--jobs` at once), and
-  the next starts when all are done, so the arms see a live site at about the same time and no arm has two runs at
-  once. A run whose `.jsonl` ends in a result is done, so running an experiment again runs only what is missing, a run
-  cut off before its cleanup included.
+  its collect and cleanup are done. `everyday`'s replayed tasks go first, up to `--width` at once (1 unless given), and
+  its live ones after them, one at a time. Another suite goes in rounds: a round is one task on every arm (up to
+  `--jobs` at once), and the next starts when all are done, so the arms see a live site at about the same time and no
+  arm has two runs at once. A run whose `.jsonl` ends in a result is done, so running an experiment again runs only what
+  is missing, a run cut off before its cleanup included.
 - **Scoring** is `report.py`, through each suite's `score`: `passed` (`None` for a run not graded, which is counted
   apart) and, on a suite graded by checklists, `share`, the share of its task's checklist items the run met.
   `everyday`'s reads the verdict `tools/judge.py` wrote for the run, so run the judge first. How the retired suites
@@ -185,16 +191,20 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   `nextserver.BENCH_PORT` (9240) up, since the main server gives its own profiles the first free ports from 9223, and
   a profile it made later once took the Bench Chrome's port. A bench server beside another gives its profile a range
   of its own: `--profile <name> --from <port>`.
-- **A replay or a recording takes the whole Chrome:** `replay.py` catches every tab's requests through the browser's
-  own DevTools target, so one run at a time uses that Chrome, as the wait arms do. A batch killed by hand leaves that
-  Chrome's "Preload pages" setting off: turn it on again in chrome://settings/performance.
+- **A replay or a recording takes the whole Chrome:** `replay.py` catches every tab's requests through the browser's own
+  DevTools target, so only one batch at a time uses that Chrome, and a recording has it alone. Replayed runs of one
+  batch share it, each in browserd sessions and tabs of its own, when no site one opens in a tab is in the other's
+  recording (`schedule.Domains`): they share its cookies and storage, and each clears its own sites' as it starts. A
+  request of a tab that is no run's fails, and is in `strays` in the `<token>.replay.json` of the runs then under way. A
+  batch killed by hand leaves that Chrome's "Preload pages" setting off: turn it on again in
+  chrome://settings/performance.
 - **Today's date on a replayed page** comes from what `SCRIPT` in `replay.py` leaves on the real clock: `Temporal.Now`,
   `Intl.DateTimeFormat().format()` without a date and `document.lastModified`. Move one to the recording's time only
   once a recorded page needs it.
 - **Record with `record.py`, never `run.py --arms record`,** whose recording stays in its landing. What a task needs
   besides its runs goes in `suites/needs/`, not in code. Commit `suites/recordings.json` after.
 - **A server that runs `everyday` needs two profiles:** Testbed, signed in to the test accounts, and Replay, signed in
-  to nothing; `everyday.profile` says which runs use each. `measure.py` adds both to its worktree; add them to the main
+  to nothing; `Task.profile` says which runs use each. `measure.py` adds both to its worktree; add them to the main
   server on its page (New profile), and to another worktree's with `nextserver.py --profile`. Never sign in to anything
   on Replay: an app such as Slack keeps unsent writes in the profile's storage and sends them the next time it opens
   live. Let a run start their Chromes: `testbed.start` opens them at the page size the recordings were made at, and

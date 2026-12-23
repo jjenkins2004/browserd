@@ -13,6 +13,7 @@ import contextlib
 import json
 import os
 import pathlib
+import threading
 import time
 import urllib.request
 
@@ -29,6 +30,7 @@ PAGE = [1200, 836]  # a page's innerWidth and innerHeight, which everyday's site
 # The window, in DIP, whose pages are PAGE: Chrome's own bars take 87.
 WINDOW = {"left": 22, "top": 52, "right": 1222, "bottom": 975, "maximized": False}
 OUTLOOK = {"mail": "https://outlook.live.com/mail/0/", "calendar": "https://outlook.live.com/calendar/0/view/month"}
+_starting = threading.Lock()
 
 
 def chrome_folder(profile):
@@ -65,9 +67,10 @@ def start(mcp_url, session, profile):
     page browserd opens there in session is PAGE: some requests for page data carry the size (Google Maps' do), and at
     another would miss their recorded answers."""
     folder = chrome_folder(profile)
-    if cdp.owner(folder) is None:
-        _size_windows(folder)
-    text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank", "() => [innerWidth, innerHeight]")
+    with _starting:  # runs side by side: a second would write the Preferences of a Chrome the first is starting
+        if cdp.owner(folder) is None:
+            _size_windows(folder)
+        text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank", "() => [innerWidth, innerHeight]")
     if failed:
         raise RuntimeError("could not open a page in the %s Chrome: %s" % (profile, text[:300]))
     size = browserd_call.returned(text)
@@ -114,15 +117,15 @@ def clear(call, origins):
 
 def clear_storage(call, origins, types):
     """Delete what origins keep in the browser of DevTools' storage types given, such as "indexeddb,cache_storage"."""
-    # Storage.clearDataForOrigin fails on the browser target ("Internal error"), so it goes through a tab's.
-    tab = next((info["targetId"] for info in call("Target.getTargets")["targetInfos"] if info["type"] == "page"),
-               None)  # with none, attachToTarget fails as a RuntimeError
-    attached = call("Target.attachToTarget", targetId=tab, flatten=True)["sessionId"]
+    # Storage.clearDataForOrigin fails on the browser target ("Internal error"), so it goes through a tab: one of its
+    # own, as any other may be closed meanwhile by the run it belongs to.
+    tab = call("Target.createTarget", url="about:blank", background=True)["targetId"]
     try:
+        attached = call("Target.attachToTarget", targetId=tab, flatten=True)["sessionId"]
         for origin in origins:
             call("Storage.clearDataForOrigin", attached, origin=origin, storageTypes=types)
     finally:
-        call("Target.detachFromTarget", sessionId=attached)
+        call("Target.closeTarget", targetId=tab)
 
 
 @contextlib.contextmanager

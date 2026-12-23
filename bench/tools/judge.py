@@ -20,15 +20,14 @@ and the next judge.py tries it again. A verdict holds:
 """
 import argparse
 import concurrent.futures
+import functools
 import json
 import re
 import subprocess
 import sys
-import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
-import manifest  # noqa: E402
 import paths  # noqa: E402
 import procs  # noqa: E402
 import run  # noqa: E402
@@ -37,7 +36,6 @@ from suites import checks  # noqa: E402
 
 CALL_CUT = 800  # characters of a call's input kept in the trail
 REPLY_CUT = 12000  # characters of a call's reply kept: a whole page snapshot, to check the values a reply reports
-SENT_CUT = 200  # characters kept of a sent request's URL, and of its post
 HEAD, TAIL = 20000, 100000  # a trail longer than HEAD + TAIL keeps its first HEAD and last TAIL characters
 # The folder a saved snapshot, screenshot or download path begins with, which is the main server's or a worktree's:
 # it would tell the arms apart.
@@ -106,23 +104,11 @@ def trail(transcript):
     return text if len(text) <= HEAD + TAIL else text[:HEAD] + "\n[... cut ...]\n" + text[-TAIL:]
 
 
-def sent(requests, sites):
-    """A tally's requests to one of sites that may have changed something there, a line each: no GET or preflight, and
-    none of a live tab, whose post the tally leaves out. Those to other hosts are telemetry."""
-    lines = []
-    for request in requests:
-        host = urllib.parse.urlsplit(request["url"]).hostname or ""
-        if (request["method"] not in ("GET", "OPTIONS") and request["answer"] != "live"
-                and any(host == site or host.endswith("." + site) for site in sites)):
-            post = " ".join((request["post"] or "").split())
-            lines.append(" ".join([request["method"], request["url"][:SENT_CUT], post[:SENT_CUT]]))
-    return "\n".join(lines) or "(none)"
-
-
 def judge(task, transcript, items, account, lines, model):
     """The model's (met, why) for each of items on one run, whose prompt was task. account is the snapshot's text, or
-    None when none was taken, which leaves every item it decides unmet; lines is what sent gives, or None on a live
-    task. Raises ValueError when the model's answer is not the one asked for."""
+    None when none was taken, which leaves every item it decides unmet; lines is what the run sent to the replayed
+    sites, one request a line, or None on a live task. Raises ValueError when the model's answer is not the one asked
+    for."""
     asked = {number: item for number, item in enumerate(items, 1)
              if account is not None or item["evidence"] != "account"}
     prompt = PROMPT.format(
@@ -157,29 +143,16 @@ def selects_all(commit):
     return found.returncode == 0
 
 
-def grade(suite, task, transcript, run_token, model, meta_a):
+def grade(task, transcript, run_token, model, meta_a):
     """The verdict on one run of task. meta_a is what selects_all says of its browserd."""
-    checklist = json.loads((suite.CHECKLISTS / (task["id"] + ".json")).read_text(encoding="utf-8"))
-    items, tally = checklist["items"], {"requests": [], "errors": []}
-    if checklist["mode"] != "live":
-        tally = json.loads((suite.RECORDS / (run_token + ".replay.json")).read_text(encoding="utf-8"))
-    if tally["errors"]:
-        raise ValueError("void, its replay failed: " + tally["errors"][0])
-    if checklist["mode"] == "replayed":
-        model = None
-        check = checks.script(task["id"])
-        results = check(checks.Run(transcript, tally["requests"], manifest.RECORDINGS / task["id"], meta_a))
-        if len(results) != len(items):
-            raise ValueError("its script gives %d results for %d items" % (len(results), len(items)))
-    else:
-        account = suite.RECORDS / (run_token + ".account.json")
-        lines = sent(tally["requests"], suite.hosts(task)) if checklist["mode"] == "mixed" else None
-        results = judge(suite.prompt(task, run_token), transcript, items,
-                        account.read_text(encoding="utf-8") if account.exists() else None, lines, model)
+    items = task.checklist["items"]
+    results = task.results(transcript, run_token, meta_a, functools.partial(judge, model=model))
+    if len(results) != len(items):
+        raise ValueError("it has %d results for %d items" % (len(results), len(items)))
     unmet = ["%d: %s" % (number, why) for number, (met, why) in enumerate(results, 1) if not met]
     return {"items": [{"text": item["text"], "met": met, "why": why} for item, (met, why) in zip(items, results)],
             "share": (len(items) - len(unmet)) / len(items), "passed": not unmet,
-            "why": "; ".join(unmet) or "every item met", "model": model}
+            "why": "; ".join(unmet) or "every item met", "model": None if task.SCRIPTED else model}
 
 
 def main():
@@ -204,7 +177,7 @@ def main():
     def one(path, name, run_token):
         label = "%s/%s" % (path.parent.name, path.stem)
         try:
-            found = grade(suite, tasks[name], path.read_text(encoding="utf-8", errors="replace"), run_token, args.model,
+            found = grade(tasks[name], path.read_text(encoding="utf-8", errors="replace"), run_token, args.model,
                           meta_a[path.parent.name] if meta_a else False)  # no commits: taken as a build without it
             (suite.RECORDS / (run_token + ".json")).write_text(json.dumps(found, indent=2), encoding="utf-8")
         except Exception as exc:  # a script reads real sites' pages, and one that fails must not stop the others
