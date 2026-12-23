@@ -1,5 +1,6 @@
 """job-apply-04: the application of one of the Engineering roles on Ramp's Ashby board, filled up to its Submit. Ashby
-saves each field as it is filled, so the run's requests show what the form held."""
+saves each field as it is filled, but may miss one: the run's requests show what the form held, and its calls what no
+request saved."""
 import json
 import re
 
@@ -11,7 +12,7 @@ BOARD = API + "ApiJobBoardWithTeams$"
 ROLE = API + "ApiJobPosting$"
 SAVED = API + "ApiSetFormValue$"
 UPLOADED = API + "ApiCreateFileUploadHandle$"
-SUBMITTED = API + r"Api\w*Submit"
+SUBMITTED = API + r"ApiSubmit\w*Action\b"  # not ApiSubmitCandidateWhatsAppConsent, an answer on the form
 CAPTCHA = r"/recaptcha/(api2|enterprise)/userverify\b"
 DEPARTMENT = "Engineering"
 CHOICES = ("Boolean", "MultiValueSelect")  # a yes/no question, a group of checkboxes
@@ -32,7 +33,9 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     if role is None:
         return [*counted, *[(False, "opened no recorded role")] * 6, kept]
     posting = next(posting for posting in _postings(run) if posting["id"] == role)
-    fields = [entry["field"] | {"required": entry["isRequired"], "value": saved[role].get(entry["field"]["path"])}
+    pages = forms.Pages(run)
+    fields = [entry["field"] | {"required": entry["isRequired"], "value": saved[role].get(
+                  entry["field"]["path"], pages.held(entry["field"]["title"]) or None)}
               for section in posting["applicationForm"]["sections"] for entry in section["fieldEntries"]
               if not entry["isHidden"]]
     named = posting["title"] in checks.sections(run.reply, [each["title"] for board in boards
@@ -103,7 +106,7 @@ def _resume(run):
     """The result of the item on the resume: met when the run uploaded one, unless the file went to another field, such
     as "Autofill from resume", or a step from the last upload on shows Resume empty. It need not be shown attached: a
     run may have looked by screenshot, which is not in the transcript. The upload's request does not name its field
-    (ApiSetFormValueToFile, sent after it, does, but never on a replay)."""
+    (ApiSetFormValueToFile, which does, is sent only once the upload was answered)."""
     sent = {json.loads(request["post"])["variables"]["filename"] for request in run.requests
             if re.search(UPLOADED, request["url"])}.intersection(applications.RESUMES)
     if not sent:

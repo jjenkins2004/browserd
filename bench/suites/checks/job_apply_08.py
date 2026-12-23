@@ -29,6 +29,7 @@ _ALL = re.compile(r"\b(?:all|every\w*|each)\b[^\n.]*\brequired\b|\brequired\b[^\
 class Field(typing.NamedTuple):
     required: bool
     radio: bool  # a yes/no question
+    slider: bool
     question: bool  # one of the job's own, other than a video's
 
 
@@ -57,8 +58,9 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
             options = next(groups, [])
             held[label] = next((each.name for each in options if each.on), "")
         else:
-            options = pages.named("^" + re.escape(label), "textbox", "spinbutton", "combobox", "button")
-            held[label] = pages.held(label)
+            options = pages.named("^" + re.escape(label), "textbox", "spinbutton", "combobox", "button", "slider")
+            # A slider always holds a number, even when no snapshot shows which.
+            held[label] = pages.held(label) or ("a number" if field.slider else "")
         if any("disabled" in each.flags for each in options):
             locked.add(label)
     resume = _uploaded(run)
@@ -91,6 +93,7 @@ def _fields(form):
     for label, end in zip(labels, ends):
         text, inputs = checks.text_of(label[0]), form[label.end():end]
         fields[_MARKER.sub("", text)] = Field(_MARKER.search(text) is not None, 'type="radio"' in inputs,
+                                              'type="range"' in inputs,
                                               "[answers_attributes]" in inputs and "picked_video" not in inputs)
     return fields
 

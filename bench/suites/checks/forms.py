@@ -69,15 +69,16 @@ class Pages:
                 if each.role in roles and re.search(name, each.name, re.I)]
 
     def held(self, label: str) -> str:
-        """What the field with this label holds: its text, its file's name, or what follows label in the name of its
-        ticked option ("Yes" of "Visa? Yes"); "" for nothing, and for a ticked box named by the label alone. An element
+        """What the field with this label holds: its text, its file's name, a slider's number, or what follows label in
+        the name of its ticked option ("Yes" of "Visa? Yes"); "" for nothing, for a ticked box named by the label alone,
+        and for a slider that a key, a press or a script may have moved since it was last shown or filled. An element
         is the field's when its name starts with label, case included; of several, the last counts."""
         label = " ".join(label.split())
         held = ""
         for each in self._elements.values():
             if each.role in _TICKED and each.name.startswith(label):
                 held = each.name.removeprefix(label).strip() if each.on else held
-            elif each.role in _TYPED and each.name.startswith(label):
+            elif each.role in (*_TYPED, "slider") and each.name.startswith(label):
                 held = each.value.strip()
             elif each.role == "button" and each.name.startswith(label):  # it opens a menu, or takes a file
                 held = each.value or each.name.removeprefix(label).strip()
@@ -136,6 +137,10 @@ class Pages:
                 self._set(tab, self._elements.get((tab, _uid(each["uid"]))), each["value"])
             return
         element = self._landed(tab, said) if tool == "click_down" else self._at(tab, step, said)
+        if (tool in ("press_key", "click_down", "evaluate_script")
+                or tool == "click" and element and element.role == "slider"):
+            for slider in self.named("", "slider"):
+                slider.value = ""
         if tool == "pick":
             self.picked.append(step["text"])
         if tool == "type_text" or tool == "paste" and not {"uid", "name"} & set(step):
