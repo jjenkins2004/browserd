@@ -466,15 +466,15 @@ def _watching(port, tabs, script_of, paused, failed):
     def ready(session, info):
         with contextlib.suppress(WebSocketError):  # the block ended meanwhile
             try:
-                chrome.call("Page.enable", session)
+                # Posted, not called: a tab opened with noopener, as a plain target=_blank link's is, answers Page
+                # commands only once let go, and while a call waited its first page would load without the SCRIPT.
+                chrome.post("Page.enable", session)
                 if script := script_of(info):
-                    chrome.call("Page.addScriptToEvaluateOnNewDocument", session, source=script)
+                    chrome.post("Page.addScriptToEvaluateOnNewDocument", session, source=script)
                 # The bypass holds only while the Network domain is on; its buffers are tiny, as nothing reads them.
-                chrome.call("Network.enable", session, maxTotalBufferSize=1, maxResourceBufferSize=1)
-                chrome.call("Network.setBypassServiceWorker", session, bypass=True)
-                chrome.call("Target.setAutoAttach", session, **ATTACH)
-            except RuntimeError:
-                pass  # closed meanwhile
+                chrome.post("Network.enable", session, maxTotalBufferSize=1, maxResourceBufferSize=1)
+                chrome.post("Network.setBypassServiceWorker", session, bypass=True)
+                chrome.post("Target.setAutoAttach", session, **ATTACH)
             finally:
                 chrome.post("Runtime.runIfWaitingForDebugger", session)
 
