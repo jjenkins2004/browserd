@@ -3,10 +3,10 @@
 
     python bench/report.py probe1
 
-Writes results/<exp>/scores.json and prints a summary per arm and a task-by-arm pass table. Both leave a run not graded
-yet out of the passes and give the mean share of checklist items met beside them, when the suite scores one. The
-experiment's config.json names its suite (MCP-Universe's when it names none), which scores each run (README.md,
-Scoring).
+Writes results/<exp>/scores.json and prints a summary per arm and a task-by-arm pass table. Both leave a run without
+a verdict, printed as "not graded" (not judged yet, or void because its replay failed), out of the passes and give the
+mean share of checklist items met beside them, when the suite scores one. The experiment's config.json names its suite
+(MCP-Universe's when it names none), which scores each run (README.md, Scoring).
 """
 import json
 import statistics

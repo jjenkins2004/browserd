@@ -205,8 +205,8 @@ def during(task, arm, token):
 
 
 def score(task, answer, token):
-    """tools/judge.py's verdict on the run. passed is None when the run is not graded yet; share is None when its
-    verdict is from before the checklists, which holds none."""
+    """tools/judge.py's verdict on the run. passed is None without one: the run is not graded yet, or void because its
+    replay failed. share is None when the verdict is from before the checklists, which holds none."""
     path = RECORDS / ("%s.json" % token)
     if not path.exists():
         return {"passed": None, "why": "not graded"}
