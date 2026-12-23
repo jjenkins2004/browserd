@@ -29,6 +29,47 @@
    "steps": [
     {"tool": "evaluate_script", "function": "async () => { const trips = () => [...document.querySelectorAll('[data-trip-index]')].map(trip => trip.innerText).join(); const transit = () => document.querySelector(`[data-travel_mode='3'] [role=radio]`)?.ariaChecked === 'true'; for (let i = 0; i < 60; i++) { if (/\\d+ (min|hr)/.test(trips()) && transit()) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the transit trips never showed'); }"}
    ]
+  },
+  {
+   "why": "What MapQuest suggests for LAX while no start is picked, and the page that picking it opens. Three of the first four replayed runs typed LAX that early.",
+   "open": [
+    "https://www.mapquest.com/directions"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Add stop"},
+    {"tool": "type_text", "text": "LAX"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { const place = [...document.querySelectorAll('li')].find(li => li.offsetParent && li.innerText.startsWith('Los Angeles International Airport')); if (place) { place.click(); return; } await new Promise(done => setTimeout(done, 250)); } throw new Error('LAX was never suggested'); }"},
+    {"tool": "click", "name": "Where are you starting?"},
+    {"tool": "type_text", "text": "Pasadena, CA"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { const place = [...document.querySelectorAll('li')].find(li => li.offsetParent && li.innerText.startsWith('Pasadena, CA')); if (place) { place.click(); return; } await new Promise(done => setTimeout(done, 250)); } throw new Error('Pasadena was never suggested'); }"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { if (/\\/from\\/us\\/.*pasadena-ca.*\\/to\\/us\\/.*lax/.test(location.pathname) && /\\d+ min/.test(document.body.innerText)) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the driving directions never showed'); }"}
+   ]
+  },
+  {
+   "why": "What MapQuest suggests for Pasadena typed without its state, as a replayed run did.",
+   "open": [
+    "https://www.mapquest.com/directions"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Where are you starting?"},
+    {"tool": "type_text", "text": "Pasadena"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { const place = [...document.querySelectorAll('li')].find(li => li.offsetParent && li.innerText.startsWith('Pasadena, CA')); if (place) { place.click(); return; } await new Promise(done => setTimeout(done, 250)); } throw new Error('Pasadena was never suggested'); }"},
+    {"tool": "click", "name": "Add stop"},
+    {"tool": "type_text", "text": "LAX"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { const place = [...document.querySelectorAll('li')].find(li => li.offsetParent && li.innerText.startsWith('Los Angeles International Airport')); if (place) { place.click(); return; } await new Promise(done => setTimeout(done, 250)); } throw new Error('LAX was never suggested'); }"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { if (/\\/from\\/us\\/.*pasadena-ca.*\\/to\\/us\\/.*lax/.test(location.pathname) && /\\d+ min/.test(document.body.innerText)) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the driving directions never showed'); }"}
+   ]
+  },
+  {
+   "why": "The pages those picks open, loaded whole. MapQuest served two builds of its site while this was recorded, and a page of one build loads the next page whole when the answer it gets is of the other.",
+   "open": [
+    "https://www.mapquest.com/directions/from/us/california/pasadena-ca-282039163",
+    "https://www.mapquest.com/directions/from/us/california/pasadena-ca-282039163/to/us/california/los-angeles-international-airport-lax-10812425",
+    "https://www.mapquest.com/directions/from/to/us/california/los-angeles-international-airport-lax-10812425"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60; i++) { if ([...document.querySelectorAll('input')].some(input => /Pasadena|LAX|Los Angeles/.test(input.value))) return; await new Promise(done => setTimeout(done, 250)); } throw new Error('the address boxes stayed empty'); }"}
+   ]
   }
  ],
  "texts": [
