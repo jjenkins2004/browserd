@@ -1,6 +1,6 @@
 ---
 name: benchmark-task
-description: How to add a task or a site to browserd's everyday benchmark, record one, write its fake (bench/suites/fakes/) or check script, or fix one that breaks on replay. Load it before you answer a question about any of these or open their files; it lists the fakes' shared helpers and which to use when. Use for "add a task to the benchmark", "add a site", "record a task", "make a fake for a site", "which helper", a URL that never matches the recording, a missed request, a wait page or bot check in a recording.
+description: How to add a task or a site to browserd's everyday benchmark, record one, write its fake (bench/suites/fakes/) or the lines it is graded on, or fix one that breaks on replay. Load it before you answer a question about any of these or open their files; it lists the fakes' shared helpers and which to use when. Use for "add a task to the benchmark", "add a site", "record a task", "make a fake for a site", "which helper", a URL that never matches the recording, a missed request, a wait page or bot check in a recording.
 allowed-tools: Bash(python3 -m pydoc *)
 ---
 
@@ -20,19 +20,20 @@ Rules that hold in every step:
   open while you write or wait. Each holds over 1 GB, and several agents' at once have pushed a 24 GB Mac into swap; a
   crash takes every agent's work with it.
 - Never delete a run or a recording: set it aside in `<data>/results/_invalid/`.
-- The set of tasks, their recordings, fakes and checklists are frozen as v2: changing any makes v3
+- The set of tasks, their recordings, fakes and lines are frozen as v2: changing any makes v3
   (`bench/tasks/selection.md`), so get the author's word before a counted run uses the change.
 
-## 1. Write the flow and its checklist
+## 1. Write the flow and say what is graded
 
 - The flow goes in `bench/tasks/flows/<category>.json`; its fields are in `bench/README.md`, "A flow". Pick it by
   `bench/coverage.md` and `bench/tasks/selection.md`, and add its id to `TASKS` in `bench/suites/everyday/__init__.py`
-  and its object, `TASK`, a `Recorded` or a `Live`, in `<task_with_underscores>.py` there. Name in
+  and its object, `TASK`, a `Recorded` or a `Live`, in `<task_with_underscores>.py` there, with `lines=[]` until step 7. Name in
   `sites` every site a run may open in a tab: which runs go side by side depends on it.
-- The checklist goes in `bench/suites/checklists/<task>.json`: 3 to 12 items, from the flow's `gets`, `done_when` and
-  `never`; its fields are in `bench/README.md`, "A checklist".
+- Say in words what a run is graded on: 3 to 12 lines, from the flow's `gets`, `done_when` and `never`. Each is a fact
+  the reply must report, a state the run must leave or a never (`bench/README.md`, "A line"); how the agent got there is
+  no line. Step 7 writes them as code.
 
-Done: every item can be decided from the reply, the transcript, the logged requests or the account's snapshot alone.
+Done: every line can be decided from the reply, the logged requests, the account's snapshot or the run's browser calls.
 
 ## 2. Record it
 
@@ -115,13 +116,31 @@ Try it as the paragraph above that begins "Try one with" says.
 Done: the pages show the run's state everywhere the site would (header counts, totals, a second tab), the tally's
 `errors` is empty, and checkout is missed.
 
-## 7. Write the check script
+## 7. Write the lines
 
-`bench/suites/checks/<task_with_underscores>.py`, for a `Recorded` task (a model grades the others). `bench/suites/checks/__init__.py` says how. Facts come from the pages the run was served, whether recorded or
-made by the task's fake; what the agent did comes from the logged requests. A value that no recorded answer holds and
-only the drawn page shows is saved by `record.py` as text: name the page under `texts` in the task's `needs` file.
+They go in the task's object, `lines=[...]` in `bench/suites/everyday/<task_with_underscores>.py`; `lines.py` there has
+the kinds and `bench/README.md`, "A line", says what each check gets and returns. Start from a task like it.
 
-Done: right for any correct run and failing for a wrong one: each item is tried on a real transcript and on right and
+- Work a right value out from the recorded pages (`recording.pages`), never write it in the module: recording the task
+  again may change it. A page's own data (JSON in a script tag, an attribute or an API's answer) is steadier than its
+  markup. A value that no recorded answer holds and only the drawn page shows is saved by `record.py` as text: name the
+  page under `texts` in the task's `needs` file.
+- Where the task's fake made what the run saw, make the fake from `recording.folder` and ask it, as `job_apply_04.py`
+  does: the line then goes by what the run was served, not by a recorded page it never saw.
+- A task is recorded 2 or 3 times, and a run is given a page's first version at its first load, the next at its next. So
+  a fact has a right value for each version.
+- For what a run opened, searched or sent on a replayed site, declare `REQUESTS`: they look alike on every arm. For what
+  it left in the test Google account, declare `ACCOUNT`, the snapshot taken after the run: a task with no replayed site
+  has no requests, and a live site's posts are in none. Declare `PAGE`, the run's browser calls, only for what neither
+  shows, such as a value typed into a field.
+- A missed request showed the run nothing, so it opened no page and set no filter (`requests.answered` leaves it out),
+  yet the run did send it, so it breaks a never.
+- Whether the reply reports a fact is the model's to say: no pattern on the reply. Say in the right value how loosely it
+  may be told.
+- Let a check raise when the recording lacks what it should hold: the run is then left ungraded, as the recording failed
+  and not the run.
+
+Done: right for any correct run and failing for a wrong one: each line is tried on a real transcript and on right and
 wrong variants made by hand.
 
 ## 8. List the recording

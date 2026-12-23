@@ -3,7 +3,7 @@ sheet."""
 import re
 
 from suites.everyday import account
-from suites.everyday.lines import ACCOUNT, REQUESTS, fact, never, never_sent, sent, state, table
+from suites.everyday.lines import ACCOUNT, fact, never, never_sent, sent, state, table
 from suites.everyday.task import Live
 from suites.fakes import resale
 

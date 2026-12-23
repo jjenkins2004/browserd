@@ -26,6 +26,7 @@ import argparse
 import contextlib
 import datetime
 import json
+import re
 import signal
 import threading
 import time
@@ -41,7 +42,8 @@ import pagetexts
 import paths
 import procs
 from browser.chrome import cdp
-from suites import checks, everyday, testbed
+from suites import everyday, testbed
+from suites.everyday import evidence
 
 CHAIN, SUITE, ARM = "v2rec", "everyday", "record"
 EXP = "%s-%s" % (CHAIN, SUITE)  # the experiment chain.py runs them as
@@ -134,8 +136,8 @@ def land_run(task, rep):
     path = transcript(task.id, rep)
     token = run.token(EXP, ARM, task.id, rep)
     if run.finished(path):
-        text = path.read_text(encoding="utf-8", errors="replace")
-        said = checks.Run(text, [], landing.LANDINGS / token).blocked
+        reply = evidence.final_reply(path.read_text(encoding="utf-8", errors="replace"))
+        said = "".join(re.findall(r"^\W*BLOCKED:\s*(.*)", reply, re.M)[-1:])
         why = None if said.lower().startswith("none") else "its reply says BLOCKED: %s" % (said or "(nothing)")
     else:
         why = "the run did not finish: see %s" % LOG

@@ -49,7 +49,7 @@ def check():
 
 def score(task, answer, token):
     """tools/judge.py's verdict on the run. passed is None without one: the run is not graded yet, or void because its
-    replay failed. share is None when the verdict is from before the checklists, which holds none."""
+    replay failed. share is None when the verdict is from before 2026-12-22, which holds none."""
     path = RECORDS / ("%s.json" % token)
     if not path.exists():
         return {"passed": None, "why": "not graded"}

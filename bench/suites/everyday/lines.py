@@ -1,4 +1,4 @@
-"""The lines a task's checklist is made of: a fact the reply must report, a state the run must leave, or a never."""
+"""The lines a task's runs are graded on: a fact the reply must report, a state the run must leave, or a never."""
 import itertools
 import re
 import typing

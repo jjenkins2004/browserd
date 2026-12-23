@@ -8,7 +8,7 @@ changed or half copied, so two measurements do not run on different pages unnoti
 
 The list holds, for each task:
 
-    checksum         of all that replay.py and the check scripts read of the recording, whatever its files' order and
+    checksum         of all that replay.py and the tasks' lines read of the recording, whatever its files' order and
                      dates
     entries          how many responses were recorded
     first_recorded   the UTC day its recording began

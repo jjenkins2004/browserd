@@ -18,7 +18,6 @@ import datetime
 import functools
 import json
 import shutil
-import urllib.parse
 from pathlib import Path
 
 import landing
@@ -26,7 +25,7 @@ import manifest
 import paths
 import replay
 import schedule
-from suites import checks, needs, testbed
+from suites import needs, testbed
 from suites.everyday import evidence, reading
 from suites.everyday.lines import ACCOUNT, REQUESTS
 from suites.everyday.pages import Pages
@@ -36,7 +35,6 @@ FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt,
 # Where a run finds FILES: prepare copies them to /tmp, since no arm's upload_file takes a file from this repo
 # (browser/tabs/devtools.py FILE_ROOTS).
 UPLOADS = Path("/tmp/browserd-everyday")
-CHECKLISTS = paths.BENCH / "suites" / "checklists"  # <task id>.json: what a run of a task with no lines is graded on
 # <token>.json: tools/judge.py's verdict on a run; <token>.replay.json: its replay's or recording's tally;
 # <token>.account.json: what it left in the test Google account, and when it started.
 RECORDS = paths.RESULTS / "everyday-verdicts"
@@ -75,22 +73,18 @@ DONE: yes | partly | no
 BLOCKED: <a sign-in wall, bot check or site down, and where; or none>"""
 
 WHY_CUT = 300  # characters kept of the right values in an unmet fact's why: some hold a whole talk
-SENT_CUT = 200  # characters kept of a sent request's URL, and of its post
 SIGNED_IN = "The profile is already signed in to the test {account} account; work only in it."
 
 
 class Task:
     PROFILE: str
-    SCRIPTED: bool
     collect = None
 
-    def __init__(self, id, fake=None, lines=()):
+    def __init__(self, id, fake=None, *, lines):
         self.id, self._fake, self.lines = id, fake, lines
         category = json.loads((FLOWS / (id.rsplit("-", 1)[0] + ".json")).read_text(encoding="utf-8"))
         self.flow = next(flow for flow in category if flow["id"] == id)
         self.needs = needs.load(id)
-        if not lines:
-            self.checklist = json.loads((CHECKLISTS / (id + ".json")).read_text(encoding="utf-8"))
         self.recording = manifest.RECORDINGS / id
 
     @property
@@ -98,9 +92,6 @@ class Task:
         raise NotImplementedError
 
     def _stale(self) -> set[str]:
-        raise NotImplementedError
-
-    def results(self, transcript, token, selects_all, judge):
         raise NotImplementedError
 
     @property
@@ -201,7 +192,6 @@ class Task:
 
 class Recorded(Task):
     PROFILE = REPLAY
-    SCRIPTED = True
 
     @functools.cached_property
     def _visited(self):
@@ -217,13 +207,9 @@ class Recorded(Task):
     def _stale(self):
         return self._visited
 
-    def results(self, transcript, token, selects_all, judge):
-        return checks.script(self.id)(checks.Run(transcript, self._requests(token), self.recording, selects_all))
-
 
 class Live(Task):
     PROFILE = TESTBED
-    SCRIPTED = False
 
     @property
     def domains(self):
@@ -251,21 +237,3 @@ class Live(Task):
             with testbed.devtools(arm["profile"]) as call:
                 left = {"run_started": started, **testbed.snapshot_google(call)}
             (RECORDS / ("%s.account.json" % token)).write_text(json.dumps(left, indent=1), encoding="utf-8")
-
-    def _sent(self, requests):
-        # What may have changed something on the task's sites: those to other hosts are telemetry, and the tally leaves
-        # out a live tab's posts.
-        lines = []
-        for request in requests:
-            host = urllib.parse.urlsplit(request["url"]).hostname or ""
-            if (request["method"] not in ("GET", "OPTIONS") and request["answer"] != "live"
-                    and any(host == site or host.endswith("." + site) for site in self.hosts)):
-                post = " ".join((request["post"] or "").split())
-                lines.append(" ".join([request["method"], request["url"][:SENT_CUT], post[:SENT_CUT]]))
-        return "\n".join(lines) or "(none)"
-
-    def results(self, transcript, token, selects_all, judge):
-        lines = self._sent(self._requests(token)) if self.on_recording else None
-        account = RECORDS / (token + ".account.json")
-        return judge(self.prompt(token), transcript, self.checklist["items"],
-                     account.read_text(encoding="utf-8") if account.exists() else None, lines)

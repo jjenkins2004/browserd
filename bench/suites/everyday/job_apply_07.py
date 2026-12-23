@@ -1,6 +1,5 @@
 """job-apply-07: the application of one of Hugging Face's roles on Workable, filled up to its Submit."""
 import json
-import re
 import typing
 
 from suites.everyday import forms

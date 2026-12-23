@@ -76,15 +76,15 @@ Each site a task visits runs one way:
 A task that fails in a trial run of the set before it is frozen, because its replay or fake breaks, is swapped for the
 flow step 3 would pick next from its category.
 
-## Checklists, review and freeze
+## Lines, review and freeze
 
-- Each task gets a checklist of 3 to 12 items, written from its `gets`, `done_when` and `never`; a run scores the
-  share of items met. On a task with no live site a script (`../suites/checks/`) checks the items against the run's
-  reply, transcript and requests; on a task with one, a model does. A task that declares
-  lines (`../suites/everyday/lines.py`) is graded on those instead. `../tools/judge.py` runs all three.
+- Each task gets 3 to 12 lines (`../suites/everyday/lines.py`), written from its `gets`, `done_when` and `never`; a run
+  scores the share of them it meets. A line is a fact the reply must report, a state the run must leave or something it
+  must never do, not how it got there. Code works out a fact's right values and a model reads whether the reply reports
+  one; code checks the rest.
 - The author reviews the set before it is frozen, and every swap is recorded with its reason.
 - v2 is the set with its count, seed, the script that drew it, swaps and written-off lines, kept in its suite,
-  `../suites/everyday/`, as v1's tasks and seed were, plus its recordings, fakes and checklists. Changing any of them
+  `../suites/everyday/`, as v1's tasks and seed were, plus its recordings, fakes and lines. Changing any of them
   makes v3.
 - The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the arms
   being compared, the same day, to check that a change tuned on v2 holds on flows outside it.

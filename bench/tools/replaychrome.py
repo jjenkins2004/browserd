@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Replay one recording (../replay.py) in a headless Chrome of its own, with no network but the replay: to see what a
-recording holds, and to try a fake or a check script on it, away from the Testbed Chrome.
+recording holds, and to try a fake or a task's lines on it, away from the Testbed Chrome.
 
     python bench/tools/replaychrome.py <task> <url> [--port 9342] [--days 30]
 
 opens url from the task's recording (or from another folder, by its full path), then prints the page's title, how its
 requests were answered, each one the recording had no answer to, and the replay's own errors. To click through pages, or
-to try a fake or a check script (which takes page.tally["requests"]: ../suites/checks/__init__.py says how), import it,
-with bench/tools on the path; it puts bench/ and the repo there:
+to try a fake or a line (whose requests are evidence.Requests(page.tally["requests"]), ../suites/everyday/evidence.py),
+import it, with bench/tools on the path; it puts bench/ and the repo there:
 
     import replaychrome
     with replaychrome.replayed(folder, "https://www.example.com/item", port=9342, fake=Cart(folder)) as page:

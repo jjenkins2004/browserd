@@ -114,7 +114,7 @@ function nextWeek(weekday, hhmm) {
   return Utilities.parseDate(Utilities.formatDate(day, zone, 'yyyy-MM-dd') + ' ' + hhmm, zone, 'yyyy-MM-dd HH:mm');
 }
 
-// What the account holds that everyday's checklists ask about. Every time is like "Mon 2026-12-28T10:00:00-08:00", in
+// What the account holds that everyday's lines ask about. Every time is like "Mon 2026-12-28T10:00:00-08:00", in
 // the calendar's time zone, so a message's day is the one Gmail shows.
 function snapshot() {
   const zone = CalendarApp.getDefaultCalendar().getTimeZone();

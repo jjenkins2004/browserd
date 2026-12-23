@@ -5,7 +5,7 @@
 
 Writes results/<exp>/scores.json and prints a summary per arm and a task-by-arm pass table. Both leave a run without
 a verdict, printed as "not graded" (not judged yet, or void because its replay failed), out of the passes and give the
-mean share of checklist items met beside them, when the suite scores one. The experiment's config.json names its suite
+mean share of its task's lines met beside them, when the suite scores one. The experiment's config.json names its suite
 (MCP-Universe's when it names none), which scores each run (README.md, Scoring).
 """
 import json
@@ -85,7 +85,7 @@ def main():
             sum(r["tool_calls"] == 0 for r in mine), ends))
         share = _mean_share(graded)
         if share:
-            print("%-11s items met %s, a run's mean share of its checklist" % ("", share))
+            print("%-11s items met %s, a run's mean share of its task's lines" % ("", share))
         if len(graded) < len(mine):
             print("%-11s not graded %d, left out of passed and items met" % ("", len(mine) - len(graded)))
         judged = [r["lenient"] for r in mine if r.get("lenient") is not None]
