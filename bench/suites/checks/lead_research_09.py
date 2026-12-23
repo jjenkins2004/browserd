@@ -115,7 +115,10 @@ def _labelled(text):
         elif header is None:
             header = cells
         else:
-            lines.append("; ".join("%s: %s" % pair for pair in zip(header, cells)))
+            lacks_company = len(cells) > len(header) and re.search(
+                r"(?:industry|size|followers|founded|headquarters|\bHQ)$", header[0], re.I)
+            names = ["Company", *header] if lacks_company else header
+            lines.append("; ".join("%s: %s" % pair for pair in zip(names, cells)))
     return "\n".join(lines)
 
 
