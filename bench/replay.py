@@ -147,8 +147,8 @@ SITES = [
 # As SITES, but what may change the answer a little, so left out only once a request matches nothing with it in: a page
 # gets the answer recorded with all of that the same, where there is one, and else those recorded, in turn.
 LAST = [
-    # The page's id, and the ids of the links in the list before.
-    (r"www\.google\.com/(s|search)\?(.*&)?tbm=map", set(),
+    # How a search was typed, the page's id, and the ids of the links in the list before.
+    (r"www\.google\.com/(s|search)\?(.*&)?tbm=map", {"gs_l"},
      r"(?<=%211s)[\w-]{22,23}(?=%21)|(?<=%2117s)[\w-]{22,23}(?=%21|&|$)"
      r"|(?<=%2Cp%3A)[\w-]{22,23}|(?<=%219s)2ahUKE[\w-]+"),
     # The id of the list a job search was filtered from, and the tracking ids that a posting selected in a list adds to
