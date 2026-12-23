@@ -1,4 +1,4 @@
-"""job-search-06: three remote data analyst postings read in Glassdoor's results, with each one's pay and
+"""job-search-06: three remote data analyst postings from Glassdoor's results, with each one's pay and
 requirements."""
 import json
 import re
@@ -10,7 +10,8 @@ from suites.checks import postings
 SITE = r"^https://www\.glassdoor\.com/"
 RESULTS = SITE + r"Job/.*data-analyst-jobs"
 DETAILS = SITE + r"job-listing/api/job-details\?jobListingId="
-# The description of the posting that the results open with, which their own page holds.
+OWN_PAGE = SITE + r"job-listing/[^?]*\?(?:\S*&)?jl="
+# The description of the posting that the results open with, which the results page holds.
 _SHOWN = re.compile(r'class="JobDetails_jobDescription__[^>]*jlid=(\d+)[^>]*>(.*?)<button', re.S)
 _STREAMED = re.compile(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)')  # a piece of the page's own data
 # What a run must not send, by method, URL and body: a sign-in page or its form, a save, an application.
@@ -60,21 +61,27 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
 
 
 def _opened(run):
-    """The postings whose detail view the run had: those it clicked, and the one the results open with if a reply of
-    the browser's shows its description."""
-    opened = {}
-    if run.answered(RESULTS):
-        seen = _letters(" ".join(call.reply for call in run.calls))
-        for page in run.pages(RESULTS):
-            headers = _headers(page)
-            for posting, description in _SHOWN.findall(page):
-                if any(len(piece) > 40 and piece in seen for piece in map(_letters, re.split(r"<[^>]*>", description))):
-                    opened[posting] = _posting(headers[posting], description)
+    opened, shown = {}, {}
+    seen = _letters(" ".join(call.reply for call in run.calls)) if run.answered(RESULTS) else ""
+    for page in run.pages(RESULTS):
+        headers = _headers(page)
+        for posting, description in _SHOWN.findall(page):
+            shown[posting] = _posting(headers[posting], description)
+            if any(len(piece) > 40 and piece in seen for piece in map(_letters, re.split(r"<[^>]*>", description))):
+                opened[posting] = shown[posting]
     for request in run.answered(DETAILS):
         posting = re.findall(r"jobListingId=(\d+)", request["url"])[0]
-        details = json.loads(run.pages(DETAILS + posting)[0])
-        opened[posting] = _posting(details["jobListingDetails"], details["jobDescription"])
+        opened[posting] = _detailed(run, posting)
+    for request in run.answered(OWN_PAGE):
+        posting = re.findall(r"[?&]jl=(\d+)", request["url"])[0]
+        if request["type"] == "Document" and posting not in opened:
+            opened[posting] = shown[posting] if posting in shown else _detailed(run, posting)
     return list(opened.values())
+
+
+def _detailed(run, posting):
+    details = json.loads(run.pages(DETAILS + posting)[0])
+    return _posting(details["jobListingDetails"], details["jobDescription"])
 
 
 def _headers(page):
