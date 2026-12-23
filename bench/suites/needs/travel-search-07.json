@@ -70,6 +70,15 @@
    ]
   },
   {
+   "why": "Agoda's 4 stars alone, in the recommended order: what a run that clicks 4 stars and then 5 asks for in between.",
+   "open": [
+    "https://www.agoda.com/search?city=9395&checkIn=2027-02-10&los=3&rooms=1&adults=2"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; (await until('showed the 4-star filter', () => [...document.querySelectorAll('input')].find(e => (e.ariaLabel || '').trim().startsWith('4-Star')))).click(); await until('took the 4-star filter', () => location.search.includes('hotelStarRating=4')); await new Promise(done => setTimeout(done, 4000)); await until('showed hotels by the 4-star filter', () => document.querySelector('[data-testid=property-name-link]') && !document.body.innerText.includes('There was a problem completing your search')); }"}
+   ]
+  },
+  {
    "why": "Agoda's sort first, then 4 and 5 stars.",
    "open": [
     "https://www.agoda.com/search?city=9395&checkIn=2027-02-10&los=3&rooms=1&adults=2"
