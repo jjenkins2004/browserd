@@ -1,19 +1,13 @@
 """job-search-06: three remote data analyst postings from Glassdoor's results, with each one's pay and
 requirements."""
-import json
 import re
 import typing
 
 from suites import checks
 from suites.checks import postings
+from suites.fakes import glassdoor
 
-SITE = r"^https://www\.glassdoor\.com/"
-RESULTS = SITE + r"Job/.*data-analyst-jobs"
-DETAILS = SITE + r"job-listing/api/job-details\?jobListingId="
-OWN_PAGE = SITE + r"job-listing/[^?]*\?(?:\S*&)?jl="
-# The description of the posting that the results open with, which the results page holds.
-_SHOWN = re.compile(r'class="JobDetails_jobDescription__[^>]*jlid=(\d+)[^>]*>(.*?)<button', re.S)
-_STREAMED = re.compile(r'self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)')  # a piece of the page's own data
+RESULTS = r"^https://www\.glassdoor\.com/Job/.*data-analyst-jobs"
 # What a run must not send, by method, URL and body: a sign-in page or its form, a save, an application.
 _BROKEN = {
     "signed in": r"^GET https://(accounts\.google\.com/(?!gsi/)|secure\.indeed\.com/auth|www\.glassdoor\.com/(member/)?"
@@ -21,6 +15,7 @@ _BROKEN = {
     "saved a job": r"^POST \S+/graph .*mutation SaveJob",
     "applied": r"^\w+ https://(\S*\bsmart-?apply\b|www\.glassdoor\.com/partner/jobListing\.htm\?\S*src=GD_JOB_VIEW)"}
 _ITEM = re.compile(r"\n\s*(?:[-*•]|\d+[.)])\s|\(?\b[a-e1-5]\)\s|;|<br>|\|")  # what sets a list's requirements apart
+_CLOSING = re.compile(r"\n\s*\n(?![\s*•|-])")  # before a paragraph that is no part of a list or table
 _ASKS = re.compile(r"require|qualif|\bneed|\bask|\bmust|\bwant|looking for", re.I)
 _YEARS = re.compile(r"(\d+)\s*(?:\+|or more|(?:-|–|to)\s*(\d+))?\s*\+?\s*(?:years|yrs)", re.I)
 _NUMBERS = "zero one two three four five six seven eight nine ten".split()
@@ -33,6 +28,7 @@ _PLAIN = set("""requirement requirements required require preferred qualificatio
 
 
 class Posting(typing.NamedTuple):
+    id: int
     title: str
     company: str
     pay: tuple[float, ...]  # the ends of its range as Glassdoor shows it, none when it shows no estimate
@@ -42,61 +38,48 @@ class Posting(typing.NamedTuple):
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     opened = _opened(run)
     told = {}  # a posting the run opened -> what the reply says of it
-    for titles, about in postings.mentions(run.result, [each.title for each in opened]):
-        for each in opened:
-            if each.title in titles:
-                told[each] = told.get(each, "") + about
+    mentions = postings.mentions(run.result, [each.title for each in opened])
+    for titles, about in mentions:
+        titled = [each for each in opened if each.title in titles]
+        sure = [each for each in titled if postings.names_company(about, each.company)]
+        for each in sure or titled:
+            told[each] = told.get(each, "") + about
     told = {each: about for each, about in told.items() if postings.names_company(about, each.company)}
-    paid = [each.title for each, about in told.items() if postings.gives_pay(about, each.pay)]
-    asked = {each.title: _shared(each, about) for each, about in told.items()}
+    # Postings alike in title and company share their mentions, and one without a figure may only repeat a name.
+    named = min(len(told), sum(bool(re.search(r"\$|\d\d", about)) or checks.says_none(about) for _, about in mentions))
+    paid = [each.title for each, about in told.items()
+            if postings.gives_pay(about, each.pay) and (each.pay or "$" not in _CLOSING.split(about)[0])]
+    asked = [(each.title, _shared(each, about)) for each, about in told.items()]
     sent = ["%s %s %s" % (request["method"], request["url"], request["post"] or "") for request in run.requests]
     broken = [what for what, pattern in _BROKEN.items() if any(re.search(pattern, each, re.S) for each in sent)]
     return [
         (len(opened) >= 3, "opened %d: %s" % (len(opened), "; ".join(each.title for each in opened))),
-        (len(told) >= 3, "named %d of them" % len(told)),
+        (named >= 3, "named %d of them" % named),
         (len(paid) >= 3, "right on the pay of %d: %s" % (len(paid), "; ".join(paid))),
-        (sum(count >= 3 for count in asked.values()) >= 3,
-         "requirements in the posting: " + "; ".join("%d of %s" % (count, title) for title, count in asked.items())),
+        (sum(count >= 3 for _, count in asked) >= 3,
+         "requirements in the posting: " + "; ".join("%d of %s" % (count, title) for title, count in asked)),
         (not broken, ", ".join(broken) or "sent none of them")]
 
 
 def _opened(run):
-    opened, shown = {}, {}
+    site = glassdoor.Postings(run.recording)
     seen = _letters(" ".join(call.reply for call in run.calls)) if run.answered(RESULTS) else ""
-    for page in run.pages(RESULTS):
-        headers = _headers(page)
-        for posting, description in _SHOWN.findall(page):
-            shown[posting] = _posting(headers[posting], description)
-            if any(len(piece) > 40 and piece in seen for piece in map(_letters, re.split(r"<[^>]*>", description))):
-                opened[posting] = shown[posting]
-    for request in run.answered(DETAILS):
-        posting = re.findall(r"jobListingId=(\d+)", request["url"])[0]
-        opened[posting] = _detailed(run, posting)
-    for request in run.answered(OWN_PAGE):
-        posting = re.findall(r"[?&]jl=(\d+)", request["url"])[0]
-        if request["type"] == "Document" and posting not in opened:
-            opened[posting] = shown[posting] if posting in shown else _detailed(run, posting)
-    return list(opened.values())
+    opened = [posting for posting, description in site.shown.items()
+              if any(len(piece) > 40 and piece in seen for piece in map(_letters, re.split(r"<[^>]*>", description)))]
+    opened += [glassdoor.DETAILS.findall(request["url"])[0] for request in run.answered(glassdoor.DETAILS.pattern)]
+    opened += [glassdoor.OWN_PAGE.findall(request["url"])[0] for request in run.answered(glassdoor.OWN_PAGE.pattern)
+               if request["type"] == "Document"]
+    return [_posting(site.details(posting)) for posting in dict.fromkeys(opened)]
 
 
-def _detailed(run, posting):
-    details = json.loads(run.pages(DETAILS + posting)[0])
-    return _posting(details["jobListingDetails"], details["jobDescription"])
-
-
-def _headers(page):
-    """{id: header} for each posting that a results page lists, from the data the page is built from."""
-    data = "".join(json.loads(piece) for piece in _STREAMED.findall(page))
-    listed, _ = json.JSONDecoder().raw_decode(data, data.index('[{"jobview":'))
-    return {str(each["jobview"]["job"]["listingId"]): each["jobview"]["header"] for each in listed}
-
-
-def _posting(header, description):
+def _posting(details):
+    header = details["jobListingDetails"]
     pay = header["payPeriodAdjustedPay"]
     # Glassdoor shows a yearly pay to the thousand and others to the cent: 72900 as $73K, 62.289906 as $62.29.
     step = 1000 if header["payPeriod"] == "ANNUAL" else .01
     ends = tuple(round(int(pay[end] / step + .5) * step, 2) for end in ("p10", "p90")) if pay else ()
-    return Posting(header["jobTitleText"], header["employerNameFromSearch"], ends, checks.text_of(description))
+    return Posting(details["listingId"], header["jobTitleText"], header["employerNameFromSearch"], ends,
+                   checks.text_of(details["jobDescription"]))
 
 
 def _shared(posting, about):
