@@ -48,12 +48,12 @@ once what doesn't change the answer is out of them (SITES, VOLATILE and TIMER), 
 failing that, once what LAST names is out too; failing that, with the same path on a host whose first label differs at
 most in its digits, but only for a STATIC file, or where every answer recorded at that path was bare: no redirect, and
 empty or under ACK bytes to a request that is no GET. Those acknowledge telemetry (analytics, error and timing reports,
-whose payload is new each load) or an upload. Page data (documents, API calls) never matches by path alone, so a search
-the recording never made fails instead of showing another search's results. A HEAD that was never recorded gets its
-GET's answer without the body, after its time to first byte. An _rsc request, with which a tab's page on a Next.js site
-fetches another page, gets an answer of the page's own build where one is recorded (BUILD): Next.js drops another
-build's and loads the address as a page instead, which the recording may not hold. Ad auctions and the ads after them,
-new on every load, mostly fail.
+whose payload is new each load) or an upload. Page data (documents, API calls, DATA's small answers) never matches by
+path alone, so a search the recording never made fails instead of showing another search's results. A HEAD that was
+never recorded gets its GET's answer without the body, after its time to first byte. An _rsc request, with which a tab's
+page on a Next.js site fetches another page, gets an answer of the page's own build where one is recorded (BUILD):
+Next.js drops another build's and loads the address as a page instead, which the recording may not hold. Ad auctions and
+the ads after them, new on every load, mostly fail.
 
 The folder holds entries.jsonl (one line per response, in the order they came), bodies/<sha1> and clock.json.
 Recordings of real sites hold their content and stay in the data folder, never the repo.
@@ -117,6 +117,7 @@ SITES = [
                                 "athena", "ssp"}, r"(?<=/ip)/[^/?]+(?=/\d)"),
     (r"(www|sapphire-api)\.target\.com/([^?]*/)?p/", set(), r"(?<=/p)/[^/?]+(?=/-/A-)"),
     (r"api\.reed\.co\.uk/api-bff-jobseeker-jobs/search/", {"searchId"}, ""),  # new with each results page
+    (r"career\.teamtailor\.com/location_suggestions/", {"session_token"}, ""),  # new each time an address is typed
     # The visitor's id, a results page's id and time, what set off a call, and the guest rating filter a hotel's link
     # brings from its results page.
     (r"www\.expedia\.com/([^?]*Hotel-Information\?|graphql)", set(),
@@ -166,6 +167,8 @@ STATIC = {"Script", "Stylesheet", "Image", "Font", "Media"}
 PIECE = 16384  # bytes of a streamed document sent at a time
 # Bytes under which an answer to a request that is no GET is an acknowledgement, too small to hold page content.
 ACK = 1024
+# Page data whose answers are that small: the details of an address picked in a form.
+DATA = re.compile(r"https://career\.teamtailor\.com/location_suggestions/")
 UNTIMED = 200
 # A missed request sent again within AGAIN s of failing fails later each time: after WAITS[0] s, then twice as long, up
 # to WAITS[1] s. Some pages whose request fails at once ask again thousands of times a minute.
@@ -609,7 +612,7 @@ def _answers(folder):
         size = (folder / "bodies" / entry["body"]).stat().st_size if entry.get("body") else 0
         # Only a redirect's Location is page data: an upload's answer has one too, naming the file it stored.
         moved = 300 <= entry["status"] < 400 and any(h["name"].lower() == "location" for h in entry["headers"])
-        small = size == 0 or (entry["method"] != "GET" and size < ACK)
+        small = size == 0 or (entry["method"] != "GET" and size < ACK and not DATA.match(entry["url"]))
         bare[path] &= small and not moved
     times = {key: [statistics.median(column) for column in zip(*rows)] for key, rows in took.items()}
     answers = collections.defaultdict(list)
