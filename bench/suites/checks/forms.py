@@ -55,8 +55,8 @@ class Pages:
         self.uploaded: list[str] = []
         self._elements: dict[tuple[str, str], Element] = {}  # by tab and uid, those of the latest snapshot last
         self._focus: tuple[str, str] | None = None  # the key of the element that typing goes to
-        # Whether its text is selected, so that typing replaces it. A Tab selects it, and so does Meta+A on some builds.
-        self._all = False
+        # What selected its text, so that typing replaces it: "Tab", "Meta+A" on some builds, or "" when nothing did.
+        self._selected_by = ""
         self._selects_all = run.selects_all
         for tab, step, ok, said in _steps(run):
             # A click_at that fails as it lets go has pressed all the same.
@@ -153,9 +153,14 @@ class Pages:
             self._tab()
         if tool == "press_key" and self._focus and self._focus[0] == tab:
             if re.fullmatch(r"(Arrow)?(Left|Right)", step["key"]):
-                self._all = False
-            elif _SELECT_ALL.fullmatch(step["key"]):
-                self._all = self._all or self._selects_all
+                self._selected_by = ""
+            elif self._selects_all and _SELECT_ALL.fullmatch(step["key"]):
+                self._selected_by = "Meta+A"
+            elif step["key"] in ("Backspace", "Delete", "Del") and self._selected_by == "Meta+A":
+                self._selected_by = ""
+                focused = self._elements.get(self._focus)  # None once its page is gone
+                if focused and focused.role in _TYPED:
+                    focused.value = ""
         if tool == "upload_file":
             paths = step["filePaths"]
             self.uploaded += [PureWindowsPath(path).name for path in ([paths] if isinstance(paths, str) else paths)]
@@ -164,7 +169,7 @@ class Pages:
             self._set(tab, element, step.get("value") or step.get("text") or "")
             if element and tool != "expect":  # the others leave the focus in their field
                 self._focus = next(key for key, each in self._elements.items() if each is element)
-                self._all = False
+                self._selected_by = ""
         elif tool == "click" and element:
             self.clicked.append(dataclasses.replace(element))
             self._click(tab, element)
@@ -181,8 +186,8 @@ class Pages:
                 self._tab()
             element = self._elements.get(self._focus) if self._focus else None
             if element and part:
-                element.value = ("" if self._all else element.value) + part
-                self._all = False
+                element.value = ("" if self._selected_by else element.value) + part
+                self._selected_by = ""
 
     def _tab(self):
         """Move the focus to the text field after it on its page, whose text a Tab selects."""
@@ -191,7 +196,7 @@ class Pages:
             after = sorted((_place(each), each) for (on, each), element in self._elements.items()
                            if on == tab and element.role in _TYPED and _place(each) > _place(uid))
             self._focus = (tab, after[0][1]) if after else None
-            self._all = True
+            self._selected_by = "Tab"
 
     def _set(self, tab, element, value):
         if element and element.role in _TICKED:
@@ -214,7 +219,7 @@ class Pages:
             field.value = element.name
             return
         self._focus = next((key for key, each in self._elements.items() if each is element), None)
-        self._all = False
+        self._selected_by = ""
         box = element if element.role in _TICKED else self._beside(element)
         if box and box.role == "radio":
             self._untick(tab, box)
