@@ -17,7 +17,8 @@ ANSWER_WAIT = 5.0  # seconds the page has to answer before a screenshot fails, a
 # only another capture brings (measured: every capture answered within 3s nudged, where one in two hung for 60s).
 NUDGE = 0.5
 # A screencast, so Chrome draws a tab it is not drawing (a tab in a minimized window, or a background tab): smallest
-# frames, and few of them, which nothing reads.
+# frames, and few of them, which nothing reads. Undrawn, a click waited out chrome-devtools-mcp's 3s for the page to
+# settle (2.9s a click; 0.2s drawn).
 DRAWN = {"format": "jpeg", "quality": 1, "maxWidth": 16, "maxHeight": 16, "everyNthFrame": 1000}
 LONGEST = 2000  # pixels on the image's longer side; Claude Code shrinks a larger image, moving every point read off it
 

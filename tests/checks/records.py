@@ -1,8 +1,6 @@
-"""A session's log and outputs folder, what the queue writes in them, the page field of a step's line, and the wait
-after an action step (settle).
+"""A session's log and outputs folder, what the queue writes in them, and the page field of a step's line.
 """
 
-import concurrent.futures
 import json
 import os
 import shutil
@@ -11,8 +9,7 @@ import threading
 import time
 
 from browser import system
-from browser.chrome import cdp
-from browser.records import record, recorder, recording, settle
+from browser.records import record, recording
 from browser.tabs import devtools, sessions
 from browser.records.state import Session, Tab
 from browser.steps.runs import Runs
@@ -242,14 +239,12 @@ def recorder_offline():
         for at in range(recording.REQUESTS_MOST + 5):
             made.requests[at] = recording.Request("Image", "GET", "img.example/%d.png" % at, "MAIN", began + 0.5)
         # html (2) added with a div (3) and its p (4) inside; the span (5)'s text at 100, 200 and 500 ms and its
-        # aria-busy at 600; the head (6)'s children at 700, which show nothing; and a ring that says it holds every
-        # change only from 1.5 s on.
+        # aria-busy at 600; and a ring that says it holds every change only from 1.5 s on.
         events = [began * 1000 + 10, 2, 0, began * 1000 + 10, 3, 0, began * 1000 + 20, 4, 0,
                   began * 1000 + 100, 5, 3, began * 1000 + 200, 5, 3, began * 1000 + 500, 5, 3,
-                  began * 1000 + 600, 5, 6, began * 1000 + 700, 6, recording.CHILDREN + recording.UNSHOWN]
+                  began * 1000 + 600, 5, 6]
         read = {"frame": "MAIN", "token": "abc123", "at": began + 2.5, "events": events,
-                "elements": {"2": ["html", 1, 2], "3": ["div", 2, 1], "4": ["p", 3, 0], "5": ["span", 1, 0],
-                             "6": ["head", 2, 0]},
+                "elements": {"2": ["html", 1, 2], "3": ["div", 2, 1], "4": ["p", 3, 0], "5": ["span", 1, 0]},
                 "names": ["class", "aria-busy"],
                 "animations": [[began * 1000 + 50, 5, "animation", 1000, 0, "Infinity"]],
                 "visibility": [[began * 1000 - 5000, "visible"]], "complete": began * 1000 + 1500}
@@ -262,16 +257,12 @@ def recorder_offline():
               and len(page["requests"]) == recording.REQUESTS_MOST
               and page["dropped"] == {"requests": 6}, repr(page["requests"][:2]))
         check("elements added into an element added in the same step are folded into it",
-              set(rows) == {"html", "span", "head"} and rows["html"][columns.index("n")] == 2
+              set(rows) == {"html", "span"} and rows["html"][columns.index("n")] == 2
               and rows["html"][columns.index("built")] == 20, repr(group))
         check("an element's row gives its kinds by place, its count, and its shortest and median gaps",
               group["kinds"][rows["span"][columns.index("kinds")]] == ["text", "aria-busy"]
               and rows["span"][columns.index("count")] == 4
               and rows["span"][columns.index("gaps")] == [100, 100], repr(group))
-        unshown = columns.index("unshown")
-        check("and how many of its changes showed nothing on the page, left out when none did",
-              rows["head"][unshown:] == [1] and group["kinds"][rows["head"][columns.index("kinds")]] == ["children"]
-              and len(rows["span"]) <= unshown, repr(group))
         check("the page's visibility as the step began comes from the history, and a loop's iterations are Infinity",
               page["visible"] == "visible" and page["animations"] == [[0, 5, "span", "animation", 50, 1000, 0,
                                                                        "Infinity"]], repr(page))
@@ -279,191 +270,3 @@ def recorder_offline():
             "frame 0 before 1500 ms" in note for note in page["notes"]), repr(page.get("notes")))
     finally:
         shutil.rmtree(root, ignore_errors=True)
-
-
-def settle_offline():
-    """settle.Settling, design1.ts's rule, judged on stand-in events, and the page field's wait."""
-    acted = 1000.0  # seconds since the epoch; A is the same in ms
-    A = acted * 1000
-
-    def settling():
-        return settle.Settling(A - 200)
-
-    def judged(made, covered=A + 20000, framed=False) -> settle.Settled:
-        made.start(A, framed)
-        return made.judge(covered, covered) or settle.Settled("none", None, "no verdict")
-
-    quiet = judged(settling())
-    check("a step after which nothing happens ends QUIET after its action, quiet",
-          (quiet.by, quiet.end - A, quiet.saw) == ("quiet", settle.QUIET, "quiet"), repr(vars(quiet)))
-
-    made = settling()
-    made.sent("r1", "Fetch", "MAIN", False, "a", A + 10)
-    made.responded("r1", A + 200)
-    made.finished("r1", A + 300)
-    made.sent("r2", "Image", "MAIN", False, "b", A + 20)
-    done = judged(made)
-    check("a counted request holds the wait until its response, then QUIET more; an image counts for nothing",
-          done.end - A == 200 + settle.QUIET, repr(vars(done)))
-
-    made = settling()
-    made.sent("r1", "Fetch", "MAIN", False, "poll", A)
-    made.finished("r1", A + 100)
-    made.sent("r2", "Fetch", "MAIN", False, "poll", A + 120)
-    made.finished("r2", A + 900)
-    repeat = judged(made)
-    check("a url requested again since the step began is a repeat, and counts for nothing",
-          repeat.end - A == 150, repr(vars(repeat)))
-
-    made = settling()
-    made.sent("r1", "Fetch", "MAIN", False, "stream", A + 10)
-    made.responded("r1", A + 100)
-    streamed = judged(made)
-    check("one with a response that never finishes lets the wait go at its response",
-          (streamed.by, streamed.end - A, streamed.saw) == ("quiet", 100 + settle.QUIET, "quiet"), repr(vars(streamed)))
-
-    made = settling()
-    made.sent("r1", "XHR", "MAIN", False, "slow", A - 150)
-    capped = judged(made)
-    check("one with no response holds the wait to the cap, which says what still held it",
-          (capped.by, capped.end - A, capped.saw) == ("cap", settle.CAP, "1 requests open"), repr(vars(capped)))
-
-    made = settling()
-    made.sent("r1", "Fetch", "MAIN", False, "a", A + 10)
-    made.start(A, False)
-    check("the wait goes on while the reads have not reached the end, and stops at the cap all the same",
-          made.judge(A + 30, A + 30) is None
-          and getattr(made.judge(A + 30, A + settle.CAP), "by", None) == "cap")
-
-    made = settling()
-    made.changed(("MAIN", "t"), False, [A + 30, 7, recording.TEXT, A + 70, 8, recording.ADDED])
-    changed = judged(made)
-    check("a change holds the wait QUIET past it; an added element is its parent's change",
-          changed.end - A == 30 + settle.QUIET, repr(vars(changed)))
-
-    made = settling()
-    made.changed(("MAIN", "t"), False, [A + 30, 7, recording.TEXT + recording.UNSHOWN,
-                                        A + 70, 9, recording.CHILDREN + recording.UNSHOWN])
-    check("a change that shows nothing on the page holds nothing", judged(made).end - A == settle.QUIET)
-
-    made = settling()
-    times = [A + 20 + 30 * place for place in range(40)]
-    made.changed(("MAIN", "t"), False, [value for at in times for value in (at, 7, recording.STYLE)])
-    churn = judged(made)
-    check("an element changed CHURN_COUNT times under CHURN_GAP apart is churn, and its later changes hold nothing",
-          (churn.end - A, churn.saw) == (100, "1 churning elements"), repr(vars(churn)))
-
-    made = settling()
-    made.changed(("FRAME", "t"), True, [A + 40, 7, recording.TEXT])
-    made.sent("r1", "Fetch", None, False, "a", A + 10)
-    made.finished("r1", A + 500)
-    check("a cross-site frame's changes and a frame's requests count only when the step acted in a frame",
-          judged(made).end - A == settle.QUIET and judged(made, framed=True).end - A == 550)
-
-    made = settling()
-    made.navigated("MAIN", "started", A + 5)
-    made.sent("doc", "Document", "MAIN", True, "next", A + 8)
-    made.responded("doc", A + 90)
-    made.navigated("MAIN", "committed", A + 100)
-    made.navigated("MAIN", "dcl", A + 400)
-    made.finished("doc", A + 400)
-    navigated = judged(made)
-    check("a main-frame navigation holds the wait until DOMContentLoaded",
-          navigated.end - A == 450, repr(vars(navigated)))
-
-    made = settling()
-    made.navigated("POP", "opened", A + 30)
-    made.navigated("MAIN", "committed", A + 100)
-    made.navigated("MAIN", "dcl", A + 120)
-    made.navigated("POP", "committed", A + 200)
-    made.navigated("POP", "dcl", A + 600)
-    made.sent("r1", "Fetch", "POP", False, "a", A + 610)
-    made.finished("r1", A + 900)
-    opened = judged(made)
-    check("a tab the page opened holds the wait until its own DOMContentLoaded, not the opener's, then its requests "
-          "count",
-          opened.end - A == 950, repr(vars(opened)))
-
-    made = settling()
-    made.navigated("POP", "opened", A + 30)
-    made.navigated("POP", "closed", A + 300)
-    closed = judged(made)
-    check("one that closes before its document loads holds the wait no longer", closed.end - A == 350,
-          repr(vars(closed)))
-
-    made = settling()
-    made.sent("r1", "Fetch", "MAIN", False, "a", A + 10)
-    made.dialog(A + 200)
-    made.tab(A + 30)
-    dialog = judged(made)
-    check("a dialog ends the wait as it opens, and the verdict says the page opened a tab",
-          (dialog.by, dialog.end - A, dialog.tab) == ("dialog", 200, True), repr(vars(dialog)))
-
-    made = settling()
-    # The first transition read twice, a second property's the same ms, a loop, one that runs more than LOOPS
-    # times, and an animation with no timing.
-    made.animated(("MAIN", "t"), [[A + 10, 7, "transition", 300, 100, 1], [A + 10, 7, "transition", 300, 100, 1],
-                                  [A + 10, 7, "transition", 500, 0, 1], [A + 20, 8, "animation", 1000, 0, "Infinity"],
-                                  [A + 25, 10, "animation", 200, 0, settle.LOOPS + 1],
-                                  [A + 30, 9, "animation", None, None, None]])
-    animated = judged(made)
-    check("a finite transition holds the wait to its delay and duration's end, each property's its own; a loop, one "
-          "that runs more than LOOPS times, or one with no timing, does not",
-          animated.end - A == 510 + settle.QUIET, repr(vars(animated)))
-
-    made = settling()
-    made.animated(("MAIN", "t"), [[A + 10, 7, "animation", 200, 0, settle.LOOPS]])
-    check("one that runs LOOPS times holds the wait to its end",
-          judged(made).end - A == 10 + 200 * settle.LOOPS + settle.QUIET)
-
-    page = recording.Recording(acted - 0.2)
-    page.until, page.by = acted + 2, "time"
-    page.settled = animated
-    built = recording.page(page, "MAIN", {}, [])
-    check("the page field's wait gives when the action ended and the wait did, in ms after the step began, and why",
-          built.get("wait") == {"acted": 200, "end": 760, "by": "quiet", "saw": "quiet"}, repr(built.get("wait")))
-
-    class Reads:
-        """Stands in for the recorder's connection to a tab whose main frame's reads answer with no change, or with late
-        are too late, as on a page whose main thread is busy; a frame on session GONE is one Chrome has dropped."""
-
-        def __init__(self, late):
-            self.late = late
-
-        def call(self, method, session=None, wait=None, **params):
-            if session == "GONE":
-                raise cdp.CdpError("%s: No frame for given id found" % method)
-            if method == "Runtime.evaluate" and self.late:
-                raise cdp.Late("Runtime.evaluate did not answer in time")
-            if method == "Runtime.evaluate" and params["expression"] == recorder.FRAMED:
-                return {"result": {"value": False}}
-            if method == "Runtime.evaluate":
-                return {"result": {"value": {"token": "t", "next": 0, "events": [], "elements": {}, "names": [],
-                                             "animations": [], "visibility": [], "complete": 0}}}
-            return {"executionContextId": 1, "bounds": {}, "targetInfo": {"url": "https://a.example/now"}}
-
-        def next_event(self, timeout):
-            return None
-
-    def waiting(late, moved=None):
-        """The wait of a step that acted 0.9s ago on a quiet page at https://a.example/, once the recorder has read the
-        frame once; moved is the url the step moved the page to within its document."""
-        made = recorder.Recorder("MAIN", None)
-        made._browser, made._main, made._attached = Reads(late), "S", time.time() - 5
-        made._learn({"id": "MAIN", "url": "https://a.example/"}, "S")
-        made._frame("OLD").session = "GONE"
-        step, answer = recording.Recording(time.time() - 1.0), concurrent.futures.Future()
-        made._opened(step)
-        if moved:
-            made._moved({"frameId": "MAIN", "url": moved}, "S")
-        made._start_settling(step, step.began + 0.1, None, answer)
-        made._due(time.time())
-        return answer
-
-    quiet_page, busy_page = waiting(False), waiting(True)
-    check("the recorder ends a wait once every frame has been read past its end, or failed at once as one Chrome dropped "
-          "does, but never on a frame too late to answer",
-          quiet_page.done() and quiet_page.result()[0].by == "quiet" and not busy_page.done())
-    check("and gives the main frame's url, for the reply, only when it changed since the step began",
-          quiet_page.result()[1] is None and waiting(False, "https://a.example/").result()[1] is None
-          and waiting(False, "https://a.example/#next").result()[1] == "https://a.example/now")

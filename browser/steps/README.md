@@ -4,7 +4,7 @@
 
 What a `queue` call runs: its steps, on a thread of their own, and the report they make. A step is one of
 chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of browserd's own: the checked steps
-(`pick`, `expect`, `type`, `paste`), the pointer steps (`move_at`, `click_down`, `click_up`), and a
+(`pick`, `expect`, `type`, `paste`, `wait`), the pointer steps (`move_at`, `click_down`, `click_up`), and a
 `take_screenshot` of the viewport. `../README.md`'s Gotchas bind this folder too: read it first.
 
 ## Directory Layout
@@ -23,10 +23,8 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 
 - **A queue** is `load` (the steps, or a file of them) → `check` (every step, before any runs) → `run`, which hands
   each step to `_step` and passes its reply through `view` and `_capped`, one report section per step and one line of
-  the session's log (`record.Call.step`); a step neither in `READS` nor named by `READ_PREFIXES` is an action: it opens
-  a recording of what the page does after it, for its line, and once it has acted waits until the page has settled
-  from it (`Recorder.settle`, `../records/README.md`); `_waited` gives the report's line for what that wait saw.
-  Every file a step saves (a screenshot without a filePath, given one by
+  the session's log (`record.Call.step`); a step neither in `READS` nor named by `READ_PREFIXES` opens a recording of
+  what the page does after it, for its line (`../records/README.md`). Every file a step saves (a screenshot without a filePath, given one by
   `_placed`, a whole snapshot, a reply too long for the report) is a new file from `record.Call.save`, named by an
   id. A queue stops at the first failed step, or before a step once its run is cancelled; its report then names the
   steps not run and ends with where the page now is saved, unless queue_cancel stopped the step's
@@ -80,8 +78,7 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 - **chrome-devtools-mcp's words are replaced where they mislead.** `run` gives `LOST_PAGE` for its "No page found",
   and adds why to a click, fill or hover whose element "did not become interactive" (`_not_interactive`).
 - **Text agents read repeats some of these numbers and lines.** `../tools.py`'s `QUEUE_HELP` and `STEPS_HELP` say
-  10,000 characters (`VIEW_MOST`), 300 characters (`URL_MOST`), 5s (`dialogs.LATE`, `NAME_WAIT`, `settle.CAP`), 1s
-  (`NAME_STILL`) and 100 characters (where chrome-devtools-mcp's `fill` sets a value by script), name the steps that
-  only read (`READS`), and describe the report's lines;
+  10,000 characters (`VIEW_MOST`), 300 characters (`URL_MOST`), 5s (`dialogs.LATE`, `NAME_WAIT`), 1s (`NAME_STILL`)
+  and 100 characters (where chrome-devtools-mcp's `fill` sets a value by script), and describe the report's lines;
   `../../tests/checks/steps.py` matches those lines word for word, and `queue_steps` acts on `LOST_PAGE`. Change them
   together.

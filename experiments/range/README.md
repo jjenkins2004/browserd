@@ -93,6 +93,8 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
 
 ## Agent Gotchas & Invariants (⚠️)
 
+- Run this module only from the `wait` branch or one built on it: `check.py` and the setups' texts use that branch's
+  `expect` step (`text`, `gone`, `timeout`), and main's `expect` only checks what a field holds.
 - A setup's text must not name a step the setup leaves out: the agent would ask for it, be refused, and lose turns.
   browserd's own replies still name them.
 - `check.py` can check only `today`, `fewer` and `no-navigate`: the other setups lack steps it uses. For those, first do

@@ -28,15 +28,14 @@ OFFLINE = {group.__name__.removesuffix("_offline"): group for group in (
     protocol.protocol, tabs.tabs_offline, chrome.focus_offline, steps.queue_offline, steps.checked_offline,
     tabs.pairing_offline, tabs.queue_tools_offline, steps.dialogs_offline, chrome.downloads_offline,
     steps.paste_offline, steps.screenshot_offline, steps.pointer_offline, steps.hit_offline, steps.on_offline, steps.names_offline,
-    steps.limits_offline, steps.wait_offline, records.records_offline, records.recording_offline,
-    records.recorder_offline, records.settle_offline,
+    steps.limits_offline, records.records_offline, records.recording_offline, records.recorder_offline,
     chrome.profiles_offline,
     tools.profile_tools_offline, dashboard.page_offline, chrome.quitting, cli.service_offline, cli.relay_offline,
     cli.paths_offline)}
 # Each given the throwaway Chrome's profile and a state.db holding it.
 LIVE = {"live": live.live, "windows_live": live.windows_live, "queue_live": live.queue_live,
         "runtime_live": live.runtime_live, "downloads_live": lambda profile, state: live.downloads_live(profile),
-        "recorder_live": live.recorder_live, "wait_live": live.wait_live}
+        "recorder_live": live.recorder_live}
 
 
 def live_groups(names, headed):

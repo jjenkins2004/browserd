@@ -334,9 +334,9 @@ class Process:
 
     wait = 0.0
 
-    def __init__(self, log_path, endpoint=None, no_runtime_enable=False, no_wait=False):
+    def __init__(self, log_path, endpoint=None, no_runtime_enable=False):
         self.running = True
-        self.no_runtime_enable, self.no_wait = no_runtime_enable, no_wait
+        self.no_runtime_enable = no_runtime_enable
 
     def call(self, tool, arguments, wait=None):
         time.sleep(Process.wait)
@@ -396,8 +396,8 @@ def queue_tools_offline():
               and os.path.dirname(snapshot) == record.paths(root, mine)[1]
               and 'textbox "Name"' in open(snapshot, encoding="utf-8").read(), repr(lines))
         process = workers.get(a, tabs.target(mine, a), STAND_IN)._devtools
-        check("a School tab's process is started to send pages no Runtime.enable, and to leave the wait after a step to "
-              "the recorder", isinstance(process, Process) and process.no_runtime_enable and process.no_wait)
+        check("a School tab's process is started to send pages no Runtime.enable",
+              isinstance(process, Process) and process.no_runtime_enable)
         jobs = Worker("j0bs", "T9", Profile("Jobs", "/nowhere/Chrome-Jobs", 9224), workdir, unreachable)
         process = jobs.ensure()[0]
         check("and so is another profile's tab's process",

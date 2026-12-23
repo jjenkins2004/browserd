@@ -6,8 +6,8 @@ How agents read browserd's step interface, tested with no browser: blind agents,
 model and system prompt of the bench's everyday runs, see browserd's tools exactly as a checkout serves them and write
 out the calls they would make for a scenario, a task and what its pages look like and do. No call runs: `stub.py` serves
 the tool list and answers every call with "not run". The plans are then read for which steps agents reach for and why,
-such as a wait no page needs. The first study is waiting and checking: the wait built into every action step, and the
-steps that check the page or wait on it.
+such as a wait no page needs. The first study is waiting and checking (`wait`, `wait_for`, `expect` and the wait built
+into every action step).
 
     python3 run.py <checkout> <label> [--scenarios 1-search,4-dashboard] [--k 3] [--jobs 5]
     python3 show.py <label> [scenario ...]     each session's plan, and any call it tried

@@ -63,6 +63,9 @@ line tools.
   `f2` rows after any change to either (`f2g` needs a person). The extension looks at the user's tabs only for their ids
   and, in A1, the size of each shown page; nothing reads their pages, history or cookies, and nothing on a signed-in
   site is sent, bought, changed or deleted. A bot check that appears is written down, never solved.
+- **Run rows `h2a`, `h2b`, `h2d` and `h3b` from the `wait` branch.** `tests/h/recorder.ts` copies the wait in that
+  branch's `browser/records/settle.py` and needs its `world.js`. On main they still run, but count changes that show
+  nothing on the page, so their results are wrong.
 - **A file taken from Playwright keeps its header**, and one that is changed says so in a line under it, as its license
   asks.
 - **`dist/` holds the token and is not committed.** The browser runs the extension from it, so deleting it breaks every

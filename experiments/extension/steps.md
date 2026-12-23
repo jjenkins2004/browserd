@@ -1,8 +1,9 @@
 # Each step of today's queue, and the Playwright call that replaces it
 
-Row C11 of `unknowns.md`: the 22 steps a queue can name today, seven of browserd's own and fifteen of
-chrome-devtools-mcp 1.9.0's (`steps.describe`), against playwright-core 1.66.1. `tests/c11.ts` runs each replacement,
-so far only in a throwaway Chrome, so C11 is still open.
+Row C11 of `unknowns.md`: the 22 steps a queue can name on the `wait` branch (main also has `wait` and `wait_for`, and
+its `expect` takes only `value`), seven of browserd's own and fifteen of chrome-devtools-mcp 1.9.0's (`steps.describe`),
+against playwright-core 1.66.1. `tests/c11.ts` runs each replacement, so far only in a throwaway Chrome, so C11 is still
+open.
 
 `el` is `page.locator('aria-ref=e12')`, the element a snapshot's line names, or for a step's `name` the element on the line
 `steps.py`'s `_named` would choose. The `_JS` names are scripts in `browser/steps/checked.py`, each passed as a function,
