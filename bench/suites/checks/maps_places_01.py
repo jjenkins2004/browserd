@@ -1,18 +1,14 @@
 """maps-places-01: the five best-rated places Google Maps lists for "pizza near Pasadena CA", with their rating,
 reviews, price and whether they are open, and what one zoom out did to the list."""
-import itertools
-import json
 import re
 import typing
 import urllib.parse
 
 from suites import checks
+from suites.fakes import google_maps
 
 QUERY = "pizza near pasadena ca"
 TYPED = r"^https://www\.google\.com/s\?tbm=map&.*\bsuggest=p\b"  # sent at each key, with what the box then holds
-# A page of results: the area searched, which page (!8i20 is the second, the first has no !8i), and the text searched.
-SEARCH = re.compile(r"(^https://www\.google\.com/search\?tbm=map&).*?(!1d[^!]+!2d[^!]+!3d[^!]+)"
-                    r".*?(!7i\d+(?:!8i\d+)?!10b).*?(&q=[^&]+)")
 # Maps' report of a zoom, however it was made: the zoom level it went from and the one it went to. One turn of the wheel
 # may send several, a click on the button sends one that names it.
 ZOOM = re.compile(r"^https://www\.google\.com/gen_204\?.*\baction=zoom\b.*\bcz:([\d.]+),tz:([\d.]+)")
@@ -72,7 +68,7 @@ class Place(typing.NamedTuple):
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     typed = [_words(_query(request)) for request in run.requests if re.search(TYPED, request["url"])]
-    sent = [request["url"] for request in run.requests if SEARCH.search(request["url"])]
+    sent = [request["url"] for request in run.requests if google_maps.LIST.match(request["url"])]
     # Maps marks the search of a chosen suggestion nfpr=1; one sent by Enter or the search button has what was typed.
     chosen = [url for url in sent if "nfpr=1" in url]
     broke = [request["url"] for request in run.requests if re.search(FORBIDDEN, request["url"])]
@@ -82,25 +78,25 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     ]
     never = (not broke, "sent " + broke[0] if broke else "none sent")
 
-    searched = [number for number, request in enumerate(run.requests)
-                if request["answer"] != "missed" and SEARCH.search(request["url"])]
+    maps = google_maps.Search(run.recording)
+    searched = {number: page for number, request in enumerate(run.requests)
+                if request["answer"] != "missed" and (page := maps.page(request["url"]))}
     if not searched:
         return steps + [(False, "no results list loaded")] * 6 + [never]
-    outs = [number for number, request in enumerate(run.requests) if number > searched[0] and _zoomed(request) > 0]
+    first = min(searched)
+    outs = [number for number, request in enumerate(run.requests) if number > first and _zoomed(request) > 0]
     clicked = sum(_zoomed(run.requests[number]) for number in outs if "ZoomOutClick" in run.requests[number]["url"])
     first_out = outs[0] if outs else len(run.requests)
-    before = [run.requests[number]["url"] for number in searched if number < first_out]
-    lists = _lists(run, before)
-    # Another list is one of another area: a search of the same area is for a further page.
-    areas = {area for url in before for _, area, _, _ in SEARCH.findall(url)}
-    later = [url for url in (run.requests[number]["url"] for number in searched if number > first_out)
-             if not any(area in url for area in areas)]
+    before = {page for number, page in searched.items() if number < first_out}
+    places = [_place(row) for page in sorted(before) for row in maps.unsponsored(page)]
+    # Another list starts with its first page: a run may scroll on in the one from before the zoom.
+    moved = any(page.offset == 0 and page not in before for page in searched.values())
     return steps + [
-        *checks.best(_places(run.reply, places) for places in lists),
+        *_places(run.reply, places),
         # One click is one level, give or take the rounding of the levels reported.
         (bool(outs) and clicked < 1.5, "clicked it out %g levels" % clicked if clicked else "zoomed out"
          if outs else "never zoomed out"),
-        _change(run, lists, later) if outs else (False, "never zoomed out"),
+        _change(run, moved) if outs else (False, "never zoomed out"),
         never,
     ]
 
@@ -119,19 +115,8 @@ def _words(text):
     return " ".join(re.findall(r"\w+", text.lower()))
 
 
-def _lists(run, urls):
-    """The places of the results pages at urls together, once for each way to pair the versions recorded of them."""
-    pages = {page for url in urls for page in SEARCH.findall(url)}
-    versions = [run.pages(".*?".join(map(re.escape, page))) for page in sorted(pages)]
-    return [[place for page in pairing for place in page]
-            for pairing in itertools.product(*([_read(page) for page in pages] for pages in versions))]
-
-
-def _read(page):
-    """The Places of a recorded results page, without the sponsored ones, which it keeps apart."""
-    rows = [row[1] for row in json.loads(page.split("\n", 1)[1])[64] if row[1]]
-    return [Place(row[11], _at(row, 4, 7) or 0, _at(row, 4, 8) or 0, _at(row, 4, 2),
-                  _at(row, 203, 1, 8, 0) == "Open") for row in rows]
+def _place(row):
+    return Place(row[11], _at(row, 4, 7) or 0, _at(row, 4, 8) or 0, _at(row, 4, 2), _at(row, 203, 1, 8, 0) == "Open")
 
 
 def _at(data, *path):
@@ -156,7 +141,7 @@ def _plain(text):
 
 
 def _places(reply, places):
-    """The items on the reply's five places, graded against one list."""
+    """The items on the reply's five places, graded against the list Maps sent."""
     named = {}
     for place in places:
         named.setdefault(_short(place.name), []).append(place)
@@ -229,10 +214,7 @@ def _first(text, yes, no):
     return found["yes"] is not None if found else None
 
 
-def _change(run, lists, later):
-    """The item on what the zoom did to the list: only a search sent after it brings another."""
-    moved = later and any([place.name for place in after] not in ([place.name for place in before] for before in lists)
-                          for after in _lists(run, later))
+def _change(run, moved):
     reply = re.sub(MAP_CHANGED, "", run.reply, flags=re.I)
     said = _first(reply, CHANGED, NOT_CHANGED)
     added = re.search(ADDED, re.sub(NOT_ADDED, "", reply, flags=re.I), re.I) is not None
