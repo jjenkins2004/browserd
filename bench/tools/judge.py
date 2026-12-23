@@ -4,13 +4,13 @@ gets one as <token>.json in the suite's RECORDS, which the suite's score reads.
 
     python bench/tools/judge.py <exp> [--model M] [--jobs N]
 
-On a task whose mode is replayed, its script grades (../suites/checks/). On a live or mixed one a model does, told
-nothing of the run's arm: it reads the prompt the run got, its reply, the trail of its browser calls with their replies
-and, where there is one, the snapshot of the test Google account taken after the run (<token>.account.json in RECORDS);
-on a mixed one also what the run sent to the replayed sites, from <token>.replay.json there. A run whose replay reported
-errors there is void, and gets no verdict however often it is judged: the replay failed, not the agent. To run it again,
-set it aside (../README.md, "The stops"). One whose grading fails, or whose task has no script yet, gets none either,
-and the next judge.py tries it again. A verdict holds:
+On a Recorded task, its script grades (../suites/checks/). On a Live one a model does, told nothing of the run's arm: it
+reads the prompt the run got, its reply, the trail of its browser calls with their replies and, where there is one, the
+snapshot of the test Google account taken after the run (<token>.account.json in RECORDS); on one with a replayed site
+also what the run sent to it, from <token>.replay.json there. A run whose replay reported errors there is void, and gets
+no verdict however often it is judged: the replay failed, not the agent. To run it again, set it aside (../README.md,
+"The stops"). One whose grading fails, or whose task has no script yet, gets none either, and the next judge.py tries it
+again. A verdict holds:
 
     items    each of the checklist's: {"text", "met", "why"}
     share    the share of them met
@@ -75,7 +75,7 @@ Answer with JSON only, no code fences: a list with one object per item, by the n
 {account}"""
 
 
-# PROMPT's {requests} and {sent} on a mixed task; a live one, whose requests are not logged, has neither.
+# PROMPT's {requests} and {sent} on a task with a replayed site; one with none has neither.
 REQUESTS = """
 - requests: what the run sent to the replayed sites (those of the task outside the test account, each run on a
   recording), listed after the trail. The pages' own calls are there too, such as their telemetry: count only one meant

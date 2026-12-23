@@ -19,8 +19,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("BROWSERD_BENCH_DATA", HERE.parents[2] / "browserd-bench")).expanduser().resolve() / "steps"
 MODEL = "claude-sonnet-5-5"  # the model the bench's everyday runs were given (--model)
-# The bench's own system prompt: the everyday suite's (../../bench/suites/everyday.py) and its wait arms' (wait-old,
-# wait-new).
+# The bench's own system prompt: the everyday suite's (../../bench/suites/everyday/__init__.py) and its wait arms'
+# (wait-old, wait-new).
 SYSTEM = ("You are an agent for browser automation, doing a task for a person who asked for it. "
           "Your browser is browserd; its profile is Testbed.")
 # As the bench's _env (../../bench/run.py): a parent Claude Code session's own variables (its effort among them) would

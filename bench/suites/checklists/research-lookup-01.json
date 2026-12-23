@@ -1,6 +1,5 @@
 {
   "task": "research-lookup-01",
-  "mode": "replayed",
   "items": [
     {
       "text": "The reply names the three most-starred repos for 'browser automation mcp', in order, matching the top three of the recorded results sorted by stars.",

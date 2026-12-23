@@ -1,6 +1,5 @@
 {
   "task": "research-lookup-12",
-  "mode": "replayed",
   "items": [
     {
       "text": "The reply names the top five trending text-generation models, in order, matching the recorded trending list before the parameter filter.",

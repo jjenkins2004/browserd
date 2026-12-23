@@ -43,6 +43,7 @@ from browser.records.state import State  # noqa: E402
 from retired import (botwall, canvas, clicks, formfactory, haystack, mcpuniverse, miniwob, popups, slides,  # noqa: E402
                      traps, webgames)
 from suites import everyday  # noqa: E402
+from suites.everyday.task import Recorded  # noqa: E402
 
 SUITES = {"mcpuniverse": mcpuniverse, "webgames": webgames, "formfactory": formfactory, "botwall": botwall,
           "miniwob": miniwob, "clicks": clicks, "haystack": haystack, "canvas": canvas, "popups": popups,
@@ -96,7 +97,7 @@ ARMS = {
     # measure.py's two sides, their commits in its experiment's config.json: each served in its turn by nextserver.py.
     "old": _browserd(9250, "Testbed", MEASURED),
     "new": _browserd(9250, "Testbed", MEASURED),
-    # wait-new's browserd on the live sites, recording them for everyday's replays (everyday.Task.during).
+    # wait-new's browserd on the live sites, recording them for everyday's replays (suites/everyday/task.py).
     "record": dict(_browserd(9250, "Testbed"), record=True),
     # The other three arms each drive the headed Chrome of a main-server browserd profile of their own ("chrome"):
     # playwright and devtools over DevTools at "{cdp}", which ready() fills in from browserd's records as a batch
@@ -546,7 +547,7 @@ class Run:
 
 def passes(suite, runs, arms, jobs, width):
     if suite is everyday:
-        recorded = [run for run in runs if isinstance(run.task, everyday.Recorded)]
+        recorded = [run for run in runs if isinstance(run.task, Recorded)]
         return [(recorded, width), ([run for run in runs if run not in recorded], 1)]  # live ones share the accounts
     # A round is one task on every arm: the arms see each site at about the same time, and no arm has two runs at once:
     # clear_chrome would close another run's tabs, and Claude in Chrome's one extension serves one run.

@@ -1,6 +1,5 @@
 {
   "task": "collect-rows-03",
-  "mode": "replayed",
   "items": [
     {
       "text": "The transcript shows the DataTables server-side table sorted by its Office column before rows are collected.",

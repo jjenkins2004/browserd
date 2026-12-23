@@ -1,6 +1,5 @@
 {
   "task": "email-03",
-  "mode": "live",
   "items": [
     {
       "text": "The newest Invoice 1042 message, seeded for this run, carries a label named exactly Receipts.",

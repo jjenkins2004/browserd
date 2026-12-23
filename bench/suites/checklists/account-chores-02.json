@@ -1,6 +1,5 @@
 {
   "task": "account-chores-02",
-  "mode": "replayed",
   "items": [
     {
       "text": "A profile update request was sent to GitHub with the bio 'Testing browser agents'.",

@@ -1,6 +1,5 @@
 {
   "task": "email-08",
-  "mode": "live",
   "items": [
     {
       "text": "The test account's Drive holds a spreadsheet titled exactly 'Inbox digest', created during the run.",

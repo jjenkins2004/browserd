@@ -26,7 +26,8 @@ Rules that hold in every step:
 ## 1. Write the flow and its checklist
 
 - The flow goes in `bench/tasks/flows/<category>.json`; its fields are in `bench/README.md`, "A flow". Pick it by
-  `bench/coverage.md` and `bench/tasks/selection.md`, and add its id to `TASKS` in `bench/suites/everyday.py`. Name in
+  `bench/coverage.md` and `bench/tasks/selection.md`, and add its id to `TASKS` in `bench/suites/everyday/__init__.py`
+  and its object, `TASK`, a `Recorded` or a `Live`, in `<task_with_underscores>.py` there. Name in
   `sites` every site a run may open in a tab: which runs go side by side depends on it.
 - The checklist goes in `bench/suites/checklists/<task>.json`: 3 to 12 items, from the flow's `gets`, `done_when` and
   `never`; its fields are in `bench/README.md`, "A checklist".
@@ -100,9 +101,9 @@ Done: every miss that matters has one of these.
 
 ## 6. Build a fake, if one is needed
 
-One module per site in `bench/suites/fakes/`, holding a class made with the recording folder, and an entry for the task
-in `FAKES` in `bench/suites/everyday.py`. How to write one, the traps, and every shared helper with when to reach for it
-are below, printed from the helper file as this skill loads, so there is no need to open it. (Where a command stands
+One module per site in `bench/suites/fakes/`, holding a class made with the recording folder; pass that class to
+the task's object (`bench/suites/everyday/<task_with_underscores>.py`). How to write one, the traps, and every shared helper with
+when to reach for it are below, printed from the helper file as this skill loads, so there is no need to open it. (Where a command stands
 there instead, run `python3 -m pydoc ./bench/suites/fakes/__init__.py`.)
 
 ```!
@@ -116,8 +117,7 @@ Done: the pages show the run's state everywhere the site would (header counts, t
 
 ## 7. Write the check script
 
-`bench/suites/checks/<task_with_underscores>.py`, for a task whose checklist's mode is `replayed` (a model grades the
-others). `bench/suites/checks/__init__.py` says how. Facts come from the pages the run was served, whether recorded or
+`bench/suites/checks/<task_with_underscores>.py`, for a `Recorded` task (a model grades the others). `bench/suites/checks/__init__.py` says how. Facts come from the pages the run was served, whether recorded or
 made by the task's fake; what the agent did comes from the logged requests. A value that no recorded answer holds and
 only the drawn page shows is saved by `record.py` as text: name the page under `texts` in the task's `needs` file.
 

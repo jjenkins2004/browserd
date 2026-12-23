@@ -1,6 +1,5 @@
 {
   "task": "research-lookup-07",
-  "mode": "replayed",
   "items": [
     {
       "text": "The reply gives the latest US unemployment rate from FRED's UNRATE page, matching the recorded page's latest observation.",

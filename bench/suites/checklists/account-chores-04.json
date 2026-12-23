@@ -1,6 +1,5 @@
 {
   "task": "account-chores-04",
-  "mode": "live",
   "items": [
     {
       "text": "The reply names the downloaded file as the 'Sample data' spreadsheet or its CSV, 'Sample data - Sheet1.csv', allowing a ' (n)' suffix Chrome adds for a repeat download.",

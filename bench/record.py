@@ -41,7 +41,7 @@ import pagetexts
 import paths
 import procs
 from browser.chrome import cdp
-from suites import checks, everyday, needs, testbed
+from suites import checks, everyday, testbed
 
 CHAIN, SUITE, ARM = "v2rec", "everyday", "record"
 EXP = "%s-%s" % (CHAIN, SUITE)  # the experiment chain.py runs them as
@@ -159,7 +159,7 @@ def person_did(task_id, steps):
 def make_ready(task):
     if why := closed(task.id):
         return why
-    for entry in needs.load(task.id)["before"]:
+    for entry in task.needs["before"]:
         label = "before recording " + task.id
         # A wait page can take the tab away as it passes, which fails the visit; the next one then meets no wait page.
         if problem := visit(entry, label) and visit(entry, label):
@@ -182,8 +182,8 @@ def agent_pass(tasks, passes):
     """One more agent run of each of tasks that is short of passes of them: {task id: what went wrong}."""
     due, wrong = {}, {}
     # The person is asked for all tasks at once, to be free to leave once the runs start.
-    for task_id in tasks:
-        rep, steps = missing(task_id, passes), needs.load(task_id)["by_hand"]
+    for task_id, task in tasks.items():
+        rep, steps = missing(task_id, passes), task.needs["by_hand"]
         if rep is None:
             continue
         if steps and not closed(task_id) and not person_did(task_id, steps):
@@ -219,7 +219,7 @@ def record_route(task, route, checked):
         return "the route it has to begin with is not all in it; --again sets the recording aside"
     if not route.get("first") and not (manifest.RECORDINGS / task.id).exists():
         return "not recorded, as the task has no agent run yet"
-    if met := opened_hosts([route, *needs.load(task.id)["before"]]) & checked:
+    if met := opened_hosts([route, *task.needs["before"]]) & checked:
         return "%s left for the next start, as a route met a bot check on %s" % (route["open"][0], ", ".join(met))
     arm = run.ARMS[ARM]
     if why := make_ready(task) or run.prepare(task, arm, next(iter(due))):
@@ -255,7 +255,7 @@ def record_routes(tasks, first, checked):
     wrong = {}
     for task_id, task in tasks.items():
         problems = []
-        for route in needs.load(task_id)["routes"]:
+        for route in task.needs["routes"]:
             end_if_stopped()
             if route.get("first", False) == first and (problem := record_route(task, route, checked)):
                 problems.append("a route: " + problem)
@@ -277,7 +277,7 @@ def main():
     if args.tasks:
         tasks = {task_id: tasks[task_id] for task_id in args.tasks.split(",")}
     else:
-        tasks = {task_id: task for task_id, task in tasks.items() if not needs.load(task_id)["held"]}
+        tasks = {task_id: task for task_id, task in tasks.items() if not task.needs["held"]}
     paths.RESULTS.mkdir(parents=True, exist_ok=True)
     procs.keep_awake()
 
@@ -304,7 +304,7 @@ def main():
     found = [unbegun, left, record_routes(begun, first=False, checked=checked)]
     recorded = [task_id for task_id in tasks if (manifest.RECORDINGS / task_id).exists()]
     found.append({task_id: "; ".join(problems) for task_id in recorded
-                  if (problems := pagetexts.save(task_id, needs.load(task_id)["texts"]))})
+                  if (problems := pagetexts.save(task_id, tasks[task_id].needs["texts"]))})
     manifest.write(recorded)
     wrong = ["%s: %s" % pair for problems in found for pair in problems.items()]
     if wrong:

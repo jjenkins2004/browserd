@@ -1,6 +1,5 @@
 {
   "task": "maps-places-01",
-  "mode": "replayed",
   "items": [
     {
       "text": "The transcript shows the query typed into the Google Maps search box, in one go or in parts; typing only its start counts when the suggestion the run then chose is the whole query, case and punctuation aside.",

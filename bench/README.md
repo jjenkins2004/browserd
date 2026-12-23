@@ -56,7 +56,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                       its tasks, each line with its source
       checklist-audit.md  every line of v2's checklists marked kept or cut under the grading rule of 2026-12-23,
                       and where the evidence for each kept state or never line comes from today
-      suites/         everyday.py, the benchmark's suite: its tasks, each a Recorded or a Live
+      suites/
+        everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py; task.py is what
+                        a task is, Recorded or Live
         testbed.py      a profile's Chrome over DevTools, for everyday's prepare and during: clears sites and resets
                         the test accounts, Google through testbed_reset.gs, which also gives the snapshot of what a
                         run left there, and Outlook through testbed_outlook.js
@@ -123,19 +125,18 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   own. `token` (`run.token`) names one run, so a suite whose scoring reads what the run did on a page (the retired
   formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that run's own record. `run.SUITES` lists them.
 - **An `everyday` task** is a `Recorded` (every site replayed) or a `Live` (in a test account's live apps; it may have a
-  replayed site too), by its checklist's `mode`. The parent, `Task`, has what both do, the replay included; each kind
+  replayed site too). It names its fake, if it has one, and holds its flow, needs and checklist. The parent, `Task`, has what both do, the replay included; each kind
   has its own profile, what it clears before a run, how one is graded and its `domains`, by which `schedule.py` tells
   which runs may go side by side. `Live` adds the test account's reset and snapshot.
 - **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites` (every site its
   tabs open: the scheduler goes by them), `goal`, `gets`, `done_when`, `never`, `account` (the test account it works in:
   google, microsoft, github, slack, notion, reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of
   `../experiments/wait/cases.ts`'s cases, so a case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`:
-  what it was modelled on). `suites/everyday.py` turns one into a run's prompt.
+  what it was modelled on). `suites/everyday/task.py` turns one into a run's prompt.
 - **A checklist** (`suites/checklists/<task>.json`) is what `tools/judge.py` grades a v2 task's runs on; its docstring
-  says how. It holds `task`, `mode` (`live`, `replayed` or `mixed`: how its sites run, which makes the task a `Recorded`
-  or a `Live`) and `items`, each with `text`, `from` (the flow field it comes from: `gets`, `done_when` or `never`),
-  `evidence` (what it is checked against: `reply`, `transcript`, `requests` or `account`) and `value` (the string it
-  expects, or `null` when `text` alone says what must match).
+  says how. It holds `task` and `items`, each with `text`, `from` (the flow field it comes from: `gets`,
+  `done_when` or `never`), `evidence` (what it is checked against: `reply`, `transcript`, `requests` or `account`) and
+  `value` (the string it expects, or `null` when `text` alone says what must match).
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) its MCP
   URL, the page URL whose Close session the run's cleanup uses, its runs' default profile and, where it is known, its
   server's `state.db`, which says whose each tab is and without which `run.py` refuses a `--width` above 1, or for an

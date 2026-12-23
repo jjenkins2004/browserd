@@ -31,12 +31,13 @@ import run  # before browser's imports, as it puts the repo on the import path
 from browser import system
 from browser.chrome import cdp
 from suites import testbed
+from suites.everyday.task import REPLAY, TESTBED
 
 TREE = paths.MEASURE
 PORTS = (9250, 9251)  # nextserver.py's, which run.py's old and new arms name
 MODEL = "claude-sonnet-5-5"  # wait1-everyday's and wait2-everyday's; run.py's default is claude-sonnet-5
 everyday = run.SUITES["everyday"]
-PROFILES = (everyday.TESTBED, everyday.REPLAY)
+PROFILES = (TESTBED, REPLAY)
 DRIVE = "drive.google.com"
 
 
@@ -103,15 +104,15 @@ def serving(commit, log):
 def check_google(arm):
     """Start the Testbed Chrome, and exit unless it is signed in to Google and the Google reset's web app answers."""
     endpoint = arm["url"]
-    session = browserd_call.start(endpoint, everyday.TESTBED, "measure.py's sign-in check")
+    session = browserd_call.start(endpoint, TESTBED, "measure.py's sign-in check")
     try:
-        testbed.start(endpoint, session, everyday.TESTBED)
-        with testbed.devtools(everyday.TESTBED) as call:
+        testbed.start(endpoint, session, TESTBED)
+        with testbed.devtools(TESTBED) as call:
             with testbed.page(call, "https://%s/drive/my-drive" % DRIVE) as evaluate:
                 host = testbed.until(evaluate, "document.readyState === 'complete' && location.host", 60)
             if host != DRIVE:
                 raise SystemExit("the %s Chrome opened %s in place of Google Drive: if it is signed out of google.com, "
-                                 "open it, sign in, quit it and run this again" % (everyday.TESTBED, host))
+                                 "open it, sign in, quit it and run this again" % (TESTBED, host))
             try:
                 testbed.snapshot_google(call)
             except (OSError, RuntimeError) as exc:

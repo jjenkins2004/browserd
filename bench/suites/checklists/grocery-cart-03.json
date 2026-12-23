@@ -1,6 +1,5 @@
 {
   "task": "grocery-cart-03",
-  "mode": "replayed",
   "items": [
     {
       "text": "The reply's shopping list has every ingredient of the recorded recipe, with amounts scaled from its stated servings to 4.",

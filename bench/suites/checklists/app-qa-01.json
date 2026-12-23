@@ -1,6 +1,5 @@
 {
   "task": "app-qa-01",
-  "mode": "replayed",
   "items": [
     {
       "text": "The transcript shows at least four todos entered through the new-todo field.",

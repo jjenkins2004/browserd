@@ -1,6 +1,5 @@
 {
   "task": "maps-places-02",
-  "mode": "replayed",
   "items": [
     {
       "text": "The reply gives Google Maps' driving time from Pasadena to LAX, matching the recorded driving directions' fastest route or the time beside the driving button.",
