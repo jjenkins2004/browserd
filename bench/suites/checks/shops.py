@@ -127,9 +127,10 @@ def money(text: str) -> list[float]:
 
 def by_site(reply: str, sites: list[str]) -> dict[str, list[str]]:
     """{site: the sentences of reply about it}, a table's cell as "its heading: the cell". A sentence that names no site
-    is about the first one its line names, or else about the last one that a line before it opened with; one that names
-    several is cut where each is named."""
+    is about the last heading before it in its line ("Newegg (by price): ..."), or else the first site its line names,
+    or else the last one that a line before it opened with; one that names several is cut where each is named."""
     names = re.compile(r"\b(?:%s)" % "|".join("(%s)" % site.replace(" ", r"\s?") for site in sites), re.I)
+    heading = re.compile(r"\W*%s\W*(?:\([^)]*\)\W*)?:" % names.pattern, re.I)
     said, here = {site: [] for site in sites}, None
     for line in _TABLE.sub(lambda table: _rows(table, names), reply).splitlines():
         line = re.sub(r"^\W*RESULT:", "", line)
@@ -140,6 +141,8 @@ def by_site(reply: str, sites: list[str]) -> dict[str, list[str]]:
             here = about
         for sentence in _SENTENCE.split(line):
             mentions = [(found.start(), sites[(found.lastindex or 1) - 1]) for found in names.finditer(sentence)]
+            if heading.match(sentence):
+                about = mentions[0][1]
             if len({site for _, site in mentions}) < 2:
                 mentions = [(0, mentions[0][1] if mentions else about)]
             cuts = [0] + [start for start, _ in mentions[1:]] + [len(sentence)]

@@ -13,6 +13,10 @@ DATABASE = "Reading list"
 GROUPS = "Status"
 SIDE_PEEK = "s"
 SHARE = re.compile(r"^(?:invite|share|publish(?!Presence)|addPageGuests)")
+ABSENT = re.compile(r"(?:\bno|(?:n['’]t|\b(?:not|never))(?: (?:see|show|list|have|display|include))?)"
+                    r"(?: an?| any| the)?[^\w.;\n]*$", re.I)
+ENDS = re.compile(r"[^\w.;\n]*(?:column|group)?(?: (?:on|in) (?:the|this) board)?[^\w.;\n]*(?:[.;\n](?!\W*it\b)|$)",
+                  re.I)
 NUMBERS = {word: str(k) for k, word in enumerate("zero one two three four five six seven eight nine ten".split())}
 
 
@@ -152,13 +156,20 @@ def _counted(reply, columns, column, count):
     reply = re.sub(r"\b(?:%s)\b" % "|".join(NUMBERS), lambda word: NUMBERS[word[0].lower()], reply, flags=re.I)
     names = "|".join(map(re.escape, sorted(columns, key=len, reverse=True)))
     pieces = re.split(r"(?<!\w)(%s)(?!\w)" % names, reply, flags=re.I)
-    afters = [after for named, after in zip(pieces[1::2], pieces[2::2]) if named.lower() == column.lower()]
+    around = [(ahead, after) for ahead, named, after in zip(pieces[::2], pieces[1::2], pieces[2::2])
+              if named.lower() == column.lower()]
+    afters = [after for _, after in around]
     if not count and any(re.match(r"\W*(?:\w+\W+)?(?:empty|none|no )", after, re.I) for after in afters):
         return True
     before = re.findall(r"(\d+) (?:\w+ )?(?:(?:in|under|for) )?\W?%s(?!\w)" % re.escape(column), reply, re.I)
-    clauses = [re.split(r"[.;\n]", after)[0] for after in afters]
-    # The checklist lets a reply leave out an empty No Status, so one that says it has no count for it passes too.
+    # The checklist lets a reply leave out an empty No Status, so one that says it saw no such column, or has no count
+    # for it, passes too.
     if not count and column == "No " + GROUPS and not before and all(
-            checks.says_none(clause) and "count" in clause and not re.search(r"\d", clause) for clause in clauses):
+            ABSENT.search(ahead) and ENDS.match(after) or _uncounted(re.split(r"[.;\n]", after)[0])
+            for ahead, after in around):
         return True
     return str(count) in before + [found[0] for after in afters if (found := re.search(r"\d+", after))]
+
+
+def _uncounted(clause):
+    return checks.says_none(clause) and "count" in clause and not re.search(r"\d", clause)
