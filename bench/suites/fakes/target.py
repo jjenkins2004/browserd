@@ -1,10 +1,10 @@
 """Target for a replayed run, as fakes for bench/replay.py's replaying(): Visitor for a task that only looks, Cart for
-one that fills a cart. Cart keeps what the run adds and answers with the recorded cart edited to match. A line is for
-pickup or shipping. The total leaves out the shipping fee, which no recording shows. Same-day delivery needs a script no
-recording holds, so a page can't ask for it. Requests to check out are left to the recording, which has no answer, so
-they fail.
+one that fills a cart. Both answer any search and the page of any product found, at any store, from target_search.py,
+which says what it assumes and leaves out.
 
-Cart also answers any search and the page of any product found, from target_search.py, which says what it leaves out.
+Cart keeps what the run adds and answers with the recorded cart edited to match. A line is for pickup or shipping. The
+total leaves out the shipping fee, which no recording shows. Same-day delivery needs a script no recording holds, so a
+page can't ask for it. Requests to check out are left to the recording, which has no answer, so they fail.
 """
 
 import copy
@@ -26,21 +26,22 @@ class Visitor:
     def __init__(self, folder):
         self.recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
         self.known = fakes.known_urls(self.recorded, _loose)
-        self.timed = fakes.page_timer(self.recorded, product_id)
+        self.shelf = target_search.Shelf(folder, self.recorded)
+        # One time for every product's page, since most are of products whose page was never recorded.
+        self.timed = fakes.page_timer(self.recorded, lambda url: product_id(url) and "a product's")
         pages = (fakes.body(folder, entry).decode("utf-8") for entry in self.recorded if is_page(entry))
         # Those of the first recorded page that names any, for a page that names none, as the cart page.
         self.cookies = next(filter(None, map(_cookies, pages)), None)
 
     def answer(self, request, recorded):
         if is_page(request):
-            return self.timed(request, self._page(self._document(request, recorded)))
+            return self.timed(request, self._page(recorded(**request) or self.shelf.page(request, recorded)))
+        url = urllib.parse.urlsplit(request["url"])
+        self.shelf.note_store(request["url"])
         # An exact match is left to the recording, which holds it for its own URL's time, not its path's.
-        if urllib.parse.urlsplit(request["url"]).hostname in SHOWN and recorded(**request) is None:
+        if (url.hostname in SHOWN or url.path == target_search.LATE) and recorded(**request) is None:
             return self._shown(request, recorded)
         return None
-
-    def _document(self, request, recorded):
-        return recorded(**request)
 
     def _page(self, answer):
         """A recorded page, made to set by script the cookies Target's server set with it: without them its scripts ask
@@ -53,7 +54,8 @@ class Visitor:
         return status, headers, fakes.seeded(page, script)
 
     def _shown(self, request, recorded):
-        return recorded(**{**request, "url": self.known.get(_loose(request["url"]), request["url"])})
+        return (recorded(**{**request, "url": self.known.get(_loose(request["url"]), request["url"])})
+                or self.shelf.call(request, recorded))
 
 
 class Cart(Visitor):
@@ -64,9 +66,6 @@ class Cart(Visitor):
 
     def __init__(self, folder):
         super().__init__(folder)
-        self.shelf = target_search.Shelf(folder, self.recorded)
-        # One time for every product's page, since most are of products whose page was never recorded.
-        self.timed = fakes.page_timer(self.recorded, lambda url: product_id(url) and "a product's")
         self.lines = []  # in the order they were added, as Target lists them
         self.changes = 0  # changes asked for so far, which number the lines and date the cart
         self.template = {}
@@ -83,17 +82,12 @@ class Cart(Visitor):
         url = urllib.parse.urlsplit(request["url"])
         if url.hostname == "carts.target.com":
             return self._cart_answer(request, url.path.removeprefix(API))
-        if url.path == target_search.LATE and recorded(**request) is None:
-            return self.shelf.call(request, recorded)
         return super().answer(request, recorded)
 
-    def _document(self, request, recorded):
-        return super()._document(request, recorded) or self.shelf.page(request, recorded)
-
     def _shown(self, request, recorded):
-        """What the shelf answers, and for the "Choose options" panel of a product whose panel no recorded run opened,
-        the product as the shelf holds it."""
-        if found := super()._shown(request, recorded) or self.shelf.call(request, recorded):
+        """For the "Choose options" panel of a product whose panel no recorded run opened, the product as the shelf
+        holds it."""
+        if found := super()._shown(request, recorded):
             return found
         url = urllib.parse.urlsplit(request["url"])
         asked = dict(urllib.parse.parse_qsl(url.query))

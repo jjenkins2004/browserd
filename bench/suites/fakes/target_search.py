@@ -1,11 +1,19 @@
 """Target's shelf for a replayed run: Shelf answers any search from the products the recorded searches list, and the
-page of each of those products. target.Cart serves it.
+page of each of those products. target.py serves it.
 
 A recorded search or page is served as it is; every other has only what is known of its products: no banners or
 recommendations (a product recorded only as an ad keeps its Sponsored label), and on a product's page no description,
 reviews, returns policy or other sizes. Left out: suggestions while typing, a search within one category, the sorts by
-best seller and newest, a filter that no listed product is known to meet, and most of a recorded search's later pages,
-whose products no recording lists.
+best seller and newest, a filter that no listed product is known to meet, the stores near a ZIP code whose list was
+not recorded, and most of a recorded search's later pages, whose products no recording lists.
+
+At a store other than that of the recorded searches, an answer recorded there for the product is served as it is. Any
+other is the one for the recorded store without what that store has: its pickup and stock lines, its count of pieces
+left and the recommendations. A product's page says that it can be picked up nearby where a recorded list of stores
+has it, and otherwise nothing of pickup; the filters on pickup and stores find only what such a list says the store
+has. Assumed: prices, delivery and shipping are the same at every store. A made page, at any store, leaves off a way
+to get the product that is offered if no recorded page offers it, and one not offered if none shows shipping not
+offered.
 """
 
 import collections
@@ -24,6 +32,7 @@ LAYOUTS = "/cdui_orchestrations/v1/pages/"
 LATE = LAYOUTS + "pdp/deferred_enrichment/modules"  # what a product's page fills in later, its price and stock
 FLAGS = "/sapphire/runtime/api/v1/raw/www.target.com"  # the experiments a page is in, before the page's own path
 PAGE_SIZE = 24
+STORE_FILTERS = {"buy online & pick up", "in stores"}
 SORTS = {"relevance": None, "Featured": None, "PriceLow": lambda tile: _lowest(tile),
          "PriceHigh": lambda tile: -_lowest(tile),
          "RatingHigh": lambda tile: -_rating(tile["product_summary"])["average"]}
@@ -36,6 +45,7 @@ KEPT = {"ProductDetailImageGallery", "ProductDetailTitle",
         "ProductDetailReviewsAndQuestions", "ProductDetailPrice", "ProductDetailFulfillment", "ProductDetailAddToCart",
         "ProductDetailAddToRegistry", "ProductDetailAddToList", "ProductDetailAccordion",
         "ProductDetailPriceMatchAndStoreInfo"}
+STORE_ONLY = {"GlobalRecommendedProducts", "ProductDetailAvailabilitySneakPeek"}
 
 
 class _Search(typing.NamedTuple):
@@ -65,10 +75,15 @@ class Shelf:
         self.products = {}  # tcin -> a product that can be added to a cart, as a search or a product's page gives it
         self.pages = {}  # tcin, or the parent of its sizes -> the address of the recorded page that shows it
         self.late = collections.defaultdict(dict)  # page context -> {place in the page: the module filled in there}
+        self.sold_at = {}  # (tcin, store) -> the headers and answer recorded for the product's page at the store
+        self.stocked = collections.defaultdict(set)  # tcin -> the stores that a recorded list says have it for pickup
+        self.near = {}  # a ZIP code -> the address that the list of the stores near it was recorded at
+        self.stores = {}  # a store's id -> the headers of such a list, and the store as it gives it
         self.flags = {}  # "/s" or "/p", the kind of a page -> an address its flags were recorded at
         drawn = []  # the answers the recorded product pages came with
         for entry in recorded:
-            path = urllib.parse.urlsplit(entry["url"]).path
+            url = urllib.parse.urlsplit(entry["url"])
+            path, asked = url.path, dict(urllib.parse.parse_qsl(url.query))
             if is_page(entry) and path == "/s":
                 self.results_page = entry["url"]
             elif is_page(entry) and path.startswith("/p/"):
@@ -82,6 +97,7 @@ class Shelf:
             elif path.startswith(LAYOUTS + "slp"):  # a search, or what its page fills in later
                 text = fakes.body(folder, entry).decode()
                 if path == LAYOUTS + "slp":
+                    self.store = asked["store_id"]
                     self._learn_search(entry["headers"], text)
                 self._learn_products(json.loads(text))
             elif path in (LAYOUTS + "pdp", LATE):
@@ -92,7 +108,20 @@ class Shelf:
                     for module in answer["modules"]:
                         late.setdefault(module["module_placement_id"], module)
                 else:
-                    self.product_answer = entry["headers"], answer
+                    self.sold_at[asked["tcin"], asked["store_id"]] = entry["headers"], answer
+            elif path.endswith("/fiats_v1"):
+                self.stocked[asked["tcin"]] |= {
+                    store["location_id"] for store in json.loads(fakes.body(folder, entry))["data"][
+                        "fulfillment_fiats"]["locations"] if _in_stock(store["order_pickup"])}
+            elif path.endswith("/nearby_stores_v1"):
+                self.near[asked["place"][:5]] = entry["url"]
+                for store in json.loads(fakes.body(folder, entry))["data"]["nearby_stores"]["stores"]:
+                    self.stores[store["store_id"]] = entry["headers"], store
+        self.chosen = self.store
+        self.product_answer = [answer for (_, store), answer in self.sold_at.items() if store == self.store][-1]
+        self.store_name = next(store["store"]["location_name"] for tile in self.tiles.values()
+                               for store in tile.shown["product_summary"]["fulfillment"]["store_options"]
+                               if store["location_id"] == self.store)
         for answer in drawn:
             self._learn_sizes(answer)
         self.words = {tcin: _words(tile.shown["product_summary"]["item"]["product_description"]["title"])
@@ -132,6 +161,8 @@ class Shelf:
                     for part in box[sections]:
                         button = part.get("add_to_cart_element", {}).get("element_type")
                         offered = part["enabled"] if "enabled" in part else button == "ADD_TO_CART_BUTTON"
+                        if "Available near you" in _lines(part):  # at other stores than the one set
+                            continue
                         self.boxes.setdefault((module["module_type"], part["fulfillment_type"], offered), part)
 
     def _learn_sizes(self, answer):
@@ -166,33 +197,94 @@ class Shelf:
         status, headers, page = recorded(**{**request, "url": self.product_page})
         return status, headers, _product_page(page.decode(), url.path, query, self.title(tcin)).encode()
 
+    def note_store(self, url):
+        url = urllib.parse.urlsplit(url)
+        if url.path.startswith(LAYOUTS):
+            self.chosen = dict(urllib.parse.parse_qsl(url.query)).get("store_id", self.chosen)
+
     def call(self, request, recorded):
         url = urllib.parse.urlsplit(request["url"])
-        asked = dict(urllib.parse.parse_qsl(url.query))
+        # A product's page may first name no store.
+        asked = {"store_id": self.chosen, **dict(urllib.parse.parse_qsl(url.query))}
+        if url.path.endswith("/nearby_stores_v1") and (near := self.near.get(asked.get("place", "")[:5])):
+            return recorded(**{**request, "url": near})
+        if url.path.endswith("/store_location_v1") and asked["store_id"] in self.stores:
+            headers, store = self.stores[asked["store_id"]]
+            return 200, headers, json.dumps({"data": {"store": store}}).encode()
         if url.path == LATE and request["method"] == "POST":
-            return self._late_modules(json.loads(request["post"]))
+            return self._late_modules(json.loads(request["post"]), asked["tcin"], asked["store_id"])
         if url.path == LAYOUTS + "slp":
             return self._results(asked)
         if url.path == LAYOUTS + "pdp":
-            return self._recorded_product(asked["tcin"], recorded) or self._product(asked["tcin"])
+            return self._at_store(asked["tcin"], asked["store_id"], recorded)
         if url.path.startswith(FLAGS):
             return recorded(**{**request, "url": self.flags.get(url.path.removeprefix(FLAGS)[:2], request["url"])})
         return None
 
-    def _late_modules(self, asked):
+    def _late_modules(self, asked, tcin, store):
         # A page asks for its modules in other groups each time it loads.
         known = self.late.get(asked["page_context"], {})
+        if store != self.store:
+            known = {place: self._elsewhere(module, tcin) for place, module in known.items()
+                     if module["module_type"] not in STORE_ONLY}
+            if there := self.sold_at.get((tcin, store)):
+                known.update({module["module_placement_id"]: module for module in _modules(there[1])})
         modules = [known[each["module_placement_id"]] for each in asked["modules"]
                    if each["module_placement_id"] in known]
         if not modules:
             return None
         return 200, self.product_answer[0], json.dumps({"modules": modules, "extensions": {}}).encode()
 
-    def _recorded_product(self, tcin, recorded):
-        if tcin not in self.pages:
+    def _at_store(self, sold_id, store, recorded):
+        if there := self.sold_at.get((sold_id, store)):
+            return 200, there[0], json.dumps(there[1]).encode()
+        if sold_id in self.pages:
+            page = recorded(method="GET", url=self.pages[sold_id], post=None, type="Document")[2].decode()
+            answer = _embedded(page)
+        else:
+            answer = self._product(sold_id)
+        if answer is None:
             return None
-        page = recorded(method="GET", url=self.pages[tcin], post=None, type="Document")[2].decode()
-        return 200, self.product_answer[0], json.dumps(_embedded(page)).encode()
+        if store != self.store:
+            for modules in _groups(answer):
+                modules[:] = [self._elsewhere(module, sold_id) for module in modules
+                              if module["module_type"] not in STORE_ONLY]
+            answer["data_source_modules"] = [self._elsewhere(module, sold_id)
+                                             for module in answer["data_source_modules"]]
+        return 200, self.product_answer[0], json.dumps(answer).encode()
+
+    def _elsewhere(self, module, tcin):
+        module, kind = copy.deepcopy(module), module["module_type"]
+        if not module.get("module_data"):
+            return module
+        if kind.endswith("FulfillmentAndVariations"):
+            _leave_store(module["module_data"]["data"]["product"])
+        for box in module["module_data"]["data_by_tcin"] if kind in BUY_BOX else ():
+            parts = box[BUY_BOX[kind]] = [part for part in box[BUY_BOX[kind]]
+                                          if part["fulfillment_type"] != "PICKUP" or self.stocked.get(tcin)]
+            for part in parts:
+                if "cta_lines" in part:
+                    part["cta_lines"] = [line for line in part["cta_lines"] if self.store_name not in _line(line)
+                                         and not re.fullmatch(r"Only \d+ left", _line(line))]
+            if box.get("default_fulfillment_type") == "PICKUP" and not self.stocked.get(tcin):
+                box["default_fulfillment_type"] = "SHIPPING"
+        return module
+
+    def _tile(self, tcin, store):
+        tile = self.tiles[tcin]
+        if store == self.store:
+            return tile
+        tile = copy.deepcopy(tile)
+        for node in _dicts(tile.shown["sections"]):
+            if isinstance(node.get("content"), list):
+                node["content"] = [each for each in node["content"] if not each["__typename"] == "ProductListingText"
+                                   or not self._names_store(_line(each["label"]))]
+        _leave_store(tile.shown["product_summary"])
+        _leave_store(tile.listed)
+        return tile
+
+    def _names_store(self, text):
+        return text.startswith(("Pickup ", "Visit store")) or self.store_name in text
 
     def found(self, asked):
         """What a search finds, asked being its call's parameters; None for a sort, filter or category that can't be
@@ -202,16 +294,18 @@ class Shelf:
         # A search in all categories may name them, as 0|All|matchallpartial|all categories.
         if not asked.get("category", "0").startswith("0"):
             return None
-        if sort not in SORTS or not all(any(self._meets(tcin, each) for tcin in self.tiles) for each in filters):
+        store = asked.get("store_id", self.store)
+        if sort not in SORTS or not all(self._filters_store(each) or any(self._meets(tcin, each) for tcin in self.tiles)
+                                        for each in filters):
             return None
         recorded = self.searches.get(words) if sort == "relevance" and not filters else None
-        if recorded and not start:
+        if recorded and not start and store == self.store:
             return Found(recorded.tcins, None)
         groups = collections.defaultdict(list)
         for each in filters:
             groups[self.options[each][0]].append(each)
         tcins = [tcin for tcin in self._ranked(words)
-                 if all(any(self._meets(tcin, each) for each in group) for group in groups.values())]
+                 if all(any(self._meets(tcin, each, store) for each in group) for group in groups.values())]
         if SORTS[sort]:
             tcins.sort(key=lambda tcin: SORTS[sort](self.tiles[tcin].shown))
         # A recorded search's first page keeps the length it was recorded with, ads included.
@@ -221,6 +315,9 @@ class Shelf:
         return Found(tcins[end - PAGE_SIZE if page else 0:end], {
             "count": PAGE_SIZE, "current_page": page + 1, "offset": start,
             "total_pages": 1 + math.ceil(max(0, len(tcins) - first) / PAGE_SIZE), "total_results": len(tcins)})
+
+    def _filters_store(self, option):
+        return option in self.options and self.options[option][1].lower() in STORE_FILTERS
 
     def _results(self, asked):
         found = self.found(asked)
@@ -244,9 +341,11 @@ class Shelf:
         matches = [tcin for tcin in sorted(scores, key=lambda tcin: -scores[tcin]) if scores[tcin] >= best / 2 > 0]
         return list(dict.fromkeys((self.searches[words].tcins if words in self.searches else []) + matches))
 
-    def _meets(self, tcin, option):
+    def _meets(self, tcin, option, store=None):
         if option not in self.options:
             return False
+        if self._filters_store(option) and store not in (None, self.store):
+            return store in self.stocked.get(tcin, ())
         group, name = self.options[option]
         name = name.lower()
         tile = self.tiles[tcin].shown
@@ -272,7 +371,8 @@ class Shelf:
 
     def _listing(self, answer, asked, pool, found):
         words, sort, filters = asked["keyword"], asked.get("sort_by_option", "relevance"), _filters(asked)
-        tcins, paging = found
+        store = asked.get("store_id", self.store)
+        tiles, paging = [self._tile(tcin, store) for tcin in found.tcins], found.paging
         for modules in _groups(answer):
             modules[:] = [module for module in modules if module["module_type"] not in EXTRAS]
         title = _module(answer, "ListingPageTitle")
@@ -285,22 +385,22 @@ class Shelf:
         pagination.update({name: paging[name] for name in pagination})
         _module(answer, "ListingPageProductGrid").update(
             index_of_first_non_sponsored_item=0,
-            items=[{**self.tiles[tcin].shown, "index": index} for index, tcin in enumerate(tcins)])
+            items=[{**tile.shown, "index": index} for index, tile in enumerate(tiles)])
         for module in _modules(answer):
             if module["module_type"] == "ListingPageFilterBar":
-                self._offer_filters(module["module_data"], sort, filters, pool)
+                self._offer_filters(module["module_data"], sort, filters, pool, store)
         listing = _found(answer)
-        listing["products"] = [self.tiles[tcin].listed for tcin in tcins]
+        listing["products"] = [tile.listed for tile in tiles]
         listing["search_response"]["metadata"].update(paging, keyword=words, sort_by=sort)
         listing["search_response"]["facet_list"] = [
             group for group in listing["search_response"]["facet_list"]
             if any(self._meets(tcin, option.get("id")) for option in group["options"] for tcin in pool)]
         return answer
 
-    def _offer_filters(self, bar, sort, filters, pool):
+    def _offer_filters(self, bar, sort, filters, pool, store):
         for group in bar["available_facet_list"]:
             group["options"] = [option for option in group["options"]
-                                if any(self._meets(tcin, option.get("id")) for tcin in pool)]
+                                if any(self._meets(tcin, option.get("id"), store) for tcin in pool)]
         bar["available_facet_list"] = [group for group in bar["available_facet_list"] if group["options"]]
         left = {group["facet_id"] for group in bar["available_facet_list"]}
         bar["other_facets"] = [group for group in bar["other_facets"] if group["id"] in left]
@@ -312,6 +412,10 @@ class Shelf:
                             for option, group, name in applied])
         bar["row_2"]["applied_facet_list"] = [{"id": option, "group_id": group, "label": name}
                                               for option, group, name in applied if group != "d_channel"]
+        bar["row_1"]["facet_options"] = [option for option in bar["row_1"]["facet_options"]
+                                         if store == self.store or not self._filters_store(option["id"])
+                                         or option["id"] in filters
+                                         or any(self._meets(tcin, option["id"], store) for tcin in pool)]
         for option in bar["row_1"]["facet_options"]:
             option["applied"] = option["id"] in filters
 
@@ -319,8 +423,7 @@ class Shelf:
         tcin = self.sold_as(sold_id)
         if tcin is None:
             return None
-        headers, recorded = self.product_answer
-        answer = copy.deepcopy(recorded)
+        answer = copy.deepcopy(self.product_answer[1])
         product = self.tiles[tcin].shown["product_summary"]
         item, title = product["item"], product["item"]["product_description"]["title"]
         for modules in _groups(answer):
@@ -354,7 +457,7 @@ class Shelf:
                 data["data_by_tcin"][0]["product_gallery"].update(assets=gallery, accessibility_label=title)
             elif module["module_type"] == "ProductDetailReviewsAndQuestions":
                 _rate(data, tcin, product)
-        return 200, headers, json.dumps(answer).encode()
+        return answer
 
     def _box(self, module, tcin):
         tile = self.tiles[tcin].shown
@@ -366,7 +469,9 @@ class Shelf:
         for way, offer in offers.items():
             offered = _in_stock(offer)
             # Shipping's is the only part not offered that is plainly off: the others' ask to sign in or for a store.
-            part = copy.deepcopy(self.boxes[module, way if offered else "SHIPPING", offered])
+            if (recorded := self.boxes.get((module, way if offered else "SHIPPING", offered))) is None:
+                continue
+            part = copy.deepcopy(recorded)
             part["fulfillment_type"] = way
             if element := part.get("add_to_cart_element"):
                 element["tcin"] = tcin
@@ -382,7 +487,7 @@ class Shelf:
             parts.append(part)
         box = {"tcin": tcin, BUY_BOX[module]: parts}
         if module == "ProductDetailFulfillment":
-            first = next((way for way in offers if _in_stock(offers[way])), "PICKUP")
+            first = next((part["fulfillment_type"] for part in parts if part["enabled"]), "PICKUP")
             return {**box, "default_fulfillment_type": first}
         return {**box, "show_find_alternative": False}
 
@@ -445,6 +550,21 @@ def _found(answer):
 
 def _core(answer):
     return _module(answer, "ProductDetailWebDatasourceCore")["data"]["product"]
+
+
+def _line(quill):
+    return "".join(part["insert"].get("text", "") for part in quill["contents"])
+
+
+def _lines(part):
+    return [_line(line) for line in part.get("cta_lines", ())]
+
+
+def _leave_store(product):
+    for each in (product, *product.get("children", ())):  # a product with sizes has these only on each size
+        if "fulfillment" in each:
+            each["fulfillment"]["store_options"] = []
+        each.pop("store_positions", None)
 
 
 def _is_ad(tile):
