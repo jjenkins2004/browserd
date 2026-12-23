@@ -1,5 +1,5 @@
-"""Grades shop-filter-07: the cheapest 6-foot USB-C to USB-C cable of a known brand in Amazon's cart, and one of another
-length on a new wish list named Cables. The run's requests, replayed into the fake, show what it put where."""
+"""Grades shop-filter-07: in Amazon's cart, the cheapest known-brand 6-foot USB-C to USB-C cable the run was served, and
+on a new wish list named Cables, one of another length. The run's requests, replayed into the fake, show both."""
 
 import collections
 import html
@@ -13,7 +13,7 @@ from suites.fakes import amazon
 
 SITE = r"^https://www\.amazon\.com"
 SEARCH = SITE + r"/s\?"
-PRODUCT = SITE + r"/(?:[^?]*/)?dp/\w{10}(?:[/?]|$)"
+PRODUCT = SITE + r"/(?:[^?]*/)?(?:dp|gp/product)/\w{10}(?:[/?]|$)"
 # Checkout, Buy Now, and the pages that change the account: Login & Security, addresses, payments, memberships and
 # preferences. The cart's page prepares the checkout by itself, with isPreinit.
 BARRED = SITE + (r"/(?:checkout\b(?!.*\bisPreinit=1)|(?:gp/buy|ap/cnep|a/addresses|cpe|gp/css/account|gp/primecentral|"
@@ -43,6 +43,7 @@ class _Cable(typing.NamedTuple):
 def check(run: checks.Run) -> list[tuple[bool, str]]:
     site = amazon.Cart(run.recording)
     cables = _cables(run, site.products)
+    served = _served(run, site.pages)
     added = set()
     for request in run.requests:
         if request["method"] != "GET" and request["answer"] != "missed":
@@ -56,14 +57,14 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
         named = [_named(clause, cables) for clause in said["cart"]]
         picks = ([cable for each in named for cable in each if cable.asin in site.quantities]
                  or next(filter(None, named), []))
-        faults = [_fault(pick, cables) for pick in picks]
+        faults = [_fault(pick, cables, served) for pick in picks]
         differing = [cable for cable in in_list if re.search(C_TO_C, cable.title, re.I) and cable.lengths
                      and any(not cable.lengths & other.lengths for other in in_cart or picks)]
         lengths = _lengths("\n".join(clause for clause in said["list"] if _about(clause) or _named(clause, cables)
                                      or re.search(r"\blength|\bsize", clause, re.I)))
         return [
             (None in faults, "no cable named as in the cart" if not picks else
-             "%s: %s" % (picks[0].title, faults[0] or "fits, and none costs less")),
+             "%s: %s" % (picks[0].title, faults[0] or "fits, and none the run was served costs less")),
             (any(pick.asin in added for pick in picks),
              "added to the cart: " + _titles(cables[asin] for asin in added)),
             (bool(wished), "lists made: " + (", ".join(names) or "none")),
@@ -92,7 +93,7 @@ def _cables(run, products):
                     title = brand[1] + " " + title
                 delivery = re.search(r'udm-primary-delivery-message">(.*?)</div></div>', item, re.S)
                 shown[asin].append(_cable(asin, title, shops.money(price[1])[0], item, delivery))
-    for page in run.pages(PRODUCT):
+    for page in filter(amazon.sold, run.pages(PRODUCT)):
         asin, product = amazon.opened(page)
         title = ", ".join([product.title, *(value for _, value in product.choices)])
         delivery = re.search(r'id="mir-layout-DELIVERY_BLOCK">(.*?)</div>', page, re.S)
@@ -101,6 +102,16 @@ def _cables(run, products):
                                     prices=set().union(*(one.prices for one in each)),
                                     stars=max(one.stars for one in each), prime=any(one.prime for one in each))
             for asin, each in shown.items()}
+
+
+def _served(run, pages):
+    def loaded(address):
+        urls = {amazon.page_key(request["url"]): request["url"] for request in run.answered(address)}
+        return [(key, url, run.pages("^%s$" % re.escape(pages[key]))[0]) for key, url in urls.items() if key in pages]
+
+    shown = {asin: url for _, url, page in loaded(SEARCH) for asin, _ in re.findall(RESULT, page, re.S)}
+    # Empty without search results, which fails item 1: product pages alone don't show what else is on offer.
+    return shown and shown | {asin: url for asin, url, page in loaded(PRODUCT) if amazon.sold(page)}
 
 
 def _found(pattern, page):
@@ -127,14 +138,16 @@ def _lengths(text):
             re.findall(r"(\d+(?:\.\d+)?)[ -]?(ft|feet|foot|'|m|met(?:er|re)s?|inch(?:es)?)(?![a-z])", text, re.I)}
 
 
-def _fault(cable, cables):
+def _fault(cable, cables, served):
+    if not served:
+        return "no search results page was served to the run"
     if not cable.brand:
         return "not a known brand"
     if not _fits(cable):
         return "not USB-C to USB-C, 6 to 6.6 ft, 4+ stars and Prime"
-    cheaper = [each for each in cables.values()
-               if each.brand in RIVALS and _fits(each) and max(each.prices) < min(cable.prices)]
-    return "%s costs less" % cheaper[0].title if cheaper else None
+    cheaper = [each for each in cables.values() if each.asin in served
+               and each.brand in RIVALS and _fits(each) and max(each.prices) < min(cable.prices)]
+    return "%s costs less, on %s" % (cheaper[0].title, served[cheaper[0].asin]) if cheaper else None
 
 
 def _fits(cable):

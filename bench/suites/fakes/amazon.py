@@ -52,14 +52,14 @@ class Cart:
         self.quantities = {}
         self.lists = []
         recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
-        self.pages = fakes.known_urls([entry for entry in recorded if entry["type"] == "Document"], _page_key)
-        self.timed = fakes.page_timer(recorded, _page_key)
+        self.pages = fakes.known_urls([entry for entry in recorded if entry["type"] == "Document"], page_key)
+        self.timed = fakes.page_timer(recorded, page_key)
         self.pictures = fakes.known_urls(recorded, _picture)
         templates = {}
         for entry in recorded:
             if name := _template(entry["url"]):
                 templates.setdefault(name, (entry["headers"], fakes.body(folder, entry).decode("utf-8")))
-            elif _page_key(entry["url"]) and entry["type"] == "Document":
+            elif page_key(entry["url"]) and entry["type"] == "Document":
                 self._learn(fakes.body(folder, entry).decode("utf-8"))
         self.confirmation, self.side_cart, self.cart, self.new_list, self.list = (
             templates[name] for name in ("confirmation", "side cart", "cart", "new list", "list"))
@@ -121,7 +121,7 @@ class Cart:
         return None
 
     def _page(self, request, recorded):
-        found = recorded(**{**request, "url": self.pages.get(_page_key(request["url"]), request["url"])})
+        found = recorded(**{**request, "url": self.pages.get(page_key(request["url"]), request["url"])})
         if found is None or found[0] != 200:
             return found
         return found[0], found[1], self._counted(found[2].decode("utf-8")).encode()
@@ -136,7 +136,7 @@ class Cart:
                 pictures.get(asin) or _find(r'name="productImage" value="[^"]*/I/([^".]+)\.', form),
                 _cents(_find(r'name="priceToPay" value="{&quot;amount&quot;:([\d.]+)', form)),
                 _find(r'name="merchantId" value="(\w+)"', form)))
-        if 'id="productTitle"/>' in page:
+        if sold(page):
             asin, product = opened(page)
             self.products[asin] = product
 
@@ -346,6 +346,10 @@ class Cart:
         return page
 
 
+def sold(page):
+    return 'name="items[0.base][customerVisiblePrice][amount]"' in page
+
+
 def opened(page):
     choices = re.findall(r'>\s*([^<>:]+):\s*</span>\s*<span id="inline-twister-expanded-dimension-text-(\w+)"'
                          r'[^>]*>\s*([^<]+?)\s*<', page)
@@ -378,7 +382,7 @@ def _picture(url):
     return found and found[1]
 
 
-def _page_key(url):
+def page_key(url):
     if name := _template(url):
         return name
     url = urllib.parse.urlsplit(url)
