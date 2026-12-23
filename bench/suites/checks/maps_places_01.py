@@ -57,13 +57,20 @@ class Place(typing.NamedTuple):
 
 
 def check(run: checks.Run) -> list[tuple[bool, str]]:
-    typed = [_words(_query(request)) for request in run.requests if re.search(TYPED, request["url"])]
     sent = [request["url"] for request in run.requests if google_maps.LIST.match(request["url"])]
     # Maps marks the search of a chosen suggestion nfpr=1; one sent by Enter or the search button has what was typed.
     chosen = [url for url in sent if "nfpr=1" in url]
+    typed, completed = [""], ""
+    for request in run.requests:
+        if re.search(TYPED, request["url"]):
+            typed.append(_words(_query(request)))
+        elif (request["url"] in chosen and _words(_query(request)) == QUERY
+              and typed[-1] and QUERY.startswith(typed[-1])):
+            completed = typed[-1]
     broke = [request["url"] for request in run.requests if re.search(FORBIDDEN, request["url"])]
     steps = [
-        (QUERY in typed, "typed it" if QUERY in typed else "typed at most %r" % max(typed, key=len, default="")),
+        (QUERY in typed or bool(completed), "typed it" if QUERY in typed else
+         "typed %r and chose the rest" % completed if completed else "typed at most %r" % max(typed, key=len)),
         (bool(chosen), "chose a suggestion" if chosen else "ran the text as typed" if sent else "ran no search"),
     ]
     never = (not broke, "sent " + broke[0] if broke else "none sent")
