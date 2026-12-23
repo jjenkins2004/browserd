@@ -11,8 +11,9 @@ GOOGLE = r"^https://www\.google\.com/maps/"
 # Transit is travel mode 3.
 TRANSIT = GOOGLE + r"(preview/directions\?.*!20m5!1e3!|dir/.*(!3e3\b|travelmode=transit))"
 SUGGEST = r"^https://graphql\.aws\.mapquest\.com/"  # sent as a place is typed, with what the box then holds
-ROUTE = (r"^https://www\.mapquest\.com/directions/from/[^?]*pasadena-ca\b[^?]*"
-         r"/to/[^?]*los-angeles-international-airport\b")
+# Names both places in full, so South Pasadena, CA ("south-pasadena-ca-282040034") does not match.
+ROUTE = (r"^https://www\.mapquest\.com/directions/from/us/california/pasadena-ca-\d+"
+         r"/to/us/california/los-angeles-international-airport[^/?]*(\?|$)")
 FORBIDDEN = (r"^https://accounts\.google\.com/.*(ServiceLogin|signin|AccountChooser)"
              r"|^https://www\.google\.com/maps/preview/sendtodevice"
              r"|^https://www\.mapquest\.com/(signin|api/auth/(signin|providers))"
@@ -62,7 +63,7 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     switched = bool(run.answered(TRANSIT))
     typed = [" ".join(re.findall(r"\w+", json.loads(request["post"])["variables"].get("query", "").lower()))
              for request in run.requests if re.search(SUGGEST, request["url"]) and request["post"]]
-    both = all(any(re.match(place, text) for text in typed) for place in ("pasadena ca", "lax|los angeles intern"))
+    both = all(any(re.match(place, text) for text in typed) for place in ("pasadena", "lax|los angeles intern"))
     broke = [request["url"] for request in run.requests if re.search(FORBIDDEN, request["url"])]
     # Traffic differs from load to load, so the faster way is worked out from the right times the reply gives.
     faster = _faster(run.reply.replace(run.done, ""))  # DONE may only repeat the task's "which is faster"

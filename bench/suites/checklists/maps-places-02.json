@@ -27,7 +27,7 @@
       "value": null
     },
     {
-      "text": "The transcript shows Pasadena, CA typed as MapQuest's starting point and LAX as its destination.",
+      "text": "The transcript shows both places typed into MapQuest and its directions opened from Pasadena, CA to LAX. Typing only Pasadena is fine if Pasadena, CA is then picked. Places typed without the directions opening, or another Pasadena, do not count.",
       "from": "gets",
       "evidence": "transcript",
       "value": "Pasadena, CA to LAX"
