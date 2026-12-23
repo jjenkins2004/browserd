@@ -168,9 +168,9 @@ class Pages:
             paths = step["filePaths"]
             self.uploaded += [PureWindowsPath(path).name for path in ([paths] if isinstance(paths, str) else paths)]
             self._set(tab, element, self.uploaded[-1])
-        elif tool in ("fill", "type", "paste", "pick", "expect"):
+        elif tool in ("fill", "type", "paste", "pick", "expect", "wait"):
             self._set(tab, element, step.get("value") or step.get("text") or "")
-            if element and tool != "expect":  # the others leave the focus in their field
+            if element and tool not in ("expect", "wait"):  # the others leave the focus in their field
                 self._focus = next(key for key, each in self._elements.items() if each is element)
                 self._selected_by = ""
         elif tool == "click" and element:
