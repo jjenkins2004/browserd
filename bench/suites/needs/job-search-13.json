@@ -143,6 +143,7 @@
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Remote').at(-1).click(); }"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Hybrid').at(-1).click(); }"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('*')].filter(e => !e.children.length && e.textContent.trim() === 'Show results').at(-1).click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 60 && !document.querySelector('[aria-label^=\"Dismiss \"]'); i++) await new Promise(done => setTimeout(done, 250)); }"},
     {"tool": "evaluate_script", "function": "() => { document.querySelectorAll('[aria-label^=\"Dismiss \"]')[0].parentElement.closest('[role=button]').click(); }"},
     {"tool": "evaluate_script", "function": "() => { document.querySelectorAll('[aria-label^=\"Dismiss \"]')[1].parentElement.closest('[role=button]').click(); }"},
     {"tool": "evaluate_script", "function": "() => { document.querySelectorAll('[aria-label^=\"Dismiss \"]')[2].parentElement.closest('[role=button]').click(); }"}

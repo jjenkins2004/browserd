@@ -108,7 +108,9 @@ def _first(page, pages):
     found = []
     for title, after, card in list(zip(titles, listed[2::2], cards[-len(titles):]))[:3]:
         company, place = [text for text in card if text != title][:2]
-        own = [texts for texts in map(_texts, pages) if "%s • %s" % (company, place) in texts and title in texts]
+        # A card may leave out the workplace type that the posting's own page shows, as "Manhattan, NY (Hybrid)".
+        placed = {"%s • %s%s" % (company, place, how) for how in ("", " (Remote)", " (Hybrid)", " (On-site)")}
+        own = [texts for texts in map(_texts, pages) if placed & texts and title in texts]
         if not own:
             continue
         shown = {text for texts in own for text in texts}
