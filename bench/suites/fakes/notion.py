@@ -1,5 +1,7 @@
 """Notion for a replayed run: a fake for bench/replay.py's replaying() that keeps the workspace's records and the run's
-changes to them. Left out: a view's sort, filters but "is", boards by anything but a select, and adding a view."""
+changes to them. A table's recorded filter is dropped: web-app-records-04's run left one on the Reading list that hides
+every row, and the panel to edit it was never recorded. Left out: that panel and the one for a view's settings, a view's
+sort, filters but "is", boards by anything but a select, and adding a view."""
 
 import json
 import re
@@ -43,6 +45,9 @@ class Workspace:
         self.page = page
         self.user = next(iter(json.loads(self.calls["getSpacesInitial"][1])["users"]))
         self.told = []
+        for record in self.records["collection_view"].values():
+            if (view := _value(record))["type"] == "table":
+                view["format"].pop("property_filters", None)
 
     def answer(self, request, recorded):
         url = urllib.parse.urlsplit(request["url"])
