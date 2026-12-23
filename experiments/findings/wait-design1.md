@@ -136,7 +136,54 @@ browserd makes (the last point below); the real-site ones count the 17 with a gr
 
 The tracing recorder and the three rules were not kept.
 
+## Design 1 in browserd, on agent runs
+
+Design 1 went into browserd in twelve commits to `browser/`, from `3a471a1` (2026-12-15) to `3ea32bc` (12-17), and was
+run on the everyday benchmark as it was then: 30 tasks on live sites, one agent run a task a round, on
+claude-sonnet-5-5. The old side is the browserd installed before those commits, run for two rounds on 12-15; the new
+side is `3ea32bc`, run for two rounds on 12-17. Two tasks upload a file, and until `2dfa921` (12-17) the benchmark kept
+that file in the repo's folder, which browserd's `upload_file` refuses: the four runs on the old side and two on the
+new that met the refusal were made again after it. Each figure is the sum over a round's 30 runs, old to new:
+
+| | Round 1 | Round 2 | Both rounds (a round's mean; passes and steps are totals) |
+|---|---|---|---|
+| Run time | 1,226 to 1,069 s (-13%) | 1,129 to 1,194 s (+6%) | 1,177 to 1,131 s (-4%) |
+| Tasks faster on the new side | 21 of 30 (p 0.04) | 15 of 30 (p 1.00) | 17 of 30 (p 0.58) |
+| Time in browserd's steps | 357 to 261 s (-27%) | 335 to 309 s (-8%) | 346 to 285 s (-18%) |
+| Tokens | 6.05 M to 6.58 M (+9%) | 6.19 M to 6.65 M (+8%) | 6.12 M to 6.61 M (+8%) |
+| Cost | $4.00 to $4.22 (+5%) | $3.86 to $4.37 (+13%) | $3.93 to $4.30 (+9%) |
+| Turns | 305 to 317 | 308 to 315 | 306.5 to 316 |
+| Runs passed | 19 to 22 | 17 to 20 | 36 to 42 of 60 |
+| `wait` steps the agents wrote | 57 to 0 | 62 to 0 | 119 to 0 |
+| `expect` steps the agents wrote | 0 to 10 | 0 to 13 | 0 to 23 |
+
+- **Round 1 was 13% faster on the new side, with 96 of the 157 s saved in browserd's steps; round 2 did not repeat
+  it.** Over both rounds the new side was 4% faster, with the tasks split 17 to 13, which a sign test does not tell
+  from chance.
+- **Each side differed more between its own two rounds than the two sides did over both.** The old side's second
+  round was 8% faster than its first, and the new side's 12% slower. The sites were live and the sides ran two days
+  apart, so these runs cannot say how much of any difference is the wait.
+- **The `wait` step was gone on the new side.** `f9994a3`, one of the twelve commits, replaced it with `expect`. The
+  old side's agents wrote 119 `wait` steps in 60 runs; the new side's wrote 23 `expect` steps.
+- **By task, the new side passed more runs in 11 and fewer in 7** (p 0.48).
+
+An earlier build, `68647f3`, ran one round on 12-16: 1,320 s against the old side's 1,226 (+8%), and 18 passes
+against 19. Its two upload runs failed on the refused file and were not made again; without those two tasks it took
+1,210 s against 1,121 (+8%) and passed 18 against 17. The four wait commits after it, `97e3620` to `3ea32bc`, came
+from reading that run.
+
+Not yet measured, as of 2026-12-23: the two sides on the everyday benchmark's present 40 tasks
+([`../../bench/README.md`](../../bench/README.md)), whose sites, but for Google's and Microsoft's apps, are replayed
+from recordings at the pace they loaded live.
+
 ## What is where
+
+The agent runs are in the benchmark's results folder (`RESULTS` in [`../../bench/paths.py`](../../bench/paths.py)):
+`wait1-everyday/` holds the old side's two rounds (arm `wait-old`) and the `68647f3` round (arm `wait-new`), and
+`wait2-everyday/` the two rounds at `3ea32bc` (arm `wait-new`). Run time, tokens, cost, turns and passes are sums over
+the rows of each folder's `scores.json`. The time in browserd's steps is the sum of the step times browserd prints in
+its replies, and the steps the agents wrote are counted from their calls, both read from each run's transcript. Each p
+is an exact two-sided sign test over the 30 tasks.
 
 The run data is in the wait benchmark's data folder ([`../wait/README.md`](../wait/README.md)):
 `2026-12-15T06-29-36-live-today/` (local) and `2026-12-15T06-39-15-real-today/` (real sites), each with its recordings
