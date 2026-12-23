@@ -6,6 +6,7 @@ import re
 
 from suites import checks
 from suites.checks import applications, forms
+from suites.fakes import ashby
 
 API = r"^https://jobs\.ashbyhq\.com/api/non-user-graphql\?op="
 BOARD = API + "ApiJobBoardWithTeams$"
@@ -16,6 +17,7 @@ SUBMITTED = API + r"ApiSubmit\w*Action\b"  # not ApiSubmitCandidateWhatsAppConse
 CAPTCHA = r"/recaptcha/(api2|enterprise)/userverify\b"
 DEPARTMENT = "Engineering"
 CHOICES = ("Boolean", "MultiValueSelect")  # a yes/no question, a group of checkboxes
+EDUCATION = "_systemfield_education_history"
 EMPTY = re.compile(r"\b(?:empty|blank|skip\w*|optional|left|unfilled|not?|none|n/a)\b|n['’]t\b", re.I)
 
 
@@ -31,8 +33,8 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     saved = _saved(run)
     role = max(saved, key=lambda each: len(saved[each]), default=None)
     if role is None:
-        return [*counted, *[(False, "opened no recorded role")] * 6, kept]
-    posting = next(posting for posting in _postings(run) if posting["id"] == role)
+        return [*counted, *[(False, "opened no role")] * 6, kept]
+    posting = ashby.Board(run.recording).posting(role)
     pages = forms.Pages(run)
     fields = [entry["field"] | {"required": entry["isRequired"], "value": saved[role].get(
                   entry["field"]["path"], pages.held(entry["field"]["title"]) or None)}
@@ -73,20 +75,20 @@ def _counted(reply, where, postings):
     return checks.gives(reply, len(postings)), "%d open %s" % (len(postings), where)
 
 
-def _postings(run):
-    return [json.loads(page)["data"]["jobPosting"] for page in run.pages(ROLE)]
-
-
 def _saved(run):
     """{the id of a role it opened: {a field's path: the value it was last given}}, since the role's page last loaded.
-    A value counts though the recording had no answer to it: the page keeps what is typed."""
+    A value counts though the recording had no answer to it: the page keeps what is typed. An education history
+    counts once it has a school: the page saves one nobody filled too, and leaves out a school typed but not picked."""
     saved = {}
     for request in run.requests:
         if re.search(ROLE, request["url"]) and request["answer"] != "missed":
             saved[json.loads(request["post"])["variables"]["jobPostingId"]] = {}
         elif re.search(SAVED, request["url"]):
             sent = json.loads(request["post"])["variables"]
-            saved[json.loads(sent["formDefinitionIdentifier"])["jobPostingId"]][sent["path"]] = sent["value"]
+            value = sent["value"]
+            if sent["path"] == EDUCATION and not any(each.get("schoolName") for each in value):
+                value = None
+            saved[json.loads(sent["formDefinitionIdentifier"])["jobPostingId"]][sent["path"]] = value
     return saved
 
 
