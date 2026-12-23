@@ -143,8 +143,12 @@ SITES = [
 LAST = [
     # The id of the list a job search was filtered from.
     (r"www\.linkedin\.com/flagship-web/jobs/search-results/", set(), r'(?<=\breferralSearchId)(=|": ?")[^"&]+'),
-    # The GraphQL query, which names the fields wanted back and not what is searched for, and the visitor's id.
-    (r"www\.agoda\.com/graphql/search", {"query", "userId", "rawUserId"}, ""),
+    # What a posting's link brings from the results list, and the slash that may end its address.
+    (r"www\.linkedin\.com/(flagship-web/)?jobs/view/",
+     {"trackingId", "refId", "eBP", "alternateChannel", "isJobSearch"}, r"(?<=\d)/(?=\?|$)"),
+    # The GraphQL query (the fields wanted back), matrixGroup (the filters whose counts are) and the visitor's id: none
+    # says what is searched for.
+    (r"www\.agoda\.com/graphql/search", {"query", "matrixGroup", "userId", "rawUserId"}, ""),
 ]
 # Resource types that hold no page data, so a recorded file at the same path answers for one under another query.
 STATIC = {"Script", "Stylesheet", "Image", "Font", "Media"}
