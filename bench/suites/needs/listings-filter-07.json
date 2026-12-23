@@ -84,6 +84,14 @@
     "https://www.domain.com.au/rent/?suburb=richmond-vic-3121&bedrooms=2-any&price=0-600&sort=price-asc"
    ],
    "steps": []
+  },
+  {
+   "why": "Idealista's unfiltered search: cheapest first, then page 2 in the default order.",
+   "open": [
+    "https://www.idealista.com/en/alquiler-viviendas/madrid-madrid/?ordenado-por=precios-asc",
+    "https://www.idealista.com/en/alquiler-viviendas/madrid-madrid/pagina-2.htm"
+   ],
+   "steps": []
   }
  ]
 }
