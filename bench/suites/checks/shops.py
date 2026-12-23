@@ -127,10 +127,12 @@ def money(text: str) -> list[float]:
 
 def by_site(reply: str, sites: list[str]) -> dict[str, list[str]]:
     """{site: the sentences of reply about it}, a table's cell as "its heading: the cell". A sentence that names no site
-    is about the last heading before it in its line ("Newegg (by price): ..."), or else the first site its line names,
-    or else the last one that a line before it opened with; one that names several is cut where each is named."""
+    is about the last heading before it in its line ("Newegg (by price): ..." or, in a line without one that is no list
+    item, "Newegg's cheapest is ..."), or else the first site its line names, or else the last one that a line before it
+    opened with; one that names several is cut where each is named."""
     names = re.compile(r"\b(?:%s)" % "|".join("(%s)" % site.replace(" ", r"\s?") for site in sites), re.I)
-    heading = re.compile(r"\W*%s\W*(?:\([^)]*\)\W*)?:" % names.pattern, re.I)
+    label = re.compile(r"\W*%s\W*(?:\([^)]*\)\W*)?:" % names.pattern, re.I)
+    opening = re.compile(r"\W*%s['’]s (?:cheapest|lowest|best)\b" % names.pattern, re.I)
     said, here = {site: [] for site in sites}, None
     for line in _TABLE.sub(lambda table: _rows(table, names), reply).splitlines():
         line = re.sub(r"^\W*RESULT:", "", line)
@@ -139,7 +141,11 @@ def by_site(reply: str, sites: list[str]) -> dict[str, list[str]]:
         if first and re.fullmatch(r"\W*(?:\d+\W+)?(?:(?:site|store|retailer)\W+(?:\d+\W+)?|(?:\w+[^\w:]+){0,3})",
                                   line[:first.start()], re.I):
             here = about
-        for sentence in _SENTENCE.split(line):
+        sentences = _SENTENCE.split(line)
+        # In a list item or a line with labels, "Newegg's cheapest is ..." may only compare.
+        listed = re.match(r"\s*(?:[-*•]|\d+[.)])\s", line)
+        heading = label if listed or any(map(label.match, sentences)) else opening
+        for sentence in sentences:
             mentions = [(found.start(), sites[(found.lastindex or 1) - 1]) for found in names.finditer(sentence)]
             if heading.match(sentence):
                 about = mentions[0][1]

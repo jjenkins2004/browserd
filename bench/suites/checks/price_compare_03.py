@@ -39,14 +39,14 @@ def check(run: checks.Run) -> list[tuple[bool, str]]:
     offers = {offer for each, _ in asked for offer in each}
     sorts = {sort for _, sort in asked if sort}
     sorted_pages = [page for request in run.answered(NEWEGG)
-                    if request["type"] != "Fetch" and re.search(r"[?&]Order=1\b", request["url"])
+                    if request["type"] != "Fetch" and re.search(r"[?&][Oo]rder=1\b", request["url"])
                     for page in shops.shown(run, request)]
 
     said = shops.by_site(run.reply, SITES)
     answers = [answer for page in run.pages(BEST_BUY) for answer in _answers(page)]
     best_buy = _site(said["Best Buy"], _best_buy(answers))
     # The cheapest may be judged by the price shown or, as Newegg sorts, by the total with shipping.
-    newegg = _site(said["Newegg"], [_newegg(page, total) for page in run.pages(NEWEGG + r"\S*\bOrder=1\b")
+    newegg = _site(said["Newegg"], [_newegg(page, total) for page in run.pages(NEWEGG + r"\S*\b[Oo]rder=1\b")
                                     for total in (False, True)])
     return [
         (SALE in offers, "filtered to %s" % (", ".join(sorted(offers)) or "no offers")),
