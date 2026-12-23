@@ -2,6 +2,7 @@
 gives its pay."""
 import collections
 import html
+import itertools
 import re
 
 from suites import checks
@@ -20,8 +21,10 @@ def mentions(reply: str, titles: list[str]) -> list[tuple[set[str], str]]:
     titles, in order: from where _start puts it, so that a company given before the title counts, up to the line of the
     next posting's name. Two names in one line both get what stands between them. A shorter name of three words or more
     counts too: the title without its brackets, what stands before its first comma, or its first or last part, such as
-    "Senior Data Analyst" of "Contract: Senior Data Analyst"."""
+    "Senior Data Analyst" of "Contract: Senior Data Analyst". So does a name in which the reply spells a word of five
+    letters or more one letter apart, such as "Interim" for a title's "Interm"."""
     text = plain(reply)
+    said = set(re.findall(r"[^\W_]+", text))
     named = collections.defaultdict(set)  # the words of a name -> the titles it may stand for
     for title in titles:
         parts = re.split(r"\s[|–-]+\s|: |\s?\(", plain(title))
@@ -30,6 +33,8 @@ def mentions(reply: str, titles: list[str]) -> list[tuple[set[str], str]]:
             words = re.findall(r"[^\W_]+", name)
             if len(words) > 2 or name == plain(title):
                 named[" ".join(words)].add(title)
+                for spelled in itertools.product(*(_as_said(word, said) for word in words)):
+                    named[" ".join(spelled)].add(title)
     names = "|".join(sorted(named, key=len, reverse=True)).replace(" ", r"[\W_]+")
     found = list(re.finditer(r"(?<![^\W_])(?:%s)(?![^\W_])" % names, text))
     starts = [_start(text, before.end() if before else 0, each.start()) for before, each in zip([None, *found], found)]
@@ -37,6 +42,17 @@ def mentions(reply: str, titles: list[str]) -> list[tuple[set[str], str]]:
             for each, after in zip(found, found[1:])]
     return [(named[" ".join(re.findall(r"[^\W_]+", each[0]))], text[start:end])
             for each, start, end in zip(found, starts, [*ends, len(text)])]
+
+
+def _as_said(word, said):
+    near = [] if word in said or len(word) < 5 else [each for each in said if _a_letter_apart(word, each)]
+    return near or [word]
+
+
+def _a_letter_apart(one, other):
+    short, long = sorted((one, other), key=len)
+    at = next((place for place, (ours, theirs) in enumerate(zip(short, long)) if ours != theirs), len(short))
+    return long[at + 1:] in (short[at:], short[at + 1:])
 
 
 def _start(text, floor, at):
