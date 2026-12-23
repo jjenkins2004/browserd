@@ -65,7 +65,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                         shops.py how to read a shop's pages and what a reply says of its listings, clicks.py what a run
                         clicked
         needs/          <task>.json, what recording a task takes besides its runs: cookies kept, routes, what a person
-                        undoes in a test account; __init__.py says what each key is
+                        undoes by hand; __init__.py says what each key is
         fakes/          one module per faked site, for the part that depends on what the run did (github.py: the bio it
                         saves). __init__.py has what they share and says how to write one
       tasks/          the task pool everyday draws from

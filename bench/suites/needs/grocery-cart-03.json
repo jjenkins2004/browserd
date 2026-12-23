@@ -1,5 +1,16 @@
 {
+ "held": "Target shows a bot check to automated clicks: a person passes it in the Testbed Chrome first and closes the tab, and only then is the task recorded. keep_cookies keeps that pass.",
+ "keep_cookies": ["target.com"],
+ "by_hand": ["In the Testbed Chrome, empty the cart on target.com, which keep_cookies keeps from one run to the next, and close the tab."],
  "routes": [
+  {
+   "why": "Target's front page, which the task links to, and another wording for the beef.",
+   "open": [
+    "https://www.target.com/",
+    "https://www.target.com/s?searchTerm=beef+steak+strips"
+   ],
+   "steps": []
+  },
   {
    "why": "Other likely wordings for the beef, the garlic, the vegetables and the seeds.",
    "open": [

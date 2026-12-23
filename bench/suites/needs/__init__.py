@@ -2,14 +2,15 @@
 that needs any of it. The keys, each left out where the task has none of it:
 
     held             why the task is recorded only when --tasks names it
-    keep_cookies     hosts whose cookies and storage stay while the task is recorded: a site that shows a browser it
-                     does not know a wait page first, which would be recorded in the content's place
+    keep_cookies     hosts whose cookies and storage stay while the task is recorded: a site that first shows a wait
+                     page to a browser it does not know, or a bot check that a person has to pass, either of which
+                     would be recorded in the content's place
     clear_app_data   hosts whose databases, caches and service workers are cleared before each run and route, but not
                      their cookies and local storage: an app that keeps its data in the browser would not ask for it
                      again, so the recording would lack it; their pages are checked for bot checks and
                      sign-in pages too, as the task's sites' are
-    by_hand          what a person has to undo in a test account before each agent run, as it removes something for
-                     good; record.py prints it and waits
+    by_hand          what a person has to undo before each agent run: in a test account, as it removes something for
+                     good, or a cart that keep_cookies keeps; record.py prints it and waits
     before           visits made before each agent run and route, unrecorded: they undo what the last run left where a
                      script may (GitHub's bio), or let a wait page pass, so that what is recorded next, with its cookies
                      kept, meets none

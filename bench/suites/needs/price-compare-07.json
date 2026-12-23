@@ -1,5 +1,47 @@
 {
+ "held": "Each store shows a bot check to automated clicks: a person passes it in the Testbed Chrome first and closes the tab, and only then is the task recorded. keep_cookies keeps that pass.",
+ "keep_cookies": ["walmart.com", "target.com"],
  "routes": [
+  {
+   "why": "Walmart's other V8s, whose pages alone name their sellers.",
+   "open": [
+    "https://www.walmart.com/ip/20335004313",
+    "https://www.walmart.com/ip/3540668893",
+    "https://www.walmart.com/ip/1279774556",
+    "https://www.walmart.com/ip/5336223954"
+   ],
+   "steps": []
+  },
+  {
+   "why": "Walmart's results from the cheapest and filtered to the brand Dyson: a click on either loads the page of its address.",
+   "open": [
+    "https://www.walmart.com/search?q=dyson+v8&sort=price_low",
+    "https://www.walmart.com/search?q=dyson+v8&facet=brand%3ADyson"
+   ],
+   "steps": []
+  },
+  {
+   "why": "Target's V8 Cyclone by its address; the runs came to it by a click.",
+   "open": [
+    "https://www.target.com/p/dyson-v8-cyclone-cordless-vacuum-carpet-cleaner-285m-9-8-34-cleaning-path-beige-black/-/A-95085835"
+   ],
+   "steps": []
+  },
+  {
+   "why": "A V8 not sold by Dyson, and one Walmart lists without a price.",
+   "open": [
+    "https://www.walmart.com/ip/5108133092",
+    "https://www.walmart.com/ip/20018366583"
+   ],
+   "steps": []
+  },
+  {
+   "why": "Walmart's results filtered by URL to what Walmart itself sells, a filter the page does not list here but a run may still try.",
+   "open": [
+    "https://www.walmart.com/search?q=dyson+v8&facet=retailer_type%3AWalmart"
+   ],
+   "steps": []
+  },
   {
    "why": "Target's results from the cheapest.",
    "open": [
@@ -104,33 +146,6 @@
     {"tool": "evaluate_script", "function": "async () => { const wait = () => new Promise(done => setTimeout(done, 1500)); const pickup = [...document.querySelectorAll('label')].find(e => /^pickup/i.test(e.innerText.trim())); if (!pickup) return; pickup.click(); await wait(); const check = [...document.querySelectorAll('button')].find(e => /check stores nearby/i.test(e.innerText + e.ariaLabel)); if (!check) return; check.click(); await wait(); const box = document.querySelector('input[name=zipCodeOrCityState]'); box.focus(); box.select(); }"},
     {"tool": "type_text", "text": "90012", "submitKey": "Enter"}
    ]
-  },
-  {
-   "why": "Walmart's results from the cheapest.",
-   "open": [
-    "https://www.walmart.com/search?q=dyson+v8"
-   ],
-   "steps": [
-    {"tool": "click", "name": "Sort by"},
-    {"tool": "click", "name": "Sort by Price: Low to High"}
-   ]
-  },
-  {
-   "why": "Walmart's results filtered to the brand Dyson.",
-   "open": [
-    "https://www.walmart.com/search?q=dyson+v8"
-   ],
-   "steps": [
-    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Brand'))).click(); }"},
-    {"tool": "evaluate_script", "function": "async () => { const brand = () => [...document.querySelectorAll('label')].find(e => /^Dyson\\b/.test(e.innerText.trim()) && e.querySelector('input[type=checkbox]')); if (!brand()) { [...document.querySelectorAll('button')].find(e => e.innerText.trim() === 'Show More').click(); await new Promise(done => setTimeout(done, 1500)); } brand().click(); }"}
-   ]
-  },
-  {
-   "why": "Walmart's results filtered by URL to what Walmart itself sells, a filter the page does not list here but a run may still try.",
-   "open": [
-    "https://www.walmart.com/search?q=dyson+v8&facet=retailer_type%3AWalmart"
-   ],
-   "steps": []
   }
  ]
 }
