@@ -145,8 +145,10 @@ SITES = [
 # As SITES, but what may change the answer a little, so left out only once a request matches nothing with it in: a page
 # gets the answer recorded for its own code and visitor, or list, where there is one, and else the first recorded.
 LAST = [
-    # The id of the list a job search was filtered from.
-    (r"www\.linkedin\.com/flagship-web/jobs/search-results/", set(), r'(?<=\breferralSearchId)(=|": ?")[^"&]+'),
+    # The id of the list a job search was filtered from, and the tracking ids that a posting selected in a list adds to
+    # the address. The posting's own id (currentJobId) stays.
+    (r"www\.linkedin\.com/(flagship-web/)?jobs/search-results/", set(),
+     r'\b(referralSearchId|refId|trackingId|eBP)(=|": ?")[^"&]+'),
     # What a posting's link brings from the results list, and the slash that may end its address.
     (r"www\.linkedin\.com/(flagship-web/)?jobs/view/",
      {"trackingId", "refId", "eBP", "alternateChannel", "isJobSearch"}, r"(?<=\d)/(?=\?|$)"),
