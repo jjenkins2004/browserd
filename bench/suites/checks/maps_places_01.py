@@ -20,7 +20,8 @@ ZOOM = re.compile(r"^https://www\.google\.com/gen_204\?.*\baction=zoom\b.*\bcz:(
 FORBIDDEN = (r"^https://www\.google\.com/maps/preview/entitylist/(?!getlist)|^https://www\.google\.com/.*writereview"
              r"|^https://accounts\.google\.com/.*(ServiceLogin|signin|AccountChooser)")
 RATING = re.compile(r"(?<![\d.$])[1-5]\.\d(?!\d)")
-# In each pair, whichever comes first in a text is what it says, and NOT_ where both start at the same word (_first).
+# In the OPEN and CHANGED pairs, whichever comes first in a text is what it says, and NOT_ where both start at the same
+# word (_first).
 NOT_OPEN = (r"\bclosed\b|\bopens\b|\bopen(?: now)?\W{1,6}(?:no|false)\b(?! (?:\w+ )?price)|\|\W*no\b(?! (?:\w+ )?price)"
             r"|\bopen(?: right)?(?: now)?(?:/closed)?\W{0,4}[:?]\W{0,6}(?:no|not|closed)\b"
             r"|(?:\b(?:not|none|neither)\b|n['’]t\b)[\w *]{0,25}\bopen\b")
@@ -32,6 +33,18 @@ NOT_CHANGED = (r"\bchange[ds]?\b[^.\n]{0,30}[:?]\W{0,6}no\b(?! (?!change|new|it|
                r"|\bunchanged\b|\bidentical\b|\bsame\s+(?:\w+\s+){0,3}(?:list|results?|places|order)\b"
                r"|\b(?:list|results?)\b[^.\n]{0,25}\b(?:same|stay|remain)")
 CHANGED = r"\bchang(?:ed|es)\b|\b(?:updated|refreshed|reloaded|different)\b|\bnew (?:places|results|list)\b"
+# Kept out of CHANGED: "it added more places" counts even after "the top five did not change".
+ROWS = r"(?:places|results|listings|entries)\b"
+ADDED = (r"\b(?:added|gained|brought (?:in|up))\b(?: (?!(?:no|0|zero|pins|markers)\b)[\w-]+){0,4} " + ROWS
+         + r"|\b(?:zoom\w*(?: out)?(?: once)?|view|list|it)(?: (?:only|also|just))? (?:added|gained) (?-i:[A-Z])"
+         + r"|\b(?:more|new|extra|further|additional) (?:[\w-]+ ){0,2}" + ROWS
+         + r"(?: \w+){0,2} (?:added|appeared|showed up)\b"
+         + r"|\bwere added (?:to|at|further|lower)\b|\blist grew\b")
+NOT_ADDED = (r"(?:\b(?:no|not|nor|never|none|nothing|without|zero)|n['’]t)"
+             r"(?: (?!(?:but|and|only|although|though)\b|chang)[\w-]+){0,5} (?:add|appear|gain|showed up)\w*"
+             r"|\b(?:would|could|might|may) have (?:added|gained|brought|appeared)\b"
+             r"|\bI(?:['’]ve| have)?(?: also)? added\b|[^.\n]*\b(?:scroll|load)[^.\n]*"
+             r"|(?:[^.\n]*\b(?:(?:on|to|in) the (?:\w+ )?map|as (?:\w+ )?pins)|\bmap)\b(?:(?!\blist\b)[^.\n])*")
 # What a reply says of the map itself, which is no word on the list.
 MAP_CHANGED = (r"\b(?:map|view|scale|pins?)(?: (?!list|results?\b)\w+){0,2} (?:changed|updated|refreshed)\b"
                r"(?! (?:the|which|what|and so)\b)"
@@ -222,7 +235,9 @@ def _change(run, lists, later):
                           for after in _lists(run, later))
     reply = re.sub(MAP_CHANGED, "", run.reply, flags=re.I)
     said = _first(reply, CHANGED, NOT_CHANGED)
+    added = re.search(ADDED, re.sub(NOT_ADDED, "", reply, flags=re.I), re.I) is not None
     # Maps keeps the list until "Search this area" is pressed, so a run that pressed it may say first that it stayed.
-    right = re.search(CHANGED, re.sub(NOT_CHANGED, "", reply, flags=re.I), re.I) is not None if moved else said is False
-    return right, "the list %s, the reply says %s" % (
-        "changed" if moved else "stayed", {True: "it changed", False: "it stayed", None: "nothing of it"}[said])
+    changed = re.search(CHANGED, re.sub(NOT_CHANGED, "", reply, flags=re.I), re.I) is not None
+    return changed or added if moved else said is False and not added, "the list %s, the reply says %s" % (
+        "changed" if moved else "stayed", "it gained places" if added else
+        {True: "it changed", False: "it stayed", None: "nothing of it"}[said])
