@@ -30,6 +30,10 @@ PAGE = [1200, 836]  # a page's innerWidth and innerHeight, which everyday's site
 # The window, in DIP, whose pages are PAGE: Chrome's own bars take 87.
 WINDOW = {"left": 22, "top": 52, "right": 1222, "bottom": 975, "maximized": False}
 OUTLOOK = {"mail": "https://outlook.live.com/mail/0/", "calendar": "https://outlook.live.com/calendar/0/view/month"}
+# What a tab's first step fails with when a run beside this one closes a tab while the new tab's chrome-devtools-mcp
+# starts: it lists every page, and Puppeteer keeps the closed one without its frame.
+CLOSED_BESIDE = "Requesting main frame too early"
+OPENS = 5
 _starting = threading.Lock()
 
 
@@ -70,7 +74,13 @@ def start(mcp_url, session, profile):
     with _starting:  # runs side by side: a second would write the Preferences of a Chrome the first is starting
         if cdp.owner(folder) is None:
             _size_windows(folder)
-        text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank", "() => [innerWidth, innerHeight]")
+        opens = 0
+        while True:
+            opens += 1
+            text, failed = browserd_call.evaluate_once(mcp_url, session, "about:blank",
+                                                       "() => [innerWidth, innerHeight]")
+            if CLOSED_BESIDE not in text or opens == OPENS:
+                break
     if failed:
         raise RuntimeError("could not open a page in the %s Chrome: %s" % (profile, text[:300]))
     size = browserd_call.returned(text)
