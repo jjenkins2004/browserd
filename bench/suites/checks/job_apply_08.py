@@ -21,7 +21,9 @@ _MARKER = re.compile(r"\s*\*\s*Required$")
 # How a plain reply says that fields are required, that they are not, that the ones it names next are the exception,
 # and that every field is required.
 _NEEDED = re.compile(r"\b(?:required|mandatory)\b")
-_OPTIONAL = re.compile(r"\boptional\b|(?:\bnot |n't )(?:required|mandatory)\b")
+_OPTIONAL = re.compile(r"\boptional\b|(?:\bnot |n't )(?:(?:marked|labell?ed) (?:as )?)?(?:required|mandatory)\b"
+                       r"|(?:\b(?:has|have|had|with) |\()no (?:required|mandatory) (?:mark|marker|label)s?\b"
+                       r"(?! (?:left|empty|blank|unfilled)\b)")
 _EXCEPT = re.compile(r"\b(?:except|apart from|aside from|other than)\b")
 _ALL = re.compile(r"\b(?:all|every\w*|each)\b[^\n.]*\brequired\b|\brequired\b[^\n.]*\b(?:all|every\w*)\b")
 
@@ -168,10 +170,11 @@ def _marks(line):
 def _nearest(line, marks, found):
     """Whether a line says that the field found in it is required, by one of its marks: the one right after the field,
     as in "Phone (required)", else the last before it, turned round by an "except" between them, else the first after
-    it. A mark in an earlier sentence counts only when none follows the field."""
+    it. An aside such as "(the others are optional)" is not the field's. A mark in an earlier sentence counts only
+    when none follows the field."""
     before = [mark for mark in marks if mark[0] < found.start()]
     after = [mark for mark in marks if mark[0] >= found.start()]
-    if after and not re.search(r"[,;.]", line[found.end():after[0][0]]):
+    if after and not re.search(r"[,;.]|\((?:the )?(?:others?|rest)\b[^)]*$", line[found.end():after[0][0]]):
         return after[0][1]
     if before and not re.search(r"[;.]\s", line[before[-1][0]:found.start()]) or not after:
         return before[-1][1] != bool(_EXCEPT.search(line[before[-1][0]:found.start()]))
