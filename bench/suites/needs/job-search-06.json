@@ -55,15 +55,6 @@
     {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010165571128\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
     {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010165571149\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"}
    ]
-  },
-  {
-   "why": "The own pages of three postings, which a run may open by the address on their card.",
-   "open": [
-    "https://www.glassdoor.com/job-listing/sr-data-analyst-cbre-JV_KO0,15_KE16,20.htm?jl=1010290049861",
-    "https://www.glassdoor.com/job-listing/data-analyst-ai-trainer-dataannotation-JV_IC1126959_KO0,23_KE24,38.htm?jl=1010165571094",
-    "https://www.glassdoor.com/job-listing/servicenow-business-data-analyst-caci-international-JV_KO0,32_KE33,51.htm?jl=1010301346419"
-   ],
-   "steps": []
   }
  ]
 }
