@@ -1,5 +1,5 @@
-"""The queue and its steps, offline, against a stand-in chrome-devtools-mcp: checked steps, dialogs, paste,
-screenshots, the pointer, and what a queue refuses.
+"""The queue and its steps, offline, against a stand-in chrome-devtools-mcp: checked steps, dialogs, screenshots,
+the pointer, and what a queue refuses.
 """
 
 import base64
@@ -29,13 +29,9 @@ SCHEMAS = {  # the queue's tools as chrome-devtools-mcp describes them, cut to w
         "pageId": {"type": "number"}, "format": {"type": "string", "enum": ["png", "jpeg", "webp"]},
         "quality": {"type": "number"}, "filePath": {"type": "string"}}}},
     "upload_file": {"inputSchema": {"required": ["pageId", "uid", "filePaths"], "properties": {
-        "pageId": {"type": "number"}, "uid": {"type": "string"}, "filePaths": {"type": "array", "items": {"type": "string"}}}}},
+        "pageId": {"type": "number"}, "uid": {"type": "string"}, "filePaths": {"type": "array", "items": {"type": "string"}, "minItems": 1}}}},
     "take_snapshot": {"inputSchema": {"required": ["pageId"], "properties": {
         "pageId": {"type": "number"}, "verbose": {"type": "boolean"}, "filePath": {"type": "string"}}}},
-    "fill_form": {"inputSchema": {"required": ["pageId", "elements"], "properties": {
-        "pageId": {"type": "number"}, "elements": {"type": "array", "minItems": 1, "items": {
-            "type": "object", "required": ["uid", "value"],
-            "properties": {"uid": {"type": "string"}, "value": {"type": "string"}}}}}}},
     "navigate_page": {"inputSchema": {"properties": {
         "pageId": {"type": "number"}, "url": {"type": "string"}, "timeout": {"type": "integer"}}}},
     "evaluate_script": {"inputSchema": {"required": ["pageId", "function"], "properties": {
@@ -94,11 +90,9 @@ def queue_offline():
         check("a step with no tool name is refused, by number", "step 2" in load(steps=[{"tool": "click"}, {"uid": "1_1"}]))
         check("a step that gives pageId is refused", "pageId" in load(steps=[{"tool": "click", "pageId": 3}]))
         bare = steps.load({"steps": [{"tool": "click", "uid": "uid=1_2"}, {"tool": "take_snapshot", "under": "uid=1_3"},
-                                     {"tool": "evaluate_script", "function": "(el) => 1", "args": ["uid=1_4"]},
-                                     {"tool": "fill_form", "elements": [{"uid": "uid=1_5", "value": "x"}]}]}, workdir)
+                                     {"tool": "evaluate_script", "function": "(el) => 1", "args": ["uid=1_4"]}]}, workdir)
         check("a uid copied with its uid= from a view line is taken without it, wherever a step names one",
-              [bare[0]["uid"], bare[1]["under"], bare[2]["args"], bare[3]["elements"][0]["uid"]] == ["1_2", "1_3", ["1_4"], "1_5"],
-              repr(bare))
+              [bare[0]["uid"], bare[1]["under"], bare[2]["args"]] == ["1_2", "1_3", ["1_4"]], repr(bare))
         keyed = steps.load({"steps": [{"tool": "press_key", "key": key} for key in (
             "Shift+Down", "Esc", "Ctrl+a", "Cmd+Shift+Left", "Control++", "Home", "Up")]
             + [{"tool": "type_text", "text": "x", "submitKey": "Return"}, {"tool": "fill", "uid": "1_1", "value": "Down"}]},
@@ -118,7 +112,7 @@ def queue_offline():
         check("a step naming a tool the queue leaves out is refused, by number, saying why", "step 2" in said and "left out" in said, said)
         said = refusal(lambda: steps.check([{"tool": "click"}, {"tool": "frobnicate"}], {"click": {}}), steps.StepError)
         check("a step naming a tool that does not exist is refused, by number, naming the tools a queue runs",
-              "step 2" in said and "not a tool" in said and "it runs pick, expect, type, paste, move_at, click_down, click_up, click" in said, said)
+              "step 2" in said and "not a tool" in said and "it runs pick, expect, click_at, move_at, click" in said, said)
         check("a step whose tool name is empty is refused", "not an object with a tool name" in load(steps=[{"tool": ""}]))
         inside = os.path.join(workdir, "resume.pdf")
         # Absolute on this OS, /etc/... on macOS and C:\etc\... on Windows, and outside every folder the file tools may use.
@@ -137,8 +131,7 @@ def queue_offline():
                 ("a take_snapshot filePath", {"tool": "take_snapshot", "filePath": inside}, "outputs folder"),
                 ("a ~ path", {"tool": "upload_file", "uid": "1_1", "filePaths": ["~/Desktop/resume.pdf"]}, "absolute"),
                 ("a relative path", {"tool": "take_screenshot", "filePath": "shot.png"}, "absolute"),
-                ("a fill_form element missing its value", {"tool": "fill_form", "elements": [{"uid": "1_1"}]}, "[{uid, value}]"),
-                ("a fill_form with no elements", {"tool": "fill_form", "elements": []}, "elements"),
+                ("an empty list where its tool needs one item", {"tool": "upload_file", "uid": "1_1", "filePaths": []}, "filePaths"),
                 ("an argument its tool takes only elsewhere", {"tool": "take_snapshot", "bogus": 1}, "it takes verbose, under, full")):
             said = refusal(lambda: steps.check([{"tool": "take_snapshot"}, step], SCHEMAS), steps.StepError)
             check("a step with %s is refused before any step runs, by number" % label, "step 2: " in said and words in said, said)
@@ -150,7 +143,6 @@ def queue_offline():
                                                {"tool": "take_screenshot", "format": "jpeg", "filePath": inside},
                                                {"tool": "upload_file", "uid": "1_1", "filePaths": [inside]},
                                                {"tool": "take_snapshot", "under": "1_1", "full": True, "verbose": True},
-                                               {"tool": "fill_form", "elements": [{"uid": "1_1", "value": "x"}]},
                                                {"tool": "navigate_page", "url": "https://example.com/",
                                                 "timeout": 5000.0}], SCHEMAS),
                           steps.StepError))
@@ -162,9 +154,8 @@ def queue_offline():
               "and its first sentence",
               described.endswith("\n  fill(uid or name: string, includeSnapshot?: boolean) - Type text into an input"),
               described)
-        check("the queue's own pick, expect, type and paste are described first",
-              described.startswith("  pick(") and "\n  expect(" in described and "\n  type(" in described.split("\n  fill(")[0]
-              and "\n  paste(text: string, uid?: string) - " in described.split("\n  fill(")[0], described[:1500])
+        check("the queue's own pick, expect, click_at and move_at are described first",
+              re.findall(r"^  (\w+)\(", described, re.M) == ["pick", "expect", "click_at", "move_at", "fill"], described)
         line = next(line for line in described.split("\n") if line.startswith("  expect("))
         check("expect's description gives no number of seconds, so no default reads as a deadline to pad",
               not re.search(r"\d\s*s\b|\d+ seconds", line), line)
@@ -175,8 +166,6 @@ def queue_offline():
                 ("a pick whose wait is true", {"tool": "pick", "uid": "1_1", "text": "x", "wait": True}, "wait"),
                 ("a pick with an empty search", {"tool": "pick", "uid": "1_1", "text": "x", "search": ""}, "search"),
                 ("an expect whose value is not a string", {"tool": "expect", "uid": "1_1", "value": 3}, "value must be"),
-                ("a type without text", {"tool": "type", "uid": "1_1"}, "needs text"),
-                ("a type with a key it does not take", {"tool": "type", "uid": "1_1", "text": "x", "value": "x"}, "value"),
                 ("an expect with two conditions", {"tool": "expect", "text": "x", "uid": "1_1", "value": "y"}, "exactly one"),
                 ("an expect with no condition", {"tool": "expect", "timeout": 5}, "exactly one"),
                 ("an expect for a value with no uid", {"tool": "expect", "value": "x"}, "uid"),
@@ -185,9 +174,9 @@ def queue_offline():
                  "is seconds, most 45; for 10000 ms give 10"),
                 ("a wait, a step expect took over", {"tool": "wait", "gone": "x"}, "not a tool a queue can run"),
                 ("a wait_for, left out", {"tool": "wait_for", "text": ["x"]}, "expect with text checks"),
-                ("a paste without text", {"tool": "paste", "uid": "1_1"}, "paste needs text"),
-                ("a paste whose uid is empty", {"tool": "paste", "text": "x", "uid": ""}, "paste's uid"),
-                ("a paste with a key it does not take", {"tool": "paste", "text": "x", "value": "x"}, "value")):
+                ("a hover, left out", {"tool": "hover", "uid": "1_1"}, "move_at moves the pointer"),
+                ("a drag, left out", {"tool": "drag", "from_uid": "1_1", "to_uid": "1_2"}, "click_at with to_x and to_y"),
+                ("a fill_form, left out", {"tool": "fill_form", "elements": []}, "a fill step for each field")):
             said = refusal(lambda: steps.check([{"tool": "take_snapshot"}, step], {"take_snapshot": {}}), steps.StepError)
             check("%s is refused before any step runs, by number" % label, "step 2" in said and words in said, said)
         said = refusal(lambda: steps.check([{"tool": "evaluate_script", "function": "() => 1", "waitForStableDom": True}],
@@ -360,22 +349,15 @@ def queue_offline():
         unready = ("Error: Failed to interact with the element with uid 4_19. The element did not become interactive "
                    "within the configured timeout.")
         for label, found, step, said in (
-                ("a click on a hidden input whose label shows gets the pointer steps that press the label",
+                ("a click on a hidden input whose label shows gets the click_at that presses the label",
                  {"kind": "hidden", "at": [412, 388], "words": "Yes"}, {"tool": "click", "uid": "4_19"},
                  "uid 4_19 is hidden (it has no size, or its style hides it), and chrome-devtools-mcp acts only on an "
                  "element that shows; its label is now at 412,388 in the viewport (CSS pixels), so press it with "
-                 '[{"tool": "move_at", "x": 412, "y": 388}, {"tool": "click_down", "on": "Yes"}, '
-                 '{"tool": "click_up"}]'),
-                ("a hover gets the move_at that hovers the label",
-                 {"kind": "clipped", "at": [10, 20], "words": "Remote"}, {"tool": "hover", "uid": "4_19"},
-                 'its label is now at 10,20 in the viewport (CSS pixels), so hover it with '
-                 '{"tool": "move_at", "x": 10, "y": 20}'),
+                 '{"tool": "click_at", "x": 412, "y": 388, "on": "Yes"}'),
                 ("a double click gets only where the label is",
                  {"kind": "hidden", "at": [10, 20], "words": "Name"},
                  {"tool": "click", "uid": "4_19", "dblClick": True},
                  "its label is now at 10,20 in the viewport (CSS pixels)\n"),
-                ("a hover on one with no label that shows is told to hover, not press", {"kind": "hidden"},
-                 {"tool": "hover", "uid": "4_19"}, ": hover what the page shows in its place"),
                 ("a fill on an element fill takes nothing in is told what to do instead",
                  {"kind": "ready", "fills": False},
                  {"tool": "fill", "uid": "4_19", "value": "Yes"}, "uid 4_19 is not a text box, select, checkbox or "
@@ -386,7 +368,7 @@ def queue_offline():
                 ("one with no label that shows is said to show nowhere", {"kind": "clipped"},
                  {"tool": "click", "uid": "4_19"}, "uid 4_19 shows nowhere, even scrolled into view (a box around it "
                  "hides it, or it sits off the page), and chrome-devtools-mcp acts only on an element that shows: "
-                 "press what the page shows in its place, with the pointer steps on a screenshot"),
+                 "press what the page shows in its place, with click_at on a screenshot"),
                 ("a disabled control is said to be one", {"kind": "disabled"}, {"tool": "click", "uid": "4_19"},
                  "uid 4_19 is disabled: do first what enables it")):
             fake = Unready([([{"type": "text", "text": unready}], True)], found)
@@ -433,10 +415,6 @@ def queue_offline():
               report.startswith(steps.STOPPED) and "--- 1 type_text FAILED" in report and "Error: no page\n(typed the "
               "first 1 of the text's 3 parts between tabs, each followed by Tab; the next failed)" in report
               and [tool for tool, _ in fake.calls] == ["type_text", "type_text", "take_snapshot"], report)
-
-        report = text_of(steps.run(FakeDevtools([]), 7, [{"tool": "paste", "text": "x"}], called)["content"])
-        check("a paste in a queue not given the tab's target fails before it presses a key",
-              "--- 1 paste FAILED" in report and "not given" in report, report)
 
         views(workdir)
 
@@ -925,91 +903,6 @@ def dialogs_offline():
         shutil.rmtree(workdir, ignore_errors=True)
 
 
-class Keys:
-    """A connection to a profile's Chrome that records what it is asked. Each Runtime.evaluate answers the next of
-    values, an exception as a script error: by default the page handed the text, ready, one paste seen, and the text
-    taken back."""
-
-    def __init__(self, values=(None, True, [1, 1], None)):
-        self.calls, self.values = [], list(values)
-
-    def call(self, method, session=None, **params):
-        self.calls.append((method, params))
-        if method == "Target.attachToTarget":
-            return {"sessionId": "S1"}
-        if method != "Runtime.evaluate":
-            return {}
-        value = self.values.pop(0)
-        if isinstance(value, Exception):
-            return {"exceptionDetails": {"text": "Uncaught", "exception": {"description": str(value)}}}
-        return {"result": {"value": value}}
-
-    def close(self):
-        pass
-
-
-class Answers:
-    """A tab's process whose evaluate_script answers come from a list, in turn."""
-
-    def __init__(self, answers):
-        self.answers = list(answers)
-
-    def text(self, tool, arguments, wait=None):
-        return "Script ran on page and returned:\n```json\n%s\n```" % json.dumps(self.answers.pop(0))
-
-
-def paste_offline():
-    """checked.paste with stand-ins for the tab, and the connection that hands the page its text and presses the key."""
-    paste = lambda keys, answers=({"focused": "editable"},), step=None: checked.paste(
-        Answers(list(answers)), 7, step or {"tool": "paste", "text": "x"}, "T1", lambda: keys)
-    methods = lambda keys: [method for method, _ in keys.calls]
-    keys = Keys()
-    said = paste(keys, step={"tool": "paste", "text": 'It\'s "a"'})
-    check("paste hands the page its text, checks the focus is where it was handed, presses %s+V once with Chrome's "
-          "own paste command, sees the paste, and takes the text back" % checked.PASTE_KEY,
-          methods(keys) == ["Target.attachToTarget", "Runtime.evaluate", "Runtime.evaluate", "Input.dispatchKeyEvent",
-                            "Input.dispatchKeyEvent", "Runtime.evaluate", "Runtime.evaluate"]
-          and keys.calls[0][1] == {"targetId": "T1", "flatten": True}
-          and json.dumps('It\'s "a"') in keys.calls[1][1]["expression"]
-          and json.dumps(checked.PASTE_PROPERTY) in keys.calls[1][1]["expression"]
-          and keys.calls[3][1].get("commands") == ["paste"] and keys.calls[3][1].get("modifiers") == checked.PASTE_BIT
-          and keys.calls[4][1].get("type") == "keyUp" and "undo()" in keys.calls[6][1]["expression"], repr(keys.calls))
-    check("and without a uid, says nothing reads the text back", "where the focus is; nothing reads them back" in said, said)
-    keys = Keys((None, True, [0, 0], None))
-    said = refusal(lambda: paste(keys), checked.CheckFailed)
-    check("a page that takes no paste key press fails the paste after its one press, and still has the text taken back",
-          "took no paste key press" in said and methods(keys).count("Input.dispatchKeyEvent") == 2
-          and "undo()" in keys.calls[-1][1].get("expression", ""), said)
-    keys = Keys((None, True, [0, 1], None))
-    said = refusal(lambda: paste(keys), checked.CheckFailed)
-    check("a press the page took whose paste a script of its own had first fails the paste, saying the field "
-          "may hold the clipboard", "may hold the clipboard" in said
-          and methods(keys).count("Input.dispatchKeyEvent") == 2, said)
-    keys = Keys((None, False, None))
-    said = refusal(lambda: paste(keys), checked.CheckFailed)
-    check("the focus moved where the text was not handed stops the paste before its key is pressed",
-          "focus moved" in said and "Input.dispatchKeyEvent" not in methods(keys), said)
-    keys = Keys(("the focus is in a frame from another site", None))
-    said = refusal(lambda: paste(keys, ({"focused": "a frame from another site"},)), checked.CheckFailed)
-    check("paste refuses the focus in a frame from another site, pressing no key, and still takes the text back",
-          "frame from another site" in said and "so nothing was pasted" in said
-          and "Input.dispatchKeyEvent" not in methods(keys) and "undo()" in keys.calls[-1][1].get("expression", ""), said)
-    keys = Keys((None, True, [1, 1], RuntimeError("gone")))
-    said = refusal(lambda: paste(keys), checked.CheckFailed)
-    check("listeners that could not be taken off after a paste went in fail the step, saying the text was pasted and "
-          "to reload the tab", "the text was pasted" in said and "reload the tab" in said and "gone" in said, said)
-    keys = Keys()
-    said = refusal(lambda: paste(keys, ({"refused": "button"},)), checked.CheckFailed)
-    check("paste refuses when nothing that takes text has the focus, handing the page nothing and pressing no key",
-          "(button has it), so nothing was pasted" in said and keys.calls == [], said)
-    said = refusal(lambda: paste(keys, ({"refused": "readonly"},), {"tool": "paste", "uid": "1_1", "text": "x"}),
-                   checked.CheckFailed)
-    check("paste with a uid refuses what type refuses, saying so",
-          "is a read-only text box, so nothing was pasted" in said and keys.calls == [], said)
-    said = paste(Keys(), ({"focused": "textarea"}, {"kind": "value", "value": "a\nb"}), {"tool": "paste", "uid": "1_1", "text": "a\nb"})
-    check("paste with a uid reads the text box back", said == 'pasted 3 characters; the field holds "a\\nb"', said)
-
-
 class Widget:
     """A tab's chrome-devtools-mcp over a stand-in form, answering checked's scripts as they would read it, and
     recording each call as FakeDevtools does. Its dropdown, 1_1, lists the options holding what its text box holds once
@@ -1023,22 +916,21 @@ class Widget:
         self.parse, self.parsing, self.calls = parse, 0, []
         self.typed, self.shown, self.open, self.focus, self.selected = "", "", False, None, False
 
-        def field(kind, value, select, fill, keeps=lambda text: text):
+        def field(kind, value, fill):
             read = dict({"kind": kind, "value": value}, **({"parts": [value]} if kind == "shown" else {}))
-            return {"read": read, "select": select, "fill": fill, "keeps": keeps}
+            return {"read": read, "fill": fill}
 
         box = {"kind": "box"}
-        self.fields = {  # by uid: Name, I agree, Yes, Auth, Ethnicity, Zip, Phone, Locked, Off and City
-            "1_2": field("value", "Joshua Jenkins", {"focused": "text"}, box),
-            "1_3": field("checked", "true", {"refused": "checkbox"}, {"kind": "toggle"}),
-            "1_4": field("aria-pressed", "true", {"refused": "none"}, {"kind": "other"}),
-            "1_5": field("select", "Select", {"refused": "none"}, {"kind": "select", "options": ["Select", "US Citizen"]}),
-            "1_6": field("shown", "White (Not Hispanic or Latino)", {"refused": "combobox"}, {"kind": "other"}),
-            "1_7": field("value", "", {"focused": "text"}, box, lambda text: text[:5]),  # maxlength=5
-            "1_8": field("value", "", {"focused": "tel"}, box, lambda text: "(%s) %s-%s" % (text[:3], text[3:6], text[6:])),
-            "1_9": field("value", "fixed", {"refused": "readonly"}, {"kind": "box", "readonly": True}),
-            "1_10": field("value", "off", {"refused": "disabled"}, {"kind": "box", "disabled": True}),
-            "1_11": field("value", "", {"focused": "text"}, box),
+        self.fields = {  # by uid: Name, I agree, Yes, Auth, Ethnicity, Zip, Locked, Off and City
+            "1_2": field("value", "Joshua Jenkins", box),
+            "1_3": field("checked", "true", {"kind": "toggle"}),
+            "1_4": field("aria-pressed", "true", {"kind": "other"}),
+            "1_5": field("select", "Select", {"kind": "select", "options": ["Select", "US Citizen"]}),
+            "1_6": field("shown", "White (Not Hispanic or Latino)", {"kind": "other"}),
+            "1_7": field("value", "", box),
+            "1_9": field("value", "fixed", {"kind": "box", "readonly": True}),
+            "1_10": field("value", "off", {"kind": "box", "disabled": True}),
+            "1_11": field("value", "", box),
         }
 
     def listed(self):
@@ -1093,8 +985,8 @@ class Widget:
         if self.focus == "1_1":
             self.typed = edit("" if self.selected else self.typed)
         elif self.focus in self.fields:
-            field = self.fields[self.focus]
-            field["read"]["value"] = field["keeps"](edit("" if self.selected else field["read"]["value"]))
+            read = self.fields[self.focus]["read"]
+            read["value"] = edit("" if self.selected else read["value"])
         self.selected = False
 
     def script(self, function, uids):
@@ -1108,12 +1000,8 @@ class Widget:
             if self.typed:
                 return {"kind": "value", "value": self.typed}
             return {"kind": "shown", "value": self.shown, "parts": [self.shown] if self.shown else []}
-        if function in (checked.CLEAR_JS, checked.SELECT_JS):
-            answer = {"refused": "combobox"} if at == "1_1" else self.fields[at]["select"]
-            if function == checked.CLEAR_JS or "focused" in answer:
-                self.focus, self.selected = at, True
-            if function == checked.SELECT_JS:
-                return answer
+        if function == checked.CLEAR_JS:
+            self.focus, self.selected = at, True
             return len(self.typed if at == "1_1" else self.fields[at]["read"]["value"])
         if checked.FILL_JS not in function:
             raise AssertionError("not one of checked's scripts: %s" % function[:80])
@@ -1122,7 +1010,7 @@ class Widget:
 
 
 def checked_offline():
-    """checked's pick, expect, type and wait, and the fills a queue judges itself, against a Widget;
+    """checked's pick, expect and wait, and the fills a queue judges itself, against a Widget;
     live.checked_live has what only Chrome can say."""
     waits()
     workdir = tempfile.mkdtemp(prefix="browser-checked-")
@@ -1189,8 +1077,8 @@ def checked_offline():
               said)
         widget = Widget()
         said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_7", "text": "90210"})
-        check("pick on a field that lists nothing as you type says to fill or type it, and empties the field",
-              failed and "fill or type it" in said and widget.fields["1_7"]["read"]["value"] == "", said)
+        check("pick on a field that lists nothing as you type says to fill it, and empties the field",
+              failed and "so fill it" in said and widget.fields["1_7"]["read"]["value"] == "", said)
         widget = Widget()
         said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_5", "text": "US Citizen"})
         check("pick refuses a native select before clicking or typing into it, so its choice is left alone",
@@ -1210,26 +1098,6 @@ def checked_offline():
         check("expect fails on a value the field does not hold, naming what it holds",
               failed and 'expected "Someone Else", but the field holds "Joshua Jenkins"' in said, said)
 
-        said, failed = checked.run(widget, 7, {"tool": "type", "uid": "1_7", "text": "902101234"})
-        check("type fails when the field does not end up holding exactly the text, saying the field cut it",
-              failed and 'expected "902101234", but the field holds "90210"' in said
-              and "keeps only its first 5 characters" in said, said)
-        began = checked.time.monotonic()
-        said, failed = checked.run(widget, 7, {"tool": "type", "uid": "1_8", "text": "3105550100"})
-        check("type into a masked field passes, naming what it shows, when only spacing and punctuation changed",
-              not failed and 'the field shows them as "(310) 555-0100"' in said, said)
-        check("and passes once it reads so, without waiting out SETTLE",
-              checked.time.monotonic() - began < checked.SETTLE, "%.1fs" % (checked.time.monotonic() - began))
-        for label, element, text, words in (
-                ("a read-only box", "1_9", "x", "is a read-only text box, so nothing was typed"),
-                ("something that is not a text box", "1_4", "x", "holds no text box and is not contenteditable"),
-                ("a checkbox, saying why, so a space does not untick it", "1_3", " ", "is a checkbox input, not a text box"),
-                ("a line break for a one-line box, where it would press Enter", "1_2", "a\nb", "is a one-line text box")):
-            widget = Widget()
-            said, failed = checked.run(widget, 7, {"tool": "type", "uid": element, "text": text})
-            check("type refuses %s, typing nothing" % label, failed and words in said and "type_text" not in tools(widget),
-                  said)
-
         widget = Widget()
         report = text_of(queue(widget, {"tool": "click", "uid": "1_12"},
                                {"tool": "expect", "uid": "1_11", "value": "Los Angeles", "timeout": 2})["content"])
@@ -1245,12 +1113,11 @@ def checked_offline():
               "element 1_9 is read-only, and fill would empty it, so nothing was filled" in reports[0]
               and "element 1_10 is disabled, so nothing was filled" in reports[1] and "fill" not in tools(widget),
               "\n".join(reports))
-        result = queue(widget, {"tool": "fill_form", "elements": [{"uid": "1_2", "value": "Changed Name"},
-                                                                  {"uid": "1_5", "value": "Atlantis"}]})
+        result = queue(widget, {"tool": "fill", "uid": "1_5", "value": "Atlantis"})
         report = text_of(result["content"])
-        check("fill_form refuses a select given text none of its options has, before filling any element",
+        check("fill refuses a select given text none of its options has",
               report.startswith(steps.STOPPED) and 'no option of the select 1_5 is exactly "Atlantis"' in report
-              and "fill_form" not in tools(widget), report)
+              and "fill" not in tools(widget), report)
     finally:
         checked.time = saved
         shutil.rmtree(workdir, ignore_errors=True)
@@ -1374,7 +1241,7 @@ GO = [ax("button", "Go", 2, 1, backend=7), ax("RootWebArea", "page", 1), ax("Sta
 
 class Hand:
     """A connection to a profile's Chrome that records each mouse event it is sent; with late or a dialog, each goes
-    unanswered in time (cdp.Late), and with a dialog, that dialog's event is heard; with held, a dialog open already
+    unanswered in time (cdp.Late), or only those of the type late names, and with a dialog, that dialog's event is heard; with held, a dialog open already
     leaves Page.enable unanswered. Every point holds the element whose backend node id is hit, in the tree nodes (GO
     by default); with hit None, none, as off the page; the page is scrolled by scroll, and frame is a frame's src.
     With unread, the tree is never given. dom is the words the page's own DOM gives an element (hit.DOM_WORDS's), and
@@ -1411,7 +1278,7 @@ class Hand:
             return {"result": {"type": "object", "value": self.dom}}
         if method == "Input.dispatchMouseEvent":
             self.events.append(params)
-            if self.late:
+            if self.late in (True, params["type"]):
                 raise cdp.Late("Input.dispatchMouseEvent did not answer in time")
         return {}
 
@@ -1426,49 +1293,79 @@ class Hand:
 
 def pointer_offline():
     """pointer's steps: what they refuse, and the mouse events they send over a stand-in connection."""
+    at = lambda **more: dict({"tool": "click_at", "x": 10, "y": 20, "on": "Go"}, **more)
     for step, wrong in (({"tool": "move_at", "x": 10}, "move_at needs x and y"),
                         ({"tool": "move_at", "x": -1, "y": 5}, "move_at needs x and y"),
                         ({"tool": "move_at", "x": True, "y": 5}, "move_at needs x and y"),
                         ({"tool": "move_at", "x": 1, "y": 5, "uid": "1_1"}, "move_at does not take uid"),
-                        ({"tool": "click_down", "button": "side"}, "click_down's button must be left, right or middle"),
-                        ({"tool": "click_down"}, "click_down needs on"),
-                        ({"tool": "click_down", "on": 3}, "click_down needs on"),
-                        ({"tool": "click_down", "count": 2, "on": "Go"}, "click_down's on goes on the first press"),
-                        ({"tool": "click_up", "count": 4}, "click_up's count must be 1, 2 or 3")):
+                        ({"tool": "click_at", "on": "Go"}, "click_at needs x and y"),
+                        ({"tool": "click_at", "x": 1, "y": 5}, "click_at needs on"),
+                        (at(on=3), "click_at needs on"),
+                        (at(button="side"), "click_at's button must be left, right or middle"),
+                        (at(count=4), "click_at's count must be 1, 2 or 3"),
+                        (at(count=True), "click_at's count must be 1, 2 or 3"),
+                        (at(hold=11), "click_at's hold must be a number of seconds from 0 to 10"),
+                        (at(hold="1"), "click_at's hold must be a number of seconds from 0 to 10"),
+                        (at(to_x=5), "click_at's to_x and to_y go together"),
+                        (at(to_x=5, to_y=-1), "click_at's to_x and to_y go together")):
         check("pointer refuses %s" % json.dumps(step), (pointer.problem(step) or "").startswith(wrong), pointer.problem(step))
-    check("and passes a move_at of fractional pixels, a right double click, and presses naming what they press or "
-          "nothing", pointer.problem({"tool": "move_at", "x": 10.5, "y": 0}) is None
-          and pointer.problem({"tool": "click_down", "button": "right", "count": 2}) is None
-          and pointer.problem({"tool": "click_down", "on": "Go"}) is None and pointer.problem({"tool": "click_down", "on": ""}) is None)
-    check("a double click's second press may give on \"\", which checks nothing",
-          pointer.problem({"tool": "click_down", "count": 2, "on": ""}) is None)
+    check("and passes a move_at of fractional pixels, a right double click, a drag held half a second, and a press "
+          "naming nothing", [pointer.problem(step) for step in (
+              {"tool": "move_at", "x": 10.5, "y": 0}, at(button="right", count=2), at(to_x=0, to_y=5, hold=0.5),
+              at(on=""))] == [None] * 4)
+
+    moved = {"type": "mouseMoved", "x": 10, "y": 20, "buttons": 0, "button": "none"}
+    down = lambda **more: dict({"type": "mousePressed", "x": 10, "y": 20, "buttons": 1, "button": "left", "clickCount": 1}, **more)
+    up = lambda **more: dict({"type": "mouseReleased", "x": 10, "y": 20, "buttons": 0, "button": "left", "clickCount": 1}, **more)
     hand = Hand()
-    content, failed = pointer.run({"tool": "click_down"}, "P1", lambda: hand)
-    check("a press before the pointer is placed on the tab is refused, and sends nothing",
-          failed and "put a move_at before it" in content[0]["text"] and hand.events == [], repr(content))
-    said = []
-    for step in ({"tool": "move_at", "x": 10, "y": 20}, {"tool": "click_down"}, {"tool": "move_at", "x": 50.5, "y": 60},
-                 {"tool": "click_up"}):
-        content, failed = pointer.run(step, "P1", lambda: hand)
-        said.append((content[0]["text"], failed))
-    check("a drag is move_at, click_down, move_at, click_up: the move between carries the button held",
-          hand.events == [{"type": "mouseMoved", "x": 10, "y": 20, "buttons": 0, "button": "none"},
-                          {"type": "mousePressed", "x": 10, "y": 20, "buttons": 1, "button": "left", "clickCount": 1},
-                          {"type": "mouseMoved", "x": 50.5, "y": 60, "buttons": 1, "button": "left"},
-                          {"type": "mouseReleased", "x": 50.5, "y": 60, "buttons": 0, "button": "left", "clickCount": 1}],
+    content, failed = pointer.run(at(), "P1", lambda: hand)
+    check("a click_at moves the pointer there, presses and lets go, with a line for each",
+          not failed and hand.events == [moved, down(), up()] and content[0]["text"].split("\n") == [
+              "the pointer is at 10,20", 'pressed the left button at 10,20 on button "Go"',
+              "let go of the left button at 10,20"], repr((content, hand.events)))
+    hand = Hand()
+    content, failed = pointer.run(at(to_x=50.5, to_y=60), "P1", lambda: hand)
+    check("one with to_x and to_y is a drag: the move to there carries the button held, and it lets go there",
+          not failed and hand.events == [moved, down(), {"type": "mouseMoved", "x": 50.5, "y": 60, "buttons": 1, "button": "left"},
+                                         up(x=50.5, y=60)]
+          and content[0]["text"].split("\n")[2:] == ["the pointer is at 50.5,60, the left button down",
+                                                     "let go of the left button at 50.5,60"], repr((content, hand.events)))
+    hand = Hand()
+    content, failed = pointer.run(at(button="right", count=2), "P1", lambda: hand)
+    right = {"button": "right", "buttons": 2}
+    check("a right double click is two presses and let-gos, counted 1 and 2",
+          not failed and hand.events == [moved, down(**right), up(button="right"), down(**right, clickCount=2),
+                                         up(button="right", clickCount=2)]
+          and "as click 2 of a double click" in content[0]["text"], repr((content, hand.events)))
+    hand, slept = Hand(), []
+    with mock.patch.object(pointer.time, "sleep", lambda seconds: slept.append((seconds, hand.events[-1]["type"]))):
+        pointer.run(at(hold=1.5), "P1", lambda: hand)
+    check("hold keeps the button down that long before it lets go", slept == [(1.5, "mousePressed")], repr(slept))
+    hand, there = Hand(), {"x": 30, "y": 40}
+    pointer.run(at(to_x=30, to_y=40, count=2), "P1", lambda: hand)
+    check("a drag with count 2 clicks once, then drags from the second press",
+          hand.events == [moved, down(), up(), down(clickCount=2),
+                          {"type": "mouseMoved", **there, "buttons": 1, "button": "left"}, up(**there, clickCount=2)],
           repr(hand.events))
-    check("and each step says where the pointer is and what it holds",
-          said == [("the pointer is at 10,20", False),
-                   ('pressed the left button at 10,20 on button "Go"; it stays down until a click_up', False),
-                   ("the pointer is at 50.5,60, the left button down", False),
-                   ("let go of the left button at 50.5,60", False)], repr(said))
-    content, failed = pointer.run({"tool": "click_up"}, "P1", lambda: hand)
-    check("a let-go of a button not down is refused", failed and "the left button is not down" in content[0]["text"])
-    pointer.run({"tool": "click_down", "button": "right", "count": 2}, "P1", lambda: hand)
-    content, failed = pointer.run({"tool": "click_down", "button": "right"}, "P1", lambda: hand)
-    check("a right press with count 2 is sent as one, and a press of a button already down is refused",
-          failed and "the right button is down already" in content[0]["text"] and hand.events[-1]["clickCount"] == 2
-          and hand.events[-1]["buttons"] == 2, repr(content))
+    opened = []
+    pointer.run(at(count=3), "P1", lambda: opened.append(1) or Hand())
+    check("a triple click takes one connection", len(opened) == 1, repr(opened))
+    hand = Hand({"type": "alert", "message": "hi"}, late="mousePressed")
+    content, failed = pointer.run(at(count=2), "P1", lambda: hand)
+    check("a dialog that opens before the last mouse event ends the step, which counts as done",
+          not failed and hand.events == [moved, down()] and content[0]["text"].startswith("the pointer is at 10,20\npressed")
+          and 'the alert "hi" it opened blocks the page' in content[0]["text"], repr((content, hand.events)))
+    hand = Hand()
+    with mock.patch.object(pointer.time, "sleep", lambda _: vars(hand).update(held=True, dialog={"type": "confirm", "message": "Sure?"})):
+        content, failed = pointer.run(at(hold=1), "P1", lambda: hand)
+    check("and so does one that opens during a hold, with no line for a let-go that was not sent",
+          not failed and hand.events == [moved, down()] and 'the confirm "Sure?" it opened blocks' in content[0]["text"]
+          and "let go" not in content[0]["text"], repr((content, hand.events)))
+    hand = Hand(late="mousePressed")
+    content, failed = pointer.run(at(), "P1", lambda: hand)
+    check("a page too busy to take the press fails the step, saying the rest of the click was not sent",
+          failed and hand.events == [moved, down()] and content[0]["text"] == "the pointer is at 10,20\nsent the input, but "
+          "the page had not taken it after 5s, and takes it once free; the rest of the click was not sent", repr(content))
     content, failed = pointer.run({"tool": "move_at", "x": 1, "y": 2}, "P2", lambda: Hand({"type": "alert", "message": "hi"}))
     check("input the page could not take for a dialog it opened counts as done, and says so",
           not failed and 'the alert "hi" it opened blocks the page, so the step counts as done' in content[0]["text"],
@@ -1477,16 +1374,13 @@ def pointer_offline():
     check("input a busy page has not taken in time, with no dialog open, fails, saying it lands once the page is free",
           failed and content[0]["text"] == "sent the input, but the page had not taken it after 5s, and takes it once "
                                            "free", repr(content))
-    content, failed = pointer.run({"tool": "click_down"}, "P3", lambda: Hand())
-    check("and the pointer is where that input put it", not failed and "at 1,2" in content[0]["text"], repr(content))
     hand = Hand(held=True)
     content, failed = pointer.run({"tool": "move_at", "x": 3, "y": 4}, "P3", lambda: hand)
     check("a page that does not answer before any input is sent, as with a dialog open, fails the step and sends nothing",
           failed and "as when a dialog is open on it: answer it with a handle_dialog step first" in content[0]["text"]
           and hand.events == [], repr(content))
     try:
-        steps.check([{"tool": "move_at", "x": 1, "y": 2}, {"tool": "click_down", "on": ""}, {"tool": "click_up"},
-                     {"tool": "click_down", "count": 2, "on": ""}, {"tool": "click_up", "count": 2}], {})
+        steps.check([{"tool": "move_at", "x": 1, "y": 2}, at(count=2)], {})
         passed_check = True
     except steps.StepError:
         passed_check = False
@@ -1513,7 +1407,7 @@ def pointer_offline():
     try:
         called = recorded(workdir)
         with mock.patch.object(screenshot, "viewport", viewport):
-            result = steps.run(FakeDevtools([]), 7, [{"tool": "move_at", "x": 5, "y": 6}, {"tool": "click_down", "on": "Buy"}],
+            result = steps.run(FakeDevtools([]), 7, [{"tool": "click_at", "x": 5, "y": 6, "on": "Buy"}],
                                called, target="P6", connect=lambda: Hand())
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
@@ -1592,66 +1486,67 @@ def hit_offline():
 
 
 def on_offline():
-    """click_down's on: a press is sent only when what is at the point carries its words."""
+    """click_at's on: a press is sent only when what is at the point carries its words."""
+    press = lambda on, hand, **more: pointer.run(dict({"tool": "click_at", "x": 5, "y": 6, "on": on}, **more), "P5", lambda: hand)
+    pressed = lambda hand: [event["type"] for event in hand.events].count("mousePressed")
     hand = Hand()
-    pointer.run({"tool": "move_at", "x": 5, "y": 6}, "P5", lambda: hand)
-    content, failed = pointer.run({"tool": "click_down", "on": "go"}, "P5", lambda: hand)
+    content, failed = press("go", hand)
     check("a press whose on names what is there goes out",
-          not failed and hand.events[-1]["type"] == "mousePressed" and 'on button "Go"' in content[0]["text"], repr(content))
-    pointer.run({"tool": "click_up"}, "P5", lambda: hand)
-    sent = len(hand.events)
-    content, failed = pointer.run({"tool": "click_down", "on": "Buy"}, "P5", lambda: hand)
+          not failed and pressed(hand) == 1 and 'on button "Go"' in content[0]["text"], repr(content))
+    hand = Hand()
+    content, failed = press("Buy", hand)
     check("one whose on names something else is not sent, and says what is there",
-          failed and len(hand.events) == sent and content[0]["text"].startswith(
+          failed and not pressed(hand) and content[0]["text"].startswith(
               'Not pressed: at 5,6 is button "Go", not "Buy". The page may have changed since your screenshot'),
           repr(content))
-    content, failed = pointer.run({"tool": "click_down", "on": ""}, "P5", lambda: hand)
-    check("and leaves the button up, so a press with on \"\" goes out there after it",
-          not failed and len(hand.events) == sent + 1, repr(content))
-    pointer.run({"tool": "click_up"}, "P5", lambda: hand)
-    content, failed = pointer.run({"tool": "click_down", "count": 2}, "P5", lambda: hand)
-    check("a second press of a double click, which takes no on, goes out unchecked", not failed, repr(content))
-    pointer.run({"tool": "click_up", "count": 2}, "P5", lambda: hand)
+    content, failed = press("", hand)
+    check("and a press with on \"\" goes out there", not failed and pressed(hand) == 1, repr(content))
+
+    class Answered(Hand):
+        def call(self, method, session=None, wait=None, **params):
+            if params.get("type") == "mouseReleased":
+                self.nodes = [ax("RootWebArea", "page", 1), ax("textbox", "Rename", 2, 1, backend=7)]
+            return super().call(method, session, wait, **params)
+
+    hand = Answered()
+    content, failed = press("Go", hand, count=2)
+    check("the second press of a double click goes out unchecked, since the first may have changed what is there",
+          not failed and pressed(hand) == 2 and 'on textbox "Rename", as click 2' in content[0]["text"], repr(content))
     title = [ax("RootWebArea", "page", 1), ax("textbox", "Rename", 2, 1, backend=7,
                                               value={"type": "string", "value": "Untitled spreadsheet"}), ax("generic", "", 3, 2)]
     hand = Hand(nodes=title)
-    pointer.run({"tool": "move_at", "x": 5, "y": 6}, "P7", lambda: hand)
-    content, failed = pointer.run({"tool": "click_down", "on": "Untitled spreadsheet"}, "P7", lambda: hand)
+    content, failed = press("Untitled spreadsheet", hand)
     check("a press whose on names what a text box shows, its value, goes out, naming the box by its name",
-          not failed and hand.events[-1]["type"] == "mousePressed" and 'on textbox "Rename"' in content[0]["text"],
-          repr(content))
-    pointer.run({"tool": "click_up"}, "P7", lambda: hand)
-    hand = Hand(nodes=[ax("RootWebArea", "page", 1),
-                       ax("textbox", "", 2, 1, backend=7, value={"type": "string", "value": "Untitled spreadsheet"})])
-    content, failed = pointer.run({"tool": "click_down", "on": "Untitled spreadsheet"}, "P7", lambda: hand)
+          not failed and pressed(hand) and 'on textbox "Rename"' in content[0]["text"], repr(content))
+    content, failed = press("Untitled spreadsheet", Hand(nodes=[
+        ax("RootWebArea", "page", 1),
+        ax("textbox", "", 2, 1, backend=7, value={"type": "string", "value": "Untitled spreadsheet"})]))
     check("and a text box nothing else names is named by its value",
           not failed and 'on textbox "Untitled spreadsheet"' in content[0]["text"], repr(content))
-    pointer.run({"tool": "click_up"}, "P7", lambda: hand)
     editor = [ax("RootWebArea", "page", 1),
               ax("textbox", "Body", 2, 1, value={"type": "string", "value": "Dear team, please press Bold to save"}),
               ax("paragraph", "", 3, 2, backend=7), ax("StaticText", "Thanks", 4, 3)]
     hand = Hand(nodes=editor)
-    content, failed = pointer.run({"tool": "click_down", "on": "Bold"}, "P7", lambda: hand)
+    content, failed = press("Bold", hand)
     check("but one whose on is only further in a text box's value, as in an editor's text, is not sent",
-          failed and not hand.events and content[0]["text"].startswith('Not pressed: at 5,6 is textbox "Body", not "Bold"'),
+          failed and not pressed(hand) and content[0]["text"].startswith('Not pressed: at 5,6 is textbox "Body", not "Bold"'),
           repr(content))
     frame = [ax("RootWebArea", "page", 1), ax("Iframe", "", 2, 1, backend=7)]
-    content, failed = pointer.run({"tool": "click_down", "on": "Accept all"}, "P5",
-                                  lambda: Hand(nodes=frame, frame="https://consent.example/"))
+    content, failed = press("Accept all", Hand(nodes=frame, frame="https://consent.example/"))
     check("one at a frame from another site is not sent for any on but \"\", naming where the frame is from",
           failed and "is a frame from consent.example, which browserd cannot read into" in content[0]["text"],
           repr(content))
     for where, hand in (("at a frame from another site", Hand(nodes=frame, frame="https://consent.example/")),
                         ("on a canvas", Hand(nodes=[ax("RootWebArea", "page", 1), ax("Canvas", "", 2, 1, backend=7)]))):
-        content, failed = pointer.run({"tool": "click_down", "on": " "}, "P5", lambda: hand)
-        check("nor one whose on is only a space %s" % where, failed and not hand.events, repr(content))
-    content, failed = pointer.run({"tool": "click_down", "on": "Go"}, "P5", lambda: Hand(unread=True))
+        content, failed = press(" ", hand)
+        check("nor one whose on is only a space %s" % where, failed and not pressed(hand), repr(content))
+    content, failed = press("Go", Hand(unread=True))
     check("nor at a point browserd could not read",
           failed and content[0]["text"].startswith('Not pressed: browserd could not read what is at 5,6'), repr(content))
     hand = Hand(unread=True)
-    content, failed = pointer.run({"tool": "click_down", "on": ""}, "P5", lambda: hand)
+    content, failed = press("", hand)
     check("but with on \"\" it goes out there, saying it could not read what is there",
-          not failed and hand.events and "(browserd could not read what is there:" in content[0]["text"], repr(content))
+          not failed and pressed(hand) and "(browserd could not read what is there:" in content[0]["text"], repr(content))
 
 
 MENU = """uid=1_0 RootWebArea "Deck"
@@ -1699,7 +1594,7 @@ def names_offline():
         "pageId": {"type": "number"}, "uid": {"type": "string"}, "value": {"type": "string"}}}})
     check("a click, fill or upload_file may give name instead of uid",
           not refusal(lambda: steps.check([{"tool": "click", "name": "Table"}, {"tool": "fill", "name": "Width", "value": "9"},
-                                           {"tool": "upload_file", "name": "Upload", "filePaths": []}], schemas),
+                                           {"tool": "upload_file", "name": "Upload", "filePaths": [__file__]}], schemas),
                       steps.StepError))
     for label, step, words in (
             ("both uid and name", {"tool": "click", "uid": "1_1", "name": "Table"}, "takes uid or name, not both"),
@@ -1874,9 +1769,6 @@ def names_offline():
             check("a dialog that opens after a pause shorter than NAME_STILL, the page unchanged till then, is waited "
                   "for",
                   ("click", {"uid": "2_1", "pageId": 7}) in fake.calls, report)
-            fake, report = run([{"tool": "hover", "name": "Import"}], [imports % " disabled"])
-            check("and a hover, which may be for a disabled control's tooltip, goes to the disabled one",
-                  ("hover", {"uid": "1_1", "pageId": 7}) in fake.calls and "--- 1 hover ok" in report, report)
             title = 'uid=1_0 RootWebArea "Deck"\n  uid=1_1 textbox "Rename" value="Untitled presentation"'
             fake, report = run([{"tool": "click", "name": "Untitled presentation"}], [title])
             check("a name no control's name carries fits a text box whose value it is, and the line says so",

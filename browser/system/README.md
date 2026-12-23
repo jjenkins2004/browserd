@@ -28,7 +28,7 @@ What each OS does, for the main names (`__init__.py` lists every name the rest o
 | `happened`, `minimize` | nothing kept | WinEvent hooks: the focus taken, a window un-minimized or shown; `ShowWindow` |
 | `listen_for_stop`, `request_stop` | SIGTERM and SIGHUP | two named events, named after the server's records folder |
 | `remove_own_folder` | at once | by a process of its own, once browserd has exited |
-| `COMMAND_KEY` (paste, select all) | Meta (Command) | Control |
+| `COMMAND_KEY` (select all) | Meta (Command) | Control |
 
 ## Agent Gotchas & Invariants (⚠️)
 

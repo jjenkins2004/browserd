@@ -21,6 +21,9 @@ from ..tabs.worker import returned
 PROFILES = "it profiles the page, and a queue only reads and drives one"
 LEFT_OUT = {**dict.fromkeys(("new_page", "close_page", "select_page", "list_pages"),
                             "tab_open, tab_list and tab_close manage tabs, and the tab argument chooses the page"),
+            "hover": "move_at moves the pointer over what is at a point",
+            "drag": "click_at with to_x and to_y drags from one point to another",
+            "fill_form": "a fill step for each field does the same",
             "lighthouse_audit": PROFILES, "take_heapsnapshot": PROFILES,
             "wait_for": "expect with text checks that text is on the page, and with a timeout waits for work you have "
                         "seen still going"}
@@ -40,14 +43,14 @@ LOST_PAGE = ("chrome-devtools-mcp lost track of this tab, as it does when it rec
              "the tab is closed")
 NO_PAGE = re.compile(r"^Error: No page found$", re.M)  # chrome-devtools-mcp's own error line, not a page's text
 UNDRAWN_WAIT = 3  # seconds NOT_INTERACTIVE_JS waits for a drawn frame
-# How chrome-devtools-mcp's click, fill and hover fail, whatever kept the element from being ready; _not_interactive
+# How chrome-devtools-mcp's click and fill fail, whatever kept the element from being ready; _not_interactive
 # says what.
 NOT_INTERACTIVE = re.compile(r"Failed to interact with the element with uid (\S+)\. The element did not become "
                              r"interactive")
 # What Puppeteer's locator waits for before it acts: no disabled attribute on a native form control, a size and a
 # visibility that shows, some of it inside the window once scrolled into view, and the same box two frames running;
 # and for a fill, an element its fill takes. chrome-devtools-mcp gives a StaticText uid as the element holding it. A
-# label that shows, of an element that does not, is scrolled into view and its middle given, for the pointer steps,
+# label that shows, of an element that does not, is scrolled into view and its middle given, for click_at,
 # unless it is in a frame, whose coordinates are not the viewport's. Both waits need a frame drawn, so a tab Chrome
 # does not draw answers undrawn after UNDRAWN_WAIT.
 NOT_INTERACTIVE_JS = """(el) => Promise.race([(async () => {
@@ -119,7 +122,7 @@ READ_PREFIXES = ("list_", "get_")
 SELECTION_NOTE = re.compile(r"^Note: the previously selected page .*\n?", re.M)
 NAVIGATED = re.compile(r"^Page navigated to (\S+)\.$", re.M)  # chrome-devtools-mcp's line for a step that navigated
 # How a chrome-devtools-mcp schema's types are held once its JSON is read.
-TYPES = {"string": str, "number": (int, float), "integer": int, "boolean": bool, "array": list, "object": dict}
+TYPES = {"string": str, "number": (int, float), "integer": int, "boolean": bool, "array": list}
 
 SNAPSHOT = "## Latest page snapshot"  # the header chrome-devtools-mcp puts over a snapshot in its reply
 VIEW_OPTIONS = ("under", "full", "find", "after")  # take_snapshot's own options, never sent on to chrome-devtools-mcp
@@ -180,8 +183,6 @@ def _shape(spec):
     items = spec.get("items", {})
     if "enum" in spec:
         return "|".join(spec["enum"])
-    if "properties" in items:
-        return "[{%s}]" % ", ".join(items["properties"])
     if "type" in items:
         return "%s[]" % items["type"]
     return spec.get("type", "any")
@@ -256,14 +257,11 @@ def _bare(value):
 
 def _bare_uids(step):
     """Strip "uid=", and a run's "..<last>", from a uid copied whole from a view line, wherever a step names one."""
-    for key in ("uid", "under", "after", "from_uid", "to_uid"):
+    for key in ("uid", "under", "after"):
         if key in step:
             step[key] = _bare(step[key])
     if isinstance(step.get("args"), list):
         step["args"] = [_bare(value) for value in step["args"]]
-    for element in step.get("elements", []) if isinstance(step.get("elements"), list) else []:
-        if isinstance(element, dict) and "uid" in element:
-            element["uid"] = _bare(element["uid"])
 
 
 def _key_names(step):
@@ -321,10 +319,6 @@ def _fits(value, spec):
         return False
     if "enum" in spec and value not in spec["enum"]:
         return False
-    if isinstance(value, dict) and "properties" in spec:
-        fields = spec["properties"]
-        return set(spec.get("required", [])) <= set(value) and all(
-            _fits(item, fields.get(key, {})) for key, item in value.items())
     if isinstance(value, list) and len(value) < spec.get("minItems", 0):
         return False
     return not isinstance(value, list) or all(_fits(item, spec.get("items", {})) for item in value)
@@ -337,7 +331,7 @@ def _takes(name, schema):
 
 
 def _named_tool(schema):
-    """Whether a step naming this tool may give name instead of uid: its tool needs a uid, as click, fill, hover and
+    """Whether a step naming this tool may give name instead of uid: its tool needs a uid, as click, fill and
     upload_file do."""
     return "uid" in schema.get("required", [])
 
@@ -761,8 +755,8 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
             snapshot, a reply too long for the report), and its step is told of each step as it ends.
         restarted (bool): the tab's uids may be gone (Worker.ensure says when), so the report says so.
         target (str | None): the tab's target id, for keeping the tab drawn while the queue runs, answering a dialog
-            the moment it opens, the pointer steps, a paste's key press and a screenshot of the viewport; None leaves
-            every dialog to chrome-devtools-mcp and fails every pointer step, paste and screenshot of the viewport.
+            the moment it opens, the pointer steps and a screenshot of the viewport; None leaves every dialog to
+            chrome-devtools-mcp and fails every pointer step and screenshot of the viewport.
         connect (callable | None): opens a proven connection to the tab's Chrome; given with target.
         watcher (Watcher | None): the tab's downloads.Watcher, so each step's report says what it downloaded; None
             reports none.
@@ -915,7 +909,7 @@ def _step(devtools, page_id, step, answerer, target, connect, read=None):
     the uid _named finds, its line first. read is a fill's read taken earlier, by _Fills."""
     if "name" in step:
         try:
-            said, uid = _named(devtools, page_id, step["name"], NAME_WAIT, step["tool"] != "hover")
+            said, uid = _named(devtools, page_id, step["name"], NAME_WAIT)
         except cdp.CdpError as exc:
             return [{"type": "text", "text": str(exc)}], True
         if uid is None:
@@ -924,7 +918,7 @@ def _step(devtools, page_id, step, answerer, target, connect, read=None):
         content, failed = _step(devtools, page_id, found, answerer, target, connect, read)
         return [{"type": "text", "text": said}] + content, failed
     if step["tool"] in checked.STEPS:
-        text, failed = checked.run(devtools, page_id, step, target, connect)
+        text, failed = checked.run(devtools, page_id, step)
         return [{"type": "text", "text": text}], failed
     if step["tool"] in pointer.STEPS:
         return pointer.run(step, target, connect)
@@ -934,7 +928,7 @@ def _step(devtools, page_id, step, answerer, target, connect, read=None):
         answered = answerer.answered(dialogs.LATE)
         if answered is not None:
             return [{"type": "text", "text": answered}], False
-    if step["tool"] in ("fill", "fill_form"):
+    if step["tool"] == "fill":
         refused = checked.fill_refused(devtools, page_id, step, read)
         if refused:
             return [{"type": "text", "text": refused}], True
@@ -976,7 +970,7 @@ def _tabbed(devtools, page_id, step):
     return [{"type": "text", "text": "\n".join(said)}], True
 
 
-def _named(devtools, page_id, name, wait, enabled):
+def _named(devtools, page_id, name, wait):
     """(its line, uid) for the control (CONTROLS) whose name fits a step's name best, as hit.fit ranks them: the one
     whose name is those words, or else begins with them, or else carries them further in. When no control's name fits,
     a text box (hit.TEXT_BOXES) whose value is or begins with them will do; not one whose value carries them further in,
@@ -988,9 +982,8 @@ def _named(devtools, page_id, name, wait, enabled):
     so a control already on the page that carries them further in does not win over the one the step before is still
     opening; or until the page has stayed unchanged NAME_STILL seconds, since a page that has stopped changing is
     unlikely to show a better fit or enable the best; or until wait seconds pass. The last snapshot decides. Usable
-    means a control whose name fits, not its value, and an enabled one when enabled says the step needs that, as every
-    step but a hover does: chrome-devtools-mcp's click and fill wait 5s for a control to be enabled, then fail, while a
-    hover may be for a disabled control's tooltip.
+    means an enabled control whose name fits, not its value: chrome-devtools-mcp's click and fill wait 5s for a control
+    to be enabled, then fail.
 
     (why not, None) when none fits, when several still fit equally well, so a step never acts on a guess, or when the
     one that fits is not usable; the first two name the popups open over the page (_popups_note), unless the controls
@@ -1011,7 +1004,7 @@ def _named(devtools, page_id, name, wait, enabled):
         controls = controls or values
         controls = [(rank, node, said, popup) for rank, node, said, popup in controls if popup] or controls
         least = min((rank for rank, _, _, _ in controls), default=None)
-        usable = any(rank == least and not by_value and not (enabled and _attribute(node, "disabled") is not None)
+        usable = any(rank == least and not by_value and _attribute(node, "disabled") is None
                      for rank, node, _, _ in controls)
         if snapshot != last:
             last, changed = snapshot, took
@@ -1035,7 +1028,7 @@ def _named(devtools, page_id, name, wait, enabled):
                    "value" if by_value else "name")) + note, None
     node, said = best[0]
     found = 'name "%s" %s %s' % (name, "fits the value of" if by_value else "is", _named_line(node, said, key))
-    if enabled and _attribute(node, "disabled") is not None:
+    if _attribute(node, "disabled") is not None:
         return found + ", which is disabled: do first what enables it", None
     return found, node["uid"]
 
@@ -1168,7 +1161,7 @@ def _stopped(steps, done, why):
 
 def _not_interactive(devtools, page_id, step, uid):
     """Why the element behind uid was never ready for chrome-devtools-mcp to act on (NOT_INTERACTIVE_JS), and for a
-    click or hover on one that does not show but whose label does, the pointer steps that press or hover the label."""
+    click on one that does not show but whose label does, the click_at that presses the label."""
     try:
         answer = devtools.text("evaluate_script", {"pageId": page_id, "function": NOT_INTERACTIVE_JS, "args": [uid],
                                                    "dialogAction": "", "waitForStableDom": False})
@@ -1187,7 +1180,7 @@ def _not_interactive(devtools, page_id, step, uid):
         return ("Chrome drew no frame of this tab in %ds, so browserd could not look at uid %s, and "
                 "chrome-devtools-mcp, which waits on frames too, could not act on it: run the step again"
                 % (UNDRAWN_WAIT, uid))
-    if kind == "ready" and step["tool"] in ("fill", "fill_form") and not found["fills"]:
+    if kind == "ready" and step["tool"] == "fill" and not found["fills"]:
         return ("uid %s is not a text box, select, checkbox or radio, so chrome-devtools-mcp's fill cannot fill it; "
                 "click it to open it, or use pick for a dropdown you type into" % uid)
     if kind == "ready":
@@ -1196,16 +1189,12 @@ def _not_interactive(devtools, page_id, step, uid):
         "hidden": "is hidden (it has no size, or its style hides it)",
         "clipped": "shows nowhere, even scrolled into view (a box around it hides it, or it sits off the page)"}[kind])
     if "at" not in found:
-        return said + ": %s what the page shows in its place, with the pointer steps on a screenshot" % (
-            "hover" if step["tool"] == "hover" else "press")
+        return said + ": press what the page shows in its place, with click_at on a screenshot"
     x, y = found["at"]
     said += "; its label is now at %d,%d in the viewport (CSS pixels)" % (x, y)
-    moved = {"tool": "move_at", "x": x, "y": y}
-    if step["tool"] == "hover":
-        return "%s, so hover it with %s" % (said, json.dumps(moved))
     if step["tool"] == "click" and not step.get("dblClick"):
         return "%s, so press it with %s" % (said, json.dumps(
-            [moved, {"tool": "click_down", "on": found["words"]}, {"tool": "click_up"}], ensure_ascii=False))
+            {"tool": "click_at", "x": x, "y": y, "on": found["words"]}, ensure_ascii=False))
     return said
 
 

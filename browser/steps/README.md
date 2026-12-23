@@ -4,8 +4,8 @@
 
 What a `queue` call runs: its steps, on a thread of their own, and the report they make. A step is one of
 chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of browserd's own: the checked steps
-(`pick`, `expect`, `type`, `paste`), the pointer steps (`move_at`, `click_down`, `click_up`), and a
-`take_screenshot` of the viewport. `../README.md`'s Gotchas bind this folder too: read it first.
+(`pick`, `expect`), the pointer steps (`click_at`, `move_at`), and a `take_screenshot` of the viewport.
+`../README.md`'s Gotchas bind this folder too: read it first.
 
 ## Directory Layout
 
@@ -13,7 +13,7 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
       steps.py       a queue: load, check, run; view, a snapshot cut to what an agent reads
       runs.py        Run, a queue's steps on a thread of their own, and Runs, by id, for queue_wait and queue_cancel
       checked.py     the checked steps; fill_refused and read_fills, which judge a fill before it runs
-      pointer.py     move_at, click_down, click_up: mouse input over browserd's own connection
+      pointer.py     click_at, move_at: mouse input over browserd's own connection
       hit.py         what a press lands on, and whether it carries the words the step's on names; fit, which a step's
                      name is matched by too
       screenshot.py  a viewport take_screenshot in CSS pixels; keeps a queue's tab drawn
@@ -36,7 +36,7 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
   `problem` (what `check` refuses), `describe` (their lines of the `steps` argument's description) and `run`; `check`
   and `_step` look a step up in `STEPS`. A new step needs all five.
 - **Two ways to the tab.** A chrome-devtools-mcp step goes through `devtools` with the tab's `page_id`. The dialog
-  answerer, each pointer step (and `hit.read` on a press's connection), a viewport screenshot, paste's key press and
+  answerer, each pointer step (and `hit.read` on a press's connection), a viewport screenshot and
   `screenshot.drawing` each open a connection of their own to the tab's `target` with `connect`; both come from the
   tab's `Worker`.
 
@@ -62,12 +62,12 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
   or with `scale`), the coordinates the pointer steps take; chrome-devtools-mcp's is in device pixels, twice CSS pixels
   on a Retina Mac. Chrome does not draw a tab in a minimized window, nor reliably a background one, so `run` keeps its
   tab drawn while it runs (`screenshot.drawing`).
-- **A `click_down` names what it presses, in `on`** (only the first press of a double or triple click). Just before
+- **A `click_at` names what it presses, in `on`** (checked at the first press of a double or triple click). Just before
   the press goes out, `hit.read` reads what is at the point; a press there that does not carry those words
   (`hit.carries`), or that `hit.read` could not read, is not sent, and the queue stops. So a popup, a reload, or a layer
   the screenshot did not show (one at opacity 0) stops the press. `on: ""` presses what has no words, and checks
   nothing. Keys are never checked.
-- **A step may give name instead of uid** when its chrome-devtools-mcp tool needs a uid (`click`, `fill`, `hover`,
+- **A step may give name instead of uid** when its chrome-devtools-mcp tool needs a uid (`click`, `fill`,
   `upload_file`; `_named_tool`): `_step` finds the control in snapshots taken up to `NAME_WAIT`, preferring one inside
   a popup open over the page (`POPUPS`; `_names` says which are open), and runs the step on its uid (`_named` says which
   control fits and when the snapshots stop).
@@ -78,7 +78,7 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
   nothing failed WebGames' combination lock hunting for the file): `run` waits up to `DOWNLOAD_WAIT` after each step
   while a download the tab's `downloads.Watcher` heard is still in progress (`../chrome/`).
 - **chrome-devtools-mcp's words are replaced where they mislead.** `run` gives `LOST_PAGE` for its "No page found",
-  and adds why to a click, fill or hover whose element "did not become interactive" (`_not_interactive`).
+  and adds why to a click or fill whose element "did not become interactive" (`_not_interactive`).
 - **Text agents read repeats some of these numbers and lines.** `../tools.py`'s `QUEUE_HELP` and `STEPS_HELP` say
   10,000 characters (`VIEW_MOST`), 300 characters (`URL_MOST`), 5s (`dialogs.LATE`, `NAME_WAIT`, `settle.CAP`), 1s
   (`NAME_STILL`) and 100 characters (where chrome-devtools-mcp's `fill` sets a value by script), name the steps that

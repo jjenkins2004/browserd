@@ -52,8 +52,8 @@ time. `../README.md`'s Gotchas bind this folder too: read it first.
 - **browserd's recorder is the wait after an action step** (`../records/README.md`). `Devtools(..., no_wait=True)`,
   which `Worker.ensure` passes, starts a chrome-devtools-mcp whose steps return once they act (`patch_devtools.mjs`):
   no wait for a navigation the step began or for the DOM to settle, and `navigate_page` returns at DOMContentLoaded,
-  not load. `fill_form` still waits between its fields, not after the last. A dialog that opens while the action runs
-  is still answered as the step asks; one that opens after is left open, for the recorder's wait to see.
+  not load. A dialog that opens while the action runs is still answered as the step asks; one that opens after is left
+  open, for the recorder's wait to see.
 - **chrome-devtools-mcp's file tools may touch only `devtools.FILE_ROOTS`** (each passed as `--workspace`) **and the
   temporary folder.** `steps.check` refuses a `filePath` or `filePaths` anywhere else, or relative, before any step runs
   (`devtools.may_touch`).

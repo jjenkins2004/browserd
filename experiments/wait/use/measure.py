@@ -12,6 +12,7 @@ from pathlib import Path
 # The request types counted as the action's own work (CDP's names); images, fonts, media, pings and sockets are not.
 COUNTED = {"Fetch", "XHR", "Document", "Script", "Stylesheet"}
 KIND = {"click": "click", "move_at": "pixel", "click_down": "pixel", "click_up": "pixel",
+        "click_at": "pixel",
         "fill": "typing", "type": "typing", "type_text": "typing", "pick": "typing", "paste": "typing",
         "press_key": "key", "navigate_page": "navigate", "evaluate_script": "script"}
 QUIETS = [100, 500, 1000, 2000]
