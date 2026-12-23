@@ -3,9 +3,9 @@ Pasadena however it was sent, from the suggestions and results lists the recordi
 
 - Suggestions go by the text typed, wherever the map is: the recorded ones for a recorded text, else those of all the
   recorded ones that hold every word typed so far. Their bold letters stay as recorded.
-- A results list goes by how the search was sent, as Maps gives one chosen from the suggestions prices and one sent
-  with Enter none; then by the recorded search whose map was nearest in scale, wherever it was, of those that hold
-  the page asked for.
+- A results list goes by the recorded search whose map was nearest in scale, wherever it was, of those that hold the
+  page asked for. Only the lists recorded for a chosen suggestion are served, to a search sent with Enter too: the
+  lists recorded for Enter were taken signed out, at night, so they lack prices and show most places closed.
 - Maps' home page is served at the address of any view or search. It does not run the search in the address.
 
 Left out, so these requests fail: suggestions for other words, any other search (another suggestion or a place among
@@ -32,7 +32,6 @@ SHOWN = 5
 
 
 class Page(typing.NamedTuple):
-    chosen: bool
     span: float
     offset: int
 
@@ -48,7 +47,7 @@ class Search:
             query = _query(entry["url"])
             if TYPED.match(entry["url"]):
                 self.typed.setdefault(_words(query["q"]), entry)
-            elif LIST.match(entry["url"]):
+            elif LIST.match(entry["url"]) and "nfpr" in query:  # how Maps marks a chosen suggestion
                 page = _asked(query)
                 self.searches.add(OPTIONAL.union(_words(query["q"])))
                 self.filters.add(_filters(query))
@@ -83,7 +82,7 @@ class Search:
             return None
         asked = _asked(query)
         near = sorted((min(abs(math.log(asked.span / scale)) for scale in scales), first)
-                      for first, scales in self.scales.items() if first.chosen == asked.chosen)
+                      for first, scales in self.scales.items())
         pages = (first._replace(offset=asked.offset) for _, first in near)
         return next((page for page in pages if page in self.pages), None)
 
@@ -117,7 +116,7 @@ def _words(text):
 
 def _asked(query):
     offset = OFFSET.search(query["pb"])
-    return Page("nfpr" in query, float(SPAN.findall(query["pb"])[0]), int(offset[1]) if offset else 0)
+    return Page(float(SPAN.findall(query["pb"])[0]), int(offset[1]) if offset else 0)
 
 
 def _filters(query):

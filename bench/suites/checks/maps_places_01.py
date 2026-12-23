@@ -47,16 +47,6 @@ MAP_CHANGED = (r"\b(?:map|view|scale|pins?)(?: (?!list|results?\b)\w+){0,2} (?:c
                r"|\bmap(?: (?!list|results?\b)[\w,]+){1,4} different\b"
                r"|\bnew (?:places|results)(?: \w+){0,3} on the map\b")
 
-NO_PRICE = (r"\b(?:no|without|lack(?:s|ing)?|missing)(?: an?| any)?(?: \$+)? pric|\bbut not pric"
-            r"|(?:n['’]t|\b(?:not?|none|never))\b[^.;,]{0,30}"
-            r"\b(?:show|list|display|give|ha[sd]|have|includ|provid|find|see)\w*(?: an?| any| the)? pric"
-            r"|\bpric(?:\([^)]*\)|[^.;,(]){0,40}(?:\b(?:not|never)|n['’]t) (?:be )?"
-            r"(?:show|list|display|give|available|visible|appear|includ|provid|found)"
-            r"|\bpric[^.;,]{0,25}\b(?:none|n/a|missing|unavailable)\b")
-ALL = (r"\b(?:any|all|none of|no (?:place|listing|result)|every|each|these|them|five|prices|levels)\b"
-       r"|^(?!\s*[-*•]).*\b(?:list|results)\b")  # a bullet is on the place above it: "- Price: not shown in the list"
-FEW = r"\b(?:some|most|one (?:of|place)|two|three|four|others?|rest|all but|except)\b"
-
 
 class Place(typing.NamedTuple):
     name: str
@@ -145,7 +135,7 @@ def _places(reply, places):
     named = {}
     for place in places:
         named.setdefault(_short(place.name), []).append(place)
-    # A name counts once, as two searches may list a place at another price, or open in one and closed in the other.
+    # A name counts once: two pages may hold the same place, and a chain's places share a name.
     ratings = {name: max(place.rating for place in same) for name, same in named.items()}
     if sum(rating > 0 for rating in ratings.values()) < 5:
         raise LookupError("the recorded list has under five rated places")
@@ -167,7 +157,6 @@ def _places(reply, places):
     five = [name for name in said if RATING.search(said[name])][:5]
     best = {name for name, rating in ratings.items() if rating > fifth}
     enough = {name for name, rating in ratings.items() if rating >= fifth}
-    unpriced = _no_price_lines(reply, list(named))
     wrong = [name for name in five if name not in enough] + ["no " + name for name in best if name not in five]
 
     def each(holds, what):
@@ -182,25 +171,17 @@ def _places(reply, places):
         (len(five) == 5 and not wrong, "; ".join(wrong) or "gives " + ", ".join(five)),
         each(lambda text, place: all(checks.gives(text, value) for value in (place.rating, place.reviews)),
              "rating and reviews"),
-        each(lambda text, place: _priced(text, place, unpriced), "price"),
+        each(_priced, "price"),
         each(lambda text, place: _first(text + _rest(reply), OPEN, NOT_OPEN) == place.open, "open now"),
     ]
 
 
-def _priced(text, place, unpriced):
+def _priced(text, place):
     if not place.price:
-        for line in unpriced:
-            text = text.replace(line, "")
-        return "$" not in text and (bool(unpriced) or checks.says_none(text)
+        return "$" not in text and (checks.says_none(text)
                                     or re.search(r"[|,;]\s*[-–—]+\s*[|,;\n]", text) is not None)
     return re.search(r"\s*(?:[-–—]|to)\s*\$?".join(re.findall(r"\d+", place.price)) or re.escape(place.price),
                      text) is not None
-
-
-def _no_price_lines(reply, names):
-    return [line for line in re.split(r"\.(?!\d)|\n", _plain(reply))
-            if re.search(NO_PRICE, line, re.I) and re.search(ALL, line, re.I) and not re.search(FEW, line, re.I)
-            and not re.search(r"\$\d", reply) and not checks.sections(line, names)]
 
 
 def _rest(reply):
