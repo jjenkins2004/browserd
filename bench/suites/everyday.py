@@ -36,8 +36,8 @@ import manifest
 import paths
 import replay
 from suites import needs, testbed
-from suites.fakes import (amazon, ashby, datatables, github, google_maps, mapquest, notion, openlearn, reed, slack,
-                          target, teamtailor, walmart)
+from suites.fakes import (amazon, ashby, datatables, github, google_maps, idealista, mapquest, notion, openlearn, reed,
+                          slack, target, teamtailor, walmart)
 
 FLOWS = paths.BENCH / "tasks" / "flows"
 FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
@@ -50,9 +50,9 @@ RECORDS = paths.RESULTS / "everyday-verdicts"
 # <task id>: what makes the fake (replay.replaying) of one replayed run, given the task's recording folder.
 FAKES = {"account-chores-02": github.Profile, "collect-rows-03": datatables.Table, "coursework-07": openlearn.Catalogue,
          "grocery-cart-03": target.Cart, "job-apply-04": ashby.Board, "job-apply-08": teamtailor.Consent,
-         "job-search-12": reed.Search, "maps-places-01": google_maps.Search, "maps-places-02": mapquest.Suggestions,
-         "price-compare-07": target.Visitor, "shop-filter-04": walmart.Cart, "shop-filter-07": amazon.Cart,
-         "web-app-records-05": notion.Workspace, "web-app-records-06": slack.Workspace}
+         "job-search-12": reed.Search, "listings-filter-07": idealista.Results, "maps-places-01": google_maps.Search,
+         "maps-places-02": mapquest.Suggestions, "price-compare-07": target.Visitor, "shop-filter-04": walmart.Cart,
+         "shop-filter-07": amazon.Cart, "web-app-records-05": notion.Workspace, "web-app-records-06": slack.Workspace}
 CHECKLISTS = paths.BENCH / "suites" / "checklists"  # <task id>.json: what a run is graded on, and the task's mode
 # The browserd profiles profile() picks from; ../README.md says why REPLAY stays signed out.
 TESTBED = "Testbed"  # signed in to the test accounts
