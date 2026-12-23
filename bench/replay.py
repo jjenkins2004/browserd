@@ -87,18 +87,25 @@ VOLATILE = re.compile(r"^(_|t|ts|cb|rnd|rand|random|nonce|cachebust|cache_bust|t
 # JSON fields that count how long the user took (timeTaken in Khan Academy's answer check), and their number.
 TIMER = re.compile(r'("(?:time_?taken|elapsed\w*)"\s*:\s*)[\d.]+', re.I)
 # What a site makes new on every load, left out once a request matches no recorded one exactly: (its URLs, from the host
-# on; the names dropped from the query and, at any depth, from a JSON body; a pattern cut from the URL and the body, for
-# what has no name of its own).
+# on; the names dropped from the query and, at any depth, from a body that is a JSON object; a pattern cut from the URL
+# and the body, for what has no name of its own or is in a body that is a JSON list).
 SITES = [
     (r"www\.linkedin\.com/", {"parentSpanId"}, ""),  # a tracing id
+    # Where a job search was opened from, ids and the app's version, and what rounding adds to a distance (25.00006).
+    (r"www\.linkedin\.com/(flagship-web/)?jobs/",
+     {"origin", "contentTrackingId", "viewName", "upsellOrderOrigin", "screenHash", "version"},
+     r'\.000\d+|(?<="id": ")[\da-f-]{36}(?=")'),
+    # The ids and place in the list that a job's link brings from its search, inside the address the call sends.
+    (r"www\.glassdoor\.com/job-listing/api/job-details\?", set(),
+     r"(?<=%3F|%26)(pos|guid|cs|cb|jrtk)%3D.*?(?=%26|&|$)"),
     # The ids of a search and a request, the time to the millisecond, and the random names of a query's fragments.
     (r"www\.agoda\.com/", {"searchId", "requestId", "bookingDate"}, r"(?<=\bFrag)\w{16,24}\b"),
     # The store and ZIP code stay: Best Buy's results, pickup and shipping depend on them.
     (r"www\.bestbuy\.com/gateway/graphql", {"visitorId", "vt", "xForwardedFor"}, ""),
-    # The visitor's id, a results page's id and time, and the guest rating filter a hotel's link brings from it. A
-    # pattern, as names don't reach into a JSON list.
+    # The visitor's id, a results page's id and time, what set off a call, and the guest rating filter a hotel's link
+    # brings from its results page.
     (r"www\.expedia\.com/([^?]*Hotel-Information\?|graphql)", set(),
-     r'&guestRating=\d+|\b(pwa_ts=\d+|searchId(=|","value":")[\w-]+|(duaid|offerTimestamp)":"[\w-]+)'),
+     r'&guestRating=\d+|\b(pwa_ts=\d+|searchId(=|","value":")[\w-]+|(duaid|offerTimestamp|queryTriggeredBy)":"[\w-]+)'),
     # The page's id with the time, and a count of its calls that starts from the time of day.
     (r"www\.google\.com/", {"psi", "_reqid"}, ""),
     # The count of what Maps has shown, which follows the page's id.
