@@ -50,8 +50,10 @@ most in its digits, but only for a STATIC file, or where every answer recorded a
 empty or under ACK bytes to a request that is no GET. Those acknowledge telemetry (analytics, error and timing reports,
 whose payload is new each load) or an upload. Page data (documents, API calls) never matches by path alone, so a search
 the recording never made fails instead of showing another search's results. A HEAD that was never recorded gets its
-GET's answer without the body, after its time to first byte. Ad auctions and the ads after them, new on every load,
-mostly fail.
+GET's answer without the body, after its time to first byte. An _rsc request, with which a tab's page on a Next.js site
+fetches another page, gets an answer of the page's own build where one is recorded (BUILD): Next.js drops another
+build's and loads the address as a page instead, which the recording may not hold. Ad auctions and the ads after them,
+new on every load, mostly fail.
 
 The folder holds entries.jsonl (one line per response, in the order they came), bodies/<sha1> and clock.json.
 Recordings of real sites hold their content and stay in the data folder, never the repo.
@@ -85,6 +87,8 @@ LIVE = re.compile(r"^(docs|mail|calendar|drive|accounts)\.google\.com$|^outlook\
 DROPPED = {"content-encoding", "content-length", "transfer-encoding"}
 # The response headers that have the browser itself post a page's reports, out of Fetch's sight.
 REPORTING = {"reporting-endpoints", "report-to", "nel"}
+# The build of a Next.js site, as its pages and the answers to their _rsc requests name it.
+BUILD = re.compile(rb'"b\\?":\\?"([\w-]{21})\\?"')
 # Query parameters whose values change on every load (cache busters).
 VOLATILE = re.compile(r"^(_|t|ts|cb|rnd|rand|random|nonce|cachebust|cache_bust|timestamp)$", re.I)
 # JSON fields that count how long the user took (timeTaken in Khan Academy's answer check), and their number.
@@ -500,6 +504,11 @@ def _loose(url, post, sites):
     return parts._replace(query=urllib.parse.urlencode(query)).geturl(), post and TIMER.sub(r"\g<1>0", post)
 
 
+def _build(body):
+    found = BUILD.search(body)
+    return found[1].decode("ascii") if found else None
+
+
 def _path(method, url):
     """method, url's host without the digits of its first label (CDN shards: i1, i2...) and its path."""
     parts = urllib.parse.urlsplit(url)
@@ -621,7 +630,8 @@ def replaying(port, folder, fake=None):
     - recorded(method, url, post, type) gives the answer the recordings hold for such a request, as (status, headers,
       body), or None: headers a list of {"name", "value"}, body the decoded bytes. Where they hold several, it gives the
       next in turn, and the last again once all were given; the turn moves on when the fake or the recordings answer the
-      request. recorded(**request) is this request's own. What it gives is the fake's to change.
+      request. An _rsc request's answers are those of the asking page's build, where there are any.
+      recorded(**request) is this request's own. What it gives is the fake's to change.
     - answer returns such a triple (its body bytes, never str), which is sent, or None, which leaves the request to the
       recordings. A fourth item is the ms the answer waits, for a long poll, which the site holds back until it has
       news, or for a page at a path that was never recorded.
@@ -649,6 +659,7 @@ def replaying(port, folder, fake=None):
     wake = threading.Condition()
     running = [True]
     streams = {}
+    builds = {}
 
     def content(entry):
         """entry's body, empty where it has none: a fake's own bytes, or the recorded file's."""
@@ -685,24 +696,30 @@ def replaying(port, folder, fake=None):
     server.daemon_threads = True
     local = "http://127.0.0.1:%d/" % server.server_address[1]
 
-    def find(method, url, post, type):
-        """The key such a request matches and the entry next in turn under it, or None."""
+    def find(method, url, post, type, build):
+        """The key such a request matches and the entry next in turn under it, or None. Where only some of an _rsc
+        request's entries are of build, the asking page's, those take turns of their own."""
         for key in _keys(method, url, post, type):
-            if answers[key]:
-                return key, answers[key][min(given[key], len(answers[key]) - 1)]
-        if method == "HEAD" and (got := find("GET", url, post, type)):
+            turns = answers[key]
+            if build and "_rsc=" in url:
+                own = [entry for entry in turns if _build(content(entry)) == build]
+                if 0 < len(own) < len(turns):
+                    key, turns = key + " " + build, own
+            if turns:
+                return key, turns[min(given[key], len(turns) - 1)]
+        if method == "HEAD" and (got := find("GET", url, post, type, build)):
             key, entry = got
             return "HEAD " + key, {**entry, "body": None, "ms": entry["first"]}  # its own key: GET's turn stays
         return None
 
-    def faked(request):
-        """The fake's answer to request as an entry, or None."""
+    def faked(request, build):
+        """The fake's answer to request, from a page of that build, as an entry, or None."""
         if fake is None:
             return None
         used = set()  # keys that move on only if the fake answers: if it declines, the request itself takes their turn
 
         def recorded(method, url, post, type):
-            found = find(method, url, post, type)
+            found = find(method, url, post, type, build)
             if found is None:
                 return None
             key, entry = found
@@ -753,9 +770,10 @@ def replaying(port, folder, fake=None):
             chrome.post("Fetch.continueRequest", requestId=p["requestId"])
             return
         taken.append(p["requestId"])
-        entry, how = faked(request), "fake"
+        build = builds.get(p.get("frameId"))
+        entry, how = faked(request, build), "fake"
         if entry is None:
-            found = find(**request)
+            found = find(**request, build=build)
             if found is None:
                 tally["requests"].append({**request, "answer": "missed"})
                 answer_at(chrome, fails(request, start), p["requestId"], None)
@@ -766,7 +784,9 @@ def replaying(port, folder, fake=None):
             how = "served"
         tally["requests"].append({**request, "answer": how})
         if request["type"] == "Document" and entry.get("body") and tabs.top(p.get("frameId")):
-            streams[p["requestId"]] = entry, content(entry), start
+            body = content(entry)
+            streams[p["requestId"]] = entry, body, start
+            builds[p.get("frameId")] = _build(body)
             tabs.loading(p["frameId"])
             chrome.post("Fetch.continueRequest", requestId=p["requestId"], url=local + p["requestId"])
             return
