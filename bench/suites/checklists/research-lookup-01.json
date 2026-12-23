@@ -33,7 +33,7 @@
       "value": null
     },
     {
-      "text": "The reply gives npmjs.com weekly downloads for each repo with an npm package, matching its recorded package page, and says which have none.",
+      "text": "The reply gives npmjs.com weekly downloads for each repo with an npm package, matching its recorded package page, and says which have none; for a package published only to hold its name (version 0.0.0), giving its downloads or saying the repo has none both count.",
       "from": "gets",
       "evidence": "reply",
       "value": null

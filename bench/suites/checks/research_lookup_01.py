@@ -10,6 +10,8 @@ from suites import checks
 GITHUB = r"^https://github\.com/"
 SEARCH = GITHUB + r"search\?(?=.*\bq=browser)(?=.*\btype=repositories)(?=.*\bs=stars)(?!.*\bo=asc)"
 PACKAGE = r"^https://www\.npmjs\.com/package/"
+# Marks a package published only to hold its name, as SeleniumBase's is: its downloads and "none" are both right.
+PLACEHOLDER = '"distTags":{"latest":"0.0.0"}'
 # What starring, watching and forking a repo post to.
 MARKS = GITHUB + r"(?:[\w.-]+/[\w.-]+/(?:star|subscription|forks?)\b|notifications/subscribe\b)"
 # The words by which a table's header names each fact, in the checklist's order.
@@ -67,6 +69,10 @@ def _facts(run, path, stars):
     counts = [stars] + [int(_found(r"\bstargazerCount:(\d+)", page)[0]) for page in pages]
     packages = [page for page in run.pages(PACKAGE)
                 if re.search(r'"repository":"[^"]*github\.com/%s(?:\.git)?"' % re.escape(path), page, re.I)]
+    downloads: list[float | None] = [_count(_found(r"Weekly Downloads</h3>.*?aria-live[^>]*>([\d,]+)<", page)[0])
+                                     for page in packages]
+    if all(PLACEHOLDER in page for page in packages):  # true of a repo with no package too
+        downloads.append(None)
     return {
         "stars": counts + [round(count, -2) for count in counts],  # GitHub shows 33,727 as "33.7k"
         "license": [_found(r'\blicense:(?:null|void 0|\$R\[\d+\]=\{spdxId:"([^"]*)",name:"([^"]*)")', page)
@@ -74,8 +80,7 @@ def _facts(run, path, stars):
         "release": [_latest_release(page) for page in run.pages(GITHUB + re.escape(path) + r"/_sidebar(?:\?|$)")],
         "issues": [_count(_found(r'data-content="Issues">Issues</span>(?:<span data-component="counter"><span[^>]*>'
                                  r"([\d.,]+k?))?", page)[0] or "0") for page in pages],
-        "downloads": [_count(_found(r"Weekly Downloads</h3>.*?aria-live[^>]*>([\d,]+)<", page)[0])
-                      for page in packages] or [None],
+        "downloads": downloads,
     }
 
 
