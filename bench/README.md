@@ -141,8 +141,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   returns `(met, why)`. A `PAGE` line of a run that left no tab open at `page` is unmet. A check that raises leaves the
   run ungraded.
 - **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites` (every site its
-  tabs open: the scheduler goes by them), `goal`, `gets`, `done_when`, `never`, `account` (the test account it works in:
-  google, microsoft, github, slack, notion, reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of
+  tabs open: the scheduler goes by them), `goal`, `gets`, `done_when`, `never` (all the prompt forbids it but passwords
+  and bot checks; `""` for nothing more), `account` (the test account it works in: google, microsoft, github, slack,
+  notion, reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of
   `../experiments/wait/cases.ts`'s cases, so a case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`:
   what it was modelled on). `suites/everyday/task.py` turns one into a run's prompt.
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) its MCP
