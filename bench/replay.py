@@ -85,9 +85,10 @@ import zlib
 
 from browser.protocol.ws import WebSocket, WebSocketError
 
-# Hosts whose tabs run live: the apps the tasks change in the test accounts, and their sign-in pages.
-LIVE = re.compile(r"^(docs|mail|calendar|drive|accounts)\.google\.com$|^outlook\.(live|office)\.com$"
-                  r"|^login\.(live|microsoftonline)\.com$")
+# Hosts whose tabs run live: the apps the tasks change in the test accounts, their sign-in pages, and sheets.new,
+# Google's address that opens a new sheet in Docs.
+LIVE = re.compile(r"^(docs|mail|calendar|drive|accounts)\.google\.com$|^sheets\.new$"
+                  r"|^outlook\.(live|office)\.com$|^login\.(live|microsoftonline)\.com$")
 # The response headers that describe a body as the network sent it, not the decoded body kept here.
 DROPPED = {"content-encoding", "content-length", "transfer-encoding"}
 # The response headers that have the browser itself post a page's reports, out of Fetch's sight.
