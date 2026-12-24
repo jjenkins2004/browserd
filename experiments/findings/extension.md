@@ -6,13 +6,13 @@ here (`f2b`) are the tests in `../extension/tests/`.
 
 **Nothing found so far rules the move out.** In the user's everyday Chrome a session reached nothing it should not, no
 site was stricter with an agent that only opened pages, and the two things that broke have fixes that worked there:
-early input, and tabs jumping in front, except some `window.open` calls. Still open: whether any ordinary step moves the
-screen (`b1`), clicks on real sites, real password managers, speed, and the rest of the list.
+early input, and tabs jumping in front, except some `window.open` calls. No ordinary step brought Chrome, a window or a
+tab to the front. Still open: clicks on real sites, real password managers, speed, and the rest of the list.
 
 ## Setup
 
 - **The user's Chrome**: Google Chrome 159.0.8154.113 on macOS 26.6.2, the profile they browse with. The safety rows ran
-  on b3ce07c on 2026-12-22, the deciding rows on 62552e2 a day later, and b2f and b3f on the commit that added them.
+  on b3ce07c on 2026-12-22, the deciding rows on 62552e2 a day later, and b2f, b3f and b1 to b1c on 05b3534.
 - **The throwaway Chrome**: Playwright's headless Chrome for Testing with an empty profile (`../extension/dev.ts`), on
   a60e827, one row at a time, while other work kept the Mac busy. It shows that the tests work and what to expect. It
   has none of the user's extensions, logins or settings, so none of its results go in `unknowns.md`.
@@ -75,6 +75,12 @@ a Chrome already started, so it needs another way.
   lost (b3c, b3d), and with neither none arrive (b3b).
 
 ### Tabs that come in front
+
+**No ordinary step brings Chrome, a window or a tab to the front.** 37 kinds of step on a plain test page, among them
+clicks, typing, scrolling and drags, brought nothing there with another app in front, with Chrome minimized, or with
+Chrome itself in front (b1, b1a, b1b, one run each). The user typed throughout b1a and b1b, in b1b into that same
+Chrome, and said none of it was lost. The watch behind this does see a tab, an app or a window that comes in front
+(b1c). It does not see Chrome's debugging bar (row A1), and could miss a window shown for under 36 ms.
 
 Chrome shows its window for any tab a page opens, and on a Mac that brings Chrome to the front. Its source
 (`BrowserWebContentsDelegate::AddNewContents`, 159.0.8154.113) does so whatever the click asked for, and a Command-click
@@ -151,9 +157,8 @@ No result to go by yet. The one speed row in the full run, `e5`, took 4.6 times 
 
 ## Still to do
 
-1. In the user's Chrome: b1, with the user at the Mac.
-2. The other rows there, speed included, and the ones that need the user's hands.
-3. Windows, and the Web Store's review.
+1. The other rows in the user's Chrome, speed included, and the ones that need the user's hands.
+2. Windows, and the Web Store's review.
 
 For the user to decide: an agent can upload any local file by its path and paste the real clipboard, as in today's
 browserd; and whether the `Runtime.enable` sign is acceptable, now that no site in `d3b` acted on it.

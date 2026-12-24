@@ -20,7 +20,7 @@ in a write-up in `../findings/`.
 
 | # | Unknown | Test | Fine if | Who | Result |
 |---|---|---|---|---|---|
-| B1 | Does any step bring the browser, a window or a tab to the front | Before and after every step kind, compare the app in front, the focused window and each window's active tab | Never changes | auto | |
+| B1 | Does any step bring the browser, a window or a tab to the front | Before and after every step kind, compare the app in front, the focused window and each window's active tab | Never changes | auto | Never, over 37 kinds of step, with another app in front, Chrome minimized, or Chrome in front (2026-12-23) |
 | B2 | Pages that take the focus themselves: target=_blank, window.open with and without a size, alert, print, a file chooser | One page for each | The tab opens in the background, or the focus can be put back | auto | 4 of 13 come in front. Plain links and `window.open` do not when the session opens the tab itself (`b2f`); a `window.open` with a size or a name still does, and was put back within 640 ms (2026-12-23) |
 | B3 | The first click and key press in a tab never shown. browserd starts Chrome with `--allow-pre-commit-input` since without it 40 of 40 first key presses were dropped; an extension cannot | 40 fresh tabs for each of click and key, with and without focus emulation | 40 of 40 arrive | auto | On an element, all. Sent at once, 33 of 240 lost, and none once the page has drawn a frame (`b3f`, 2026-12-23) |
 | B4 | Timers, animation frames, IntersectionObserver and lazy images in a tab not shown | A page that counts each for 3 s, with and without focus emulation | As fast as a shown tab | auto | |
