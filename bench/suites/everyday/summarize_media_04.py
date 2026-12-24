@@ -7,6 +7,7 @@ import re
 from suites.everyday.evidence import found
 from suites.everyday.lines import fact
 from suites.everyday.task import Recorded
+from suites.fakes import addresses
 
 SEARCH = r"^https://www\.ted\.com/talks\?(?=.*\bq=creativity\b)(?=.*\bsort=popular\b)"
 TALK = r"^https://www\.ted\.com/talks/%s([/?#]|$)"
@@ -52,7 +53,7 @@ def _says(transcript, pattern, answer):
     return lambda recording: [answer % found(pattern, transcript(recording))]
 
 
-TASK = Recorded("summarize-media-04", lines=[
+TASK = Recorded("summarize-media-04", addresses.Addresses, lines=[
     fact("TED's most viewed talk on creativity: its title, speaker and number of plays", _talks),
     fact("The time the talk's transcript shows beside the paragraph with the story of the little girl in the drawing "
          "lesson", _shown_beside(r"I'm drawing a picture of")),

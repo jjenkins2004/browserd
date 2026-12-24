@@ -5,6 +5,7 @@ import re
 from suites.everyday import evidence
 from suites.everyday.lines import fact, table
 from suites.everyday.task import Recorded
+from suites.fakes import addresses
 
 RESULTS = r"^https://www\.yellowpages\.com/(search\?|los-angeles-ca/plumb)"
 # An ad's card has no number before its name.
@@ -28,7 +29,7 @@ def _each(pattern):
         for page in recording.pages(RESULTS)]
 
 
-TASK = Recorded("lead-research-01", lines=[
+TASK = Recorded("lead-research-01", addresses.Addresses, lines=[
     fact("The ten businesses numbered 1 to 10 in Yellow Pages' results", _names),
     fact("The phone number of each of the ten", _each(r'class="phones[^>]*>(.*?)</div>')),
     fact("The address of each of the ten, or the area where no street is shown",
