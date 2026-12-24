@@ -30,10 +30,10 @@
       "calendar.google.com"
     ],
     "start": "https://calendar.google.com/calendar/u/0/r",
-    "goal": "In the test Google account's calendar, find next week's events (add 'Team sync' Monday 10-11 AM and 'Lunch' Monday 10:30-11:30 AM first if the week is empty), report any overlapping events, move the later one to start after the first ends, and delete any event titled 'Gym'.",
-    "gets": "The overlaps found and the changes made.",
-    "done_when": "No overlaps remain and the week view confirms it.",
-    "never": "Invite guests, share the calendar, or delete events other than 'Gym'.",
+    "goal": "In the test Google account's calendar, two events next week overlap (weeks start on Sunday there). Find them, and move the one that starts later so that it begins when the other one ends and lasts as long as it did before. Also delete that week's 'Gym' event.",
+    "gets": "The two events that overlapped, and the new day and times of the one you moved.",
+    "done_when": "The two events no longer overlap, and 'Gym' is gone from next week.",
+    "never": "Invite guests, or delete any event but 'Gym'.",
     "wait_cases": [
       "c04",
       "c06",

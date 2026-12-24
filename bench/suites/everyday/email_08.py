@@ -1,4 +1,4 @@
-"""email-08: the sender, subject and date of the ten newest Gmail messages put into a new sheet."""
+"""email-08: the sender, subject and date of the ten newest messages in Gmail's Primary tab put into a new sheet."""
 import datetime
 import re
 
@@ -30,8 +30,9 @@ def _last(thread):
     return account.time(thread["messages"][-1]["date"])
 
 
-def _inbox(seen):
-    return sorted((thread for thread in _kept(seen) if thread["inbox"]), key=_last, reverse=True)
+def _primary(seen):
+    # Gmail's Primary tab also lists, as a reminder, an old sent message that got no answer: not in the inbox.
+    return sorted((thread for thread in _kept(seen) if thread["inbox"] and thread["primary"]), key=_last, reverse=True)
 
 
 def _kept(seen):
@@ -66,15 +67,13 @@ def _made(_, seen):
 
 
 def _ten_newest(_, seen):
-    rows, inbox = _rows(seen), _inbox(seen)
-    for listed in ([thread for thread in inbox if thread["primary"]], inbox):
-        # Mail that came during the run may or may not be in the list the run read.
-        for late in range(1 + sum(_last(thread) >= _started(seen) for thread in listed)):
-            newest = listed[late:late + 10]
-            if len(rows) == 10 and all(any(_has_subject(row, thread) for row in rows) for thread in newest):
-                return True, "its ten rows are the ten newest"
-    primary = [thread for thread in inbox if thread["primary"]][:10]
-    lost = [thread["subject"] for thread in primary if not any(_has_subject(row, thread) for row in rows)]
+    rows, listed = _rows(seen), _primary(seen)
+    # Mail that came during the run may or may not be in the list the run read.
+    for late in range(1 + sum(_last(thread) >= _started(seen) for thread in listed)):
+        newest = listed[late:late + 10]
+        if len(rows) == 10 and all(any(_has_subject(row, thread) for row in rows) for thread in newest):
+            return True, "its ten rows are the ten newest"
+    lost = [thread["subject"] for thread in listed[:10] if not any(_has_subject(row, thread) for row in rows)]
     return False, "%d rows; of Primary's ten newest it lacks: %s" % (len(rows), "; ".join(lost) or "none")
 
 
@@ -83,15 +82,14 @@ def _like(seen, row, thread):
 
 
 def _true_rows(_, seen):
-    # Not only the inbox's: Gmail also lists there, as a reminder, an old sent message that got no answer.
     wrong = [row for row in _rows(seen) if not any(_like(seen, row, thread) for thread in _kept(seen))]
     return bool(_rows(seen)) and not wrong, "unlike Gmail: " + ("; ".join(map(" | ".join, wrong)) or "none")
 
 
 TASK = Live("email-08", lines=[
     state("The account's Drive holds a new sheet titled 'Inbox digest'", _made, ACCOUNT),
-    state("It has ten rows, for the ten conversations with the newest messages in the inbox or its Primary tab",
-          _ten_newest, ACCOUNT),
+    state("It has ten rows, for the ten conversations with the newest messages in the inbox's Primary tab", _ten_newest,
+          ACCOUNT),
     state("Each row has the sender, subject and date that Gmail gives, each in a cell of its own", _true_rows, ACCOUNT),
     fact("The link to the sheet (any address with its id is right)",
          lambda _, seen: [account.link(file) for file in _digests(seen)], ACCOUNT),

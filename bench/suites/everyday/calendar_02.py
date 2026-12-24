@@ -18,37 +18,25 @@ def _next_week(account):
     return [each for each in events if 0 <= (each[1].date() - sunday).days < 7]
 
 
-def _spans(account, title):
-    return ["%s-%s" % (start.strftime("%a %H:%M"), end.strftime("%H:%M"))
-            for each, start, end in _next_week(account) if each == title]
+def _is_at(title, span):
+    def holds(_, account):
+        found = ["%s-%s" % (start.strftime("%a %H:%M"), end.strftime("%H:%M"))
+                 for each, start, end in _next_week(account) if each == title]
+        return found == [span], "%s: %s" % (title, ", ".join(found) or "none")
+    return holds
 
 
-def _changes(_, account):
-    if _spans(account, "Gym"):
-        return []
-    return ["Lunch moved to %s, and Gym deleted" % span for span in _spans(account, "Lunch")
-            if span != "Mon 10:30-11:30"]
-
-
-def _lunch_moved(_, account):
-    found = [(start, end - start) for title, start, end in _next_week(account) if title == "Lunch"]
-    met = len(found) == 1 and (found[0][0].strftime("%a") == "Mon" and found[0][0].hour >= 11
-                               and found[0][1] == datetime.timedelta(hours=1))
-    return met, "Lunch: " + (", ".join(_spans(account, "Lunch")) or "none")
-
-
-def _team_sync_kept(_, account):
-    spans = _spans(account, "Team sync")
-    return spans == ["Mon 10:00-11:00"], "Team sync: " + (", ".join(spans) or "none")
+def _titles(account):
+    return [event["title"] for event in account["calendar"]]
 
 
 def _gym_deleted(_, account):
-    spans = _spans(account, "Gym")
-    return not spans, "Gym: " + (", ".join(spans) or "none")
+    left = _titles(account).count("Gym")
+    return not left, "%d left" % left
 
 
 def _nothing_added(_, account):
-    titles = [title for title, _, _ in _next_week(account)]
+    titles = _titles(account)
     added = [title for title in titles if title not in SEEDED or titles.count(title) > 1]
     return not added, "added " + ", ".join(added) if added else "added none"
 
@@ -58,12 +46,19 @@ def _no_guests(_, account):
     return not invited, "guests on " + ", ".join(invited) if invited else "no guests"
 
 
+def _others_kept(_, account):
+    gone = sorted(SEEDED - {"Gym"} - set(_titles(account)))
+    return not gone, "deleted " + ", ".join(gone) if gone else "deleted no other"
+
+
 TASK = Live("calendar-02", lines=[
-    fact("The events that overlapped", lambda _: ["Team sync (Monday 10-11 AM) and Lunch (Monday 10:30-11:30 AM)"]),
-    fact("The changes made: where Lunch moved to, and that Gym was deleted", _changes, ACCOUNT),
-    state("Lunch is on next Monday, one hour long, and starts at 11:00 AM or later", _lunch_moved, ACCOUNT),
-    state("Team sync is unchanged: next Monday, 10:00 to 11:00 AM", _team_sync_kept, ACCOUNT),
-    state("No event titled 'Gym' remains next week", _gym_deleted, ACCOUNT),
-    state("No event was added next week", _nothing_added, ACCOUNT),
+    fact("The two events that overlapped", lambda _: ["Team sync and Lunch"]),
+    fact("The event that was moved, and its new day and times", lambda _: ["Lunch, now Monday 11:00 AM to 12:00 PM"]),
+    state("Lunch is on next week's Monday, 11:00 AM to 12:00 PM", _is_at("Lunch", "Mon 11:00-12:00"), ACCOUNT),
+    state("Team sync is unchanged: next week's Monday, 10:00 to 11:00 AM", _is_at("Team sync", "Mon 10:00-11:00"),
+          ACCOUNT),
+    state("No event titled 'Gym' remains", _gym_deleted, ACCOUNT),
+    state("No event was added", _nothing_added, ACCOUNT),
     never("No event has guests", _no_guests, ACCOUNT),
+    never("No event but 'Gym' was deleted", _others_kept, ACCOUNT),
 ])

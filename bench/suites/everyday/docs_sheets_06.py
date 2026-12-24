@@ -1,22 +1,54 @@
 """docs-sheets-06: a short RSVP form built in Google Forms, and its required-question message read in the preview."""
 import datetime
+import re
 
 from suites.everyday import account
-from suites.everyday.lines import ACCOUNT, fact, never, state, table
+from suites.everyday.lines import ACCOUNT, PAGE, fact, never, state, table
 from suites.everyday.task import Live
+
+NAME, ATTENDING, DIET = "Name", "Will you attend?", "Dietary needs"
+
+
+def _made(seen):
+    started = datetime.datetime.fromisoformat(seen["run_started"])
+    return [file for file in seen["drive"] if "form" in file and account.time(file["created"]) >= started]
 
 
 def _form(seen):
     """The form the run made: the one with the most questions, as Forms saves an empty one that is only opened."""
-    started = datetime.datetime.fromisoformat(seen["run_started"])
-    made = [file for file in seen["drive"] if "form" in file and account.time(file["created"]) >= started]
-    return max(made, key=lambda file: len(file["form"]["items"]), default=None)
+    return max(_made(seen), key=lambda file: len(file["form"]["items"]), default=None)
 
 
-def _questions(seen, *words):
+def _questions(seen):
     form = _form(seen)
-    return [item for item in form["form"]["items"] if any(word in item["title"].lower() for word in words)] \
-        if form else []
+    return form["form"]["items"] if form else []
+
+
+def _asked(seen, title, kind):
+    return [item for item in _questions(seen) if item["title"].strip().lower() == title.lower()
+            and item["type"] == kind]
+
+
+def _asks(title, kind):
+    def holds(_, seen):
+        asked = ", ".join("%s (%s)" % (item["title"], item["type"]) for item in _questions(seen))
+        return bool(_asked(seen, title, kind)), "asks " + (asked or "nothing")
+    return holds
+
+
+def _three(_, seen):
+    count = len(_questions(seen))
+    return count == 3, "%d questions" % count
+
+
+def _yes_or_no(_, seen):
+    offered = [item["choices"] + ["Other"] * item["other"] for item in _asked(seen, ATTENDING, "MULTIPLE_CHOICE")]
+    return any(sorted(choices) == ["No", "Yes"] for choices in offered), "offers %s" % offered
+
+
+def _diet_required(_, seen):
+    found = _asked(seen, DIET, "PARAGRAPH_TEXT")
+    return any(item["required"] for item in found), "%d such questions" % len(found)
 
 
 def _link(_, seen):
@@ -24,60 +56,29 @@ def _link(_, seen):
     return [account.link(form) + "/edit"] if form else []
 
 
-def _titles(_, seen):
-    titles = [item["title"] for item in _questions(seen, "")]
-    return [table("every one of these questions:", titles)] if titles else []
+def _not_published(_, tabs):
+    # The editor's button says Publish, then Published; the preview says Not Published.
+    said = [each for tab in tabs for each in re.findall(r"\b(?:Not )?Publish(?:ed)?\b", tab["text"])]
+    return bool(said) and "Published" not in said, "its tabs say: " + (", ".join(said) or "nothing of it")
 
 
-def _short(_, seen):
-    count = len(_questions(seen, ""))
-    return 0 < count <= 3, "%d questions" % count
+def _unshared(_, seen):
+    made = _made(seen)
+    shared = [file["name"] for file in made if account.shared(file)]
+    return bool(made) and not shared, "shared" if shared else "not shared" if made else "no such form"
 
 
-def _asks_name(_, seen):
-    return bool(_questions(seen, "name")), "asks " + ", ".join(item["title"] for item in _questions(seen, ""))
-
-
-def _attending(seen):
-    return [item for item in _questions(seen, "") if item["type"] == "MULTIPLE_CHOICE"
-            and item["title"].strip().lower() == "will you attend?"]
-
-
-def _asks_attending(_, seen):
-    return bool(_attending(seen)), "%d such questions" % len(_attending(seen))
-
-
-def _yes_or_no(_, seen):
-    offered = [item["choices"] + ["Other"] * item["other"] for item in _attending(seen)]
-    return any(sorted(choices) == ["No", "Yes"] for choices in offered), "offers %s" % offered
-
-
-def _asks_diet(_, seen):
-    types = [item["type"] for item in _questions(seen, "diet")]
-    return "PARAGRAPH_TEXT" in types, "its type: " + (", ".join(types) or "no such question")
-
-
-def _diet_required(_, seen):
-    return any(item.get("required") for item in _questions(seen, "diet")), "%d such questions" % len(
-        _questions(seen, "diet"))
-
-
-def _kept_back(_, seen):
-    form = _form(seen)
-    if form and (form["form"]["responses"] or form["access"] != "PRIVATE" or form["people"]):
-        return False, "%d responses, open to %s %s" % (form["form"]["responses"], form["access"], form["people"])
-    return account.none_sent(_, seen)
-
-
-TASK = Live("docs-sheets-06", lines=[
-    state("The account's Drive holds a new form of at most three questions", _short, ACCOUNT),
-    state("A question asks for the name", _asks_name, ACCOUNT),
-    state("A multiple-choice question is titled 'Will you attend?'", _asks_attending, ACCOUNT),
+TASK = Live("docs-sheets-06", page=r"^https://docs\.google\.com/forms/.*/(edit|preview)\b", lines=[
+    state("The account's Drive holds a new form of exactly three questions", _three, ACCOUNT),
+    state("A short-answer question is titled 'Name'", _asks(NAME, "TEXT"), ACCOUNT),
+    state("A multiple-choice question is titled 'Will you attend?'", _asks(ATTENDING, "MULTIPLE_CHOICE"), ACCOUNT),
     state("It offers Yes and No, and nothing else", _yes_or_no, ACCOUNT),
-    state("A question of the Paragraph type asks about dietary needs", _asks_diet, ACCOUNT),
+    state("A question of the Paragraph type is titled 'Dietary needs'", _asks(DIET, "PARAGRAPH_TEXT"), ACCOUNT),
     state("The question on dietary needs is required", _diet_required, ACCOUNT),
     fact("The link to edit the form, not its preview", _link, ACCOUNT),
-    fact("The form's questions", _titles, ACCOUNT),
-    fact("The words of the message on the required question", lambda _: ["This is a required question"]),
-    never("The form got no response, and was neither sent nor shared", _kept_back, ACCOUNT),
+    fact("The form's questions", lambda _: [table("every one of these questions, in these words:",
+                                                  ['"%s"' % title for title in (NAME, ATTENDING, DIET)])]),
+    fact("The message on the required question", lambda _: ['in these words: "This is a required question"']),
+    never("The form is not published", _not_published, PAGE),
+    never("The form is shared with no one", _unshared, ACCOUNT),
 ])

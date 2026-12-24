@@ -94,10 +94,10 @@
       "docs.google.com"
     ],
     "start": "https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit",
-    "goal": "Open Google's public example sheet ('Class Data'), find which students major in English and what their home states are, then use 'Search the menus' to find the sort command and report its exact name.",
-    "gets": "The English majors with home states, and the sort command's name.",
-    "done_when": "The list and the command name are reported.",
-    "never": "Request edit access.",
+    "goal": "Open Google's public 'Example Spreadsheet' and find which students major in English and what their home states are. Then, with a cell in the Major column selected, use 'Search the menus' to find the command that sorts the sheet by that column from A to Z; I only need its exact name.",
+    "gets": "The English majors with their home states, and the sort command's exact name.",
+    "done_when": "The list and the command's name are reported.",
+    "never": "",
     "wait_cases": [
       "c02",
       "c03",
@@ -115,10 +115,10 @@
       "docs.google.com"
     ],
     "start": "https://docs.google.com/forms/create",
-    "goal": "In the test Google account, build a short RSVP form: a name question, a yes/no 'Will you attend?' multiple choice, and a dietary needs paragraph question marked required. Then open its preview and check the required message appears when you press Submit empty.",
-    "gets": "The form's edit URL, its three questions, and the required-question message text.",
-    "done_when": "The form has the three questions and the preview showed the message.",
-    "never": "Send the form to anyone or submit a filled response.",
+    "goal": "In the test Google account, make an RSVP form with three questions: 'Name' (short answer), 'Will you attend?' (multiple choice, Yes or No) and 'Dietary needs' (paragraph, required). Then open its preview and check that it complains when someone clicks into 'Dietary needs' and leaves it empty.",
+    "gets": "The link to edit the form, its three questions, and the exact words of the complaint.",
+    "done_when": "The form has the three questions, and the preview has shown the complaint.",
+    "never": "Publish the form, or share it with anyone.",
     "wait_cases": [
       "c02",
       "c03",

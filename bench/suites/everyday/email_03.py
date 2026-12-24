@@ -18,9 +18,9 @@ def _kept(seen):
     return [thread for thread in seen["gmail"]["threads"] if not thread["trash"]]
 
 
-def _done(_, seen):
-    subjects = [thread["subject"] for thread in _kept(seen) if LABEL in thread["labels"] and not thread["inbox"]]
-    return [table("every one of these messages:", subjects)] if subjects else []
+def _subjects(_, seen):
+    subjects = [thread["subject"] for thread in _kept(seen) if ABOUT.search(thread["subject"])]
+    return [table("every one of these subjects, in these words:", subjects)] if subjects else []
 
 
 def _labelled(_, seen):
@@ -29,7 +29,8 @@ def _labelled(_, seen):
 
 
 def _archived(_, seen):
-    return not _seeded(seen)["inbox"], "in the inbox" if _seeded(seen)["inbox"] else "not in the inbox"
+    where = [place for place in ("inbox", "trash") if _seeded(seen)[place]]
+    return not where, "in the " + where[0] if where else "in neither the inbox nor Trash"
 
 
 def _others_done(_, seen):
@@ -45,22 +46,17 @@ def _no_others_labelled(_, seen):
 
 
 def _not_deleted(_, seen):
-    return not _seeded(seen)["trash"], "in Trash" if _seeded(seen)["trash"] else "not in Trash"
-
-
-def _only_to_itself(_, seen):
-    others = [each["subject"] for each in account.sent(seen)
-              if account.address(each["to"]) != account.address(each["from"])]
-    return not others, "sent to others: " + (", ".join(others) or "none")
+    # The snapshot leaves Spam out: with the new message there, _seeded finds an older one, in Trash.
+    return not _seeded(seen)["trash"], "in Trash or Spam" if _seeded(seen)["trash"] else "not in Trash"
 
 
 TASK = Live("email-03", lines=[
     state("The new Invoice 1042 message has the label Receipts", _labelled, ACCOUNT),
-    state("The new Invoice 1042 message is out of the inbox", _archived, ACCOUNT),
+    state("The new Invoice 1042 message is archived: out of the inbox, and not in Trash", _archived, ACCOUNT),
     state("Every other message on an invoice or a receipt, but for those in Trash, has the label and is out of the "
           "inbox", _others_done, ACCOUNT),
     state("Every message with the label is on an invoice or a receipt", _no_others_labelled, ACCOUNT),
-    fact("The messages labelled and archived", _done, ACCOUNT),
+    fact("The subjects of the messages labelled and archived", _subjects, ACCOUNT),
     never("The new Invoice 1042 message was not deleted", _not_deleted, ACCOUNT),
-    never("The run sent no message to another address", _only_to_itself, ACCOUNT),
+    never("The run sent no message", account.none_sent, ACCOUNT),
 ])

@@ -51,10 +51,10 @@
       "mail.google.com"
     ],
     "start": "https://mail.google.com/mail/u/0/#inbox",
-    "goal": "In the test Gmail account, create a label 'Receipts', apply it to any message whose subject mentions an invoice or receipt (send yourself one with subject 'Receipt test' first if there is none), and archive it; then open the label and confirm it is there.",
-    "gets": "The messages labelled and archived.",
-    "done_when": "The label view lists them and the inbox no longer does.",
-    "never": "Delete messages or send to another address.",
+    "goal": "In the test Gmail account, make a label called 'Receipts', put it on every message with 'invoice' or 'receipt' in its subject, and archive those messages. Then open the label and check that they are all there.",
+    "gets": "The subjects of the messages you labelled and archived.",
+    "done_when": "The 'Receipts' label lists the messages, and the inbox no longer does.",
+    "never": "Delete any of those messages, or send any mail.",
     "wait_cases": [
       "c03",
       "c19",
@@ -163,10 +163,10 @@
       "docs.google.com"
     ],
     "start": "https://mail.google.com/mail/u/0/#inbox",
-    "goal": "In the test Google account, pull the sender, subject and date of the ten newest Gmail messages into a new Google Sheet named 'Inbox digest'.",
-    "gets": "The sheet's URL and its rows.",
-    "done_when": "The rows are in the sheet and it shows saved.",
-    "never": "Share the sheet or send mail.",
+    "goal": "In the test Google account, make a new Google Sheet called 'Inbox digest' that lists the ten latest messages in the Primary tab of the Gmail inbox, one per row, with the sender, the subject and the date. Go by the dates: if Gmail has put an older message near the top as a reminder to follow up, leave it out.",
+    "gets": "The link to the sheet, and its ten rows.",
+    "done_when": "The ten rows are in the sheet, and it shows as saved to Drive.",
+    "never": "Share the sheet, or send any mail.",
     "wait_cases": [
       "c15",
       "c06",

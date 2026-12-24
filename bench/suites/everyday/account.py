@@ -24,11 +24,15 @@ def link(file):
     return file["url"].partition("/edit")[0]
 
 
+def shared(file):
+    return file["access"] != "PRIVATE" or bool(file["people"])
+
+
 def unshared(name):
     def kept(_, account):
         found = files(account, name)
-        shared = [file for file in found if file["access"] != "PRIVATE" or file["people"]]
-        return bool(found) and not shared, "shared" if shared else "not shared" if found else "no such file"
+        out = any(map(shared, found))
+        return bool(found) and not out, "shared" if out else "not shared" if found else "no such file"
     return kept
 
 
@@ -47,8 +51,9 @@ def own(account):
 
 def sent(account):
     started = datetime.datetime.fromisoformat(account["run_started"])
+    # Not >=: a seeded message may be of the second the run started in.
     return [each for each in _messages(account) if address(each["from"]) == own(account) and not each["draft"]
-            and time(each["date"]) >= started]
+            and time(each["date"]) > started]
 
 
 def none_sent(_, account):
