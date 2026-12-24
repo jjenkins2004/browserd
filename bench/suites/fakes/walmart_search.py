@@ -2,9 +2,11 @@
 walmart.Store serves both.
 
 Results answers any search (/search and its graphql/Search call): any words, filters, price range, sort and page. It
-finds only the products that the recorded results pages list, some hundreds where Walmart has thousands, so its counts
-are smaller. A filter none of them is known to pass, such as Gift eligible, is missed, and New Arrivals sorts as Best
-Match.
+finds only the products that the recorded results pages list, some hundreds at most where Walmart has thousands, so its
+counts are smaller. A filter goes by what a product's listing says or, where its own page was recorded, by the
+specifications there; the size goes by the recorded pages filtered by it, and the retailer Walmart by those as well as
+the listing. A filter that no product is known to pass, such as Gift eligible, finds nothing, and New Arrivals sorts as
+Best Match.
 
 Items answers the page of a listed product by editing the recorded page of another: its name, price, rating, seller,
 picture and the days it can come, without specifications, reviews or other colors. Its department path and the ads stay
@@ -164,11 +166,16 @@ class Results:
         self._sizes = collections.defaultdict(set)  # product id -> the CAPACITY values it is found under
         self._walmarts = set()  # the products found under Walmart as RETAILER
         self._sellers = []  # product ids in the order of the pages sorted by best seller
+        self._specified = {}
         entries = fakes.entries(folder)
         plain, size_pages = None, []
         for entry in entries:
+            if entry["type"] != "Document" or entry["status"] != 200:
+                continue
+            if product := product_id(entry["url"]):
+                self._specified[product] = _specifications(fakes.body(folder, entry))
             search = _search(entry)
-            if not search or entry["type"] != "Document" or entry["status"] != 200:
+            if not search:
                 continue
             page = _Template(entry, fakes.body(folder, entry))
             if plain is None and search == _Search(search.words):
@@ -192,12 +199,15 @@ class Results:
         if plain is None:
             raise ValueError("no results page without a filter in %s" % folder)
         self._template = plain
-        self._api_headers = next(entry["headers"] for entry in entries if "/graphql/Search/" in entry["url"])
-        self._check_headers = next(entry["headers"] for entry in entries if entry["status"] == 204 and _search(entry))
+        site = [entry for entry in entries if entry["url"].startswith("https://www.walmart.com/")]
+        self._api_headers = next(entry["headers"] for entry in site if "/graphql/" in entry["url"])
+        self._check_headers = next(entry["headers"] for entry in site if entry["status"] == 204)
         self._words = {product: _words("%(name)s %(catalogProductType)s" % item)
                        for product, item in self.items.items()}
         self._offered = {facet["type"]: {value["name"] for key in SHOWN for value in facet[key] or []}
                          for facet in _facets(json.loads(self._template.data)["props"]["pageProps"]["initialData"])}
+        # Walmart applies this value also where the page does not list it.
+        self._offered[RETAILER].add("Walmart")
 
     def _learn_sizes(self, pages):
         """Read the products' sizes off pages, the (CAPACITY values, products) of each recorded page. A product found
@@ -218,8 +228,6 @@ class Results:
             # The page's own address, asked for before the call that searches: a check for bots, passed.
             return 204, self._check_headers, b""
         filters = self._filters(search)
-        if any(not self._passing({kind: values}) for kind, values in filters.items()):
-            return None
         data = json.loads(self._template.data)
         props = data["props"]["pageProps"]
         initial = props["initialData"]
@@ -284,7 +292,8 @@ class Results:
         if kind in ("special_offers", "all_deals"):
             flags = {flag["text"] for flag in item["badges"]["flags"] or []}
             return bool(flags & ({"Deal", "Rollback"} if kind == "all_deals" else {value}))
-        return _words(value) <= self._words[product]
+        return (_words(value) <= self._words[product]
+                or value in self._specified.get(product, {}).get(kind, "").split(", "))
 
     def _ordered(self, search, products):
         asked = _words(search.words)
@@ -362,6 +371,11 @@ class Results:
                 facet[key] = [value for value in facet[key] or [] if keeps(value)]
                 for value in facet[key]:
                     point(value)
+
+
+def _specifications(page):
+    shown = json.loads(DATA.split(page, 1)[2])["props"]["pageProps"]["initialData"]["data"]["idml"]["specifications"]
+    return {each["name"].lower().replace(" ", "_"): each["value"] for each in shown}
 
 
 def _facets(initial):

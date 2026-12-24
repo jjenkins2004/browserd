@@ -5,7 +5,7 @@ import json
 from suites.everyday import shops
 from suites.everyday.lines import fact, never_sent
 from suites.everyday.task import Recorded
-from suites.fakes import target
+from suites.fakes import walmart
 
 ZIP = "90012"
 VACUUM = "Dyson V8 Cyclone"
@@ -51,7 +51,7 @@ def _pickup(stores):
     return ["no store near there has it (that it could not be checked is not this answer)"]
 
 
-TASK = Recorded("price-compare-07", target.Visitor, lines=[
+TASK = Recorded("price-compare-07", walmart.StoreAndTarget, lines=[
     fact("Walmart's cheapest new Dyson V8 Cyclone in stock", lambda recording: [_walmart(recording)["name"]]),
     fact("The price of that Walmart listing and who sells it", lambda recording: ["$%.2f, sold by %s" % (
         shops.walmart_price(_walmart(recording)), _walmart(recording)["sellerName"])]),
