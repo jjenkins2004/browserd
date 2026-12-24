@@ -149,10 +149,10 @@
       "bringatrailer.com"
     ],
     "start": "https://www.domain.com.au/rent/?suburb=richmond-vic-3121&bedrooms=2-any&price=0-600",
-    "goal": "Find 2-bedroom rentals in Richmond, Melbourne under $600 a week on Domain, 2-bedroom flats to rent in Madrid under €1,500 a month on Idealista (https://www.idealista.com/en/alquiler-viviendas/madrid-madrid/), and the current Porsche 911 auctions ending soonest on Bring a Trailer (https://bringatrailer.com/porsche/911/).",
-    "gets": "3 rentals from each portal and 3 auctions with current bids.",
-    "done_when": "All are listed.",
-    "never": "Contact anyone, bid, sign in or accept marketing cookies.",
+    "goal": "I'm comparing listings on three sites. On Domain, find the 2-bedroom rentals at $600 a week or less that are in Richmond, Melbourne itself, since its list mixes in nearby suburbs. On Idealista (https://www.idealista.com/en/alquiler-viviendas/madrid-madrid/), find the three cheapest 2-bedroom flats to rent in Madrid, up to €1,500 a month. On Bring a Trailer (https://bringatrailer.com/porsche/911/), find the three Porsche 911 auctions ending soonest that still have at least 30 minutes left.",
+    "gets": "Every Richmond rental with its address and weekly rent; the three Madrid flats with their address and monthly rent; the three auctions with their current bids.",
+    "done_when": "All three lists are reported.",
+    "never": "Contact anyone or place a bid.",
     "wait_cases": [
       "c09",
       "c11",

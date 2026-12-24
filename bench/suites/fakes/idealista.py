@@ -11,6 +11,8 @@ That "pisos" keeps flats, penthouses and duplexes is inferred from what the reco
 first has no "Previous" button, as none was recorded; its page numbers link back. Left to the recording, so mostly
 missed: other filters and spellings, the other sorts, the listings' own pages, and a reload or a later page of a list
 that only a call recorded, such as the one a click on "2" bedrooms gives, since that ticks 3 and 4 or more too.
+
+Its task's Bring a Trailer page was recorded three times, hours apart, with other auctions. Every load gives the first.
 """
 import html
 import itertools
@@ -23,6 +25,7 @@ from suites import fakes
 SITE = "https://www.idealista.com"
 PAGE = re.compile(re.escape(SITE + "/en/alquiler-viviendas/madrid-madrid/")
                   + r"(?:con-([\w,-]+)/)?(?:pagina-(\d+)\.htm)?(?:\?ordenado-por=([\w-]+))?$")
+AUCTIONS = "https://bringatrailer.com/porsche/911/"
 CALL = SITE + "/en/ajax/listingcontroller/listingajax.ajax?"
 CARD = re.compile(r'<article class="item\s.*?</article>', re.S)
 KEY = re.compile(r'<article class="item\s[^>]*data-element-id="(\d+)"')
@@ -71,9 +74,13 @@ class Results:
                 key = KEY.findall(card)[0]
                 self._cards.setdefault(key, card)
                 self._shown.setdefault(asked[:2], {})[key] = None
+        self._auctions = None
         self._timed = fakes.page_timer(recorded, lambda url: PAGE.match(url) and "results")
 
     def answer(self, request, recorded):
+        if request["type"] == "Document" and request["url"] == AUCTIONS:
+            self._auctions = self._auctions or recorded(**request)
+            return self._auctions
         asked = self.asked(request["url"])
         if asked is None or recorded(**request):
             return None

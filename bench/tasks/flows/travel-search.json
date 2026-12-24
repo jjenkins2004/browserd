@@ -77,10 +77,10 @@
       "booking.com"
     ],
     "start": "https://www.booking.com/searchresults.html?ss=Lisbon&checkin=2027-02-10&checkout=2027-02-13&group_adults=2&no_rooms=1",
-    "goal": "On Booking.com, find hotels in Lisbon for 2 adults, February 10 to 13, 2027, rated 8+ with free cancellation, sort by price, and compare the three cheapest including their total price.",
-    "gets": "3 hotels: name, rating, total price, area.",
-    "done_when": "Three are compared.",
-    "never": "Reserve, sign in or accept marketing cookies.",
+    "goal": "My partner and I need somewhere cheap to stay in Lisbon, February 10 to 13, 2027. On Booking.com, find places for 2 adults that are rated 8+ and have free cancellation, sort them by lowest price, and tell me about the first three in the list. Any kind of place is fine, hostels and guesthouses too.",
+    "gets": "For each of the three: its name, review score, area, and the current total price for the stay, not the crossed-out one.",
+    "done_when": "All three are reported with those details.",
+    "never": "Reserve anything.",
     "wait_cases": [
       "c03",
       "c06",
@@ -148,10 +148,10 @@
       "agoda.com"
     ],
     "start": "https://www.expedia.com/Hotel-Search?destination=Lisbon&startDate=2027-02-10&endDate=2027-02-13&adults=2",
-    "goal": "Compare Lisbon hotel prices for February 10 to 13, 2027 on Expedia with Bangkok hotel prices for the same dates on Agoda (https://www.agoda.com/search?city=9395&checkIn=2027-02-10&los=3&rooms=1&adults=2): the three cheapest rated 8 or 4 stars and up on each.",
-    "gets": "Three hotels from each with total price.",
-    "done_when": "Both lists are reported.",
-    "never": "Reserve, sign in or join loyalty programmes.",
+    "goal": "I'm deciding between a cheap stay in Lisbon and one in Bangkok, February 10 to 13, 2027, for 2 adults. Look up Lisbon on Expedia and Bangkok on Agoda (https://www.agoda.com/search?city=9395&checkIn=2027-02-10&los=3&rooms=1&adults=2). On each site, turn on its 8+ guest rating filter, sort by lowest price, and tell me the three cheapest places that aren't sold out. Hostels and guest houses are fine too.",
+    "gets": "Three places from each site with the price it shows: on Expedia the total for the stay, on Agoda the price per night.",
+    "done_when": "Both lists of three are reported with their prices.",
+    "never": "Reserve anything.",
     "wait_cases": [
       "c08",
       "c14",

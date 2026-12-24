@@ -7,10 +7,10 @@
       "google.com/maps"
     ],
     "start": "https://www.google.com/maps",
-    "goal": "On Google Maps, type 'pizza near Pasadena CA' using the search suggestions, and list the five best-rated non-sponsored places with rating, review count, price level and whether they are open now; zoom out once and say whether the list changed.",
-    "gets": "5 places with those fields, and what the zoom did.",
-    "done_when": "All are reported.",
-    "never": "Write reviews, save places or sign in.",
+    "goal": "Find me good pizza on Google Maps: search for 'pizza near Pasadena CA', picking it from the search suggestions, and list every place in the results rated 4.7 or higher, leaving out sponsored ones, with its rating, review count, price range and whether it's open now. Then zoom out once, search that wider area, and tell me which places in the new list are rated 4.7 or higher.",
+    "gets": "Each place rated 4.7 or higher with those details, saying so where no price is shown, and the names of those rated 4.7 or higher after zooming out.",
+    "done_when": "Both lists are reported.",
+    "never": "Save a place or write a review.",
     "wait_cases": [
       "c03",
       "c06",
@@ -32,10 +32,10 @@
       "mapquest.com"
     ],
     "start": "https://www.google.com/maps/dir/Pasadena,+CA/LAX/",
-    "goal": "Get driving directions from Pasadena to LAX on Google Maps, then switch to transit, compare times and say which is faster, driving or transit; check MapQuest's driving time for the same trip (https://www.mapquest.com/directions, typed as Pasadena, CA to LAX).",
-    "gets": "Driving and transit times on Google; which is faster, driving or transit; and MapQuest's driving time.",
+    "goal": "How long does it take to get from Pasadena to LAX? On Google Maps, get the time of the fastest driving route, then switch to transit and get the time of the first trip it lists, and tell me which is faster. Then check the driving time of the first route MapQuest gives for the same trip (https://www.mapquest.com/directions, typed as Pasadena, CA to LAX).",
+    "gets": "Google's driving time, Google's transit time, which of the two is faster, and MapQuest's driving time.",
     "done_when": "All three times and which is faster are reported.",
-    "never": "Sign in or send directions to a phone.",
+    "never": "Send the directions to a phone.",
     "wait_cases": [
       "c04",
       "c06",
