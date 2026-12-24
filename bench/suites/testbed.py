@@ -187,6 +187,14 @@ def until(evaluate, expression, seconds):
     raise RuntimeError("waited %ds for %s" % (seconds, expression[:100]))
 
 
+class GoogleError(RuntimeError):
+    pass
+
+
+class SignedOut(GoogleError):
+    pass
+
+
 def _google(call, query):
     """What testbed_reset.gs's web app replies to query, after its "ok "."""
     with page(call, GOOGLE_RESET.read_text(encoding="utf-8").strip() + query) as evaluate:
@@ -199,11 +207,11 @@ def _google(call, query):
             # Never the web app's address, which holds its id: some of Chrome's error pages print it whole.
             shown = until(evaluate, "(location.host || 'no page yet') + ': ' + document.body?.innerText"
                                     r".replace(/\S*\/macros\/\S*/g, '(its address)').slice(0, 200)", 5)
-            raise RuntimeError("the Google web app gave no answer in 120s; its tab shows %s" % shown) from exc
+            raise GoogleError("the Google web app gave no answer in 120s; its tab shows %s" % shown) from exc
     if text == GOOGLE_SIGN_IN:
-        raise RuntimeError("the test Google account is signed out in this Chrome: sign in there, then run again")
+        raise SignedOut("the test Google account is signed out in this Chrome: sign in there")
     if not text.startswith("ok "):
-        raise RuntimeError("the Google web app failed on %s: %s" % (query, text[:300]))
+        raise GoogleError("the Google web app failed on %s: %s" % (query, text[:300]))
     return text[len("ok "):]
 
 

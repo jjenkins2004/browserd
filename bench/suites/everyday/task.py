@@ -249,5 +249,9 @@ class Live(Task):
             yield
         if self.flow["account"] == "google":
             with testbed.devtools(arm["profile"]) as call:
-                left = {"run_started": started, **testbed.snapshot_google(call)}
-            path.with_suffix(ACCOUNT_FILE).write_text(json.dumps(left, indent=1), encoding="utf-8")
+                try:
+                    left = testbed.snapshot_google(call)
+                except testbed.GoogleError:
+                    left = testbed.snapshot_google(call)
+            path.with_suffix(ACCOUNT_FILE).write_text(json.dumps({"run_started": started, **left}, indent=1),
+                                                      encoding="utf-8")

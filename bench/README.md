@@ -255,16 +255,18 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   out, a used-up plan) or whose transcript says a browserd profile's Chrome stopped answering; such a run does not count
   as done and runs again. It stops too at a run whose sessions could not be closed, which does count as done. It stops
   too at a `chrome` arm's run whose Chrome could not be cleared (before it: not run; after it: done), and after a
-  claudechrome run that selected another arm's browser, which counts as done: set it aside. It also stops after
+  claudechrome run that selected another arm's browser, which counts as done: set it aside. It stops too when a run's
+  reset finds the test Google account signed out: that run is not run. It also stops after
   `run.DEAD_AFTER` (2) runs in a row that reached no browser (its server did not connect, or every call
   needing a Chrome failed): those count as done, so move their `<task>-r<n>.*` files to `_invalid/<folder>-<why>/`. A
   wifi outage looks the same: set aside every run in the outage's window, not just the flagged ones. A run the plan's
   session limit cuts off part way counts as done, and only the next run stops the batch: set aside each run whose
-  transcript says "session limit", as well as the flagged ones. A run whose snapshot of the test Google account failed
-  stops the batch too, and does not count as done. What a batch that stopped for good is missing goes in a new batch of
-  those tasks alone (`--tasks`), once the user says so.
-  A run whose open tabs could not be read counts as done, its line in the log saying so: set it aside, as it gets no
-  verdict where a line needs them.
+  transcript says "session limit", as well as the flagged ones. What a batch that stopped for good is missing goes in a
+  new batch of those tasks alone (`--tasks`), once the user says so.
+  A run whose open tabs could not be read, or whose snapshot of the test Google account failed twice, counts as done,
+  its line in the log saying so: set it aside, as it gets no verdict where a line needs them. A snapshot that failed
+  because its Chrome or its tab did not answer is not tried again: it ends the batch with a traceback, and the run does
+  not count as done.
 - **Cleanup is the runner's.** After each run it stops the run's process tree (`procs.stop_tree`), saves and closes the
   tabs an `everyday` run left open (on an arm whose `state.db` is not known, every tab opened since the run began), and
   closes each browserd session the run started on the browserd page (Close session), only those; before and after each

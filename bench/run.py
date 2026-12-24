@@ -355,6 +355,9 @@ def prepare(task, arm, run_token):
             task.prepare(arm, session, run_token)
         finally:
             close_sessions([session], arm["page"])
+    except testbed.SignedOut as exc:
+        stop.set()
+        return "%s, so the batch stops" % exc
     except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
         return str(exc)
     return None
@@ -491,6 +494,10 @@ class Run:
             except (OSError, ValueError) as exc:
                 stop.set()
                 notes.append("could not close its browserd sessions (%s), so the batch stops" % exc)
+            try:
+                beside.close()  # not left to the with, where a failed account snapshot would crash the batch
+            except testbed.GoogleError as exc:
+                notes.append("could not read what it left in its account (%s)" % exc)
         if "chrome" in arm:
             try:
                 clear_chrome(arm)
