@@ -50,6 +50,15 @@
    "steps": [
     {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40 && document.querySelectorAll('article').length < 120; i++) { scrollBy(0, 3000); await new Promise(done => setTimeout(done, 700)); } }"}
    ]
+  },
+  {
+   "why": "The scripts of an account's page of its posts under the hashtag, which the fake serves a run that opens it.",
+   "open": [
+    "https://mastodon.social/@whatsnew_fyi/tagged/browsers"
+   ],
+   "steps": [
+    {"tool": "expect", "text": "#Browsers", "timeout": 40}
+   ]
   }
  ]
 }

@@ -1,0 +1,85 @@
+"""Mastodon's lists of posts under #browsers for a replayed run: a fake for bench/replay.py's replaying() that answers
+an account's page of its posts under the hashtag (/@name/tagged/browsers) and the end of the hashtag's own list, from
+the hashtag's recorded timeline.
+
+The timeline holds every public post under the hashtag back to where the recording ends. So for each account that
+posted there, the fake serves the app's page (recorded at the hashtag's address), the account as its newest post there
+carries it, and its posts under the hashtag, newest first. Past the last recorded page of the hashtag's own list it
+gives what the other recorded passes hold of older posts, then an end.
+
+Both lists end where the recording does, though the site's go on. Made up: no post is pinned and the account features
+no hashtag, as no recording tells either, and the page asks for both. Left to the recording, so missed: an account's
+header picture, and the lists of all its posts or of only those with media.
+"""
+import json
+import re
+import urllib.parse
+
+from suites import fakes
+
+SITE = "https://mastodon.social"
+API = SITE + "/api/v1/"
+HASHTAG = "browsers"
+TIMELINE = re.compile(re.escape(API) + "timelines/tag/" + HASHTAG, re.I)
+PAGE = re.compile(re.escape(SITE) + r"/@([^/]+)/tagged/" + HASHTAG, re.I)
+ACCOUNT = re.compile(re.escape(API) + r"accounts/(\d+)/(statuses|featured_tags)")
+LOOKUP = API + "accounts/lookup"
+PAGE_SIZE = 20
+PAGING = {"max_id", "since_id"}
+# The parameters of each list that the recorded posts can answer; a call with any other is missed.
+HASHTAG_TOLD = {"local", *PAGING}
+ACCOUNT_TOLD = {"tagged", "pinned", "exclude_replies", "exclude_reblogs", "exclude_direct", *PAGING}
+
+
+class Posts:
+    def __init__(self, folder):
+        recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
+        timelines = [entry for entry in recorded if TIMELINE.fullmatch(entry["url"].partition("?")[0])]
+        if not timelines:
+            raise LookupError("the recording has no timeline of the hashtag")
+        self._headers = [header for header in timelines[0]["headers"] if header["name"] != "link"]
+        posts = {int(post["id"]): post for entry in timelines for post in json.loads(fakes.body(folder, entry))}
+        self._newest_first = [posts[each] for each in sorted(posts, reverse=True)]
+        self._timed = fakes.page_timer(recorded, lambda url: url.startswith((SITE + "/tags/", SITE + "/@")))
+
+    def answer(self, request, recorded):
+        parts = urllib.parse.urlsplit(request["url"])
+        url, asked = parts._replace(query="").geturl(), dict(urllib.parse.parse_qsl(parts.query))
+        if request["method"] != "GET":
+            return None
+        if (found := PAGE.fullmatch(url)) and request["type"] == "Document" and self._written("acct", found[1]):
+            return self._timed(request, recorded(**{**request, "url": "%s/tags/%s" % (SITE, HASHTAG)}))
+        if TIMELINE.fullmatch(url) and asked.keys() <= HASHTAG_TOLD and asked.get("local", "false") == "false":
+            # A recorded page is left to the recording, which gives it at its own recorded pace.
+            return None if recorded(**request) else self._listed(self._newest_first, url, asked)
+        if url == LOOKUP and (posts := self._written("acct", asked.get("acct"))):
+            return self._json(posts[0]["account"])
+        if (found := ACCOUNT.fullmatch(url)) and (posts := self._written("id", found[1])):
+            return self._json([]) if found[2] == "featured_tags" else self._statuses(posts, url, asked)
+        return None
+
+    def _statuses(self, posts, url, asked):
+        if asked.get("tagged", "").lower() != HASHTAG or not asked.keys() <= ACCOUNT_TOLD:
+            return None
+        if asked.get("pinned") == "true":
+            return self._json([])
+        if asked.get("exclude_replies") == "true":  # as on the site, its replies to its own posts stay
+            posts = [post for post in posts if post["in_reply_to_account_id"] in (None, post["account"]["id"])]
+        return self._listed(posts, url, asked)
+
+    def _written(self, key, value):
+        return [post for post in self._newest_first if post["account"][key] == value]
+
+    def _listed(self, newest_first, url, asked):
+        if not all(asked.get(name, "0").isdecimal() for name in PAGING):
+            return None
+        left = [post for post in newest_first if int(asked.get("since_id", 0)) < int(post["id"])
+                and ("max_id" not in asked or int(post["id"]) < int(asked["max_id"]))]
+        page = left[:PAGE_SIZE]
+        if len(page) == len(left):
+            return self._json(page)
+        further = urllib.parse.urlencode({**asked, "max_id": page[-1]["id"]})
+        return self._json(page, {"name": "link", "value": '<%s?%s>; rel="next"' % (url, further)})
+
+    def _json(self, data, *headers):
+        return 200, [*self._headers, *headers], json.dumps(data, separators=(",", ":")).encode()

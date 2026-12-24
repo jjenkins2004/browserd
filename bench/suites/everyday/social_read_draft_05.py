@@ -6,6 +6,7 @@ import re
 from suites.everyday.evidence import found, text_of
 from suites.everyday.lines import fact, table
 from suites.everyday.task import Recorded
+from suites.fakes import mastodon
 
 TIMELINE = r"^https://mastodon\.social/api/v1/timelines/tag/browsers\b"
 SEARCH = r"^https://lobste\.rs/search\?"
@@ -43,7 +44,7 @@ def _story(story):
     return '"%s": %s points, %s' % (title, points, comments)
 
 
-TASK = Recorded("social-read-draft-05", lines=[
+TASK = Recorded("social-read-draft-05", mastodon.Posts, lines=[
     fact("The releases that What's New has posted since its latest post on Microsoft Edge", _releases),
     fact("The version of Microsoft Edge in What's New's latest post on it", _edge),
     fact("The stories tagged browsers on the first page of Lobsters' search", _stories),
