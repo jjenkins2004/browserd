@@ -41,7 +41,7 @@ def selects_all(commit):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("exp")
-    parser.add_argument("--model", default="claude-sonnet-5-6")
+    parser.add_argument("--model", default="claude-opus-5-6")
     parser.add_argument("--jobs", type=int, default=4)
     args = parser.parse_args()
     exp = paths.RESULTS / args.exp
