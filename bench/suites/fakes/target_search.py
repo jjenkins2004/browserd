@@ -3,17 +3,19 @@ page of each of those products. target.py serves it.
 
 A recorded search or page is served as it is; every other has only what is known of its products: no banners or
 recommendations (a product recorded only as an ad keeps its Sponsored label), and on a product's page no description,
-reviews, returns policy or other sizes. Left out: suggestions while typing, a search within one category, the sorts by
-best seller and newest, a filter that no listed product is known to meet, the stores near a ZIP code whose list was
-not recorded, and most of a recorded search's later pages, whose products no recording lists.
+reviews, returns policy or other sizes. A filter that no listed product is known to meet finds nothing. The cart's page
+at an address with a query is the one recorded without. Left out: suggestions while typing, a search within one
+category, the filters whose names a listing does not use (UNTOLD, and those by seller), the stores near a ZIP code whose
+list was not recorded, and most of a recorded search's later pages, whose products no recording lists.
 
 At a store other than that of the recorded searches, an answer recorded there for the product is served as it is. Any
 other is the one for the recorded store without what that store has: its pickup and stock lines, its count of pieces
 left and the recommendations. A product's page says that it can be picked up nearby where a recorded list of stores
 has it, and otherwise nothing of pickup; the filters on pickup and stores find only what such a list says the store
-has. Assumed: prices, delivery and shipping are the same at every store. A made page, at any store, leaves off a way
-to get the product that is offered if no recorded page offers it, and one not offered if none shows shipping not
-offered.
+has. Assumed: prices, delivery and shipping are the same at every store; the sorts by best seller and newest, for which
+the recording marks only some products, keep the order of relevance; a filter by stars means that many and up, and Get
+it today means what same-day delivery brings. A made page, at any store, leaves off a way to get the product that is
+offered if no recorded page offers it, and one not offered if none shows shipping not offered.
 """
 
 import collections
@@ -33,8 +35,10 @@ LATE = LAYOUTS + "pdp/deferred_enrichment/modules"  # what a product's page fill
 FLAGS = "/sapphire/runtime/api/v1/raw/www.target.com"  # the experiments a page is in, before the page's own path
 PAGE_SIZE = 24
 STORE_FILTERS = {"buy online & pick up", "in stores"}
-SORTS = {"relevance": None, "Featured": None, "PriceLow": lambda tile: _lowest(tile),
-         "PriceHigh": lambda tile: -_lowest(tile),
+UNTOLD = {"2-4", "5 - 7", "all deals", "buy and save", "giftcard with purchase", "keto", "lactose free", "new",
+          "no certified synthetic colors", "precut", "target brands", "top rated"}
+SORTS = {"relevance": None, "Featured": None, "bestselling": None, "newest": None,
+         "PriceLow": lambda tile: _lowest(tile), "PriceHigh": lambda tile: -_lowest(tile),
          "RatingHigh": lambda tile: -_rating(tile["product_summary"])["average"]}
 BUY_BOX = {"ProductDetailFulfillment": "three_up_sections", "ProductDetailAddToCart": "add_to_cart_sections"}
 # What a results page shows besides its results, each fitted to the words recorded.
@@ -180,6 +184,8 @@ class Shelf:
         """The page at an address of a search or a product that was not recorded there: another's, in whose data its
         words or its product stand instead, so that its scripts ask for the right results or product."""
         url = urllib.parse.urlsplit(request["url"])
+        if url.path == "/cart":
+            return recorded(**{**request, "url": url._replace(query="").geturl()})
         query = dict(urllib.parse.parse_qsl(url.query))
         if url.path == "/s" and "searchTerm" in query:
             status, headers, page = recorded(**{**request, "url": self.results_page})
@@ -295,8 +301,7 @@ class Shelf:
         if not asked.get("category", "0").startswith("0"):
             return None
         store = asked.get("store_id", self.store)
-        if sort not in SORTS or not all(self._filters_store(each) or any(self._meets(tcin, each) for tcin in self.tiles)
-                                        for each in filters):
+        if sort not in SORTS or not all(map(self._told, filters)):
             return None
         recorded = self.searches.get(words) if sort == "relevance" and not filters else None
         if recorded and not start and store == self.store:
@@ -315,6 +320,12 @@ class Shelf:
         return Found(tcins[end - PAGE_SIZE if page else 0:end], {
             "count": PAGE_SIZE, "current_page": page + 1, "offset": start,
             "total_pages": 1 + math.ceil(max(0, len(tcins) - first) / PAGE_SIZE), "total_results": len(tcins)})
+
+    def _told(self, option):
+        if option not in self.options:
+            return False
+        group, name = self.options[option]
+        return group != "d_sellers_all" and name.lower() not in UNTOLD
 
     def _filters_store(self, option):
         return option in self.options and self.options[option][1].lower() in STORE_FILTERS
@@ -353,10 +364,11 @@ class Shelf:
         if group.startswith("d_price"):
             low, *high = map(float, re.findall(r"[\d.]+", name))
             return low <= _lowest(tile) <= (high[0] if high else math.inf)
-        if group == "d_rating":  # numbers, which other groups' values are too
-            return False
+        if group == "d_rating":
+            return _rating(product)["average"] >= int(name)
         offers = _offers(product)
         ways = {"buy online & pick up": offers["PICKUP"], "same day delivery": offers["DELIVERY"],
+                "get it today": offers["DELIVERY"],
                 "shipping": offers["SHIPPING"],
                 "in stores": product["fulfillment"]["store_options"][0]["in_store_only"]}
         if group == "d_channel":
