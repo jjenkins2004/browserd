@@ -1,5 +1,6 @@
 """Glassdoor's postings for a replayed run: a fake for bench/replay.py's replaying() that answers for each posting a
-recorded results page lists, so that any card opens on a click, and any posting's own page at its address.
+recorded results page lists, so that any card opens on a click, and any posting's own page at its address. A card's
+link, a /partner/ address, is redirected to that page; the redirect is inferred, since no recording follows one.
 
 A posting whose details were recorded, or that a recorded results page opened with, has its real description. If all
 recorded postings of an employer and title have the same description, its other postings with that title are inferred to
@@ -7,8 +8,8 @@ have it too. For any other the description is the card's own snippet and what th
 (skills, years, degree, benefits). Where the details were not recorded, the rest is the card's title, employer, rating,
 place and pay. An own page that was not recorded is the first recorded one with the posting's details in it. Left empty:
 the employer's profile, reviews and benefits where the posting's details were not recorded, and the jobs like this one
-beside an own page that was not. Left to the recording, so mostly missed: applying, saving and a card's /partner/ link
-opened as an address.
+beside an own page that was not. Left to the recording, so mostly missed: applying, saving, "Show more jobs" and other
+searches.
 """
 import collections
 import html
@@ -21,6 +22,9 @@ from suites import fakes
 RESULTS = re.compile(r"https://www\.glassdoor\.com/Job/")
 DETAILS = re.compile(r"^https://www\.glassdoor\.com/job-listing/api/job-details\?jobListingId=(\d+)")
 OWN_PAGE = re.compile(r"^https://www\.glassdoor\.com/job-listing/[^?]*\?(?:\S*&)?jl=(\d+)")
+# Not the Apply button's, whose src is GD_JOB_VIEW.
+LINK = re.compile(r"^https://www\.glassdoor\.com/partner/jobListing\.htm\?"
+                  r"(?!\S*src=GD_JOB_VIEW)\S*\bjobListingId=(\d+)")
 SHOWN = re.compile(r'class="JobDetails_jobDescription__[^>]*jlid=(\d+)[^>]*>(.*?)</div><div class="JobDetails_showMore',
                    re.S)
 # A piece of a page's own data. Joined, the pieces are rows, "<name>:<JSON>\n" or, for a text, "<name>:T<size>,<text>".
@@ -66,6 +70,8 @@ class Postings:
     def answer(self, request, recorded):
         url = request["url"]
         details, own = DETAILS.match(url), request["type"] == "Document" and OWN_PAGE.match(url)
+        if (link := LINK.match(url)) and link[1] in self._cards:
+            return 302, [{"name": "location", "value": self._cards[link[1]]["header"]["seoJobLink"]}], b""
         asked = details or own
         if not asked or asked[1] not in self._cards or recorded(**request) is not None:
             return None
