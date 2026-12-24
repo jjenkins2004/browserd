@@ -2,7 +2,7 @@
 in the task's channel, and answers every call of Slack's API, since after one refused call Slack counts itself offline
 and holds back what the run posts. The calls that show the channel or search it give its messages as the run left them;
 any other call gets the recorded answer of its method whose fields match best. A method never recorded, or one of the
-calls above for another channel, gets Slack's own error.
+calls above for another channel, gets Slack's own error. Assumed: app.slack.com leads to the app at /client.
 Left out: other channels' messages, thread replies also sent to the channel, uploads, edits and deletions, the pictures
 of emojis no recording shows, and a search's filters (from:, in:) and order of relevance: it gives every message its
 words match, by time.
@@ -63,6 +63,8 @@ class Workspace:
         url = urllib.parse.urlsplit(request["url"])
         if request["type"] == "Document" and url.hostname == self.team["domain"] + ".slack.com":
             return 302, [{"name": "Location", "value": APP + "/" + self.team["id"]}], b""
+        if request["type"] == "Document" and url.hostname == "app.slack.com" and url.path == "/":
+            return 302, [{"name": "Location", "value": APP}], b""
         if request["type"] == "Document" and request["url"].startswith(APP):
             return self.timed(request, self._signed_in())
         named = API.match(request["url"])
