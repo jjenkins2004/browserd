@@ -162,7 +162,7 @@ def tabs(call, owns):
     infos = {info["targetId"]: info for info in call("Target.getTargets")["targetInfos"] if info["type"] == "page"}
 
     def ours(target):
-        return owns(target) or target in infos and ours(infos[target].get("openerId"))
+        return owns(target) or target in infos and "openerId" in infos[target] and ours(infos[target]["openerId"])
 
     return [target for target in infos if ours(target)]
 

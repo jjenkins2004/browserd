@@ -155,7 +155,7 @@ class Task:
     def collect(self, arm, token, transcript, owns):
         # A page with an alert open answers no read.
         with testbed.devtools(arm["profile"], timeout=20) as call:
-            tabs = testbed.tabs(call, owns or (lambda target: True))
+            tabs = testbed.tabs(call, owns)
             try:
                 left = [testbed.saved(call, tab) for tab in tabs]
                 (RECORDS / ("%s.tabs.json" % token)).write_text(json.dumps(left, indent=1), encoding="utf-8")

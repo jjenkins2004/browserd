@@ -252,11 +252,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   A run whose open tabs could not be read counts as done, its line in the log saying so: set it aside, as it gets no
   verdict where a line needs them.
 - **Cleanup is the runner's.** After each run it stops the run's process tree (`procs.stop_tree`), saves and closes the
-  tabs an `everyday` run left open (on an arm whose `state.db` is not known, every tab of that
-  Chrome), and closes each browserd session the run started on the browserd page (Close session), only those; before and
-  after each run of a `chrome` arm, `run.clear_chrome` clears that Chrome, leaving a new window. A run killed by hand
-  leaves its sessions open: close them with `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`.
-  Close only a run's own sessions: every other session on the page is the user's.
+  tabs an `everyday` run left open (on an arm whose `state.db` is not known, every tab opened since the run began), and
+  closes each browserd session the run started on the browserd page (Close session), only those; before and after each
+  run of a `chrome` arm, `run.clear_chrome` clears that Chrome, leaving a new window. A run killed by hand leaves its
+  sessions open: close them with `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`. Close only a
+  run's own sessions: every other session on the page is the user's.
 - **The lineup's profiles are the long-tasks batch's too** (lt-capex, lt-parks, lt-trip;
   `../experiments/long-tasks/README.md`): never run the two at once, since each clears those Chromes' tabs and drives
   lt-trip's extension. They stay signed in to Google, and the runner resets no site's cookies or storage. Their windows

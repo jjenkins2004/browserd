@@ -40,7 +40,7 @@ Requests that never pass through Fetch are closed off, in recording too, so a pa
 SCRIPT makes WebSockets that never connect, takes WebTransport, service workers and FedCM sign-in away and leaves
 WebRTC no way to a peer, and Chrome's "Preload pages" setting is off while the block runs, since a page's speculation
 rules load pages out of Fetch's sight. A service worker installed earlier is bypassed. Before a replay lets go of Fetch
-it closes the tabs that still show a replayed page and fails every request it took that is still paused, which Chrome
+it closes its tabs that still show a replayed page and fails every request it took that is still paused, which Chrome
 would send on. Three gaps are left. A tab still open 30 s after the last run there began closing its tabs sends its
 requests to the real site, and the tally's errors say so. An interrupt (Ctrl-C) while the tabs close lets what they send
 last through. And when a tab goes from a replayed page to one on LIVE, a GET the old page sends while it is left goes
@@ -923,8 +923,7 @@ class _Replayer:
         chrome, told, end = self._chrome, set(), time.monotonic() + 30
 
         def tabs():
-            return {tab for tab in self._tabs.replayed()
-                    if self.runs == [run] or self._run_of(tab) is run}
+            return {tab for tab in self._tabs.replayed() if self._run_of(tab) is run}
 
         with contextlib.suppress(RuntimeError, OSError, WebSocketError):  # the Chrome is gone, its tabs too
             while time.monotonic() < end:

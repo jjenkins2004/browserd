@@ -44,7 +44,7 @@ from browser.config.paths import RUN  # noqa: E402
 from browser.records.state import State  # noqa: E402
 from retired import (botwall, canvas, clicks, formfactory, haystack, mcpuniverse, miniwob, popups, slides,  # noqa: E402
                      traps, webgames)
-from suites import everyday  # noqa: E402
+from suites import everyday, testbed  # noqa: E402
 from suites.everyday.task import Recorded  # noqa: E402
 
 SUITES = {"mcpuniverse": mcpuniverse, "webgames": webgames, "formfactory": formfactory, "botwall": botwall,
@@ -439,8 +439,14 @@ class Run:
             yield None
             return
         if self._arm["state"] is None:
-            with self.task.during(self._arm, self._token):
-                yield None
+            with testbed.devtools(self._arm["profile"]) as call:
+                before = {info["targetId"] for info in call("Target.getTargets")["targetInfos"]}
+
+            def owns(target):
+                return target not in before
+
+            with self.task.during(self._arm, self._token, owns):
+                yield owns
             return
         with contextlib.closing(State(self._arm["state"])) as state:
             def owns(target):
