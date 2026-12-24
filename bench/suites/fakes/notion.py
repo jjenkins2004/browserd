@@ -1,6 +1,7 @@
 """Notion for a replayed run: a fake for bench/replay.py's replaying() that keeps the workspace's records and the run's
 changes to them. A table's recorded filter is dropped: web-app-records-04's run left one on the Reading list that hides
-every row, and the panel to edit it was never recorded. Left out: that panel and the one for a view's settings, a view's
+every row, and the panel to edit it was never recorded. Assumed: notion.so leads to www.notion.so, and the login page
+sends a visitor who is signed in on to the app's home. Left out: that panel and the one for a view's settings, a view's
 sort, filters but "is", boards by anything but a select, and adding a view."""
 
 import json
@@ -51,6 +52,10 @@ class Workspace:
 
     def answer(self, request, recorded):
         url = urllib.parse.urlsplit(request["url"])
+        if request["type"] == "Document" and url.hostname == "notion.so":
+            return 302, [{"name": "Location", "value": f"https://www.notion.so{url.path}?{url.query}"}], b""
+        if request["type"] == "Document" and url.hostname in ("www.notion.com", APP) and url.path == "/login":
+            return 302, [{"name": "Location", "value": f"https://{APP}/home"}], b""
         if request["type"] == "Document" and url.hostname == "www.notion.so" and url.path != "/":
             return 302, [{"name": "Location", "value": f"https://{APP}{url.path}?{url.query}"}], b""
         if request["type"] == "Document" and url.hostname == APP:
