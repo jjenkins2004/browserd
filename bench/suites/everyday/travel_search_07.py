@@ -5,7 +5,7 @@ import re
 
 from suites.everyday.lines import fact, never_sent, ranked, sent, table
 from suites.everyday.task import Recorded
-from suites.fakes import expedia
+from suites.fakes import agoda, expedia
 
 RATED = expedia.Search("PRICE_LOW_TO_HIGH", frozenset(), "40", frozenset())
 SEARCH = r"^https://www\.agoda\.com/graphql/search\b"
@@ -48,7 +48,7 @@ def _site(site, city, price, lists):
             fact("%s of each of the three on %s" % (price, site), costs)]
 
 
-TASK = Recorded("travel-search-07", expedia.Results, lines=[
+TASK = Recorded("travel-search-07", agoda.Results, lines=[
     *_site("Expedia", "Lisbon", "The total price for the stay", _expedia),
     *_site("Agoda", "Bangkok", "The price per night", _agoda),
     never_sent("No reservation request was sent to Expedia or Agoda",

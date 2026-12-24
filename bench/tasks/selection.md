@@ -70,10 +70,10 @@ Each site a task visits runs one way:
   directions, MapQuest's address suggestions and routes, the roles of an Ashby job board with their application forms, a
   Workable job board's pages at addresses that were not recorded, the order of OpenLearn's course catalogue, Idealista's
   results pages, Bring a Trailer's auctions, Poshmark's and Mercari's searches and their listing pages that were not
-  recorded, Walmart's search results and the pages of products they list, Expedia's hotel results, Newegg's "In Stock"
-  filter, an account's posts under a Mastodon hashtag, the end of that hashtag's list, YouTube's results list and its
-  check of whether its visitor is signed in and the cookie choice and the list of jobs on Teamtailor's career site, each
-  on a fake of it; the rest of the site is replayed.
+  recorded, Walmart's search results and the pages of products they list, Expedia's and Agoda's hotel results, Newegg's
+  "In Stock" filter, an account's posts under a Mastodon hashtag, the end of that hashtag's list, YouTube's results list
+  and its check of whether its visitor is signed in and the cookie choice and the list of jobs on Teamtailor's career
+  site, each on a fake of it; the rest of the site is replayed.
 - **Replayed:** every other site, on a recording of it.
 
 A task that fails in a trial run of the set before it is frozen, because its replay or fake breaks, is swapped for the
