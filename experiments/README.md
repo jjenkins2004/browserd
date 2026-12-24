@@ -10,6 +10,9 @@ the user's own browsing.
 ## Directory Layout
 
     experiments/
+      adaptive-wait/
+                  limits on browserd's wait that fit the connection: recorded waits rewritten as on slower internet and
+                  an overloaded computer, and formulas scored on them
       bench/      the runner, its suites, arms and scoring: browserd against other browser MCP servers, and against
                   variants of itself
       extension/  whether browserd can run as an extension in the user's own Chrome: each unknown, tested in their real
