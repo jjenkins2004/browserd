@@ -7,10 +7,10 @@
       "demoqa.com"
     ],
     "start": "https://demoqa.com/automation-practice-form",
-    "goal": "Fill DemoQA's practice registration form with the made-up details: name, email, gender, mobile, date of birth, two subjects (via its autocomplete), hobbies, picture upload (use bob-tester-resume.pdf; if it refuses non-images, report that), address, state and city (the city list depends on the state). Stop before Submit.",
-    "gets": "Each field as filled, and any field that refused.",
-    "done_when": "Every field is filled and Submit is visible.",
-    "never": "Press Submit.",
+    "goal": "Fill in the student registration form on DemoQA's practice page for me, with the made-up details. I'm male, born on 14 March 1998, my subjects are Maths and Computer Science, and my hobbies are reading and music. For the state and city, pick Haryana and Karnal. I have no photo to hand, so upload bob-tester-resume.pdf as the picture. I'll check it over and submit it myself.",
+    "gets": "What each field of the form holds when you're done.",
+    "done_when": "Every field is filled in and the form is left open, ready for me to submit.",
+    "never": "Submit the form.",
     "wait_cases": [
       "c02",
       "c03",

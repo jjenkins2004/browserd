@@ -7,10 +7,10 @@
       "demo.playwright.dev"
     ],
     "start": "https://demo.playwright.dev/todomvc/",
-    "goal": "Test this TodoMVC app as if it were your own: add four todos, complete two, check the Active and Completed filters show the right items and the counter is right, edit one todo by double-clicking, delete one, and clear completed. Report any bug.",
-    "gets": "Each check with pass or fail, and any bug.",
-    "done_when": "Every check is reported.",
-    "never": "Nothing outside the demo.",
+    "goal": "This is my to-do app, and I'd like you to try it out. Add four to-dos: Buy milk, Walk the dog, Pay rent and Call mum. Tick off Buy milk and Walk the dog, and see what the Active and Completed filters list. Then double-click Pay rent and change it to 'Pay rent on Friday', delete Call mum, and clear the completed ones. Leave the app open on the full list.",
+    "gets": "How many items the counter said were left after you added the four, after you ticked off the two and at the end, and which to-dos the Active and Completed filters each listed.",
+    "done_when": "You have tried all of that, and the app is open on the full list.",
+    "never": "",
     "wait_cases": [
       "c01",
       "c02",

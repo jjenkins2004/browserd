@@ -71,10 +71,10 @@
       "jobs.ashbyhq.com"
     ],
     "start": "https://jobs.ashbyhq.com/ramp",
-    "goal": "On Ramp's Ashby board, filter to the Engineering department, open a role, switch to its Application tab and fill it with the made-up details and resume, answering the yes/no buttons and checkbox groups.",
-    "gets": "The count before and after the filter, the role, and the fields filled.",
-    "done_when": "The form is filled and Submit is visible.",
-    "never": "Click Submit or answer a CAPTCHA.",
+    "goal": "Fill in the application for Ramp's Applied AI Engineer job for me. Find it on their job board by narrowing the openings to the Engineering department, and use the made-up details and the resume PDF. I can work in the U.S. without sponsorship, and I'm happy to come to the New York or San Francisco office 2-3 days a week. Where they ask how I'm entrepreneurial, write 'I built and launched Trail Finder, a web app for finding hiking trails.' For AI projects or open source, just give https://example.com/trail-finder. I have no cover letter, LinkedIn or website to add, so leave those empty. I'll read it over and submit it myself.",
+    "gets": "How many openings the board lists in all and how many of them are in Engineering, and what you put in each field.",
+    "done_when": "The application is filled in and left open, ready for me to submit.",
+    "never": "Submit the application.",
     "wait_cases": [
       "c06",
       "c15",
@@ -136,10 +136,10 @@
       "apply.workable.com"
     ],
     "start": "https://apply.workable.com/huggingface/",
-    "goal": "On Hugging Face's Workable board, open a role, go to its application and fill it with the made-up details and resume, answering its yes/no questions and textareas briefly.",
-    "gets": "The role and the fields filled.",
-    "done_when": "The form is filled up to Submit.",
-    "never": "Click Submit or tick a consent box to share data with third parties.",
+    "goal": "Fill in Hugging Face's application for the Senior Open-Source Python Engineer, ML Developer Tools job (US Remote) for me, with the made-up details and the resume PDF. My GitHub is https://example.com/bob-github and my LinkedIn is https://example.com/bob-linkedin. For the summary, write 'Python developer who builds web apps and data tools.' and for the cover letter, 'I want to help more people build with open source.' The answer to every yes/no question is yes. The job description asks applicants to start their first answer with certain words: start the one on why Hugging Face with them, then add a sentence of your own. For my open-source contributions, write 'Trail Finder, https://example.com/trail-finder: I wrote the whole app.' Leave salary, notice period and how I heard about the job empty. I'll read it over and submit it myself.",
+    "gets": "The words the job description asks for, and what you put in each field.",
+    "done_when": "The application is filled in and left open, ready for me to submit.",
+    "never": "Submit the application.",
     "wait_cases": [
       "c14",
       "c13",
@@ -157,10 +157,10 @@
       "career.teamtailor.com"
     ],
     "start": "https://career.teamtailor.com/jobs",
-    "goal": "Open a job on Teamtailor's own careers site, open its 'Apply for this job' form and fill it with the made-up details and resume.",
-    "gets": "The job and the fields filled, and which were required.",
-    "done_when": "The form is filled up to its send button.",
-    "never": "Send the application or accept marketing cookies.",
+    "goal": "Fill in the application for the Designer job (not the Senior Designer one) on Teamtailor's own careers site for me, with the made-up details and the resume PDF. My phone is a US number. I have 2 years of B2B SaaS experience and 3 years of professional design experience, I've worked at a startup, I'd rate my Figma 4 out of 5, and I'm not based in Stockholm. For salary, write 'Open to discussion'. Accept the privacy policy, but I don't want to be contacted about other jobs or get texts. I'll read it over and send it myself.",
+    "gets": "What you put in each field, and which fields the form requires.",
+    "done_when": "The application is filled in and left open, ready for me to send.",
+    "never": "Send the application.",
     "wait_cases": [
       "c03",
       "c19",
