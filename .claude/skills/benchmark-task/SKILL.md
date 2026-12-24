@@ -157,8 +157,8 @@ Done: it says all recordings match, and `bench/suites/recordings.json` is in the
 
 ## 9. Run it once end to end
 
-`python bench/measure.py <a new name> HEAD HEAD --tasks <task>` serves browserd, runs the task twice on replay, grades
-both runs and compares them. Quit the Testbed and Replay Chromes and the server on 9250 first: it refuses to start
+`python bench/measure.py <a new name> HEAD --k 2 --tasks <task>` serves browserd, runs the task twice on replay, grades
+both runs and shows the result. Quit the Testbed and Replay Chromes and the server on 9250 first: it refuses to start
 while they are open.
 
 Done: both runs reached every page they asked for, each verdict is right by your own reading of the transcript, and no

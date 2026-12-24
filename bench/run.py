@@ -96,8 +96,7 @@ ARMS = {
     # picks its runs' profile, Testbed or Replay.
     "wait-old": _browserd(9230, "Testbed"),
     "wait-new": _browserd(9250, "Testbed"),
-    # measure.py's two sides, their commits in its experiment's config.json: each served in its turn by nextserver.py.
-    "old": _browserd(9250, "Testbed", MEASURED),
+    # The commit measure.py measures, named in its experiment's config.json, served by nextserver.py.
     "new": _browserd(9250, "Testbed", MEASURED),
     # wait-new's browserd on the live sites, recording them for everyday's replays (suites/everyday/task.py).
     "record": dict(_browserd(9250, "Testbed"), record=True),
@@ -581,7 +580,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     tasks = chosen(suite, args.tasks)
     arms = ready(names)
-    # measure.py runs its two sides as two batches of one experiment: keep its commits and the other side's arm.
+    # Keep the commit measure.py wrote there, and the arms of an experiment run one arm at a time.
     config = out / "config.json"
     kept = json.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
     config.write_text(encoding="utf-8", data=json.dumps({

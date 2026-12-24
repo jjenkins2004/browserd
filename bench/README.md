@@ -17,8 +17,9 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
 (`retired/README.md`); `../.claude/skills/benchmark/SKILL.md` walks an agent through a rerun of them, and
 `../.claude/skills/benchmark-task/SKILL.md` through adding a task or a site to `everyday`.
 
-    python bench/measure.py <name> <old commit> <new commit>    measure a change: everyday on both, graded, compared;
-                                               --width 4 runs up to 4 replayed tasks at once
+    python bench/measure.py <name> <commit>    measure a change: everyday on its commit, graded; --width 4 runs up to 4
+                                               replayed tasks at once
+    python bench/measure.py <name>             show a finished measurement again
     python bench/nextserver.py --tree <tree>   browserd from a worktree of its own, on 9250, for the next arm
     python bench/chain.py <name> <arms> "<suite>[:<run.py args>]"...     suites one after another, detached
     python bench/run.py --exp <name> --suite <suite> --arms <arms>    one suite, in the foreground
@@ -32,10 +33,25 @@ Everything runs the same on macOS, Linux and Windows; `procs.py` is the one plac
 tree is started and stopped, keeping the machine awake, where a venv keeps its Python, and Windows' `.cmd` shims).
 `python` is Python 3: `python3` where `python` is not on PATH.
 
+⚠️ **Never run again what already has results.** `measure.py` runs one commit. To compare it with another, find that
+one's experiment: a `results/<name>-everyday/` with its hash under `commits` in `config.json` and its runs of the tasks
+you need in that side's folder, `new/` or, in an older experiment, `old/`. Show it with `measure.py <name>` and read the
+two tables side by side. Fewer runs of each task there is no reason to run it again: say with the result how many each
+has.
+
+Run a commit again only when the user asks for it, or when the tasks or the agents' model have changed since its runs.
+When only the checks have, grade its runs again instead: move their verdicts (`results/everyday-verdicts/<token>.json`,
+not the `.replay.json`, `.tabs.json` or `.account.json` beside them; `run.token` gives the token) to
+`results/_invalid/everyday-verdicts/`, then run `tools/judge.py <name>-everyday`, which grades each run without one.
+
+When the user asks for more runs of each task, give the same command with a higher `--k`: it keeps the runs it has and
+adds the rest. Only an older experiment's `old` side takes no more: use a new name, with `--k` the number of runs to
+add.
+
 ## Directory Layout
 
     bench/
-      measure.py      one change measured, start to finish: serves each commit in turn, runs everyday, grades, compares
+      measure.py      one change measured, start to finish: serves its commit, runs everyday, grades, shows the result
       run.py          ARMS and SUITES, a Run (the claude -p call, its cleanup, the stops), the order runs go in
       schedule.py     which runs go side by side, by the sites each uses
       chain.py        several suites as one detached batch, each resumed once if it stops
@@ -92,7 +108,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     <data folder>/    paths.DATA: ../../browserd-bench beside the repo, or $BROWSERD_BENCH_DATA
       results/<exp>/  config.json, one <arm>/<task>-r<n>.jsonl transcript and .err per run (.part until its
                       collect and cleanup are done), scores.json
-      results/<exp>.log, results/chain.log      each run's line, and a measurement's grading and comparison; each
+      results/<exp>.log, results/chain.log      each run's line, and a measurement's grading and result; each
                                                 chain's starts, stops and ends
       results/chain-<name>.out                  a detached chain's own output
       results/<name>-everyday-server.log        the output of browserd as measure.py served it
@@ -152,8 +168,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   arm on a Chrome profile of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port
   `run.ready` reads from browserd's records as a batch starts. The lineup is `browserd`, `playwright`, `devtools` and
   `claudechrome`, each on a Chrome of its own, so `--jobs 4` runs a round at once. The current arms:
-  - `old`, `new`: `measure.py`'s two sides, for `everyday`: each commit in turn, served by `nextserver.py` on 9250 from
-    `../../browserd-measure` (its docstring says why one worktree), the commits in the experiment's config.json.
+  - `new`: the commit `measure.py` measures, for `everyday`, served by `nextserver.py` on 9250 from
+    `../../browserd-measure` (its docstring says why one worktree), its hash in the experiment's config.json.
   - `next`: browserd from a worktree you make and serve yourself (`nextserver.py`, on 9250 with profile Bench). The
     worktree needs `node_modules/` (`npm ci`) and its own Bench profile (`--profile Bench`, which takes over the
     Chrome-Bench folder an earlier worktree made); restart `nextserver.py` after moving it to another commit. A server
@@ -267,7 +283,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   --disable-backgrounding-occluded-windows`, which keeps a covered window's screenshots working but not its wheel input.
 - **A run times out after `run.TIMEOUT` (900s)** and has no result, so it runs again when the experiment is resumed.
 - **An experiment's name is its identity:** running a name again resumes it, keeping its done runs from whatever
-  commit made them, so a new measurement needs a new name (`measure.py` refuses a name with other commits).
+  commit made them, so a new measurement needs a new name (`measure.py` refuses a name with another commit).
 - **Never delete a run or an experiment:** set it aside in `results/_invalid/`.
 - **A new benchmark, or a new draw of `everyday`'s tasks, picks them against `coverage.md`,** the areas a benchmark
   here must cover.

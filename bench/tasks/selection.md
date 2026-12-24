@@ -89,5 +89,5 @@ flow step 3 would pick next from its category.
   makes v3. The rewrite of the tasks' words and lines on 2026-12-23 did: the set is now v3, the same 40 tasks on the
   same recordings, still in the data folder's `recordings/everyday-v2/`. The tags follow the new goals, so `pick.py`
   makes the v2 draw again only from the `tags.json` of commit 475e130.
-- The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the arms
-  being compared, the same day, to check that a change tuned on v2 holds on flows outside it.
+- The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the
+  commit being measured, to check that a change tuned on v2 holds on flows outside it.
