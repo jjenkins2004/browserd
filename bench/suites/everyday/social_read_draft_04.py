@@ -5,6 +5,7 @@ import re
 
 from suites.everyday.lines import fact, table
 from suites.everyday.task import Recorded
+from suites.fakes import youtube
 
 SITE = r"^https://www\.youtube\.com"
 # reload= marks the list YouTube gives a browser signed in to Google; runs are signed out.
@@ -74,7 +75,7 @@ def _comments(page):
             for thread in _find(page, "commentThreadRenderer")]
 
 
-TASK = Recorded("social-read-draft-04", lines=[
+TASK = Recorded("social-read-draft-04", youtube.SignInCheck, lines=[
     fact("The title of the most viewed video in the results, but for ads, Shorts and those under People also watched",
          lambda recording: ['in these words: "%s"' % _text(_most_viewed(recording)["title"])]),
     fact("That video's view count", lambda recording: [_most_viewed(recording)["shortViewCountText"]["simpleText"]]),

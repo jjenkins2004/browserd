@@ -1,12 +1,12 @@
 """The fakes: classes that answer for a replayed site where a recording cannot, because its pages depend on what the run
 did (a store's cart, a saved profile, a posted message) or on the way it took (its own search words, a filter, a sort, a
 later page, any item of a list), or its requests match no recorded one, as an app's, or a store's that lacks the cookies
-its server set. One module per site (target.py), or one for two sites of a task (resale.py, idealista.py,
-mapquest.py); a store's search has a module of its own, which the store's fake calls (target_search.py), and LinkedIn's
-job search and people search have one each (linkedin.py, linkedin_people.py). A site's page format may have a module of
-its own beside it (linkedin_flight.py). A fake is made with one argument, the task's recording folder, a Path, and
-answers requests as ../../replay.py's replaying() says: read that docstring and the module's first, they are the
-contract.
+its server set, or the recording answers them as it did a signed-in visitor, which no run is (youtube.py). One module
+per site (target.py), or one for two sites of a task (resale.py, idealista.py, mapquest.py); a store's search has a
+module of its own, which the store's fake calls (target_search.py), and LinkedIn's job search and people search have
+one each (linkedin.py, linkedin_people.py). A site's page format may have a module of its own beside it
+(linkedin_flight.py). A fake is made with one argument, the task's recording folder, a Path, and answers requests as
+../../replay.py's replaying() says: read that docstring and the module's first, they are the contract.
 
 To write one, start from target.py (a store), slack.py (an app), github.py (a saved setting) or reed.py (a search), and
 keep to these:
