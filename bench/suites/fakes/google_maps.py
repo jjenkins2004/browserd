@@ -6,6 +6,9 @@ Pasadena however it was sent, from the suggestions and results lists the recordi
 - A results list goes by the recorded search whose map was nearest in scale, wherever it was, of those that hold the
   page asked for. Only the lists recorded for a chosen suggestion are served, to a search sent with Enter too: the
   lists recorded for Enter were taken signed out, at night, so they lack prices and show most places closed.
+- A later page of a search its tab has since replaced is refused at once. On a busy Mac the replayed page may ask for
+  one as the new search's list arrives; the live page did not in 3 tries (2026-12-24). Served, it ended the new list
+  early; refused after the recorded wait, the page kept asking for the old search's pages.
 - Maps' home page is served at the address of any view or search. It does not run the search in the address.
 
 Left out, so these requests fail: suggestions for other words, any other search (another suggestion or a place among
@@ -25,10 +28,12 @@ TYPED = re.compile(r"https://www\.google\.com/s\?tbm=map&")
 LIST = re.compile(r"https://www\.google\.com/search\?tbm=map&.*\bpb=")
 SPAN = re.compile(r"!1d([\d.]+)")
 OFFSET = re.compile(r"!7i\d+!8i(\d+)")
+MAP = re.compile(r"!1d[\d.]+!2d-?[\d.]+!3d-?[\d.]+")
 FILTERS = re.compile(r"!50m\d+!1m\d+(!1m.*?)!2m7")  # those set, which precede those on offer
 SAME = {"california": "ca", "in": "near"}
 OPTIONAL = frozenset({"near", "ca"})
 SHOWN = 5
+AT_ONCE = 0
 
 
 class Page(typing.NamedTuple):
@@ -40,7 +45,7 @@ class Search:
     def __init__(self, folder):
         self.folder = folder
         self.typed, self.pages, self.scales = {}, {}, {}
-        self.searches, self.filters = set(), set()
+        self.searches, self.filters, self.maps = set(), set(), {}
         recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
         self.timed = fakes.page_timer(recorded, lambda url: url == HOME or VIEW.match(url) is not None)
         for entry in recorded:
@@ -69,9 +74,15 @@ class Search:
             return self.timed(request, recorded(**{**request, "url": HOME}))
         if TYPED.match(url):
             return self._suggestions(_query(url).get("q", ""))
-        if page := self.page(url):
-            entry = self.pages[page]
-            return 200, entry["headers"], fakes.body(self.folder, entry)
+        if LIST.match(url):
+            query = _query(url)
+            tab, searched = query.get("psi"), MAP.findall(query["pb"])[0]
+            if _asked(query).offset and self.maps.get(tab) != searched:
+                return 500, [{"name": "Content-Type", "value": "text/plain; charset=utf-8"}], b"", AT_ONCE
+            if page := self.page(url):
+                self.maps[tab] = searched
+                entry = self.pages[page]
+                return 200, entry["headers"], fakes.body(self.folder, entry)
         return None
 
     def page(self, url):
