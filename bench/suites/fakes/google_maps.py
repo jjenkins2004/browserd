@@ -47,7 +47,7 @@ class Search:
             query = _query(entry["url"])
             if TYPED.match(entry["url"]):
                 self.typed.setdefault(_words(query["q"]), entry)
-            elif LIST.match(entry["url"]) and "nfpr" in query:  # how Maps marks a chosen suggestion
+            elif from_suggestion(entry["url"]):
                 page = _asked(query)
                 self.searches.add(OPTIONAL.union(_words(query["q"])))
                 self.filters.add(_filters(query))
@@ -100,6 +100,10 @@ class Search:
             return None
         data[0][0] = text
         return 200, entry["headers"], b")]}'\n" + json.dumps(data).encode()
+
+
+def from_suggestion(url):
+    return LIST.match(url) is not None and "nfpr" in _query(url)  # how Maps marks a chosen suggestion
 
 
 def _parsed(body):

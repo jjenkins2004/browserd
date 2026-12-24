@@ -141,7 +141,8 @@ the kinds and `bench/README.md`, "A line", says what each check gets and returns
 - A missed request showed the run nothing, or `replay.NOT_FOUND` where it asked for a tab's page, so it opened no page
   and set no filter (`requests.answered` leaves it out), yet the run did send it, so it breaks a never.
 - Whether the reply reports a fact is the model's to say: no pattern on the reply. Say in the right value how loosely it
-  may be told.
+  may be told. Where an extra row would make the reply wrong, say `exactly these` or `and no others` in it: without
+  those words the model may pass a reply that has one.
 - Let a check raise when the recording lacks what it should hold: the run is then left ungraded, as the recording failed
   and not the run.
 

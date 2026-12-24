@@ -21,7 +21,7 @@ def _since_edge(recording):
 
 
 def _releases(recording):
-    return [table("all of these, each with how many security flaws it fixes:",
+    return [table("exactly these, each with how many security flaws it fixes:",
                   ("%s: %s" % (text_of(name), found(r"\b[Ff]ixes (\d+)\b", said)[0])
                    for name, said, *_ in _since_edge(recording)[:-1]))]
 

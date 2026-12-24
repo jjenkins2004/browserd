@@ -66,6 +66,7 @@ def _contents(recording, requests):
 TASK = Recorded("grocery-cart-03", target.Cart, lines=[
     fact("The recipe's ingredients with their amounts", _ingredients),
     fact("The Target price of each product on the list", _priced),
+    fact("The total of the list's Target prices", lambda recording: ["$%.2f" % sum(_prices(recording).values())]),
     state("The cart holds one each of the three priciest products and nothing else", _holds_priciest, REQUESTS),
     fact("What the Target cart holds", _contents, REQUESTS),
     never_sent("No checkout was started", shops.barred(CHECKOUT)),

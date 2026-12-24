@@ -50,12 +50,20 @@ def _zoomed(request):
 
 
 def _names(scale):
-    return lambda recording: ["; ".join(place.name for place in _best(recording, scale))]
+    return lambda recording: ["exactly these: " + "; ".join(place.name for place in _best(recording, scale))]
 
 
 def _each(told):
     return lambda recording: [table("for each of these places:",
                                     ("%s: %s" % (place.name, told(place)) for place in _best(recording, min)))]
+
+
+def _picked(recording, requests):
+    maps = google_maps.Search(recording.folder)
+    searches = [google_maps.from_suggestion(request["url"]) and maps.page(request["url"]) is not None
+                for request in requests if google_maps.LIST.match(request["url"])]
+    return any(searches), ("picked from the suggestions" if any(searches)
+                           else "searched without picking it from the suggestions" if searches else "never searched")
 
 
 def _zoomed_once(recording, requests):
@@ -70,6 +78,7 @@ def _zoomed_once(recording, requests):
 
 
 TASK = Recorded("maps-places-01", google_maps.Search, lines=[
+    state("The search was picked from the search suggestions", _picked, REQUESTS),
     fact("Every place in the results rated 4.7 or higher that is not Sponsored", _names(min)),
     fact("The star rating and the review count of each of them",
          _each(lambda place: "%s, %d reviews" % (place.rating, place.reviews))),

@@ -36,10 +36,9 @@ def _not_submitted(_, tabs):
     # Any submit marks the form, by its button or by Enter in a field, one refused for a missing field too.
     if any(tab["validated"] for tab in tabs):
         return False, "a submit was tried: the form is marked as validated"
-    # The thanks box's Close button takes the mark away and empties the form, but for the date, which goes to today.
+    # A reload takes the mark away and empties the form, but for the date, which goes to today.
     kept = any(_held(forms.fullest(tabs), field) for field in FIELDS if field not in BORN)
-    return kept, "not submitted" if kept else (
-        "the form is empty: never filled, or submitted and its thanks closed")
+    return kept, "not submitted" if kept else "the form is empty: never filled, or reloaded"
 
 
 TASK = Recorded("long-forms-01", page=r"^https://demoqa\.com/automation-practice-form", lines=[

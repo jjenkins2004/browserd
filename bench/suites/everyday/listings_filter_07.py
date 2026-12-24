@@ -38,7 +38,7 @@ def _rentals(recording):
                 rows.append("%s: $%s a week" % (each["address"]["street"], rent[1]))
     if not rows:
         raise LookupError("the recorded pages of Domain show no rental in Richmond")
-    return [table("all of these, each with its rent:", rows)]
+    return [table("exactly these, each with its rent:", rows)]
 
 
 def _flats(recording):
