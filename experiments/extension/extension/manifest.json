@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "browserd (experiment)",
+  "version": "0.0.1",
+  "description": "Lets the browserd experiment on this Mac open and drive tabs of its own.",
+  "permissions": [
+    "debugger",
+    "tabs",
+    "storage",
+    "alarms",
+    "downloads",
+    "notifications",
+    "scripting",
+    "webNavigation"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "message_serialization": "structured_clone",
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "browserd (experiment)"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoYZnOn9J5q6WpVbsoTLiy/TsHj+2nKqgzBBl00sb2864Gv7RcTbumXBpl41F4fmfAzHcJPYIzBi7GwBp2Iz/b6LLEOGXf5dwmdExXuj+AelTImcTamtMb/huIY0MEEHg9rL0yRnPE8OhtceYw+QbHVJgZyOisrJBQsoWUENTRjLdoj7mKP9nZPcH87J8OCjjuGjSCqEOJzvQdNcIXcV4E2QFXYQWAd8h3DJeHrdAC2SeNn3YkjqEj5E0RLJ/B1Opu6pgdAAcHyzGVIGjm791jsUBy2qe9sg12TmRjjGTEy8r2VY1QoGeoC5Q/yacToIaUHfWI1XJ8Zpmkj1P/3zJYQIDAQAB"
+}
