@@ -16,6 +16,11 @@ the browser, and the page drops an answer whose hashes differ: so an answer is a
 - The account has made no searches: those it had made are left out of the jobs home page and of the lists that the
   keyword and location boxes open.
 - An address of the old search page leads to the new one, with only its date, Entry-level and workplace filters.
+- The recording begins under an earlier release of the site, whose pages and answers do not fit the later ones: its
+  class names differ. So the jobs home page is the last one recorded, at each of its addresses, and a call's answer
+  recorded under the earlier release gives way to the last recorded for that call and job.
+- The page posts its telemetry to a path that is new on each load, so no post matches a recorded one, and it sends a
+  missed post again and again: each is answered as the recorded ones were, every item of it taken.
 - Left to the recording, and so missed where it has none: applying, saving, alerts, messages and every other page.
 """
 import html
@@ -32,7 +37,9 @@ LIST = re.compile(r"/(flagship-web/)?jobs/search-results/?")
 OLD_LIST = re.compile(r"/jobs/search/?")
 ELSEWHERE = re.compile(r"/(flagship-web/)?jobs/?|/feed/?")  # pages with no list; /flagship-web/feed/ is prefetched
 VIEW = re.compile(r"/(flagship-web/)?jobs/view/(\d+)/?")
-CALL = re.compile(r"/flagship-web/rsc-action/actions/(component|server-request)")
+CALL = re.compile(r"/flagship-web/rsc-action/actions/(component|server-request|pagination|app-config)")
+REPORT = re.compile(r"/(to11y|tapi|tmed)\w+")
+STYLES = re.compile(r"/sc/h/assets/([\w-]+\.css)")
 PLACES = "com.linkedin.sdui.impl.jobseeker.jobsearch.data.requests.semanticLocationTypeaheadRequest"
 RECENT = "com.linkedin.sdui.requests.jobseeker.semanticLocationRecentsTypeaheadRequest"
 KEYWORD_LIST = "com.linkedin.sdui.jobseeker.requests.keywordTypeaheadRequestAction"
@@ -97,7 +104,8 @@ class Jobs:
         self.shown = None  # the hash of the list that the page shows, None while it shows none
         self.answers = 0  # that lead to a list
         lists, pages, self.postings, self.calls = {}, {}, {}, {}
-        for entry in fakes.entries(folder):
+        homes, called = [], []
+        for at, entry in enumerate(fakes.entries(folder)):
             url = urllib.parse.urlsplit(entry["url"])
             if url.hostname != "www.linkedin.com" or entry["status"] != 200 or not entry.get("body"):
                 continue
@@ -105,6 +113,11 @@ class Jobs:
                 self.postings[entry["type"], view[2]] = entry
             elif CALL.fullmatch(url.path):
                 self.calls[_called(entry)] = entry
+                called.append((at, entry))
+            elif REPORT.fullmatch(url.path):
+                self.report = entry
+            elif entry["type"] == "Document" and _home(url):
+                homes.append((at, entry))
             elif LIST.fullmatch(url.path):
                 screen = _header(entry, "x-li-layout-id").partition("flagshipnav.")[2].partition("#")[0]
                 if entry["type"] == "Document":
@@ -116,7 +129,10 @@ class Jobs:
                     pages[FRAME] = entry
                 elif screen == SEARCH:
                     lists[asked(entry).filters] = entry
-        self.document, self.framed = pages["Document"], pages[FRAME]
+        self.document, self.framed, self.home = pages["Document"], pages[FRAME], homes[-1][1]
+        release = STYLES.findall(self._body(self.home))
+        since = next(at for at, home in homes if STYLES.findall(self._body(home)) == release)
+        self.earlier = {fakes.body(folder, entry) for at, entry in called if at < since}
         self.lists = {filters: (entry, flight.rows_of(self._body(entry))) for filters, entry in lists.items()}
         self.cards = {card.job: card for _, rows in self.lists.values() for card in _cards(rows).values()}
         self.labels = {each: label for _, rows in self.lists.values() for row in rows.values()
@@ -144,17 +160,24 @@ class Jobs:
                 return self._suggest(request, self.calls[name, ""])
             if job and (name, job) not in self.calls and any(name == each for each, _ in self.calls):
                 return 200, self.calls[PLACES, ""]["headers"], NOTHING
-            if not job and (name, job) in self.calls:  # recorded for some searches only
+            if (name, job) in self.calls:
                 entry = self.calls[name, job]
-                status, headers, body = recorded(**request) or (200, entry["headers"], self._body(entry).encode())
+                got = recorded(**request)
+                if got is None or got[2] in self.earlier:
+                    got = 200, entry["headers"], fakes.body(self.folder, entry)
+                status, headers, body = got
                 if name in (KEYWORD_LIST, HOME_MODULE):
                     body = flight.text_of(_unsearched(flight.rows_of(body.decode()))).encode()
                 return status, headers, body
+        if REPORT.fullmatch(url.path) and request["post"]:
+            took = json.loads(self._body(self.report))["responses"][0]
+            taken = [took | {"id": str(each["id"])} for each in json.loads(request["post"])["requests"]]
+            return 200, self.report["headers"], json.dumps({"responses": taken}).encode()
         if ELSEWHERE.fullmatch(url.path):
             self.shown = None
-            if request["type"] == "Document" and "jobs" in url.path and (page := recorded(**request)):
-                status, headers, body = page
-                return status, headers, flight.rebuilt(body.decode(), _unsearched).encode()
+            if request["type"] == "Document" and _home(url):
+                page = flight.rebuilt(self._body(self.home), _unsearched)
+                return 200, self.home["headers"], page.encode(), self.home["ms"]
         return None
 
     def first(self, filters: frozenset[str], count: int) -> tuple[str, list[tuple[Card, set[str]]]]:
@@ -406,6 +429,10 @@ def _address(request, search, job=""):
 def _called(request):
     query = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request["url"]).query))
     return query.get("sduiid", ""), (re.findall(r'"jobId":"(\d+)"', request["post"] or "") or [""])[0]
+
+
+def _home(url):
+    return ELSEWHERE.fullmatch(url.path) and "jobs" in url.path
 
 
 def _header(entry, name):
