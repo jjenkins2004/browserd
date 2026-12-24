@@ -33,7 +33,6 @@ class Suggestions:
         if not _suggests(request) or recorded(**request):
             return None
         typed = self._recorded_wording(_words(request))
-        # Not an entry's own headers: some have Chrome send reports that a replay does not catch.
         status, headers, body = recorded(**self.asked[typed or ("lax",)])
         if not typed:
             answer = json.loads(body)

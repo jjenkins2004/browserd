@@ -716,8 +716,9 @@ class _Run:
         first, ms = self._times.get(_path(request["method"], request["url"]), (UNTIMED, UNTIMED))
         if held:
             first = ms = held[0]
-        return {"url": request["url"], "status": status, "headers": headers, "body": bytes(body), "first": first,
-                "ms": ms}
+        return {"url": request["url"], "status": status,
+                "headers": [h for h in headers if h["name"].lower() not in REPORTING], "body": bytes(body),
+                "first": first, "ms": ms}
 
     def answer(self, request, build):
         entry, how = self._faked(request, build), "fake"

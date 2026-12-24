@@ -49,7 +49,6 @@ class Table:
         rows = self._ordered(orders, searches)
         page = {"draw": draw, "recordsTotal": len(self.rows), "recordsFiltered": len(rows),
                 "data": rows[start:] if length < 0 else rows[start:start + length]}
-        # Not an entry's own headers: some have Chrome send reports that a replay does not catch.
         status, headers, _ = recorded(**self.example)
         return status, headers, json.dumps(page).encode("utf-8")
 

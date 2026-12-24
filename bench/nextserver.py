@@ -22,9 +22,12 @@ parser.add_argument("--from", dest="first", type=int, default=BENCH_PORT,
                     help="the first Chrome port the profile may take: each bench server beside another needs its own")
 args = parser.parse_args()
 args.tree = os.path.abspath(args.tree)
-if os.path.isdir(os.path.join(args.tree, ".git")):  # a worktree has a .git file; a main checkout, a folder
-    raise SystemExit("%s is a main checkout, whose .run/ its own server uses; serve a worktree of its own (git "
-                     "worktree add)" % args.tree)
+if not os.path.isfile(os.path.join(args.tree, ".git")):  # a worktree has a .git file; a main checkout, a folder
+    raise SystemExit("%s is not a git worktree, so its server could share the main one's records; serve a worktree of "
+                     "its own (git worktree add)" % args.tree)
+if os.environ.get("BROWSERD_HOME"):  # it would name another server's records over the tree's .run/
+    raise SystemExit("BROWSERD_HOME is set, but this server keeps its records in %s: unset it"
+                     % os.path.join(args.tree, ".run"))
 sys.path.insert(0, args.tree)
 os.chdir(args.tree)
 from browser import server  # noqa: E402
