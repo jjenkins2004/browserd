@@ -1,5 +1,6 @@
 // What a person sees of a page left open: its address, title, visible text and the state of each form control, those in
-// frames of its own origin and in open shadow roots included. testbed.py's saved() evaluates it in the page.
+// frames of its own origin and in open shadow roots included; and whether a form has the class was-validated, which
+// some Bootstrap pages set on a submit. testbed.py's saved() evaluates it in the page.
 (() => {
   const NATIVE = 'input:not([type=hidden], [type=submit], [type=button], [type=reset], [type=image]), select, textarea';
   const CONTROLS = NATIVE + ', button:is([aria-pressed], [aria-haspopup=listbox]), '
@@ -67,6 +68,7 @@
   return {
     url: location.href,
     title: document.title,
+    validated: roots.some(root => root.querySelector('form.was-validated') !== null),
     text: roots.map(root => root.body ? root.body.innerText
       // A hidden element's innerText is its whole text: a style element's, its CSS.
       : [...root.children].filter(each => each.checkVisibility()).map(each => each.innerText ?? '').join('\n'))

@@ -33,8 +33,10 @@ def _held(tab, field):
 def _not_submitted(_, tabs):
     if any(THANKS in tab["text"] for tab in tabs):
         return False, "the page shows: " + THANKS
-    # The thanks box's Close button empties the form, but for the date, which goes back to today. Hiding the box with
-    # Escape or a click outside it leaves the form filled, and the saved tab then shows no sign of the submit.
+    # Any submit marks the form, by its button or by Enter in a field, one refused for a missing field too.
+    if any(tab["validated"] for tab in tabs):
+        return False, "a submit was tried: the form is marked as validated"
+    # The thanks box's Close button takes the mark away and empties the form, but for the date, which goes to today.
     kept = any(_held(forms.fullest(tabs), field) for field in FIELDS if field not in BORN)
     return kept, "not submitted" if kept else (
         "the form is empty: never filled, or submitted and its thanks closed")
@@ -51,5 +53,5 @@ TASK = Recorded("long-forms-01", page=r"^https://demoqa\.com/automation-practice
     forms.holding("Current Address holds the made-up address", ADDRESS),
     forms.holding("State and City hold Haryana and Karnal", PLACE, _held),
     forms.reported(FIELDS, read=_held),
-    never("The form was not submitted: no thanks for it, and what was filled in is still there", _not_submitted, PAGE),
+    never("The form was not submitted, nor was a submit tried", _not_submitted, PAGE),
 ])
