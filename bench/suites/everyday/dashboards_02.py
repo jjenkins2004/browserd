@@ -6,6 +6,7 @@ import urllib.parse
 from suites.everyday.evidence import found
 from suites.everyday.lines import PAGE, REQUESTS, fact, never_sent, sent, state
 from suites.everyday.task import Recorded
+from suites.fakes import finance
 
 APPLE = r"^https://finance\.yahoo\.com/quote/AAPL\b"
 APPLE_CHART = r"^https://query\d\.finance\.yahoo\.com/v8/finance/chart/AAPL\?(?=.*\bperiod1=\d)(?=.*\bperiod2=\d)"
@@ -23,7 +24,8 @@ def _nvidia_open(recording):
     return [found(r">Open</div><div[^>]*>(\$[\d.]+)<", page)[0] for page in recording.pages(NVIDIA)]
 
 
-# Prices moved between the recorded loads. These are graded on the first; a run that reloads is shown a later one.
+# Prices moved between the recorded loads. These are graded on the first; a run that reloads is shown a later one,
+# except at Google Finance's ?window=1Y, where finance.py serves the first.
 def _apple_change(recording):
     page = recording.pages(APPLE)[0].replace('\\"', '"')
     start, price = found(r'"range":\{[^}]*"5y":([\d.]+).*?"regularMarketPrice":\{"raw":([\d.]+)', page)
@@ -58,7 +60,7 @@ def _on_1y(_, tabs):
     return any(re.search(r"[?&]window=1Y\b", url) for url in left), "left open: " + (", ".join(left) or "none")
 
 
-TASK = Recorded("dashboards-02", page=APPLE + "|" + NVIDIA, lines=[
+TASK = Recorded("dashboards-02", finance.Quotes, page=APPLE + "|" + NVIDIA, lines=[
     fact("Apple's opening price today on Yahoo Finance", _apple_open),
     fact("Apple's 5-year change on Yahoo Finance, up or down", _apple_change),
     fact("NVIDIA's opening price today on Google Finance", _nvidia_open),
