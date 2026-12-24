@@ -2,7 +2,7 @@
 Maps sends its trips encrypted, but the replayed page shows them.
 
 save() writes texts/<name>.json into the recording: a list of the different texts the page showed over the loads
-recorded of it, which a replay serves in turn. It replays the recording for this, in a Chrome of its own.
+recorded of it, which a replay with no fake serves in turn. It replays the recording for this, in a Chrome of its own.
 """
 import json
 import time

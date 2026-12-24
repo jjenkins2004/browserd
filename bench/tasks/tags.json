@@ -31,9 +31,9 @@
   "multi-site",
   "never-still",
   "new-tab",
+  "read",
   "shell",
-  "signed-in",
-  "write"
+  "signed-in"
  ],
  "account-chores-05": [
   "banners",
@@ -599,7 +599,6 @@
   "redraw"
  ],
  "job-apply-04": [
-  "consent-box",
   "file-in",
   "read",
   "redraw",
@@ -639,8 +638,7 @@
   "load",
   "long",
   "menus",
-  "read",
-  "suggestions"
+  "read"
  ],
  "job-apply-09": [
   "file-in",

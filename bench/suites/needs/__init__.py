@@ -17,7 +17,8 @@ that needs any of it. The keys, each left out where the task has none of it:
                      kept, meets none
     routes           visits recorded once for each URL of open: ways through a site that a right run may take and no
                      recorded run is sure to, such as a click on a search result, a filter or another wording, or a
-                     fetch of a file that only replayed pages ask for
+                     fetch of a file that only replayed pages ask for, or what the task's fake needs recorded to
+                     start
     texts            pages whose visible text a task's lines read (../../pagetexts.py): {"name", "url", "script"},
                      script a function the replayed page runs first, done within 20 s, which throws when the page does
                      not come to show what is wanted

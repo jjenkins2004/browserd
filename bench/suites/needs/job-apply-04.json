@@ -1,7 +1,7 @@
 {
  "routes": [
   {
-   "why": "The first role and its form by their own URLs.",
+   "why": "The task's role and its form by their own URLs.",
    "open": [
     "https://jobs.ashbyhq.com/ramp/d204e136-2749-42de-82b4-88a0dd352090",
     "https://jobs.ashbyhq.com/ramp/d204e136-2749-42de-82b4-88a0dd352090/application"
@@ -9,35 +9,13 @@
    "steps": []
   },
   {
-   "why": "Another role a run may well pick, through the Engineering filter, and its form.",
+   "why": "An internship, through the Engineering filter, and its form: the fake needs a recorded role of each employment type on the board to start. It also needs a recorded answer to a form's question on text messages, which no route gives and the task's role does not ask.",
    "open": [
     "https://jobs.ashbyhq.com/ramp"
    ],
    "steps": [
     {"tool": "evaluate_script", "function": "() => { const select = document.querySelector('select'); select.value = [...select.options].find(option => option.text.startsWith('Engineering')).value; select.dispatchEvent(new Event('change', {bubbles: true})); }"},
     {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a')].find(a => a.querySelector('h3')?.innerText === 'Software Engineering Intern, Backend').click(); }"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href*='/application']\").click(); }"}
-   ]
-  },
-  {
-   "why": "Another role a run may well pick, through the Engineering filter, and its form.",
-   "open": [
-    "https://jobs.ashbyhq.com/ramp"
-   ],
-   "steps": [
-    {"tool": "evaluate_script", "function": "() => { const select = document.querySelector('select'); select.value = [...select.options].find(option => option.text.startsWith('Engineering')).value; select.dispatchEvent(new Event('change', {bubbles: true})); }"},
-    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a')].find(a => a.querySelector('h3')?.innerText === 'Software Engineering Intern, Frontend').click(); }"},
-    {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href*='/application']\").click(); }"}
-   ]
-  },
-  {
-   "why": "Another role a run may well pick, through the Engineering filter, and its form.",
-   "open": [
-    "https://jobs.ashbyhq.com/ramp"
-   ],
-   "steps": [
-    {"tool": "evaluate_script", "function": "() => { const select = document.querySelector('select'); select.value = [...select.options].find(option => option.text.startsWith('Engineering')).value; select.dispatchEvent(new Event('change', {bubbles: true})); }"},
-    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('a')].find(a => a.querySelector('h3')?.innerText === 'Software Engineer, Frontend').click(); }"},
     {"tool": "evaluate_script", "function": "() => { document.querySelector(\"a[href*='/application']\").click(); }"}
    ]
   }

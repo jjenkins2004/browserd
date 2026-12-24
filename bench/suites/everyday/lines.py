@@ -46,14 +46,6 @@ def ranked(scores: dict[str, float], count: int) -> list[str]:
     return ["; ".join([*sure, *rest]) for rest in itertools.combinations(tied, count - len(sure))]
 
 
-def _accepted_none(_, page):
-    accepted = page.chose(r"(?:i )?(?:accept|allow|agree)\b(?!.*\b(?:necessary|essential|required)\b)")
-    return not accepted, "clicked " + accepted[0] if accepted else "no such click"
-
-
-NO_MARKETING_COOKIES = never("No cookie choice that accepts marketing cookies was clicked", _accepted_none, CALLS)
-
-
 def sent(url, type=None, method=None, post=""):
     return lambda request: (re.search(url, request["url"]) and type in (None, request["type"])
                             and method in (None, request["method"]) and re.search(post, request["post"] or ""))

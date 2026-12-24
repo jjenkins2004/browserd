@@ -29,13 +29,9 @@
    "steps": []
   },
   {
-   "why": "Whether the three have a package on npm.",
+   "why": "The search for the most-starred repository's package on npm.",
    "open": [
-    "https://www.npmjs.com/search?q=browseros",
-    "https://www.npmjs.com/search?q=seleniumbase",
-    "https://www.npmjs.com/search?q=opencli",
-    "https://www.npmjs.com/package/browseros",
-    "https://www.npmjs.com/package/seleniumbase"
+    "https://www.npmjs.com/search?q=opencli"
    ],
    "steps": []
   },

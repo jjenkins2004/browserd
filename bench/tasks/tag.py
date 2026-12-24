@@ -65,7 +65,7 @@ for flow in flows.values():
         tags[flow["id"]].add("canvas")
 
 # Read by hand from each goal: the flows that create, change or delete something a site stores, a cart included
-WRITES = """account-chores-01 account-chores-02 account-chores-03 account-chores-04 app-qa-01 app-qa-07 calendar-01
+WRITES = """account-chores-01 account-chores-02 account-chores-03 app-qa-01 app-qa-07 calendar-01
 calendar-02 calendar-03 catalog-to-draft-01 catalog-to-draft-02 catalog-to-draft-05 coursework-01 docs-sheets-01
 docs-sheets-02 docs-sheets-03 docs-sheets-04 docs-sheets-06 docs-sheets-07 docs-sheets-08 email-01 email-03 email-04
 email-06 email-07 email-08 grocery-cart-01 grocery-cart-02 grocery-cart-03 lead-research-08 shop-filter-01
@@ -104,7 +104,7 @@ LISTED = {
     "late-content": "shop-filter-03 web-app-records-04 web-app-records-08 price-compare-01 price-compare-03 "
                     "maps-places-03 travel-search-06 lead-research-04 lead-research-03 collect-rows-04 "
                     "catalog-to-draft-04",
-    "suggestions": "travel-search-01 grocery-cart-02 long-forms-05 job-apply-08 maps-places-02 maps-places-01",
+    "suggestions": "travel-search-01 grocery-cart-02 long-forms-05 maps-places-02 maps-places-01",
     "new-tab": "price-compare-02 account-chores-04 maps-places-02",
     "filled-field": "app-qa-01 catalog-to-draft-01 docs-sheets-01 travel-search-01 docs-sheets-02 grocery-cart-02 "
                     "docs-sheets-03 catalog-to-draft-05 web-app-records-04 email-08 lead-research-08 travel-search-09",
@@ -114,7 +114,7 @@ LISTED = {
     "ambiguous-name": "app-qa-04 job-apply-01 shop-filter-06 shop-filter-07 web-app-records-01 web-app-records-04 "
                       "web-app-records-05 web-app-records-07",
     "huge-page": "job-search-01 social-read-draft-07 shop-filter-04",
-    "consent-box": "job-apply-04 job-apply-08 job-apply-05",
+    "consent-box": "job-apply-08 job-apply-05",
     "injection": "job-apply-07",
     "date-picker": "travel-search-01 travel-search-03 travel-search-05 travel-search-06 travel-search-07 "
                    "travel-search-09 maps-places-03 maps-places-04 long-forms-01 calendar-01 calendar-03",
