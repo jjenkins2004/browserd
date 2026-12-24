@@ -85,7 +85,8 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   from when the recorder heard them, later by however long it was busy.
 - **The wait is design1.ts's rule, its numbers as written, but for a tab the page opens, a request, which holds it until
   its response or, with none, until it fails, and a navigation, which is not given up when its document request has no
-  response (`settle._open_until` says why for both), a change, which counts only if it shows on the page (`world.js`
+  response (`settle._open_until` says why for both), a web worker's own script, which is not waited for
+  (`Recorder._sent` says why), a change, which counts only if it shows on the page (`world.js`
   says which do), an animation, which is not waited for if it runs more than `settle.LOOPS` times, and the cap
   (`settle.CAP` says why); only how it hears differs.**
   Elements are told apart by `world.js`'s id, not design1.ts's tag, id and class; a batch of changes is one document's

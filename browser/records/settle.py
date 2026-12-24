@@ -77,7 +77,7 @@ class Settling:
         self.began = began
         self.acted: float | None = None  # when the step's action ended, once start says
         self.framed = False
-        self._hops = []  # every request sent since the step began, a redirect's hops each on its own, in the order sent
+        self._hops = []  # every request told of since the step began, each redirect's hop on its own, in the order sent
         self._current = {}  # the recorder's request id -> its latest hop, until it finished
         self._navigations = []  # (time, phase, disposition, main frame id) of the main frames' navigations, as heard
         # (time, in a cross-site frame, {(document, element): its kinds}), one document's changes in one ms each, until

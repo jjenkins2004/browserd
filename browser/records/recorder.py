@@ -88,6 +88,7 @@ class Recorder(threading.Thread):
         self._main = None  # the session on the tab
         self._attached = None  # when the recorder began hearing the tab
         self._known = set()  # targets there before the recorder, which no recording counts as opened by the page
+        self._web_workers = set()
         self._frames = {}  # frame id -> recording.Frame
         self._contexts = {}  # frame id -> the context id of its world
         self._requests = {}  # request id -> recording.Request, while in flight
@@ -176,7 +177,7 @@ class Recorder(threading.Thread):
         browser = self._browser
         self._known = {info["targetId"] for info in browser.call("Target.getTargets")["targetInfos"]}
         self._main = browser.call("Target.attachToTarget", targetId=self._target, flatten=True)["sessionId"]
-        browser.call("Target.setDiscoverTargets", discover=True)  # the tabs the page opens
+        browser.call("Target.setDiscoverTargets", discover=True)  # the tabs the page opens, and web workers
         self._setup(self._main)
         self._attached = time.time()
 
@@ -523,7 +524,9 @@ class Recorder(threading.Thread):
         request_id, asked = params["requestId"], params["request"]
         kind = params.get("type", "Other")
         nav = kind == "Document" and request_id == params.get("loaderId")  # a navigation's document request
-        if self._settling is not None:
+        # A web worker's own script is asked for under the worker's target id, which Chrome announces first, and its
+        # response is never reported on the tab: waited on, it would hold the wait to the cap.
+        if self._settling is not None and request_id not in self._web_workers:
             # hash() tells the url, query included, from others without keeping it: README.md, "No page data".
             frame_id = params.get("frameId")
             main = frame_id if self._main_frame(frame_id) else None
@@ -717,6 +720,9 @@ class Recorder(threading.Thread):
 
     def _target_created(self, params, session):  # Target.targetCreated
         info = params["targetInfo"]
+        if info.get("type") in ("worker", "shared_worker"):
+            self._web_workers.add(info["targetId"])
+            return
         if info["targetId"] in self._known or info.get("openerId") != self._target or info.get("type") != "page":
             return
         self._known.add(info["targetId"])
@@ -785,6 +791,7 @@ class Recorder(threading.Thread):
     def _target_destroyed(self, params, session):  # Target.targetDestroyed
         if params.get("targetId") == self._target:
             raise _Gone("the recorder lost the tab: it closed")
+        self._web_workers.discard(params.get("targetId"))
         if params.get("targetId") in self._followed:
             self._stepped(params["targetId"], "closed")
 
