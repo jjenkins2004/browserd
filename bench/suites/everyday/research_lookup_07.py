@@ -1,10 +1,9 @@
 """research-lookup-07: the latest US unemployment rate on FRED, India's latest GDP on the World Bank's site and the
 latest 12-month CPI change on the BLS's, each with the month or year it is for."""
-import json
-
 from suites.everyday.evidence import found
 from suites.everyday.lines import fact
 from suites.everyday.task import Recorded
+from suites.fakes import economic_data
 
 FRED = r"^https://fred\.stlouisfed\.org/series/UNRATE\b"
 WORLD_BANK = r"^https://data\.worldbank\.org/indicator/NY\.GDP\.MKTP\.CD\?(?:.*&)?locations=IN(?:&|$)"
@@ -17,7 +16,7 @@ def _rates(recording):
 
 
 def _outputs(recording):
-    return [_latest_gdp(page) for page in recording.pages(WORLD_BANK)]
+    return [max(economic_data.india_gdp(page).items()) for page in recording.pages(WORLD_BANK)]
 
 
 def _price_changes(recording):
@@ -25,16 +24,7 @@ def _price_changes(recording):
                    page) for page in recording.pages(BLS)]
 
 
-def _latest_gdp(page):
-    start = '"indicatorData",["^ ","IN",'
-    if start not in page:
-        raise ValueError("a recorded World Bank page holds no data on India")
-    years = json.JSONDecoder().raw_decode(page.split(start, 1)[1])[0][2]
-    # A year's cell is ["^ ", "^2", "atom", "^3", <dollars>, ...], cut short when it has no value.
-    return max((year, cell[4]) for year, cell in zip(years[1::2], years[2::2]) if len(cell) > 4)
-
-
-TASK = Recorded("research-lookup-07", lines=[
+TASK = Recorded("research-lookup-07", economic_data.Figures, lines=[
     fact("The latest US unemployment rate on FRED",
          lambda recording: ["%s%%" % rate for _, rate in _rates(recording)]),
     fact("The month that unemployment rate is for", lambda recording: [month for month, _ in _rates(recording)]),

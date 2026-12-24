@@ -103,8 +103,8 @@ Done: every miss that matters has one of these.
 
 ## 6. Build a fake, if one is needed
 
-A module in `bench/suites/fakes/`, for one site or for two of a task, holding a class made with the recording folder;
-pass that class to the task's object (`bench/suites/everyday/<task_with_underscores>.py`). How to write one, the traps,
+A module in `bench/suites/fakes/`, for one site or for the sites of a task, holding a class made with the recording
+folder; pass that class to the task's object (`bench/suites/everyday/<task_with_underscores>.py`). How to write one, the traps,
 and every shared helper with when to reach for it are below, printed from the helper file as this skill loads, so there
 is no need to open it. (Where a command stands there instead, run `python3 -m pydoc ./bench/suites/fakes/__init__.py`.)
 
