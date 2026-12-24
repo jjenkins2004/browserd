@@ -170,7 +170,8 @@ class Task:
             return json.loads(path.with_suffix(ACCOUNT_FILE).read_text(encoding="utf-8"))
         if source == PAGE:
             tabs = json.loads(path.with_suffix(TABS_FILE).read_text(encoding="utf-8"))
-            return [tab for tab in tabs if re.search(self._page, tab["url"])]
+            return [tab for tab in tabs
+                    if re.search(self._page, tab["url"]) and tab["title"] != replay.NOT_FOUND_TITLE]
         return Pages(evidence.calls(transcript))
 
     def grade(self, path, model):

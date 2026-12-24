@@ -2,7 +2,7 @@
 board and keeps what the run saves in its form. A role that was not recorded shows what the board says of it, on the
 form and the description of a recorded role of the same employment type. Made up: a sentence on what such a role is
 about, the schools a search finds, two cities (CITIES) and the answer to Submit, which always takes the application.
-Left out, so that their requests fail: "Autofill from resume" and a role that is not on the board.
+Left out, so that their requests are missed: "Autofill from resume" and a role that is not on the board.
 """
 import collections
 import html

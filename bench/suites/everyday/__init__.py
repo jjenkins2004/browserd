@@ -19,6 +19,7 @@ import importlib
 import json
 
 import manifest
+from suites.everyday.task import REPLAY_FILE
 
 VERSION = "V1"  # goes up with each change to the set (../../tasks/selection.md): runs of two versions do not compare
 SYSTEM = "You are an agent for browser automation, doing a task for a person who asked for it."
@@ -53,8 +54,11 @@ def grade_file(path):
 
 def score(path):
     """tools/judge.py's verdict on the run. passed is None without one: the run is not graded yet, or void because its
-    replay failed. share is None when the verdict is from before 2026-12-22, which holds none."""
+    replay failed. share is None when the verdict is from before 2026-12-22, which holds none. gaps is each page the
+    run asked for that neither its recording nor its fake answered, empty for an older replay, which kept none."""
+    replayed = path.with_suffix(REPLAY_FILE)
+    gaps = json.loads(replayed.read_text(encoding="utf-8")).get("gaps", []) if replayed.exists() else []
     if not grade_file(path).exists():
-        return {"passed": None, "why": "not graded"}
+        return {"passed": None, "why": "not graded", "gaps": gaps}
     verdict = json.loads(grade_file(path).read_text(encoding="utf-8"))
-    return {"passed": verdict["passed"], "share": verdict.get("share"), "why": verdict["why"]}
+    return {"passed": verdict["passed"], "share": verdict.get("share"), "why": verdict["why"], "gaps": gaps}

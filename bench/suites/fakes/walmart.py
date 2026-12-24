@@ -7,9 +7,9 @@ it leads.
 Cart answers the cart requests from what the run put in its cart, by editing the carts the recordings hold; its every
 item goes by shipping, as Walmart sent the recorded one. It knows a product from the recorded results pages and from the
 pages the run opened, so only one that they list with its arrival date and its price's details can be added: a search's
-results have both, a product page only the date. The rest is left to the recordings, where it fails: a protection plan,
-saving for later, switching to pickup or delivery, two products from a seller who charges for shipping (no page says
-what two cost), and checkout."""
+results have both, a product page only the date. The rest is left to the recordings, where it is missed: a protection
+plan, saving for later, switching to pickup or delivery, two products from a seller who charges for shipping (no page
+says what two cost), and checkout."""
 
 import datetime
 import json
@@ -44,7 +44,7 @@ def _listed(data):
 class Cart:
     """One run's cart, empty at first. Cart(folder) reads of the task's recording folder only how long its product pages
     took: it learns the products from the pages the run opens and from learn. A run recorded there must have opened the
-    cart page, or that page fails."""
+    cart page, or that page is not found."""
 
     def __init__(self, folder):
         self._products = {}  # offer id -> Product, as the last page that listed it showed it

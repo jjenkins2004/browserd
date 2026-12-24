@@ -138,8 +138,8 @@ the kinds and `bench/README.md`, "A line", says what each check gets and returns
   declare `PAGE` and give the object's `page` a regex that the page's address matches: the check gets each tab left open
   there, as `testbed_tabs.js` saved it, and the line is unmet when there is none. Do not declare `CALLS`, the run's
   browser calls, as no task does now: their wording differs between browserd builds.
-- A missed request showed the run nothing, so it opened no page and set no filter (`requests.answered` leaves it out),
-  yet the run did send it, so it breaks a never.
+- A missed request showed the run nothing, or `replay.NOT_FOUND` where it asked for a tab's page, so it opened no page
+  and set no filter (`requests.answered` leaves it out), yet the run did send it, so it breaks a never.
 - Whether the reply reports a fact is the model's to say: no pattern on the reply. Say in the right value how loosely it
   may be told.
 - Let a check raise when the recording lacks what it should hold: the run is then left ungraded, as the recording failed
@@ -161,5 +161,6 @@ Done: it says all recordings match, and `bench/suites/recordings.json` is in the
 both runs and shows the result. Quit the Testbed and Replay Chromes and the server on 9250 first: it refuses to start
 while they are open.
 
-Done: both runs reached every page they asked for, each verdict is right by your own reading of the transcript, and no
-miss in the run's `.replay.json`, beside its transcript, is one the task needs.
+Done: both runs reached every page they asked for (the report lists the others under its table), each verdict is right
+by your own reading of the transcript, and no miss in the run's `.replay.json`, beside its transcript, is one the task
+needs.

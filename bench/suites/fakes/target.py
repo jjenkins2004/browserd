@@ -4,7 +4,7 @@ which says what it assumes and leaves out.
 
 Cart keeps what the run adds and answers with the recorded cart edited to match. A line is for pickup or shipping. The
 total leaves out the shipping fee, which no recording shows. Same-day delivery needs a script no recording holds, so a
-page can't ask for it. Requests to check out are left to the recording, which has no answer, so they fail.
+page can't ask for it. Requests to check out are left to the recording, which has no answer, so they are missed.
 """
 
 import copy

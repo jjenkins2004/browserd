@@ -24,8 +24,8 @@ keep to these:
   another filter, sort or page out of the recorded items, an item's own page out of a recorded one with that item's own
   recorded values. Leave a value the recording lacks off the page; where the page cannot do without one, make up as
   little as will do. Return None for what the recorded items cannot settle (a filter on something no item records), so
-  that the request fails and no run is shown a wrong list. The module's docstring says what is made up and what is left
-  out. Checking out and buying are always left out.
+  that the request is missed and no run is shown a wrong list. The module's docstring says what is made up and what is
+  left out. Checking out and buying are always left out.
 - An app may take one refused API call for being offline and send nothing more, as Slack does: the fake of such an app
   answers every call, those it knows nothing of too.
 - Give a long poll's answer a fourth item, the ms the site holds it. Without one, at a path that was never recorded, it

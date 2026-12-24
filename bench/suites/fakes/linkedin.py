@@ -16,7 +16,7 @@ the browser, and the page drops an answer whose hashes differ: so an answer is a
 - The account has made no searches: those it had made are left out of the jobs home page and of the lists that the
   keyword and location boxes open.
 - An address of the old search page leads to the new one, with only its date, Entry-level and workplace filters.
-- Left to the recording, and so refused where it has none: applying, saving, alerts, messages and every other page.
+- Left to the recording, and so missed where it has none: applying, saving, alerts, messages and every other page.
 """
 import html
 import json

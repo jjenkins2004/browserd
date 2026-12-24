@@ -200,7 +200,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   when `chain.py` starts a stopped batch once more, only what is missing runs, a run cut off before its cleanup
   included.
 - **Scoring** is `report.py`, through each suite's `score`: `passed` (`None` for a run not graded, which is counted
-  apart) and, for `everyday`, `share`, the share of its task's lines the run met.
+  apart) and, for `everyday`, `share`, the share of its task's lines the run met, and `gaps` (Gotchas, below).
   `everyday`'s reads the verdict `tools/judge.py` wrote for the run, so run the judge first. How the retired suites
   score is in `retired/README.md`. `tools/paired.py` gives sign tests between folders.
 
@@ -219,6 +219,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   batch share it, each in browserd sessions and tabs of its own, when no site one opens in a tab is in the other's
   recording (`schedule.Domains`): they share its cookies and storage, and each clears its own sites' as it starts. A
   request of a tab that is no run's fails, and is in `strays` in the `.replay.json` of the runs then under way. A
+  run's own request that its recording and its fake have no answer to fails too, unless it asks for a tab's page: that
+  shows `replay.NOT_FOUND`, and its URL is in `gaps` there, which `report.py` lists under its table. For a page the
+  task needs, step 5 of `../.claude/skills/benchmark-task/SKILL.md` says whether to record it or fake it. A
   batch killed by hand leaves that Chrome's "Preload pages" setting off: turn it on again in
   chrome://settings/performance.
 - **Today's date on a replayed page** comes from what `SCRIPT` in `replay.py` leaves on the real clock: `Temporal.Now`,

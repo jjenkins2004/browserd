@@ -4,15 +4,17 @@ its DevTools port, so each arm's run of a task sees the same frozen web, loading
     with recording(port, folder) as tally:    a live run; each response a tab off LIVE gets is kept in folder, with
                                               how long it took to arrive
     with replaying(port, folder) as tally:    a counted run; each request of a tab off LIVE is answered from folder
-                                              after its recorded time, and one not there fails; given a fake, such as
-                                              a store's cart, each is offered to it first. Several may share a
-                                              Chrome, each answering its own tabs
+                                              after its recorded time, and one not there fails, or gets NOT_FOUND
+                                              where it asks for a tab's page; given a fake, such as a store's cart,
+                                              each is offered to it first. Several may share a Chrome, each answering
+                                              its own tabs
 
 Either's tally holds "requests", every http(s) request a tab made while the block ran, in order: {"method", "url",
 "post", "type", "answer"}. post is the body as text, None when there is none and incomplete where it is binary, such as
 an uploaded file; type is DevTools' resource type (Document, Script, XHR, which fetch() calls are too, Fetch, which is
 a prefetch, ...); answer is "live" (a request let through to the real site, its post left out), or else "recorded" in
-recording and "served" (from folder), "missed" (failed) or "fake" in replaying.
+recording and "served" (from folder), "missed" (failed, or given NOT_FOUND) or "fake" in replaying. A replay's tally
+also holds "gaps", the URL of each tab's page that got NOT_FOUND.
 
 A tab's page on LIVE (Google Docs, Gmail, Calendar, Drive, Outlook) is left alone: every request of it, its
 frames' and its workers' goes to the real site. A request that is not http(s) (file://, chrome-extension://) is never
@@ -52,7 +54,7 @@ failing that, once what LAST names is out too; failing that, with the same path 
 most in its digits, but only for a STATIC file, or where every answer recorded at that path was bare: no redirect, and
 empty or under ACK bytes to a request that is no GET. Those acknowledge telemetry (analytics, error and timing reports,
 whose payload is new each load) or an upload. Page data (documents, API calls, DATA's small answers) never matches by
-path alone, so a search the recording never made fails instead of showing another search's results. A HEAD that was
+path alone, so a search the recording never made is missed instead of showing another search's results. A HEAD that was
 never recorded gets its GET's answer without the body, after its time to first byte. An _rsc request, with which a tab's
 page on a Next.js site fetches another page, gets an answer of the page's own build where one is recorded (BUILD):
 Next.js drops another build's and loads the address as a page instead, which the recording may not hold. Ad auctions and
@@ -161,6 +163,12 @@ ACK = 1024
 # Page data whose answers are that small: the details of an address picked in a form.
 DATA = re.compile(r"https://career\.teamtailor\.com/location_suggestions/")
 UNTIMED = 200
+# What a tab's page gets where neither the fake nor the folder has an answer, as a site answers an address it lacks: a
+# failed load looks like a site that is down, which a run tries again. The tab keeps the address it asked for, so what
+# reads a tab left open tells this page by its title.
+NOT_FOUND_TITLE = "404 Not Found"
+NOT_FOUND = ("<!doctype html><title>%s</title><h1>Not Found</h1>"
+             "<p>The requested URL was not found on this server.</p>" % NOT_FOUND_TITLE).encode()
 # A missed request sent again within AGAIN s of failing fails later each time: after WAITS[0] s, then twice as long, up
 # to WAITS[1] s. Some pages whose request fails at once ask again thousands of times a minute.
 AGAIN = 1
@@ -595,7 +603,7 @@ def recording(port, folder):
                 got = chrome.call("Fetch.getResponseBody", requestId=p["requestId"], wait=60)
                 body = base64.b64decode(got["body"]) if got["base64Encoded"] else got["body"].encode("utf-8")
             except RuntimeError:
-                entry["lost"] = True  # Chrome gave no body: replay fails this request as one it never saw
+                entry["lost"] = True  # Chrome gave no body: replay misses this request as one it never saw
         start = started.pop(p["requestId"])
         entry["first"], entry["ms"] = round((answered - start) * 1000), round((time.monotonic() - start) * 1000)
         chrome.post("Fetch.continueRequest", requestId=p["requestId"])
@@ -666,7 +674,7 @@ class _Run:
         self.sites = {site(origin) for origin in _origins(entries)}
         self.script = _script(folder)
         self.owns = owns or (lambda target: True)
-        self.tally = {"served": 0, "live": 0, "requests": [], "errors": [], "strays": []}
+        self.tally = {"served": 0, "live": 0, "requests": [], "gaps": [], "errors": [], "strays": []}
         self.taken = []  # the requestId of every request off LIVE
         self._folder, self._fake = folder, fake
         self._answers, self._times = _answers(folder, entries)
@@ -731,6 +739,12 @@ class _Run:
                 how = "served"
         self.tally["requests"].append({**request, "answer": how})
         return entry
+
+    def not_found(self, request):
+        self.tally["gaps"].append(request["url"])
+        return {"url": request["url"], "status": 404,
+                "headers": [{"name": "Content-Type", "value": "text/html; charset=utf-8"}], "body": NOT_FOUND,
+                "first": UNTIMED, "ms": UNTIMED}
 
     def fails_at(self, request, start):
         key = request["method"], request["url"], request["post"]
@@ -886,6 +900,8 @@ class _Replayer:
             run.tally["errors"].append("a tab got no clock: no run owned it %d s after it opened" % CLAIM)
         run.taken.append(p["requestId"])
         entry = run.answer(request, self._builds.get(frame))
+        if entry is None and request["type"] == "Document" and tabs.top(frame):
+            entry = run.not_found(request)
         if entry and request["type"] == "Document" and entry.get("body") and tabs.top(frame):
             body = run.content(entry)
             self._builds[frame] = _build(body)
@@ -969,8 +985,9 @@ _sharing = threading.Lock()
 @contextlib.contextmanager
 def replaying(port, folder, fake=None, owns=None):
     """Answer each request of a tab off LIVE from folder while the block runs, after its recorded time, and fail one
-    folder has no answer to, later each time if the page keeps asking (WAITS). Yields the tally: {"served": n,
-    "live": n, "requests": [...], "errors": [...], "strays": [...]}, errors holding what each handler that failed
+    folder has no answer to, later each time if the page keeps asking (WAITS); a tab's page it has no answer to gets
+    NOT_FOUND instead, and its URL goes in gaps. Yields the tally: {"served": n, "live": n, "requests": [...],
+    "gaps": [...], "errors": [...], "strays": [...]}, errors holding what each handler that failed
     raised, the fake's included, what kept an answer from being sent (the local server only prints what stops one of its
     pages), a note for each tab that became the block's more than CLAIM s after it opened, and one when the replayed
     tabs were not all seen to close.

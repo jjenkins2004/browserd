@@ -3,7 +3,8 @@ walmart.Store serves both.
 
 Results answers any search (/search and its graphql/Search call): any words, filters, price range, sort and page. It
 finds only the products that the recorded results pages list, some hundreds where Walmart has thousands, so its counts
-are smaller. A filter none of them is known to pass, such as Gift eligible, fails, and New Arrivals sorts as Best Match.
+are smaller. A filter none of them is known to pass, such as Gift eligible, is missed, and New Arrivals sorts as Best
+Match.
 
 Items answers the page of a listed product by editing the recorded page of another: its name, price, rating, seller,
 picture and the days it can come, without specifications, reviews or other colors. Its department path and the ads stay

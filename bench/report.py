@@ -5,9 +5,11 @@
 
 Writes scores.json in each folder and prints what each ran, a summary of each and a pass table, a column per folder.
 Both leave a run without a verdict, printed as "not graded" (not judged yet, or void because its replay failed), out of
-the passes and give the mean share of its task's lines met beside them, when the suite scores one. The folder's
-config.json names its suite, which scores each run (README.md, Scoring).
+the passes and give the mean share of its task's lines met beside them, when the suite scores one. Under the table come
+the gaps: each page an everyday run asked for that neither its recording nor its fake answered. The folder's config.json
+names its suite, which scores each run (README.md, Scoring).
 """
+import collections
 import json
 import statistics
 import sys
@@ -124,6 +126,14 @@ def main():
                 cell = "-"
             cells.append(cell.ljust(width))
         print("%-34s %s" % (name.replace("playwright_", ""), "  ".join(cells)))
+
+    gaps = [(heading, r) for heading, runs in columns.items() for r in runs if r.get("gaps")]
+    if gaps:
+        print()
+        print("pages a run asked for that neither its recording nor its fake answered (each got replay.NOT_FOUND):")
+        for heading, r in gaps:
+            for url, times in collections.Counter(r["gaps"]).items():
+                print("%-*s %s r%d  %dx %s" % (width, heading, r["task"], r["rep"], times, url))
 
 
 if __name__ == "__main__":
