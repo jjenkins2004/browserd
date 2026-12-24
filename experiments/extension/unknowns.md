@@ -61,11 +61,11 @@ challenge that appears is written down, never solved or worked round.
 
 | # | Unknown | Test | Fine if | Who | Result |
 |---|---|---|---|---|---|
-| E1 | Does Chrome stop the service worker during a long task, with and without the 20 s ping | 2 hours connected, quiet for 10 minutes at a time | Never stops with the ping | auto | |
+| E1 | Does Chrome stop the service worker during a long task, with and without the 20 s ping | 2 hours connected, quiet for 10 minutes at a time | Never stops with the ping | auto | With the ping, never in 2 hours; without it, not run yet (2026-12-23) |
 | E2 | A service worker that is killed with sessions open | Stop it from chrome://serviceworker-internals | Tabs survive, and the session finds them again | user | |
 | E3 | The relay restarting, the Mac sleeping, the browser restarting or updating | Each, with a session open | Connected again within 30 s, and what was lost is known | auto, user | |
 | E4 | Chrome asking the user before an extension may reach 127.0.0.1 | The first connection in a fresh profile, and after a restart | No question, or one at setup | user | |
-| E5 | Several sessions at once | 1, 3, 6 and 12 sessions running the same queue | Each as fast as one alone, up to 6 | auto | |
+| E5 | Several sessions at once | 1, 3, 6 and 12 sessions running the same queue | Each as fast as one alone, up to 6 | auto | No: with 6, each took 2.7 and 2.8 times as long as one alone, in two runs; over a port to an empty headless Chrome, 1.8 and 2.0 (2026-12-23) |
 | E6 | Large messages | Screenshots of long pages, a 50 MB response body, a 30,000-element snapshot | Nothing dropped | auto | |
 | E7 | Several profiles connected at once, and how each is told apart, since an extension cannot read its profile's name | Two Chrome profiles together | Each request reaches the right one | auto, user | |
 
@@ -82,7 +82,7 @@ challenge that appears is written down, never solved or worked round.
 
 | # | Unknown | Test | Fine if | Who | Result |
 |---|---|---|---|---|---|
-| H1 | The delay the extension adds to each command | 1,000 small commands through the extension and over a debugging port | Under 2 ms more at the median | auto | |
+| H1 | The delay the extension adds to each command | 1,000 small commands through the extension and over a debugging port | Under 2 ms more at the median | auto | 0.1 ms more (2026-12-23) |
 | H2 | The wait after each action needs events in order and on time | `../wait/`'s cases through the relay, scored as they are now | The same verdicts | auto | |
 | H3 | The recorder and Playwright on one connection, where today each has its own | Both at once on the cases of H2 | Neither misses or slows the other | auto | |
 | H4 | Is it faster or cheaper than today's browserd | The everyday bench's tasks (`everyday-bench` branch) on both, once that bench is frozen | Measured, whatever it says | auto | |

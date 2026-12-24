@@ -7,18 +7,20 @@ here (`f2b`) are the tests in `../extension/tests/`.
 **Nothing found so far rules the move out.** In the user's everyday Chrome a session reached nothing it should not, no
 site was shown to be stricter with an agent, opening pages or clicking, and the two things that broke have fixes that
 worked there: early input, and tabs jumping in front, except some `window.open` calls. No ordinary step brought Chrome,
-a window or a tab to the front. Still open: clicks on Best Buy, Target, Walmart and Amazon, real password managers,
-speed, and the rest of the list.
+a window or a tab to the front. The extension stayed connected for 2 hours and adds 0.1 ms to a small command, but with
+six sessions at once each took 2.7 or 2.8 times as long as one alone. Still open: why they do, the debugging bar, clicks
+on Best Buy, Target, Walmart and Amazon, real password managers, and the rest of the list.
 
 ## Setup
 
 - **The user's Chrome**: Google Chrome 159.0.8154.113 on macOS 26.6.2, the profile they browse with. The safety rows ran
-  on b3ce07c on 2026-12-22, the deciding rows on 62552e2 a day later, b3f and b1 to b1c on 05b3534, and b2f and d3d on
-  the commit that added d3d. On that commit b2f ran with the screen locked; its run with another app in front was one
-  line of the fix earlier.
+  on b3ce07c on 2026-12-22, the deciding rows on 62552e2 a day later, b3f and b1 to b1c on 05b3534, and b2f, d3d, the
+  2 hours connected and the speed rows on bd291b1. On that commit b2f ran with the screen locked; its run with another
+  app in front was one line of the fix earlier.
 - **The throwaway Chrome**: Playwright's headless Chrome for Testing with an empty profile (`../extension/dev.ts`), on
-  a60e827, one row at a time, while other work kept the Mac busy. It shows that the tests work and what to expect. It
-  has none of the user's extensions, logins or settings, so none of its results go in `unknowns.md`.
+  a60e827, one row at a time, while other work kept the Mac busy; its speed numbers are from 2026-12-23, on bd291b1,
+  with nothing else running but the 2 hours connected. It shows that the tests work and what to expect. It has none of
+  the user's extensions, logins or settings, so none of its results go in `unknowns.md`.
 
 The results from the user's Chrome are in the data folder's `extension/`, outside the repo. `run.ts` saves none from a
 throwaway Chrome.
@@ -127,11 +129,51 @@ manager is still to be tried.
   `UtilityScript` in the stack when a script Playwright runs calls one of its functions (d1b). Once the debugger lets
   go, `Runtime.enable` no longer shows, but the page is hidden and still has the focus (d1c).
 
+## Staying connected and speed, in the user's Chrome
+
+Run on 2026-12-23 with nobody using the Mac. The speed numbers are from mains power unless they say battery.
+
+**It stayed connected for 2 hours**, with the 20 s ping (e1c, one run). In 12 spells of 10 minutes with nothing to do,
+with no tab, a tab attached or its last tab just closed, nothing dropped, the worker was the same one throughout, and
+every attached tab still answered.
+
+Speed is measured against a debugging port, which is how today's browserd reaches a Chrome. That side is always the
+installed Google Chrome, headless with an empty profile (`PortKit`), so a gap in the user's Chrome comes from the
+extension and from the user's own window and profile together. The extension was measured in the throwaway Chrome as
+well, to tell the two apart.
+
+**A small command takes 0.1 ms more**: 0.2 or 0.3 ms against 0.1 or 0.2, for an evaluate, a mouse press or release and
+a DOM read, in either Chrome (h1a, medians). Whole steps, in ms, the lowest and highest median of 3 runs (h1b):
+
+| Step | Extension, user's Chrome | Port, same runs | Extension, throwaway Chrome | Port, same runs |
+|---|---|---|---|---|
+| click | 20 to 31 | 9 to 27 | 12 to 28 | 17 to 33 |
+| fill | 3.0 to 6.6 | 1.9 to 3.4 | 4.9 to 7.2 | 2.5 to 2.7 |
+| snapshot | 15 to 22 | 12 to 18 | 15 to 16 | 12 to 13 |
+| screenshot | 61 to 81 | 32 to 44 | 37 to 38 | 34 to 35 |
+
+The largest gap is a screenshot's, 30 to 38 ms. In the throwaway Chrome it is 3 or 4, so nearly all of it comes with the
+user's Chrome. On battery in Low Power Mode it was 60 and 62 ms in two of three runs, over the row's limit of 50.
+
+**Several sessions slow each other down, and more in the user's Chrome.** The ms one short queue took, two runs each
+(e5). Each run timed one session again at the end, and the last column is against the mean of the two:
+
+| Sessions | 1 | 3 | 6 | 12 | 6 against 1 |
+|---|---|---|---|---|---|
+| Extension, user's Chrome | 151, 134 | 247, 218 | 403, 371 | 705, 721 | 2.7, 2.8 times |
+| Port, same runs | 113, 115 | 125, 136 | 206, 214 | 461, 455 | 1.8, 2.0 times |
+| Extension, throwaway Chrome | 120, 116 | 143, 132 | 214, 219 | 366, 381 | 1.8, 1.9 times |
+| Port, same runs | 133, 133 | 147, 135 | 200, 207 | 400, 402 | 1.6, 1.7 times |
+
+The row asks for 1.5 times at most, which a port misses too. In the throwaway Chrome the extension keeps up with the
+port, so the extension alone is not what slows six sessions. What in the user's Chrome slows them was not looked
+into. On battery it was worse both ways: 3.4 and 6.2 times, and 2.7 and 4.8 over a port.
+
 ## The rest, in the throwaway Chrome only
 
 The full run was 80 rows, the seven safety rows and the kit's own check among them, and left out the rows that measure
 speed: 61 passed, 3 need a person to judge, 16 failed. One failure was a bug, `a7b` hanging on `about:blank`, fixed in
-b3ce07c. One was a speed row run by mistake (`e5`, below). `e3d`, the extension reloading, cannot pass there, since the
+b3ce07c. One was a speed row run by mistake (`e5`). `e3d`, the extension reloading, cannot pass there, since the
 throwaway Chrome has Developer mode off. The other 13 are limits the real build has to work with, below.
 
 Today's steps through Playwright all worked, 39 of 39 (c11). `a3c` failed once in 273 tries, all its steps in the
@@ -160,14 +202,9 @@ sign-in frame timing out; 171 tries to reproduce it did not, and the cause is un
 - **Certificate warnings** can be left only by `chrome.tabs.update` (c9b).
 - **No secret in the extension's files.** Holes 7 and 8 mattered because the test version keeps its token there.
 
-### Speed
-
-No result to go by yet. The one speed row in the full run, `e5`, took 4.6 times as long with 6 sessions as with 1, then
-2.4 and 1.6 times on reruns, all on a busy Mac. That is too uneven to judge by.
-
 ## Still to do
 
-1. The other rows in the user's Chrome, speed included, and the ones that need the user's hands.
+1. The other rows in the user's Chrome, and the ones that need the user there, the debugging bar (A1) first.
 2. Windows, and the Web Store's review.
 
 For the user to decide: an agent can upload any local file by its path and paste the real clipboard, as in today's
