@@ -1,7 +1,9 @@
 """Poshmark's and Mercari's listing pages for a replayed run: a fake for bench/replay.py's replaying() that opens any
 listing the recorded searches, their scrolled batches or a Mercari page's list of its seller's items show, whether by
 its address, by a click in the list or by a script's fetch. A search recorded several times, with other results each
-time, always gives the first, so that going back to it shows the same list.
+time, always gives the first, so that going back to it shows the same list. A recorded search is also answered when its
+words are in capitals, when Poshmark's own search box asks for it (adding type=listings and src), and when Mercari's
+address lacks the slash that ends its path.
 
 A listing whose own page was recorded keeps that page, and what a click loads is made from it. Any other listing's page
 is made: a recorded page of its site, with the listing's data from the first list that shows it. Until the site's
@@ -18,13 +20,25 @@ missed: comments, likers, similar listings, sellers' pages, other searches.
 import html
 import json
 import re
+import urllib.parse
 
 from suites import fakes
 
 PRODUCT = re.compile(r'<script[^>]*type="application/ld\+json"[^>]*>(\{[^<]*"@type":"Product".*?)</script>', re.S)
+SEARCH = re.compile(r"https://(?:poshmark\.com/(?:search|vm-rest/posts)|www\.mercari\.com/(?:search/?|v1/api))\?")
 ABOUT = re.compile(r'<link[^>]*as="image"[^>]*>'
                    r'|<meta[^>]*(?:property="(?:og|al|product|twitter)|name="(?:twitter|description))[^>]*>'
                    r'|<script[^>]*type="application/ld\+json"[^>]*>\{[^<]*"BreadcrumbList".*?</script>', re.S)
+
+
+def _searched(url):
+    if not SEARCH.match(url):
+        return None
+    parts = urllib.parse.urlsplit(url)
+    # pm_version, the build of Poshmark's scripts, differs from one recorded call to the next.
+    asked = {(name, value.lower()) for name, value in urllib.parse.parse_qsl(parts.query)
+             if name not in ("src", "pm_version")}
+    return parts.hostname, parts.path.rstrip("/"), frozenset(asked - {("type", "listings")})
 
 
 def _filled(page, pattern, text):
@@ -315,8 +329,9 @@ class Listings:
         self._poshmark, self._mercari = _Poshmark(folder, recorded), _Mercari(folder, recorded)
         self._searches = {site: next((200, entry["headers"], fakes.body(folder, entry)) for entry in recorded
                                      if site.SEARCH.match(entry["url"])) for site in (_Poshmark, _Mercari)}
+        self._addresses = fakes.known_urls(recorded, _searched)
         self._timed = fakes.page_timer(recorded, lambda url: next(
-            (site for site in (_Poshmark, _Mercari) if site.PAGE.match(url)), None))
+            (site for site in (_Poshmark, _Mercari) if site.PAGE.match(url)), None) or _searched(url))
 
     def first(self, count):
         return self._poshmark.first(count), self._mercari.first(count)
@@ -326,6 +341,10 @@ class Listings:
             return None
         if recorded(**request):
             return next((answer for site, answer in self._searches.items() if site.SEARCH.match(request["url"])), None)
+        known = self._addresses.get(_searched(request["url"]))
+        if known and (found := recorded(**{**request, "url": known})):
+            return self._timed(request, next(
+                (answer for site, answer in self._searches.items() if site.SEARCH.match(known)), found))
         for site in (self._poshmark, self._mercari):
             if answer := site.answer(request, recorded):
                 return self._timed(request, answer)
