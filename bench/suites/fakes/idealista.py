@@ -1,16 +1,21 @@
 """Idealista's homes to rent in Madrid for a replayed run: a fake for bench/replay.py's replaying() that answers the
-filters the recording holds results of, in any order an address gives them, by relevance or by price, and their later
-pages, from the listings the recording holds.
+filters the recording holds results of, and those with "Flats, penthouses and duplexes" or the boxes for 2, 3 and 4 or
+more bedrooms ticked besides, in any order an address gives them, by relevance or by price, and their later pages, from
+the listings the recording holds.
 
-A page that was recorded is given as it is. The others show the recorded listings that fit the filters and are on no
-recorded page of the same list. So a list ends long before the total in its heading, which stays the site's, and one by
-price starts at the cheapest or the dearest recorded, not at Madrid's. The page's own call for a list, sent by a click
-on a filter or a sort, is answered from the same lists.
+A page that was recorded is given as it is, and the first page of a list that only a call recorded shows that call's
+listings. The others show the recorded listings that fit the filters and are on no recorded page of the same list. So a
+list ends long before the total in its heading, which stays the site's, and one by price starts at the cheapest or the
+dearest recorded, not at Madrid's. The page's own call for a list, sent by a click on a filter or a sort, is answered
+from the same lists.
+
+A mix of filters without a recorded page gets the recorded page that has the most of them and no other, with the other
+boxes ticked. Its heading and total are those of the recorded call for the mix, or, where there is none, that page's
+own, so of another list. A click on "2" bedrooms makes such a call, as it ticks 3 and 4 or more too.
 
 That "pisos" keeps flats, penthouses and duplexes is inferred from what the recorded lists of it show. A page after the
 first has no "Previous" button, as none was recorded; its page numbers link back. Left to the recording, so mostly
-missed: other filters and spellings, the other sorts, the listings' own pages, and a reload or a later page of a list
-that only a call recorded, such as the one a click on "2" bedrooms gives, since that ticks 3 and 4 or more too.
+missed: other filters and spellings, the other sorts and the listings' own pages.
 
 Its task's Bring a Trailer page was recorded three times, hours apart, with other auctions. Every load gives the first.
 That page fetches PDFs of up to 25 MB, and while the recorder saved one, it stamped what came in behind it up to 22 s
@@ -50,6 +55,12 @@ FLATS = ("Flat / apartment", "Penthouse", "Duplex")
 ROOMS = {"de-dos-dormitorios": (2,), "de-tres-dormitorios": (3,), "de-cuatro-cinco-habitaciones-o-mas": range(4, 100)}
 CALL_NAMES = {"rooms2": "de-dos-dormitorios", "rooms3": "de-tres-dormitorios",
               "rooms4OrMore": "de-cuatro-cinco-habitaciones-o-mas", "homes": "pisos"}
+BOXES = ["pisos", *ROOMS]  # in the order an address has them, after the price
+COUNT = re.compile(r'(?<="filterCount":)\d+|(?<=\bfilterCount: )\d+')
+TOTAL = re.compile(r'(?<="listingTotalResults":)\d+|(?<=\brawListingTotalResults = )\d+')
+MATCHES = re.compile(r"[\d,]+(?= with your criteria)")
+HEADING = re.compile(r'(?<=id="h1-container__text">)[^<]*')
+TITLE = re.compile(r"(?<=<title>)[^<]*")
 
 
 class Results:
@@ -57,6 +68,7 @@ class Results:
 
     def __init__(self, folder):
         recorded = fakes.entries(folder)
+        self._folder = folder
         self._cards = {}  # {listing's id: its card's HTML}
         self._media = {}  # {the page's name for a set of pictures or videos: {listing's id: its own}}
         self._pages, self._calls = {}, {}  # {(filters, sort, page's number): its URL} and {(filters, sort): the call}
@@ -145,18 +157,47 @@ class Results:
         filters, sort, number = asked
         if asked in self._pages:
             return recorded("GET", self._pages[asked], None, "Document")
-        usual = self._pages.get((filters, RELEVANCE, 1))
-        keys = self.found(asked) if usual and (sort == RELEVANCE or sort in PRICES) else None
+        usual = self._nearest(filters)
+        keys = self.found(asked) if usual is not None and (sort == RELEVANCE or sort in PRICES) else None
         if not keys:
             return None
-        status, headers, body = recorded("GET", usual, None, "Document")
+        status, headers, body = recorded("GET", self._pages[usual, RELEVANCE, 1], None, "Document")
         page = body.decode("utf-8")
+        if usual != filters:
+            page = self._ticked(page, usual, filters)
         path = ADDRESS.findall(page)[0]
         page = LIST.sub(lambda found: self._listed(found[0], keys, path, sort, number), page, count=1)
         page = MEDIA.sub(lambda found: found[0].replace(found[2], json.dumps(self._of(found[1], keys))), page)
         if sort != RELEVANCE:
             page = _sorted(page, path, sort)
         return status, headers, page.encode("utf-8")
+
+    def _nearest(self, filters):
+        near = max((held for held, sort, number in self._pages if held <= filters and (sort, number) == (RELEVANCE, 1)),
+                   key=len)
+        return near if filters - near <= set(BOXES) else None
+
+    def _ticked(self, page, near, filters):
+        path = ADDRESS.findall(page)[0]
+        for name, part in CALL_NAMES.items():
+            if part in filters:
+                page = re.sub(r'("name":"%s","selectedValue":)false' % name, r"\1true", page)
+        page = COUNT.sub(str(len({"rooms" if part in ROOMS else part for part in filters})), page)
+        # Its links to other mixes add a box to near, not to filters. The recorded pages with a price have none.
+        site = path.partition("con-")[0]
+        page = re.sub('"url":"%scon-[^"?]*"' % site, '"url":null', page)
+        page = re.sub('<li><a href="%scon-[^"?]*" tabindex="-1">[^<]*</a></li>' % site, "", page)
+        here = "%scon-%s/" % (site, ",".join([*filters.difference(BOXES), *(box for box in BOXES if box in filters)]))
+        # The recorded page with a price, 2 bedrooms and flats names them in two orders.
+        spelled = "|".join("con-%s/" % ",".join(order) for order in itertools.permutations(near)) if near else ""
+        page = re.sub("%s(%s)" % (site, spelled), here, page)
+        if held := self._calls.get((filters, RELEVANCE)):
+            data = json.loads(fakes.body(self._folder, held))["jsonResponse"]
+            page = TOTAL.sub(str(data["rawListingTotalResults"]), page)
+            page = MATCHES.sub(data["listingTotalResults"], page)
+            page = HEADING.sub(html.escape(data["valueH1"]), page)
+            page = TITLE.sub(html.escape(data["title"]), page)
+        return page
 
     def _call(self, asked, recorded):
         filters, sort, _ = asked
