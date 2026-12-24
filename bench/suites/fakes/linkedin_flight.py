@@ -81,7 +81,10 @@ def replaced(page, screens):
     old, length = json.JSONDecoder().raw_decode(page[key][listed:])
     # A page's own stack goes on outwards, with the site's frame.
     new = [old[0], *({**screen, "index": was["index"]} for screen, was in zip(stack, old[1:])), *old[len(stack) + 1:]]
-    return {**rows, **page, key: page[key][:listed] + compact(new) + page[key][listed + length:]}
+    old_rows = set(_held(page, compact(old[1:len(stack) + 1])))
+    page = {**page, key: page[key][:listed] + compact(new) + page[key][listed + length:]}
+    used = set(_held(page, "".join(row for each, row in page.items() if each not in old_rows)))
+    return {**rows, **{each: row for each, row in page.items() if each not in old_rows or each in used}}
 
 
 def rebuilt(document, change):
@@ -108,7 +111,7 @@ def _quoted(text):
 
 
 def _unquoted(script):
-    escape = {'"': '\\"', "\\'": "'"}  # to JSON's quoting
+    plainer = {"\\'": "'", '\\"': '"'}  # to JSON's quoting, with every " escaped after
     return "".join(json.loads('"%s"' % re.sub(
-        r'\\x(..)|\\.|"', lambda found: "\\u00" + found[1] if found[1] else escape.get(found[0], found[0]), piece))
-        for piece in re.findall(r"'((?:[^'\\]|\\.)*)'", script, re.S))
+        r"\\x(..)|\\.", lambda found: "\\u00" + found[1] if found[1] else plainer.get(found[0], found[0]), piece
+        ).replace('"', '\\"')) for piece in re.findall(r"'([^'\\]*(?:\\.[^'\\]*)*)'", script, re.S))

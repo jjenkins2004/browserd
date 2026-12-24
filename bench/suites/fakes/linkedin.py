@@ -15,7 +15,8 @@ the browser, and the page drops an answer whose hashes differ: so an answer is a
 - A place typed that is in none of the recorded suggestions is made up, and takes the place of the first of them.
 - The account has made no searches: those it had made are left out of the jobs home page and of the lists that the
   keyword and location boxes open.
-- An address of the old search page leads to the new one, with only its date, Entry-level and workplace filters.
+- An address of the old search page leads to the new one, with only its date, Entry-level and workplace filters. That
+  the new page also takes the old names of the last two (f_E, f_WT) in its own address is inferred.
 - The recording begins under an earlier release of the site, whose pages and answers do not fit the later ones: its
   class names differ. So the jobs home page is the last one recorded, at each of its addresses, and a call's answer
   recorded under the earlier release gives way to the last recorded for that call and job.
@@ -192,6 +193,9 @@ class Jobs:
 
     def _results(self, request):
         search = asked(request)
+        if request["type"] == "Document":
+            given = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request["url"]).query))
+            search = search._replace(filters=search.filters.union(self._old_filters(given)))
         hashes = dict(_HASH.findall(request["post"] or ""))
         beside = request["type"] != "Document" and self.shown is not None
         if beside and hashes.get(RESULTS) == self.shown and search.job in self.cards:
@@ -322,15 +326,17 @@ class Jobs:
 
     def _moved(self, query):
         given = dict(urllib.parse.parse_qsl(query))
-        ids = {label: each for each, label in self.labels.items()}
-        chosen = [ids[labels[each]] for name, labels in OLD_FILTERS.items()
-                  for each in given.get(name, "").split(",") if each in labels]
         located = given.get("location", "")
         known = [geo for geo, name in self.places.items() if _matches(name, located)]
         fields = {name: value for name, value in given.items()
                   if name in ("keywords", "geoId", "f_TPR", "currentJobId", "start")}
         return "https://www.linkedin.com/jobs/search-results/?" + urllib.parse.urlencode(
-            {"geoId": known[0] if known else self._made(located), **fields, **_named(chosen)})
+            {"geoId": known[0] if known else self._made(located), **fields, **_named(self._old_filters(given))})
+
+    def _old_filters(self, given):
+        ids = {label: each for each, label in self.labels.items()}
+        return [ids[labels[each]] for name, labels in OLD_FILTERS.items()
+                for each in given.get(name, "").split(",") if each in labels]
 
     def _suggest(self, request, entry):
         search = json.loads(request["post"])
@@ -466,7 +472,8 @@ def _edited(rows, swaps, states):
     edited = {}
     for key, row in rows.items():
         if row[0] != "T":  # a T row is headed by its length
-            row = pattern.sub(lambda found: swaps[found[0]], row)
+            if any(old in row for old in swaps):  # many times faster than the pattern, which few rows match
+                row = pattern.sub(lambda found: swaps[found[0]], row)
             for state, value in states.items():
                 if '"id":"%s"' % state in row:
                     row = re.sub(_STATE % (_ANY, state), lambda found, value=value: "%s%s%s" % (
