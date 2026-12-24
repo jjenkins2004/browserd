@@ -55,8 +55,9 @@ import urllib.parse
 
 def entries(folder):
     """The responses recorded in folder, in order, as dicts: "method", "url", "post" and "type" as in a request, then
-    "status", "headers", "ms" (how long the answer took) and, unless the answer was empty or lost while recording,
-    "body" (a file's name: read it with body). For whatever a fake learns from the recording as it is made."""
+    "status", "headers", "first" and "ms" (how long its first and its last byte took) and, unless the answer was empty
+    or lost while recording, "body" (a file's name: read it with body). For whatever a fake learns from the recording
+    as it is made."""
     return [json.loads(line) for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines()]
 
 

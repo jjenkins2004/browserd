@@ -13,6 +13,10 @@ missed: other filters and spellings, the other sorts, the listings' own pages, a
 that only a call recorded, such as the one a click on "2" bedrooms gives, since that ticks 3 and 4 or more too.
 
 Its task's Bring a Trailer page was recorded three times, hours apart, with other auctions. Every load gives the first.
+That page fetches PDFs of up to 25 MB, and while the recorder saved one, it stamped what came in behind it up to 22 s
+late. So an answer recorded as taking over SLOW ms comes whole at its first byte, or after replay.UNTIMED where that
+was as late, and so does every other answer at its host and path, as replay matches most of them by those. Pusher's
+poll, which its server holds open, comes as recorded.
 """
 import html
 import itertools
@@ -20,6 +24,7 @@ import json
 import re
 import urllib.parse
 
+import replay
 from suites import fakes
 
 SITE = "https://www.idealista.com"
@@ -39,6 +44,8 @@ MEDIA = re.compile(r"\b(listingMultimediaCarrousels|videosForPlayOnHover)(?::| =
 RELEVANCE = "relevancia-desc"
 PRICES = {"precios-asc": 1, "precios-desc": -1}
 TAKE = 30
+SLOW = 3000
+POLL = re.compile(r"https://sockjs[\w-]*\.pusher\.com/")
 FLATS = ("Flat / apartment", "Penthouse", "Duplex")
 ROOMS = {"de-dos-dormitorios": (2,), "de-tres-dormitorios": (3,), "de-cuatro-cinco-habitaciones-o-mas": range(4, 100)}
 CALL_NAMES = {"rooms2": "de-dos-dormitorios", "rooms3": "de-tres-dormitorios",
@@ -74,6 +81,12 @@ class Results:
                 key = KEY.findall(card)[0]
                 self._cards.setdefault(key, card)
                 self._shown.setdefault(asked[:2], {})[key] = None
+        self._late = {}
+        for entry in recorded:
+            if entry["ms"] > SLOW and not POLL.match(entry["url"]):
+                place = urllib.parse.urlsplit(entry["url"])[1:3]
+                first = entry["first"] if entry["first"] < SLOW else replay.UNTIMED
+                self._late[place] = min(first, self._late.get(place, first))
         self._auctions = None
         self._timed = fakes.page_timer(recorded, lambda url: PAGE.match(url) and "results")
 
@@ -81,6 +94,9 @@ class Results:
         if request["type"] == "Document" and request["url"] == AUCTIONS:
             self._auctions = self._auctions or recorded(**request)
             return self._auctions
+        late = self._late.get(urllib.parse.urlsplit(request["url"])[1:3])
+        if late is not None and (got := recorded(**request)):
+            return *got, late
         asked = self.asked(request["url"])
         if asked is None or recorded(**request):
             return None
