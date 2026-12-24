@@ -8,7 +8,7 @@ import typing
 from suites.everyday import shops
 from suites.everyday.lines import fact
 from suites.everyday.task import Recorded
-from suites.fakes import newegg
+from suites.fakes import bestbuy
 
 BEST_BUY = r"^https://www\.bestbuy\.com/(site/searchpage\.jsp\?|gateway/graphql)"
 NEWEGG = r"^https://www\.newegg\.com/p/pl\?\S*\b[Oo]rder=1\b"  # sorted by lowest price
@@ -129,7 +129,7 @@ def _newegg_monitor(cell):
         shipping=0 if fee == 0.01 else fee or None, pickup=False)
 
 
-TASK = Recorded("price-compare-03", newegg.Results, lines=[
+TASK = Recorded("price-compare-03", bestbuy.Stores, lines=[
     *_site("Best Buy", "new 27-inch 4K monitor on sale and in stock", _best_buy),
     *_site("Newegg", "new 27-inch 4K monitor in stock", _newegg),
 ])
