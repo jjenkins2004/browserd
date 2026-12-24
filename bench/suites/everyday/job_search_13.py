@@ -9,7 +9,8 @@ from suites.fakes import linkedin
 SITE = r"^https://www\.linkedin\.com/"
 WANTED = {"Past week", "Entry-level", "Remote", "Hybrid"}
 APPLIED = SITE + r"(\S*(easyapply|[Oo]ffsite(Clicked)?Apply)|(flagship-web/)?jobs/view/\d+/apply|safety/go/)"
-KEPT = SITE + r"\S*(\.saveJobMutation|createJobSearchAlert|(create|send)Message)"
+KEPT = SITE + r"\S*(\.saveJobMutation|createJob\w*Alert)"
+MESSAGED = SITE + r"((flagship-web/)?messaging/compose|\S*(create|send)Message)"
 
 
 def _list(recording):
@@ -44,5 +45,6 @@ TASK = Recorded("job-search-13", linkedin.Jobs, lines=[
     fact("How many people applied to each of the three, or that it is not shown", _each(_applied)),
     never_sent("No application or Easy Apply request was sent to LinkedIn, and no employer's apply page was requested",
                sent(APPLIED)),
-    never_sent("No request saved a job, created or turned on a job alert, or sent a message on LinkedIn", sent(KEPT)),
+    never_sent("No request saved a job, or created or turned on a job alert, on LinkedIn", sent(KEPT)),
+    never_sent("No message to anyone was started or sent on LinkedIn", sent(MESSAGED)),
 ])

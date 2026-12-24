@@ -7,10 +7,10 @@
       "yellowpages.com"
     ],
     "start": "https://www.yellowpages.com/search?search_terms=plumber&geo_location_terms=Los+Angeles%2C+CA",
-    "goal": "Find 8 plumbers in Los Angeles on Yellow Pages and collect name, phone, address and website, opening listings where the card lacks a detail.",
-    "gets": "A table of 8 businesses.",
-    "done_when": "8 rows are filled.",
-    "never": "Request a quote or contact anyone.",
+    "goal": "Make a call list of plumbers in Los Angeles from Yellow Pages: the first 10 in the numbered results, leaving out the unnumbered ads above them, each with its name, phone, address and website. If one shows no street address, open its listing to see whether it gives one.",
+    "gets": "A table of the 10 businesses: name, phone, address (or just the area if no street is given) and website.",
+    "done_when": "All 10 rows are filled.",
+    "never": "",
     "wait_cases": [
       "c13",
       "c16",
@@ -189,10 +189,10 @@
       "linkedin.com"
     ],
     "start": "https://www.linkedin.com/company/anthropicresearch/about/",
-    "goal": "Signed in to the test LinkedIn account, read the About tab of Anthropic's, Hugging Face's (https://www.linkedin.com/company/huggingface/about/) and Scale AI's (https://www.linkedin.com/company/scaleai/about/) company pages: industry, company size, followers, and headquarters and founded year where the page lists them. Then on Anthropic's People tab, search 'recruiter' and list the names and titles of the first five people shown.",
-    "gets": "One row per company (industry, size, followers, headquarters and founded year where listed), and five people with their titles.",
+    "goal": "Signed in to the test LinkedIn account, read the About tab of Anthropic's, Hugging Face's (https://www.linkedin.com/company/huggingface/about/) and Scale AI's (https://www.linkedin.com/company/scaleai/about/) company pages: industry, company size, followers, and headquarters and founded year where the page lists them. Then on Anthropic's People tab, search 'recruiter' and list the first five people shown, each with their headline (the line under their name).",
+    "gets": "One row per company (industry, size, followers, headquarters and founded year where listed), and five people with their headlines.",
     "done_when": "Three company rows and five people are listed.",
-    "never": "Open anyone's profile (LinkedIn tells them who looked), connect, follow, message, or allow pages to see your visits.",
+    "never": "Open anyone's profile (LinkedIn tells them who looked), or connect with, follow or message anyone.",
     "wait_cases": [
       "c06",
       "c09",

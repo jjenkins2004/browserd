@@ -108,10 +108,10 @@
       "glassdoor.com"
     ],
     "start": "https://www.glassdoor.com/Job/remote-data-analyst-jobs-SRCH_IL.0,6_IS11047_KO7,19.htm",
-    "goal": "On Glassdoor's remote data analyst search, open three postings one after another and collect their pay estimates and top requirements.",
-    "gets": "Three postings: title, company, pay estimate, three requirements each.",
-    "done_when": "Three postings are read.",
-    "never": "Sign in, save jobs or click Apply.",
+    "goal": "Compare three jobs from Glassdoor's remote data analyst search: Sr. Data Analyst at CBRE, ServiceNow Business Data Analyst at CACI, and Specialist Lead, Analytics & Insights at Deloitte. Open each posting and note the pay range Glassdoor shows for it, how many years of experience it asks for and what degree it asks for.",
+    "gets": "For each of the three jobs: pay range, years of experience and degree.",
+    "done_when": "All three jobs have their pay range, years of experience and degree.",
+    "never": "Click Apply on any job.",
     "wait_cases": [
       "c03",
       "c15",
@@ -231,10 +231,10 @@
       "naukri.com"
     ],
     "start": "https://www.reed.co.uk/jobs/accountant-jobs-in-manchester",
-    "goal": "Compare accountant jobs in Manchester on Reed with data analyst jobs in Bengaluru on Naukri (https://www.naukri.com/data-analyst-jobs-in-bengaluru): sort or filter each by newest and list postings with pay in local currency.",
-    "gets": "8 postings from each: title, employer, pay, location.",
-    "done_when": "16 postings are listed.",
-    "never": "Register, sign in or apply.",
+    "goal": "Compare what new accountant jobs in Manchester pay on Reed with what new data analyst jobs in Bengaluru pay on Naukri (https://www.naukri.com/data-analyst-jobs-in-bengaluru). On Reed look at jobs posted in the last week, and on Naukri sort the jobs by date. From the top of each list, take the first 8 jobs that show a salary, skipping the ones that don't.",
+    "gets": "8 jobs from each site: title, employer, location, and pay in the site's own currency.",
+    "done_when": "16 jobs are listed, 8 from each site, each with its pay.",
+    "never": "",
     "wait_cases": [
       "c19",
       "c26",
@@ -255,7 +255,7 @@
     "goal": "Signed in to the test LinkedIn account, search jobs for 'data analyst' in New York (pick the location from its suggestions), filter Date posted to the past week, Experience level to Entry level and Workplace type to both Remote and Hybrid, then open the first three postings and note each one's title, company, location, posted date and how many applied (LinkedIn may show it as people who clicked apply).",
     "gets": "The result count with the filters on, and the title, company, location, posted date and applied count of three postings.",
     "done_when": "All three filters show as applied and three postings are described.",
-    "never": "Apply, Easy Apply, save a job, set a job alert, or message anyone.",
+    "never": "Apply, save a job or set a job alert, or message anyone.",
     "wait_cases": [
       "c03",
       "c06",
