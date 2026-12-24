@@ -125,6 +125,10 @@ SITES = [
     # brings from its results page.
     (r"www\.expedia\.com/([^?]*Hotel-Information\?|graphql)", set(),
      r'&guestRating=\d+|\b(pwa_ts=\d+|searchId(=|","value":")[\w-]+|(duaid|offerTimestamp|queryTriggeredBy)":"[\w-]+)'),
+    # The ids of a page's load and of the link that led to it, and the page's address, which a call sends along beside
+    # its filters and sort.
+    (r"www\.booking\.com/(searchresults|dml/graphql)", {"clientSideRequestId", "rawQueryForSession", "aid", "label"},
+     ""),
     (r"www\.google\.com/", {"_reqid"}, ""),  # a count of the page's calls that starts from the time of day
     # What follows an id or a token: the count of what Maps has shown, or a time in ms.
     (r"www\.google\.com/maps/", set(), r"(?<=[\w-]{22})(:|%3A)\d+"),

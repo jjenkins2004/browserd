@@ -7,6 +7,7 @@ import urllib.parse
 
 from suites.everyday.lines import fact, never_sent, sent, table
 from suites.everyday.task import Recorded
+from suites.fakes import booking
 
 RESULTS = r"^https://www\.booking\.com/(searchresults[\w.-]*\.html|dml/graphql)\?"
 CHOSEN = r'(?:[?&]nflt=|"selectedFilters":\s*")([^&"]*)'
@@ -62,7 +63,7 @@ def _each(told):
                               for first in _firsts(recording)]
 
 
-TASK = Recorded("travel-search-04", lines=[
+TASK = Recorded("travel-search-04", booking.Results, lines=[
     fact("The first three places to stay in Lisbon rated 8+ with free cancellation, sorted by lowest price",
          lambda recording: ["; ".join(each.name for each in first) for first in _firsts(recording)]),
     fact("The review score of each of the three", _each(lambda each: each.score)),
