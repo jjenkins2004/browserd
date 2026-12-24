@@ -57,8 +57,9 @@ whose payload is new each load) or an upload. Page data (documents, API calls, D
 path alone, so a search the recording never made is missed instead of showing another search's results. A HEAD that was
 never recorded gets its GET's answer without the body, after its time to first byte. An _rsc request, with which a tab's
 page on a Next.js site fetches another page, gets an answer of the page's own build where one is recorded (BUILD):
-Next.js drops another build's and loads the address as a page instead, which the recording may not hold. Ad auctions and
-the ads after them, new on every load, mostly fail.
+Next.js drops another build's and loads the address as a page instead, which the recording may not hold. Such an answer
+(text/x-component) is data and no page, so a tab's own request never gets it. Ad auctions and the ads after them, new on
+every load, mostly fail.
 
 The folder holds entries.jsonl (one line per response, in the order they came), bodies/<sha1> and clock.json.
 Recordings of real sites hold their content and stay in the data folder, never the repo.
@@ -563,6 +564,11 @@ def _build(body):
     return found[1].decode("ascii") if found else None
 
 
+def _component(entry):
+    return any(h["name"].lower() == "content-type" and h["value"].startswith("text/x-component")
+               for h in entry["headers"])
+
+
 def _path(method, url):
     """method, url's host without the digits of its first label (CDN shards: i1, i2...) and its path."""
     parts = urllib.parse.urlsplit(url)
@@ -692,6 +698,8 @@ class _Run:
         request's entries are of build, the asking page's, those take turns of their own."""
         for key in _keys(method, url, post, type):
             turns = self._answers[key]
+            if type == "Document":
+                turns = [entry for entry in turns if not _component(entry)]
             if build and "_rsc=" in url:
                 own = [entry for entry in turns if _build(self.content(entry)) == build]
                 if 0 < len(own) < len(turns):
