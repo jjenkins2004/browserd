@@ -5,7 +5,10 @@ Results answers any search (/search and its graphql/Search call): any words, fil
 finds only the products that the recorded results pages list, some hundreds at most where Walmart has thousands, so its
 counts are smaller. A filter goes by what a product's listing says or, where its own page was recorded, by the
 specifications there; the size goes by the recorded pages filtered by it, and the retailer Walmart by those as well as
-the listing. A filter that no product is known to pass, such as Gift eligible, finds nothing, and New Arrivals sorts as
+the listing. A condition (New, Restored, Pre-Owned) that no product has finds nothing, as every listing states its
+condition. Any other filter that no product is known to pass is missed, also beside one that some pass, as the listings
+do not settle it: Gift eligible, Pro Sellers, Clearance, or a brand or feature that no name or specification holds.
+Filters that products pass one by one, but none passes together or with the words, find nothing. New Arrivals sorts as
 Best Match.
 
 Items answers the page of a listed product by editing the recorded page of another: its name, price, rating, seller,
@@ -31,6 +34,7 @@ ROOT = b'<div id="__next">'  # what a page's scripts draw in
 PAGE_SIZE = 40
 SHOWN = "values", "popularValues"  # where a filter's data lists its values: the second holds some the first lacks
 CAPACITY, RETAILER = "cookware_open_stock_capacity", "retailer_type"  # the types of two filters
+CONDITION = "offer_condition_group_codes_filter_v0"
 CONDITIONS = {"New": 1, "Restored": 2, "Pre-Owned": 3}
 # How the text of a listing's delivery ends, by the speed asked for.
 SPEEDS = {"Today": r"(today|mins|\d[ap]m)$", "Tomorrow": r"(today|mins|\d[ap]m|tomorrow)$"}
@@ -228,6 +232,9 @@ class Results:
             # The page's own address, asked for before the call that searches: a check for bots, passed.
             return 204, self._check_headers, b""
         filters = self._filters(search)
+        if any(kind != CONDITION and not self._passing({kind: [value]})
+               for kind, values in filters.items() for value in values):
+            return None
         data = json.loads(self._template.data)
         props = data["props"]["pageProps"]
         initial = props["initialData"]
@@ -287,7 +294,7 @@ class Results:
             told = [" ".join(part["value"] or "" for part in member["content"])
                     for group in item["badges"]["groupsV2"] or [] for member in group["members"]]
             return any(re.search(SPEEDS.get(value, "$^"), each) for each in told)
-        if kind == "offer_condition_group_codes_filter_v0":
+        if kind == CONDITION:
             return item["conditionV2"]["groupCode"] == CONDITIONS[value]
         if kind in ("special_offers", "all_deals"):
             flags = {flag["text"] for flag in item["badges"]["flags"] or []}
