@@ -70,7 +70,8 @@ Each site a task visits runs one way:
   and directions, MapQuest's address suggestions and routes, the roles of an Ashby job board with their application
   forms, the order of OpenLearn's course catalogue, Idealista's results pages, Bring a Trailer's auctions, Poshmark's
   and Mercari's searches and their listing pages that were not recorded, Walmart's search results and the pages of
-  products they list, Expedia's hotel results and the cookie choice on Teamtailor's career site, each on a fake of it;
+  products they list, Expedia's hotel results, Newegg's "In Stock" filter and the cookie choice on Teamtailor's career
+  site, each on a fake of it;
   the rest of the site is replayed.
 - **Replayed:** every other site, on a recording of it.
 
@@ -89,7 +90,8 @@ flow step 3 would pick next from its category.
 - The benchmark's own versions (`VERSION` in `../suites/everyday/__init__.py`) began at V1 with the rewrite of the
   tasks' words and lines on 2026-12-23: the same 40 tasks on the same recordings, still in the data folder's
   `recordings/everyday-v2/`. Changing a task, a recording, a fake or a line makes the next one. Results from before are
-  marked V0.1 (v1 here) and V0.2 (v2 here), and do not compare with V1's. The tags follow the new goals, so `pick.py`
-  makes the v2 draw again only from the `tags.json` of commit 475e130.
+  marked V0.1 (v1 here) and V0.2 (v2 here), and do not compare with V1's. V2, of 2026-12-24, is V1 with the faults its
+  first full runs showed put right. The tags follow V1's goals, so `pick.py` makes the v2 draw again only from the
+  `tags.json` of commit 475e130.
 - The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the
   commit being measured, to check that a change tuned on v2 holds on flows outside it.
