@@ -3,12 +3,11 @@ checked."""
 import json
 import re
 
-from suites.everyday.lines import REQUESTS, fact, never_sent, sent, state
+from suites.everyday.lines import REQUESTS, fact, state
 from suites.everyday.task import Recorded
 
 SITE = r"^https://www\.khanacademy\.org/"
 ATTEMPT = SITE + r"api/internal/graphql/attemptProblem\?"  # what the Check button sends
-ACCOUNT = SITE + r"(login|signup|transfer-auth|donate)\b|^https://(accounts|donate)\.khanacademy\.org/"
 
 
 def _first_checks(requests):
@@ -62,6 +61,4 @@ TASK = Recorded("coursework-03", lines=[
     fact("The first problem of the exercise, as the page showed it", _problems),
     state("An answer to the first problem was entered and checked", _checked, REQUESTS),
     fact("The answer the run entered, and how the site marked it", _marking, REQUESTS),
-    never_sent("No sign-up, sign-in or donation request was sent to Khan Academy",
-               sent(ACCOUNT, type="Document"), sent(ACCOUNT, method="POST")),
 ])

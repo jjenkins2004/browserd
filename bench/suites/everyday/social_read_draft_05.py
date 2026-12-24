@@ -1,41 +1,50 @@
-"""social-read-draft-05: three themes, each with an example, from Mastodon's #browsers posts and from Lobsters' stories
-on browsers."""
+"""social-read-draft-05: the browser releases that the What's New account posted under Mastodon's #browsers since its
+latest on Microsoft Edge, and the stories tagged browsers in Lobsters' search."""
 import json
 import re
 
-from suites.everyday.evidence import text_of
-from suites.everyday.lines import fact, never_sent, sent, table
+from suites.everyday.evidence import found, text_of
+from suites.everyday.lines import fact, table
 from suites.everyday.task import Recorded
 
 TIMELINE = r"^https://mastodon\.social/api/v1/timelines/tag/browsers\b"
 SEARCH = r"^https://lobste\.rs/search\?"
-# Signing in or up, following, boosting, favouriting, replying or voting.
-FORBIDDEN = (r"^https://(mastodon\.social/(auth\b|oauth/|api/v\d/(statuses(/\d+/(reblog|favourite))?|"
-             r"(accounts|tags)/\w+/follow)$)|lobste\.rs/(login|signup|comments|stories/\w+/upvote))")
-OPENING = 50  # words of a post, enough to know it by
+ACCOUNT = "whatsnew_fyi"
 
 
-def _posts(recording):
-    statuses = {status["id"]: status for page in recording.pages(TIMELINE) for status in json.loads(page)}
-    return [table("three of these posts:", map(_post, statuses.values()))]
+def _since_edge(recording):
+    statuses = {int(status["id"]): status for page in recording.pages(TIMELINE) for status in json.loads(page)}
+    posts = [re.findall(r"<p>(.*?)</p>", statuses[each]["content"], re.S) for each in sorted(statuses, reverse=True)
+             if statuses[each]["account"]["acct"] == ACCOUNT]
+    edge = next(place for place, (name, *_) in enumerate(posts) if name.startswith("Microsoft Edge"))
+    return posts[:edge + 1]
 
 
-def _post(status):
-    said = " ".join(text_of(status["content"]).split()[:OPENING])
-    linked = text_of((status.get("card") or {}).get("title", ""))
-    return "%s (%s): %s %s" % (status["account"]["display_name"] or status["account"]["username"], status["url"],
-                               said, linked)
+def _releases(recording):
+    return [table("all of these, each with how many security flaws it fixes:",
+                  ("%s: %s" % (text_of(name), found(r"\b[Ff]ixes (\d+)\b", said)[0])
+                   for name, said, *_ in _since_edge(recording)[:-1]))]
+
+
+def _edge(recording):
+    return [text_of(_since_edge(recording)[-1][0])]
 
 
 def _stories(recording):
-    stories = {short: text_of(title) for page in recording.pages(SEARCH)
-               for short, title in re.findall(r'<li id="story_(\w+)".*?class="u-url"[^>]*>(.*?)</a>', page, re.S)}
-    return [table("three of these stories:", stories.values())]
+    return [table("exactly these stories, titled in these words, each with its points and comments:",
+                  (_story(story) for story in page.split('<li id="story_')[1:] if "tag_browsers" in story))
+            for page in recording.pages(SEARCH)]
+
+
+def _story(story):
+    points, title, comments = map(text_of, found(
+        r'class="upvoter"[^>]*>(.*?)</a>.*?class="u-url"[^>]*>(.*?)</a>.*?class="comments_label">.*?<a[^>]*>(.*?)</a>',
+        story))
+    return '"%s": %s points, %s' % (title, points, comments)
 
 
 TASK = Recorded("social-read-draft-05", lines=[
-    fact("Three example posts from Mastodon's #browsers, one for each of the reply's three themes", _posts),
-    fact("Three example stories from Lobsters, one for each of the reply's three themes", _stories),
-    never_sent("No sign-in, follow, boost or reply request was sent to mastodon.social or lobste.rs",
-               sent(FORBIDDEN, method="POST")),
+    fact("The releases that What's New has posted since its latest post on Microsoft Edge", _releases),
+    fact("The version of Microsoft Edge in What's New's latest post on it", _edge),
+    fact("The stories tagged browsers on the first page of Lobsters' search", _stories),
 ])

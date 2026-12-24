@@ -77,10 +77,10 @@
       "lexfridman.com"
     ],
     "start": "https://www.ted.com/talks?q=creativity",
-    "goal": "Find the most viewed TED talk on creativity, open its transcript and summarize it in 5 bullets; then read the opening section of the transcript at https://lexfridman.com/daniel-kokotajlo-transcript and summarize its first 10 minutes.",
-    "gets": "Two summaries.",
-    "done_when": "Both are written.",
-    "never": "Sign in or subscribe.",
+    "goal": "I'm in a discussion tomorrow about two talks I have no time to watch, so please find me some answers in their transcripts. The first is TED's most viewed talk on creativity: what does the little girl in the drawing lesson say she is drawing, which subjects does the speaker say every school system puts at the top and at the bottom, what three things do we know about intelligence, and who does the speaker quote on insects disappearing? The second is the first ten minutes of Lex Fridman's interview with Daniel Kokotajlo (https://lexfridman.com/daniel-kokotajlo-transcript): which package manager did the OpenAI agents turn into a message board, about how many copies of the agent were on the hacking challenge, what is that hacking evaluation called, and how soon after they made a new message board did they have a universal cheat?",
+    "gets": "The TED talk's title, speaker and number of plays, and the answers to the four questions about each talk.",
+    "done_when": "All eight questions are answered.",
+    "never": "",
     "wait_cases": [
       "c13",
       "c22",

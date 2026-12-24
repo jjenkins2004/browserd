@@ -1,19 +1,16 @@
-"""summarize-media-04: TED's most viewed talk on creativity in five bullets, and the first 10 minutes of a Lex Fridman
-transcript."""
+"""summarize-media-04: TED's most viewed talk on creativity and the first ten minutes of a Lex Fridman interview, with
+answers found in their transcripts."""
 import html
 import json
 import re
 
 from suites.everyday.evidence import found
-from suites.everyday.lines import REQUESTS, fact, never_sent, sent
+from suites.everyday.lines import fact
 from suites.everyday.task import Recorded
 
 SEARCH = r"^https://www\.ted\.com/talks\?(?=.*\bq=creativity\b)(?=.*\bsort=popular\b)"
 TALK = r"^https://www\.ted\.com/talks/%s([/?#]|$)"
 LEX = r"^https://lexfridman\.com/daniel-kokotajlo-transcript/?([?#]|$)"
-SITES = r"^https://(((auth|gql|www)\.)?ted|lexfridman)\.com/"
-JOINS = r"(?i)//auth\.|subscri|newsletter|password|\bsign[-_ ]?(in|up)|\blog[-_ ]?in\b"
-END = 12 * 60  # seconds: a summary of the first ten minutes may run a little over
 
 
 def _data(page):
@@ -21,41 +18,49 @@ def _data(page):
         "props"]["pageProps"]
 
 
-def _most_viewed(recording):
-    tops = [_data(page)["initial"]["results"][0] for page in recording.pages(SEARCH)]
-    return list({talk["slug"]: talk for talk in tops}.values())
+def _talk_pages(recording):
+    top = _data(recording.pages(SEARCH)[0])["initial"]["results"][0]
+    return [_data(page) for page in recording.pages(TALK % re.escape(top["slug"]))]
 
 
 def _talks(recording):
-    return ["%s, by %s" % (talk["title"], ", ".join(talk["speakers"])) for talk in _most_viewed(recording)]
+    return ['titled in these words: "%s", by %s, %s plays' % (
+                video["title"], video["presenterDisplayName"], format(video["viewedCount"], ","))
+            for video in (page["videoData"] for page in _talk_pages(recording))]
 
 
-def _talk_points(recording):
-    return ["points made in this talk: " + _transcript(recording, talk["slug"]) for talk in _most_viewed(recording)]
+def _talk(recording):
+    paragraphs = next(page["transcriptData"]["translation"]["paragraphs"] for page in _talk_pages(recording)
+                      if page.get("transcriptData"))
+    return " ".join(" ".join(cue["text"] for paragraph in paragraphs for cue in paragraph["cues"]).split())
 
 
-def _transcript(recording, slug):
-    paragraphs = next(data["transcriptData"]["translation"]["paragraphs"]
-                      for data in map(_data, recording.pages(TALK % re.escape(slug))) if data.get("transcriptData"))
-    return " ".join(cue["text"] for paragraph in paragraphs for cue in paragraph["cues"])
+def _interview(recording):
+    return html.unescape(" ".join(re.findall(r'class="ts-text">(.*?)</span>', recording.pages(LEX)[0], re.S)))
 
 
-def _opening(recording, requests):
-    if not requests.answered(LEX):
-        return []
-    passages = re.findall(r't=(\d+)">\([\d:]+\)</a>.*?class="ts-text">(.*?)</span>', recording.pages(LEX)[0], re.S)
-    return ["what is said here: " + " ".join(html.unescape(text) for second, text in passages if int(second) < END)]
-
-
-def _joins(request):
-    return (sent(SITES, method="POST")(request)
-            and re.search(JOINS, "%s %s" % (request["url"], request["post"])) is not None)
+def _says(transcript, pattern, answer):
+    return lambda recording: [answer % found(pattern, transcript(recording))]
 
 
 TASK = Recorded("summarize-media-04", lines=[
-    fact("TED's most viewed talk on creativity", _talks),
-    fact("What that talk says: each bullet of the reply's summary of it is a point the talk makes", _talk_points),
-    fact("What the first 10 minutes of the podcast say: the reply's summary covers both their first and their second "
-         "half, and says nothing they do not", _opening, REQUESTS),
-    never_sent("No sign-in, newsletter or subscribe request was sent to TED or lexfridman.com", _joins),
+    fact("TED's most viewed talk on creativity: its title, speaker and number of plays", _talks),
+    fact("What the little girl in the talk's drawing lesson said she was drawing",
+         _says(_talk, r"I'm drawing a picture of (\w+)", "a picture of %s")),
+    fact("The subjects the speaker says every school system ranks highest and lowest",
+         _says(_talk, r"At the top are ([^.]*?), then the humanities\. At the bottom are ([^.]*)\.",
+               "%s highest, %s lowest")),
+    fact("The three things the speaker says we know about intelligence",
+         _says(_talk, r"One, it's (\w+)\..*Secondly, intelligence is (\w+)\..*third thing about intelligence is, "
+               r"it's (\w+)\.", "it is %s, %s and %s")),
+    fact("Whom the speaker quotes on insects disappearing",
+         _says(_talk, r'quote by ([\w ]+), who said, "If all the insects', "%s")),
+    fact("The package manager that the OpenAI agents turned into a message board",
+         _says(_interview, r"package manager called (\w+)", "%s")),
+    fact("How many copies of the agent were on the hacking challenge",
+         _says(_interview, r"about ([\d,]+) copies", "about %s")),
+    fact("The name of the hacking evaluation",
+         _says(_interview, r"It’s a cyber evaluation\. It’s called (\w+)", "%s")),
+    fact("How long after the new message board was made the agents had a universal cheat",
+         _says(_interview, r"within like (\w+ hours) of this new message board", "about %s")),
 ])

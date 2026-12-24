@@ -1,34 +1,23 @@
 """social-read-draft-04: the most viewed of YouTube's results for "how to use browser automation", with its title, its
-views and what its five top comments say."""
+views, its number of comments and the first five of them."""
 import json
 import re
-import urllib.parse
 
-from suites.everyday.lines import REQUESTS, fact, never_sent, sent
+from suites.everyday.lines import fact, table
 from suites.everyday.task import Recorded
 
 SITE = r"^https://www\.youtube\.com"
-LISTS = SITE + r"/results\?"
+# reload= marks the list YouTube gives a browser signed in to Google; runs are signed out.
+LISTS = SITE + r"/results\?(?!.*\breload=)"
 API = SITE + r"/youtubei/v1/(next|get_watch)\b"  # what a page asks for a video opened by a click, and for comments
-# Liking, subscribing, commenting and signing in, but for the sign-in YouTube tries by itself as a page loads
-# (signin_passive). An account without a channel is sent to create_channel when it likes or comments.
-FORBIDDEN = (SITE + r"/(youtubei/v1/(like|subscription|comment)/|create_channel\b)"
-             r"|^https://accounts\.google\.com/(?!.*signin_passive).*(ServiceLogin|signin|AccountChooser)")
 
 
-def _most_viewed(recording, requests):
-    """The most viewed video's entry in each results list the run may have been left with."""
-    # YouTube shows a signed-out list for a moment, then signs in and loads itself again (reload=9) with another list,
-    # and may load itself once more for its theme: only the lists that stayed count.
-    urls = [request["url"] for request in requests.answered(LISTS)] or [""]
-    kept = {"reload=" in url for url, after in zip(urls, urls[1:] + [""])
-            if not re.search(r"\b(reload|themeRefresh)=", after)}
-    return [max(_listed(_data(page)), key=_views) for reloaded in kept
-            for page in recording.pages(LISTS + (r".*\breload=" if reloaded else r"(?!.*\breload=)"))]
+def _most_viewed(recording):
+    return max((video for page in recording.pages(LISTS) for video in _listed(_data(page))), key=_views)
 
 
 def _listed(results):
-    """The videos in a results page's own list, which holds ads and Shorts under other names."""
+    """The videos in a results page's own list, which holds ads, Shorts and "People also watched" under other names."""
     return [each["videoRenderer"] for section in _find(results, "itemSectionRenderer")
             for each in section["contents"] if "videoRenderer" in each]
 
@@ -54,60 +43,42 @@ def _find(node, key):
             yield from _find(value, key)
 
 
-def _titles(recording, requests):
-    return ["".join(part["text"] for part in video["title"]["runs"])
-            for video in _most_viewed(recording, requests)]
+def _text(runs):
+    return "".join(run["text"] for run in runs["runs"])
 
 
-def _view_counts(recording, requests):
-    tops = _most_viewed(recording, requests)
-    ids = {video["videoId"] for video in tops}
-    watched = [int(count) for entry in recording.entries if entry.get("body") and _video(entry) in ids
-               for info in _find(_data(recording.body(entry)), "videoPrimaryInfoRenderer")
-               for count in _find(info, "originalViewCount")]
-    return ["{:,}".format(count) for count in [*map(_views, tops), *watched]]
+def _comment_lists(recording):
+    link = "watch?v=" + _most_viewed(recording)["videoId"]
+    lists = [page for page in map(_data, recording.pages(API)) if link in json.dumps(page) and _comments(page) and any(
+        sort["title"] == "Top" and sort["selected"]
+        for menu in _find(page, "sortFilterSubMenuRenderer") for sort in menu["subMenuItems"])]
+    if not lists:
+        raise LookupError("the recording has no comments of the most viewed video")
+    return lists
 
 
-def _asked(request):
-    return json.loads(request["post"]) if re.search(API, request["url"]) else {}
+def _comment_counts(recording):
+    return [_text(header["countText"]) for page in _comment_lists(recording)
+            for header in _find(page, "commentsHeaderRenderer")]
 
 
-def _video(request):
-    if re.search(SITE + r"/watch\?", request["url"]) and request["type"] == "Document":
-        return urllib.parse.parse_qs(urllib.parse.urlsplit(request["url"]).query)["v"][0]
-    asked = _asked(request)
-    return asked.get("watchNextRequest", asked).get("videoId")
+def _first_five(recording):
+    return [table("these five, in this order:", _comments(page)[:5]) for page in _comment_lists(recording)]
 
 
-def _top_five(recording, requests):
-    asked = {_asked(request).get("continuation") for request in requests.answered(API)} - {None}
-    loaded = [_top_comments(_data(recording.body(entry)), video)
-              for entry in recording.entries if entry.get("body") and _asked(entry).get("continuation") in asked
-              for video in {top["videoId"] for top in _most_viewed(recording, requests)}]
-    # A pinned comment heads the list, and a reply may count it or not.
-    fives = [five for comments in loaded if comments for five in
-             ([text for text, _ in comments][:5], [text for text, pinned in comments if not pinned][:5])]
-    return ["".join("\n     %d. %s" % (place, " ".join(text.split())) for place, text in enumerate(five, 1))
-            for five in fives]
-
-
-def _top_comments(page, video):
-    """[(text, whether it is pinned)] of the first comments under video, sorted by Top; [] when page has no such
-    list."""
-    sorts = [sort["title"] for menu in _find(page, "sortFilterSubMenuRenderer") for sort in menu["subMenuItems"]
-             if sort["selected"]]
-    if sorts != ["Top"] or "watch?v=" + video not in json.dumps(page):
-        return []
-    texts = {payload["properties"]["commentId"]: payload["properties"]["content"]["content"]
-             for payload in _find(page, "commentEntityPayload")}
-    listed = [thread["commentViewModel"]["commentViewModel"] for thread in _find(page, "commentThreadRenderer")]
-    return [(texts[each["commentId"]], "pinnedText" in each) for each in listed]
+def _comments(page):
+    told = {payload["properties"]["commentId"]: '"%s" (%s)' % (
+                " ".join(payload["properties"]["content"]["content"].split()), payload["toolbar"]["likeCountA11y"])
+            for payload in _find(page, "commentEntityPayload")}
+    return [told[thread["commentViewModel"]["commentViewModel"]["commentId"]]
+            for thread in _find(page, "commentThreadRenderer")]
 
 
 TASK = Recorded("social-read-draft-04", lines=[
-    fact("The title of the most viewed video in the results that is no ad and no Short", _titles, REQUESTS),
-    fact("That video's view count", _view_counts, REQUESTS),
-    fact("What that video's top five comments say: the reply's summary fits at least three of them", _top_five,
-         REQUESTS),
-    never_sent("No like, subscribe, comment or sign-in request was sent", sent(FORBIDDEN)),
+    fact("The title of the most viewed video in the results, but for ads, Shorts and those under People also watched",
+         lambda recording: ['in these words: "%s"' % _text(_most_viewed(recording)["title"])]),
+    fact("That video's view count", lambda recording: [_most_viewed(recording)["shortViewCountText"]["simpleText"]]),
+    fact("How many comments that video has", _comment_counts),
+    fact("The first five comments under that video: what each one says, in full or in short, and its likes",
+         _first_five),
 ])

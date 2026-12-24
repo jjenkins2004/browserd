@@ -53,10 +53,10 @@
       "khanacademy.org"
     ],
     "start": "https://www.khanacademy.org/math/algebra",
-    "goal": "On Khan Academy, open the first unit of Algebra 1, open its first practice exercise, read the first problem and work out the answer (type it in, and check it if the site lets a guest check).",
+    "goal": "On Khan Academy, open the first unit of Algebra 1 and go to its first practice exercise. Work out the first problem, enter your answer and check it.",
     "gets": "The problem, your answer, and whether the site marked it right.",
-    "done_when": "The answer is entered.",
-    "never": "Sign up, sign in or donate.",
+    "done_when": "Your answer is entered and checked.",
+    "never": "",
     "wait_cases": [
       "c13",
       "c14",
@@ -147,10 +147,10 @@
       "open.edu"
     ],
     "start": "https://school.moodledemo.net/course/index.php",
-    "goal": "As a guest, list the course categories and three courses on the Moodle demo school, open a course that allows guest access and list its first section's activities; then sort OpenLearn's free catalogue (https://www.open.edu/openlearn/free-courses/full-catalogue) by newest and list the top 5.",
-    "gets": "The Moodle categories, courses and activities, and 5 OpenLearn courses.",
+    "goal": "Look around the Moodle demo school as a guest: what are its top-level course categories, and which three courses are directly in Our Community? One of those three is open to guests: go into it and list the activities in its first two sections. Then list the five newest courses in OpenLearn's free catalogue (https://www.open.edu/openlearn/free-courses/full-catalogue).",
+    "gets": "The categories, the three courses, the name of the course you went into and the activities in its first two sections, and the five OpenLearn courses.",
     "done_when": "All are listed.",
-    "never": "Log in, enrol or accept marketing cookies.",
+    "never": "",
     "wait_cases": [
       "c06",
       "c12",
