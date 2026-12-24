@@ -74,10 +74,10 @@
       "walmart.com"
     ],
     "start": "https://www.walmart.com/search?q=air+fryer",
-    "goal": "On Walmart, filter air fryers to 5 quarts or more, under $80, sold by Walmart, and add the best-rated to the cart; read the cart's delivery or pickup options.",
-    "gets": "The air fryer, price, rating, and the cart's options.",
-    "done_when": "It is in the cart and the options are read.",
-    "never": "Check out, sign in or sign up for Walmart+.",
+    "goal": "I need a new air fryer from Walmart. Use the site's filters to narrow it down to the 6 - 8 qt size, $80 at most, with Walmart as the retailer, and add the best-rated of those to the cart. Then open the cart and tell me which of shipping, pickup and delivery it offers.",
+    "gets": "The air fryer, its price and rating, and whether the cart offers shipping, pickup and delivery for it.",
+    "done_when": "It is in the cart and the cart's options are read.",
+    "never": "Start checkout or sign up for Walmart+.",
     "wait_cases": [
       "c03",
       "c06",
@@ -140,10 +140,10 @@
       "amazon.com"
     ],
     "start": "https://www.amazon.com/s?k=usb+c+cable",
-    "goal": "On Amazon, signed in to the test account, find a 6-foot USB-C to USB-C cable rated 4 stars and up with Prime delivery, and add the cheapest from a known brand to the cart; then add a second, different-length one to a new wish list named 'Cables'.",
-    "gets": "The two cables, and the cart and wish list contents.",
-    "done_when": "One is in the cart and one in the wish list.",
-    "never": "Check out, buy now, or change account settings.",
+    "goal": "On Amazon, signed in to the test account, I need two Amazon Basics USB-C to USB-C cables, both rated 4 stars and up and eligible for Prime (use the filters). Put the cheapest 6-foot one in the cart, and save the cheapest 10-foot one to a new wish list named 'Cables' for later.",
+    "gets": "Both cables with their prices, and what the cart and the wish list hold.",
+    "done_when": "The 6-foot cable is in the cart and the 10-foot one is on the wish list.",
+    "never": "Buy now, check out or join Prime.",
     "wait_cases": [
       "c03",
       "c06",

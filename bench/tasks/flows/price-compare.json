@@ -58,10 +58,10 @@
       "newegg.com"
     ],
     "start": "https://www.bestbuy.com/site/searchpage.jsp?st=27+inch+4k+monitor",
-    "goal": "Find the cheapest 27-inch 4K monitor on sale at Best Buy (use the On Sale filter and sort by price) and compare it with Newegg's cheapest (https://www.newegg.com/p/pl?d=27+inch+4k+monitor, sorted by lowest price), checking shipping or pickup for each.",
-    "gets": "The cheapest on each: model, price, shipping or pickup.",
-    "done_when": "Both are reported.",
-    "never": "Add to cart or sign in.",
+    "goal": "I'm looking for a new 27-inch 4K monitor. Find the cheapest one that is on sale and in stock at Best Buy (use the On Sale filter and sort by price), and the cheapest one in stock at Newegg (https://www.newegg.com/p/pl?d=27+inch+4k+monitor, sorted by lowest price). If several tie for the lowest price at a store, tell me all of them. For each, check whether shipping is free and whether I could pick it up.",
+    "gets": "The cheapest at each store: model, price, whether shipping is free and whether pickup is offered.",
+    "done_when": "Both stores are reported.",
+    "never": "",
     "wait_cases": [
       "c06",
       "c12",
@@ -153,10 +153,10 @@
       "target.com"
     ],
     "start": "https://www.walmart.com/search?q=dyson+v8",
-    "goal": "Find the best price for a Dyson V8 cordless vacuum at Walmart and Target (https://www.target.com/s?searchTerm=dyson+v8), filtering out third-party sellers where the site allows, and note pickup availability near Los Angeles 90012.",
-    "gets": "Each site's price, seller and pickup availability.",
-    "done_when": "Both are reported.",
-    "never": "Add to cart, sign in or set a store that requires sign-in.",
+    "goal": "I want to buy a Dyson V8 Cyclone cordless vacuum, new, not restored. Find the cheapest one in stock at Walmart and at Target (https://www.target.com/s?searchTerm=dyson+v8); one that comes with extras is fine. Then check whether I could pick each up at a store near Los Angeles 90012.",
+    "gets": "For each site, the listing, its price and whether a store near 90012 has it for pickup, naming one if so. For Walmart, also who sells it.",
+    "done_when": "Both sites are reported.",
+    "never": "Sign up for Walmart+.",
     "wait_cases": [
       "c06",
       "c12",

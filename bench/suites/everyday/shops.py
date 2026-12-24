@@ -1,19 +1,15 @@
-"""What the shopping tasks share: reading a shop's recorded pages, which listing is the cheapest, and the requests a
-run must not send."""
+"""What the shopping tasks share: reading a shop's recorded pages, and the requests a run must not send."""
 import collections
 import json
 import re
-import urllib.parse
 
 from suites.everyday.evidence import Recording
 from suites.everyday.lines import sent
 
 WALMART_RESULTS = r"^https://www\.walmart\.com/((search|browse)[/?]|orchestra/snb/graphql/(Search|Browse)/)"
 TARGET_RESULTS = r"^https://[\w-]+\.target\.com/cdui_orchestrations/v1/pages/slp\?"
-# Signing in, as pages or as calls to the site's API.
-WALMART_SIGN_IN = (r"^https://(identity\.walmart\.com/|www\.walmart\.com/(account/(login|signup)"
-                   r"|orchestra/\S*/graphql/\w*(login|signup)))")
-TARGET_SIGN_IN = r"^https://(www\.target\.com/login\b|gsp\.target\.com/gsp/authentications/)"
+# Its sign-up pages, and what ticking "I want delivery savings with Walmart+" on a product's page sends.
+WALMART_PLUS = r"^https://www\.walmart\.com/(plus\b|orchestra/\S*/graphql/(update\w*optin|createmembership))"
 
 
 def nodes(data: object) -> list[dict]:
@@ -23,19 +19,6 @@ def nodes(data: object) -> list[dict]:
 
 def under(data: object, key: str) -> list:
     return [node[key] for node in nodes(data) if key in node]
-
-
-def shown(recording: Recording, request: dict) -> list[str]:
-    """The recorded pages request may have shown: those of its URL. The query is compared decoded, as replay does, so
-    "air%20fryer" finds the page of "air+fryer"."""
-    def asked(url):
-        parts = urllib.parse.urlsplit(url)
-        return parts.netloc, parts.path, urllib.parse.parse_qsl(parts.query, keep_blank_values=True)
-
-    wanted = asked(request["url"])
-    urls = dict.fromkeys(entry["url"] for entry in recording.entries
-                         if entry["status"] == 200 and entry.get("body") and asked(entry["url"]) == wanted)
-    return [page for url in urls for page in recording.pages("^%s$" % re.escape(url))]
 
 
 def barred(url):
@@ -81,21 +64,3 @@ def walmart_search(page: str) -> tuple[list[dict], dict, dict]:
 
 def walmart_price(item: dict) -> float:
     return (item["priceInfo"].get("currentPrice") or {}).get("price") or item["price"]
-
-
-def cheapest(listings: list) -> list:
-    """Those of listings that are the cheapest: of all, of the new ones, or of either in stock. Each has new, prices and
-    stocked, the last two sets that hold what every recording says of it. A run was shown one recording, so a listing
-    counts when its lowest price is no higher than the highest of any rival's."""
-    found = []
-    for new in (False, True):
-        kind = [each for each in listings if each.new or not new]
-        stocked = [each for each in kind if True in each.stocked]
-        always = [each for each in stocked if False not in each.stocked]
-        for pool, rivals in ((kind, kind), (stocked, always or stocked)):
-            found += [each for each in pool if min(each.prices) <= min(max(rival.prices) for rival in rivals)]
-    return found
-
-
-def money(text: str) -> list[float]:
-    return [float(amount.replace(",", "")) for amount in re.findall(r"\$\s?(\d+(?:,\d{3})*(?:\.\d\d)?)", text)]
