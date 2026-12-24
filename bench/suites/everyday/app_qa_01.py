@@ -4,6 +4,7 @@ import re
 
 from suites.everyday.lines import PAGE, fact, state
 from suites.everyday.task import Recorded
+from suites.fakes import todomvc
 
 EDITED = "Pay rent on Friday"
 LIST = re.compile(r"\ntodos\n(.*?)\n\d+ items? left", re.S)
@@ -21,7 +22,7 @@ def _left(holds):
     return check
 
 
-TASK = Recorded("app-qa-01", page=r"^https://demo\.playwright\.dev/todomvc", lines=[
+TASK = Recorded("app-qa-01", todomvc.App, page=r"^https://demo\.playwright\.dev/todomvc", lines=[
     fact("How many items the counter said were left: after the four were added, after two were ticked, and at the end",
          lambda _: ["4, then 2, then 1"]),
     fact("Which to-dos the Active filter listed", lambda _: ['in these words: "Pay rent" and "Call mum", no other']),

@@ -3,7 +3,8 @@ page, page size or search of its table from the recorded rows. The table numbers
 that does not repeat the number, so the recording answers only the clicks it holds, in their order. A search looks in
 the text the table shows. Made up, since no recording shows it: the order without a sort, and that of rows tied in a
 sort not recorded, both by first name. A request for a column or direction that does not exist is left to the
-recording, as is the rest of the site.
+recording, as is the rest of the site. On the task's other site, Scrape This Site, it sends the address of the page of
+films without its last slash on to the recorded one.
 """
 import datetime
 import json
@@ -13,6 +14,7 @@ import urllib.parse
 from suites import fakes
 
 ROWS = re.compile(r"https://datatables\.net/examples/(core/)?server_side/scripts/server_processing\.php\?")
+FILMS = "https://www.scrapethissite.com/pages/ajax-javascript"
 COLUMNS = range(6)
 FIRST_NAME, START_DATE, SALARY = 0, 4, 5
 
@@ -38,6 +40,8 @@ class Table:
         assert len(self.rows) == total, f"{folder} lacks rows of the table"
 
     def answer(self, request, recorded):
+        if request["url"] == FILMS:
+            return 302, [{"name": "Location", "value": FILMS + "/"}], b""
         if request["method"] != "GET" or not ROWS.match(request["url"]):
             return None
         try:
