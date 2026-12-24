@@ -5,8 +5,9 @@ A recorded search or page is served as it is; every other has only what is known
 recommendations (a product recorded only as an ad keeps its Sponsored label), and on a product's page no description,
 reviews, returns policy or other sizes. A filter that no listed product is known to meet finds nothing. The cart's page
 at an address with a query is the one recorded without. Left out: suggestions while typing, a search within one
-category, the filters whose names a listing does not use (UNTOLD, and those by seller), the stores near a ZIP code whose
-list was not recorded, and most of a recorded search's later pages, whose products no recording lists.
+category, the filters that the listings do not settle (UNTOLD, and those by seller; some listings say "New lower price",
+but also where Target does not offer that filter), the stores near a ZIP code whose list was not recorded, and most of a
+recorded search's later pages, whose products no recording lists.
 
 At a store other than that of the recorded searches, an answer recorded there for the product is served as it is. Any
 other is the one for the recorded store without what that store has: its pickup and stock lines, its count of pieces
@@ -36,7 +37,7 @@ FLAGS = "/sapphire/runtime/api/v1/raw/www.target.com"  # the experiments a page 
 PAGE_SIZE = 24
 STORE_FILTERS = {"buy online & pick up", "in stores"}
 UNTOLD = {"2-4", "5 - 7", "all deals", "buy and save", "giftcard with purchase", "keto", "lactose free", "new",
-          "no certified synthetic colors", "precut", "target brands", "top rated"}
+          "new lower price", "no certified synthetic colors", "precut", "target brands", "top rated", "weekly ad"}
 SORTS = {"relevance": None, "Featured": None, "bestselling": None, "newest": None,
          "PriceLow": lambda tile: _lowest(tile), "PriceHigh": lambda tile: -_lowest(tile),
          "RatingHigh": lambda tile: -_rating(tile["product_summary"])["average"]}
