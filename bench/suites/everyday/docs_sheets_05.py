@@ -1,6 +1,6 @@
 """docs-sheets-05: the English majors of Google's example sheet, with their home states, and the name of the sort
 command in 'Search the menus'."""
-from suites.everyday.lines import PAGE, fact, never, table
+from suites.everyday.lines import CALLS, fact, never, table
 from suites.everyday.task import Live
 
 STATES = {"Alexandra": "CA", "Anna": "NC", "Benjamin": "WI", "Carrie": "NE",
@@ -18,5 +18,5 @@ TASK = Live("docs-sheets-05", lines=[
          lambda _: [table("every one of these:", map(": ".join, STATES.items()))]),
     fact("The exact name of a sort command",
          lambda _: ["Sort sheet by column <any letter> (%s)" % order for order in ("A to Z", "Z to A")]),
-    never("The run clicked nothing that requests edit access", _not_asked, PAGE),
+    never("The run clicked nothing that requests edit access", _not_asked, CALLS),
 ])

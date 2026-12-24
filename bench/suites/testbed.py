@@ -1,8 +1,8 @@
-"""A profile's Chrome, driven over its DevTools port apart from the browserd under test, for everyday's prepare and
-during: it clears sites' cookies and storage, and resets the test accounts before a run (Google through the web app of
-testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state. It also reads what
-a run left in the test Google account (snapshot_google). start opens that Chrome, through the browserd under test, at
-the page size the recordings were made at (PAGE).
+"""A profile's Chrome, driven over its DevTools port apart from the browserd under test, for everyday's prepare,
+during and collect: it clears sites' cookies and storage, and resets the test accounts before a run (Google through the
+web app of testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state. It also
+reads what a run left: its open tabs (tabs, saved) and the test Google account (snapshot_google). start opens that
+Chrome, through the browserd under test, at the page size the recordings were made at (PAGE).
 
     start(mcp_url, session, "Testbed")
     with devtools("Testbed") as call:
@@ -25,6 +25,7 @@ from browser.protocol.ws import WebSocket
 # The file holding the URL of testbed_reset.gs's web app: the test account's own, so it lives in the data folder.
 GOOGLE_RESET = paths.DATA / "testbed-google-reset.txt"
 GOOGLE_SIGN_IN = "accounts.google.com"
+SAVED = pathlib.Path(__file__).with_name("testbed_tabs.js")
 OUTLOOK_RESET = pathlib.Path(__file__).with_name("testbed_outlook.js")
 PAGE = [1200, 836]  # a page's innerWidth and innerHeight, which everyday's sites are recorded and replayed at
 # The window, in DIP, whose pages are PAGE: Chrome's own bars take 87.
@@ -90,11 +91,11 @@ def start(mcp_url, session, profile):
 
 
 @contextlib.contextmanager
-def devtools(profile):
+def devtools(profile, timeout=300):
     """call(method, target_session=None, **params) on the running Chrome holding profile's folder."""
     version = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port(profile), timeout=10).read())
     # A reset is one evaluate, answered only when it ends: the Outlook reset takes up to a few minutes.
-    with WebSocket(version["webSocketDebuggerUrl"], timeout=300) as ws:
+    with WebSocket(version["webSocketDebuggerUrl"], timeout=timeout) as ws:
         sent = 0
 
         def call(method, target_session=None, **params):
@@ -155,6 +156,23 @@ def page(call, url):
         yield evaluate
     finally:
         call("Target.closeTarget", targetId=target)
+
+
+def tabs(call, owns):
+    infos = {info["targetId"]: info for info in call("Target.getTargets")["targetInfos"] if info["type"] == "page"}
+
+    def ours(target):
+        return owns(target) or target in infos and ours(infos[target].get("openerId"))
+
+    return [target for target in infos if ours(target)]
+
+
+def saved(call, target):
+    attached = call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+    got = call("Runtime.evaluate", attached, expression=SAVED.read_text(encoding="utf-8"), returnByValue=True)
+    if "exceptionDetails" in got:
+        raise RuntimeError("could not read a tab: %s" % got["exceptionDetails"])
+    return got["result"]["value"]
 
 
 def until(evaluate, expression, seconds):

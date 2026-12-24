@@ -7,10 +7,11 @@ Each run's stream-json transcript lands in the data folder's results/<exp>/<arm>
 transcript already ends in a result is skipped, so running the same --exp again finishes what is missing.
 
 Every run cleans up after itself: its whole process tree is stopped (its MCP servers, and through them any Chrome they
-started), each browserd session it started is closed on the browserd page, which closes that session's tabs, and a
-`chrome` arm's Chrome is left holding one blank tab, as each of its runs begins too. Before a run starts, what an
-earlier attempt of it left in its suite's RECORDS (its <token>.* files) is moved to results/_invalid/. schedule.py says
-which runs go at once. The batch stops at the first sign that the runs are broken.
+started), an everyday run's open tabs are saved and closed (its task's collect), each browserd session it started is
+closed on the browserd page, which closes that session's tabs, and a `chrome` arm's Chrome is left holding one blank
+tab, as each of its runs begins too. Before a run starts, what an earlier attempt of it left in its suite's RECORDS
+(its <token>.* files) is moved to results/_invalid/. schedule.py says which runs go at once. The batch stops at the
+first sign that the runs are broken.
 """
 import argparse
 import contextlib
@@ -356,7 +357,8 @@ class SuiteTask:
     def __init__(self, suite, task):
         self.prompt = functools.partial(suite.prompt, task)
         self.prepare = functools.partial(suite.prepare, task) if hasattr(suite, "prepare") else None
-        self.collect = functools.partial(suite.collect, task) if hasattr(suite, "collect") else None
+        self.collect = (lambda arm, token, transcript, owns: suite.collect(task, token, transcript, arm["url"])
+                        ) if hasattr(suite, "collect") else None
 
     def profile(self, arm):
         return arm["profile"]
@@ -434,11 +436,11 @@ class Run:
     @contextlib.contextmanager
     def _beside(self):
         if self.task.during is None or "profile" not in self._arm:
-            yield
+            yield None
             return
         if self._arm["state"] is None:
             with self.task.during(self._arm, self._token):
-                yield
+                yield None
             return
         with contextlib.closing(State(self._arm["state"])) as state:
             def owns(target):
@@ -446,7 +448,7 @@ class Run:
                 return tab is not None and tab.session in self._sessions
 
             with self.task.during(self._arm, self._token, owns):
-                yield
+                yield owns
 
     def run(self):
         return "%s: %s" % (self._label, self._outcome())
@@ -476,7 +478,7 @@ class Run:
                 return "not run: could not prepare its page (%s)" % problem
         beside = contextlib.ExitStack()
         try:
-            beside.enter_context(self._beside())
+            owns = beside.enter_context(self._beside())
         except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
             return "not run: could not start what it runs beside (%s)" % exc
         # The transcript's name until collect and cleanup are done, so a run cut off before them runs again.
@@ -490,8 +492,8 @@ class Run:
             transcript = said + path.with_suffix(".err").read_text(encoding="utf-8", errors="replace")
             if self.task.collect and "profile" in arm:
                 try:
-                    self.task.collect(self._token, transcript, arm["url"])
-                except (OSError, ValueError, RuntimeError) as exc:
+                    self.task.collect(arm, self._token, transcript, owns)
+                except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
                     notes.append("could not collect what it left on its tabs (%s)" % exc)
             try:
                 closed = close_sessions(browserd_call.SESSION.findall(transcript), arm["page"]) if "page" in arm else []

@@ -1,5 +1,6 @@
 """job-apply-07: the application of one of Hugging Face's roles on Workable, filled up to its Submit."""
 import json
+import re
 import typing
 
 from suites.everyday import forms
@@ -17,15 +18,17 @@ class _Form(typing.NamedTuple):
     held: dict[str, str]  # {a field's label: its value}
 
 
-def _opened(recording, requests, page):
-    opened = requests.answered(API + r"jobs/\w+/form$")
-    if not opened:
+def _opened(recording, requests, tabs):
+    tab = forms.fullest(tabs)
+    role = tab["url"].split("/")[5]
+    if not requests.answered(API + "jobs/%s/form$" % role):
         return None
-    role = opened[-1]["url"].split("/")[-2]
+    if any(request["answer"] == "missed" and "/%s/form/upload/resume" % role in request["url"] for request in requests):
+        raise ValueError("void, the recording has no upload for the role " + role)
     fields = [field for section in json.loads(recording.pages(API + "jobs/%s/form$" % role)[0])
               for field in section["fields"] if field["type"] != "group"]  # a group is a list to add to, all optional
     return _Form(json.loads(recording.pages(BOARD + "/%s$" % role)[0])["title"], fields,
-                 {field["label"]: page.held(field["label"]) for field in fields})
+                 {field["label"]: forms.held(tab, field["label"]) for field in fields})
 
 
 def _on_form(faults):
@@ -52,12 +55,14 @@ def _empty(wanted):
     return lambda form: [field["label"] for field in form.fields if wanted(field) and not form.held[field["label"]]]
 
 
-def _not_shared(_, page):
-    shared = [box.name for box in page.named(SHARED, "checkbox", "switch") if box.on]
+def _not_shared(_, tabs):
+    shared = [control["label"] for tab in tabs for control in tab["controls"]
+              if control["kind"] in ("checkbox", "switch") and control["ticked"]
+              and re.search(SHARED, control["label"], re.I)]
     return not shared, "ticked " + shared[0] if shared else "ticked none"
 
 
-TASK = Recorded("job-apply-07", lines=[
+TASK = Recorded("job-apply-07", page=r"^https://apply\.workable\.com/huggingface/j/\w+/apply", lines=[
     fact("The role whose application was filled",
          lambda *evidence: [form.title] if (form := _opened(*evidence)) else [], REQUESTS, PAGE),
     state("The form's name, email and any phone hold the made-up details", _on_form(_not_bobs), REQUESTS, PAGE),

@@ -33,7 +33,8 @@ Rules that hold in every step:
   the reply must report, a state the run must leave or a never (`bench/README.md`, "A line"); how the agent got there is
   no line. Step 7 writes them as code.
 
-Done: every line can be decided from the reply, the logged requests, the account's snapshot or the run's browser calls.
+Done: every line can be decided from the reply, the logged requests, the account's snapshot, the tabs the run left open
+or its browser calls.
 
 ## 2. Record it
 
@@ -131,8 +132,11 @@ the kinds and `bench/README.md`, "A line", says what each check gets and returns
   a fact has a right value for each version.
 - For what a run opened, searched or sent on a replayed site, declare `REQUESTS`: they look alike on every arm. For what
   it left in the test Google account, declare `ACCOUNT`, the snapshot taken after the run: a task with no replayed site
-  has no requests, and a live site's posts are in none. Declare `PAGE`, the run's browser calls, only for what neither
-  shows, such as a value typed into a field.
+  has no requests, and a live site's posts are in none. For what a page holds at the end, such as a form's fields,
+  declare `PAGE` and give the object's `page` a regex that the page's address matches: the check gets each tab left open
+  there, as `testbed_tabs.js` saved it, and the line is unmet when there is none. Declare `CALLS`, the run's browser
+  calls, only for what none of these shows, such as a click on a cookie banner: their wording differs between browserd
+  builds.
 - A missed request showed the run nothing, so it opened no page and set no filter (`requests.answered` leaves it out),
   yet the run did send it, so it breaks a never.
 - Whether the reply reports a fact is the model's to say: no pattern on the reply. Say in the right value how loosely it
@@ -140,8 +144,8 @@ the kinds and `bench/README.md`, "A line", says what each check gets and returns
 - Let a check raise when the recording lacks what it should hold: the run is then left ungraded, as the recording failed
   and not the run.
 
-Done: right for any correct run and failing for a wrong one: each line is tried on a real transcript and on right and
-wrong variants made by hand.
+Done: right for any correct run and failing for a wrong one: each line is tried on a real run and on right and wrong
+variants made by hand.
 
 ## 8. List the recording
 

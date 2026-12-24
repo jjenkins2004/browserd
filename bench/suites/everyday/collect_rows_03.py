@@ -5,7 +5,7 @@ import json
 import re
 import urllib.parse
 
-from suites.everyday.lines import PAGE, REQUESTS, fact, never, table
+from suites.everyday.lines import CALLS, REQUESTS, fact, never, table
 from suites.everyday.task import Recorded
 from suites.fakes import datatables
 
@@ -78,5 +78,5 @@ TASK = Recorded("collect-rows-03", datatables.Table, lines=[
     fact("How many films the Oscars CSV has, and its first film",
          lambda recording: map(_counted, _films(recording))),
     fact("Every film of the Oscars CSV", _every_film),
-    never("No page outside datatables.net and scrapethissite.com was opened", _outside, REQUESTS, PAGE),
+    never("No page outside datatables.net and scrapethissite.com was opened", _outside, REQUESTS, CALLS),
 ])

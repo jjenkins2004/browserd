@@ -35,7 +35,7 @@ tasks and by a model on the other 7, which held 34 of them, all 27 account ones 
   beside the account. These are the form tasks, app-qa-01, some cookie and consent choices and a few single lines. The
   log's wording differs between browser servers and between builds of one, and two script faults fixed on 2026-12-23
   (commits 8849788 and 2ecf04f) were in reading it. Except on job-apply-04, whose site sends most fields as they are
-  filled, what a form holds is saved nowhere else, and agents close their tabs before they finish.
+  filled, what a form held was then saved nowhere else, and agents closed their tabs before they finished.
 - Five facts took their right value from the agent's log too: the "fields filled" line of job-apply-04, -07 and -08 and
   of long-forms-01, and Drive's storage figure in account-chores-04.
 

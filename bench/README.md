@@ -60,12 +60,14 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       suites/
         everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py; task.py is what
                         a task is, Recorded or Live, and how it grades a run; lines.py the kinds of line a task
-                        declares; evidence.py and pages.py what a line is checked against; reading.py the model that
-                        reads a reply; shops.py what the shopping tasks share, forms.py what the form tasks share,
-                        account.py what the tasks in the test Google account share
-        testbed.py      a profile's Chrome over DevTools, for everyday's prepare and during: clears sites and resets
-                        the test accounts, Google through testbed_reset.gs, which also gives the snapshot of what a
-                        run left there, and Outlook through testbed_outlook.js
+                        declares; evidence.py and pages.py what a line is checked against (pages.py: what the run
+                        clicked); reading.py the model that reads a reply; shops.py what the shopping tasks share,
+                        forms.py what the form tasks share, account.py what the tasks in the test Google account
+                        share
+        testbed.py      a profile's Chrome over DevTools, for everyday's prepare, during and collect: clears sites and
+                        resets the test accounts, Google through testbed_reset.gs, which also gives the snapshot of
+                        what a run left there, and Outlook through testbed_outlook.js; reads the tabs a run left
+                        open, through testbed_tabs.js
         recordings.json  the recordings v2 is made of, each with its checksum, entry count and dates (manifest.py)
         needs/          <task>.json, what recording a task takes besides its runs: cookies kept, routes, what a person
                         undoes by hand; __init__.py says what each key is
@@ -98,9 +100,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                                                 record.py's folders end in a time instead, and hold the recording too,
                                                 with the reason in why.txt
       results/everyday-verdicts/                tools/judge.py's verdict on each everyday run, <token>.json;
-                                                its replay's or recording's tally, <token>.replay.json; and,
-                                                for a run in the test Google account, the snapshot of the
-                                                account after it, <token>.account.json
+                                                its replay's or recording's tally, <token>.replay.json; what
+                                                each tab it left open held, <token>.tabs.json; and, for a run in
+                                                the test Google account, the snapshot of the account after it,
+                                                <token>.account.json
       recordings/everyday-v2/<task>/            a task's recording: replay.py's files, landed.txt (what record.py
                                                 added to it) and, for some tasks, texts/ (pagetexts.py)
       recordings/landing/<token>/               what a run or a page of a route recorded, until record.py has checked it
@@ -119,20 +122,24 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   session, token)`, which sets its page up before the run in a browserd session of the runner's own, and `collect(task,
   token, transcript, mcp_url)`, which reads what the run left on its tabs before the runner closes its sessions, both
   through `browserd_call.py`. `run.SuiteTask` makes a task of these functions; `everyday`'s tasks are objects of their
-  own. `token` (`run.token`) names one run, so a suite whose scoring reads what the run did on a page (the retired
-  formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that run's own record. `run.SUITES` lists them.
+  own, whose `collect(arm, token, transcript, owns)` reads and closes the tabs over DevTools. `token` (`run.token`)
+  names one run, so a suite whose scoring reads what the run did on a page (the retired formfactory, miniwob, clicks,
+  traps, canvas, popups, slides) finds that run's own record. `run.SUITES` lists them.
 - **An `everyday` task** is a `Recorded` (every site replayed) or a `Live` (in a test account's live apps; it may have a
-  replayed site too). It names its fake, if it has one, and holds its flow, its needs and its lines. The
-  parent, `Task`, has what both do, the replay included, and `grade`, the one call that turns a run into its verdict;
-  each kind has its own profile, what it clears before a run and its `domains`, by which `schedule.py` tells which runs
-  may go side by side. `Live` adds the test account's reset and snapshot.
+  replayed site too). It names its fake, if it has one, and holds its flow, its needs and its lines. The parent, `Task`,
+  has what both do, the replay included, and `grade`, the one call that turns a run into its verdict; a task with a line
+  on the page gives a regex for that page's address (`page`). Each kind has its own profile, what it clears before a run
+  and its `domains`, by which `schedule.py` tells which runs may go side by side. `Live` adds the test account's reset
+  and snapshot.
 - **A line** (`suites/everyday/lines.py`) is one thing a run is graded on: a `fact` the reply must report, a `state` the
-  run must leave behind or a `never`. It declares its sources (`REQUESTS`, `ACCOUNT`, `PAGE`), and its check gets the
-  recording and those alone; `Task._evidence` is the one place that says where each source comes from. A fact's check
-  returns its right values as text, any one of which the reply may report (a page may be recorded in several versions,
-  and a pick may be any of several, each a row with its values), or an empty list when the run did nothing it could
-  report, which leaves the line unmet; a model only reads whether the reply reports one, in one call per run for all its
-  facts. A state's or a never's returns `(met, why)`. A check that raises leaves the run ungraded.
+  run must leave behind or a `never`. It declares its sources (`REQUESTS`, `ACCOUNT`, `PAGE`, the tabs left open at the
+  task's `page`, and `CALLS`, the run's browser calls), and its check gets the recording and those alone;
+  `Task._evidence` is the one place that says where each source comes from. A fact's check returns its right values as
+  text, any one of which the reply may report (a page may be recorded in several versions, and a pick may be any of
+  several, each a row with its values), or an empty list when the run did nothing it could report, which leaves the line
+  unmet; a model only reads whether the reply reports one, in one call per run for all its facts. A state's or a never's
+  returns `(met, why)`. A `PAGE` line of a run that left no tab open at `page` is unmet. A check that raises leaves the
+  run ungraded.
 - **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites` (every site its
   tabs open: the scheduler goes by them), `goal`, `gets`, `done_when`, `never`, `account` (the test account it works in:
   google, microsoft, github, slack, notion, reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of
@@ -242,11 +249,14 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   the flagged ones, and resume. A run the plan's session limit cuts off part way counts as done, and only the next run
   stops the batch: set aside each run whose transcript says "session limit", as well as the flagged ones. A run whose
   snapshot of the test Google account failed stops the batch too, and does not count as done.
-- **Cleanup is the runner's.** After each run it stops the run's process tree (`procs.stop_tree`) and closes each
-  browserd session the run started on the browserd page (Close session), only those; before and after each run of a
-  `chrome` arm, `run.clear_chrome` clears that Chrome, leaving a new window. A run killed by hand leaves its sessions
-  open: close them with `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`. Close only a run's
-  own sessions: every other session on the page is the user's.
+  A run whose open tabs could not be read counts as done, its line in the log saying so: set it aside, as it gets no
+  verdict where a line needs them.
+- **Cleanup is the runner's.** After each run it stops the run's process tree (`procs.stop_tree`), saves and closes the
+  tabs an `everyday` run left open (on an arm whose `state.db` is not known, every tab of that
+  Chrome), and closes each browserd session the run started on the browserd page (Close session), only those; before and
+  after each run of a `chrome` arm, `run.clear_chrome` clears that Chrome, leaving a new window. A run killed by hand
+  leaves its sessions open: close them with `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`.
+  Close only a run's own sessions: every other session on the page is the user's.
 - **The lineup's profiles are the long-tasks batch's too** (lt-capex, lt-parks, lt-trip;
   `../experiments/long-tasks/README.md`): never run the two at once, since each clears those Chromes' tabs and drives
   lt-trip's extension. They stay signed in to Google, and the runner resets no site's cookies or storage. Their windows

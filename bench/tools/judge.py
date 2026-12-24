@@ -19,23 +19,12 @@ tries it again. A verdict holds:
 import argparse
 import concurrent.futures
 import json
-import subprocess
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
 import paths  # noqa: E402
 import run  # noqa: E402
-
-
-def selects_all(commit):
-    """Whether Meta+A selects what a box holds on browserd at commit, by the test of it there: no transcript shows it.
-    Raises RuntimeError when git has no such commit."""
-    found = subprocess.run(["git", "-C", str(paths.ROOT), "grep", "-qF", "Meta+A selects what a box holds", commit,
-                            "--", "tests"], capture_output=True, text=True)
-    if found.returncode > 1:
-        raise RuntimeError(found.stderr.strip())
-    return found.returncode == 0
 
 
 def main():
@@ -47,7 +36,6 @@ def main():
     exp = paths.RESULTS / args.exp
     config = json.loads((exp / "config.json").read_text(encoding="utf-8"))
     suite = run.SUITES[config["suite"]]
-    meta_a = {side: selects_all(commit) for side, commit in config.get("commits", {}).items()}
     tasks = suite.load()
     suite.RECORDS.mkdir(parents=True, exist_ok=True)
     todo = []
@@ -60,9 +48,7 @@ def main():
     def one(path, name, run_token):
         label = "%s/%s" % (path.parent.name, path.stem)
         try:
-            found = tasks[name].grade(path.read_text(encoding="utf-8", errors="replace"), run_token,
-                                      # No commits: taken as a build without it.
-                                      meta_a[path.parent.name] if meta_a else False, args.model)
+            found = tasks[name].grade(path.read_text(encoding="utf-8", errors="replace"), run_token, args.model)
             (suite.RECORDS / (run_token + ".json")).write_text(json.dumps(found, indent=2), encoding="utf-8")
         except Exception as exc:  # a line reads real sites' pages, and one that fails must not stop the others
             return "%s: not graded (%s: %s)" % (label, type(exc).__name__, exc)

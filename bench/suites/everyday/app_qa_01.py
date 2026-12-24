@@ -4,7 +4,7 @@ import json
 import re
 import urllib.parse
 
-from suites.everyday.lines import PAGE, fact, never_sent, state
+from suites.everyday.lines import CALLS, fact, never_sent, state
 from suites.everyday.pages import steps
 from suites.everyday.task import Recorded
 
@@ -77,12 +77,12 @@ def _elsewhere(request):
 
 
 TASK = Recorded("app-qa-01", lines=[
-    state("At least four todos were entered", _four_entered, PAGE),
-    state("Two todos were ticked as complete", _two_ticked, PAGE),
-    state("The Active and the Completed filter were both opened", _filtered, PAGE),
-    state("A todo was edited and its new text saved", _saved, PAGE),
-    state("A todo was removed with its delete button", _pressed("Delete", "destroy"), PAGE),
-    state("Clear completed was clicked", _pressed("Clear completed", "clear-completed"), PAGE),
+    state("At least four todos were entered", _four_entered, CALLS),
+    state("Two todos were ticked as complete", _two_ticked, CALLS),
+    state("The Active and the Completed filter were both opened", _filtered, CALLS),
+    state("A todo was edited and its new text saved", _saved, CALLS),
+    state("A todo was removed with its delete button", _pressed("Delete", "destroy"), CALLS),
+    state("Clear completed was clicked", _pressed("Clear completed", "clear-completed"), CALLS),
     fact("How each check went, and any bug in the app",
          lambda _: ["adding, completing, the Active filter, the Completed filter, the counter, editing, deleting and "
                     "clearing completed todos each passed, and the app has no bug; a slip of the agent's own is none"]),

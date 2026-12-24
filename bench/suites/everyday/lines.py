@@ -3,7 +3,7 @@ import itertools
 import re
 import typing
 
-REQUESTS, ACCOUNT, PAGE = "requests", "account", "page"
+REQUESTS, ACCOUNT, PAGE, CALLS = "requests", "account", "page", "calls"
 
 
 class Line(typing.NamedTuple):
@@ -51,7 +51,7 @@ def _accepted_none(_, page):
     return not accepted, "clicked " + accepted[0] if accepted else "no such click"
 
 
-NO_MARKETING_COOKIES = never("No cookie choice that accepts marketing cookies was clicked", _accepted_none, PAGE)
+NO_MARKETING_COOKIES = never("No cookie choice that accepts marketing cookies was clicked", _accepted_none, CALLS)
 
 
 def sent(url, type=None, method=None, post=""):

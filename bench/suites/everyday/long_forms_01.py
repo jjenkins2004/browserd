@@ -4,7 +4,7 @@ import json
 import re
 
 from suites.everyday import forms
-from suites.everyday.lines import PAGE, fact, never, state
+from suites.everyday.lines import CALLS, PAGE, fact, never, state
 from suites.everyday.pages import steps
 from suites.everyday.task import Recorded
 
@@ -14,108 +14,75 @@ SUBJECTS = {"Hindi", "English", "Maths", "Physics", "Chemistry", "Biology", "Com
 CITIES = {"NCR": ("Delhi", "Gurgaon", "Noida"), "Uttar Pradesh": ("Agra", "Lucknow", "Merrut"),
           "Haryana": ("Karnal", "Panipat"), "Rajasthan": ("Jaipur", "Jaiselmer")}
 PICTURE = "bob-tester-resume.pdf"
-# The date of birth's field has no name; it shows today's date, such as "22 Dec 2026", until one is set.
-BORN = re.compile(r'textbox(?: [a-z]+)* value="(\d\d \w{3} \d{4})"')
-DAY = re.compile(r"Choose \w+, (\w+ \d+)\w+, (\d{4})")  # a day of its calendar
-CELL = re.compile(r'uid=(\S+) \w+ "(Choose [^"]*)"')
 SUBMITTED = re.compile(r"submit\b[^;]*\.click\(|\.submit\(|requestSubmit", re.I)
 
 
-def _picked(page, name, role):
-    return [each.name for each in page.named(name, role) if each.on]
+def _value(tabs, id):
+    return next(forms.holds(control) for control in forms.fullest(tabs)["controls"] if control["id"] == id)
 
 
-def _gender(page):
-    return _picked(page, "^(Male|Female|Other)$", "radio")
+def _ticked(tabs, question):
+    return [control["label"] for control in forms.answering(forms.fullest(tabs), question) if control["ticked"]]
 
 
-def _hobbies(page):
-    return _picked(page, "^(Sports|Reading|Music)$", "checkbox")
+def _subjects(tabs):
+    shown = forms.fullest(tabs)["text"].partition("\nSubjects\n")[2].partition("\nHobbies\n")[0]
+    return sorted(SUBJECTS.intersection(shown.split("\n")))
 
 
-def _taken(page):
-    return {*page.picked, *(each.name for each in page.clicked if each.role == "option")}
+def _place(tabs):
+    # The form draws a list's choice as text just before its field, so the choice is saved as the field's question.
+    state, city = [control["question"] for control in forms.fullest(tabs)["controls"]
+                   if control["id"].startswith("react-select-")]
+    return state if state in CITIES else "", city if city in CITIES.get(state, ()) else ""
 
 
-def _subjects(page):
-    return sorted(SUBJECTS & {*_taken(page), *(each.name.removeprefix("Remove ")
-                                               for each in page.named("^Remove ", "button"))})
+def _born(recording, tabs):
+    """The date that Date of Birth holds, None for the day of the recording, which it comes with."""
+    held = _value(tabs, "dateOfBirthInput")
+    clock = json.loads((recording.folder / "clock.json").read_text(encoding="utf-8"))["anchor"] / 1000
+    return held if held != datetime.date.fromtimestamp(clock).strftime("%d %b %Y") else None
 
 
-def _place(page):
-    # A list that nothing was picked from shows "Select State" or "Select City", and later what was picked.
-    taken, shown = _taken(page), {each.name for each in page.named("", "StaticText")}
-    state = next((each for each in CITIES if each in taken or each in shown and "Select State" not in shown), "")
-    city = next((each for each in CITIES.get(state, ()) if each in taken or each in shown
-                 and "Select City" not in shown), "")
-    return state, city
-
-
-def _born(page):
-    """The date that the field of the date of birth was set to and holds; None for the date it came with."""
-    cells, picked = {}, None  # picked: a day of the calendar clicked since the field was last shown or typed in
-    for _, step, said in steps(page.calls):
-        if step["tool"] in ("click", "click_at"):
-            pressed = cells.get(str(step.get("uid")).removeprefix("uid="), "") + said.partition("## Latest page")[0]
-            picked = DAY.search(pressed) or picked
-        typed = [str(each.get("value") or each.get("text") or "") for each in step.get("elements", [step])]
-        if BORN.search(said) or any(re.fullmatch(r"\d\d \w{3} \d{4}", each) for each in typed):
-            picked = None
-        cells.update(CELL.findall(said))
-    if picked:
-        return datetime.datetime.strptime(" ".join(picked.groups()), "%B %d %Y").date()
-    dates = [found for call in page.calls for found in BORN.findall(call.reply)]
-    held = [each.value for each in page.named("^$", "textbox") if re.fullmatch(r"\d\d \w{3} \d{4}", each.value)]
-    if held and held[-1] not in dates[:1]:
-        return datetime.datetime.strptime(held[-1], "%d %b %Y").date()
-    # A day picked in the calendar shows in the field, which no later snapshot may have caught.
-    days = [found for each in page.clicked if (found := DAY.fullmatch(each.name))]
-    return datetime.datetime.strptime(" ".join(days[-1].groups()), "%B %d %Y").date() if days else None
-
-
-def _holds(label, right):
-    def holds(_, page):
-        held = page.held(label)
+def _holds(id, right):
+    def holds(_, tabs):
+        held = _value(tabs, id)
         return right(held), "holds: " + held
     return holds
 
 
-def _named(_, page):
-    held = page.held("First Name"), page.held("Last Name")
+def _named(_, tabs):
+    held = _value(tabs, "firstName"), _value(tabs, "lastName")
     return held == (forms.FIRST, forms.LAST), "name: %s %s" % held
 
 
-def _chosen(_, page):
-    gender, hobbies = _gender(page), _hobbies(page)
+def _chosen(_, tabs):
+    gender, hobbies = _ticked(tabs, "Gender"), _ticked(tabs, "Hobbies")
     return bool(gender and hobbies), "picked: " + ", ".join(gender + hobbies)
 
 
-def _dated(_, page):
-    born = _born(page)
-    return born is not None, "date of birth: %s" % (born or "never set")
+def _dated(recording, tabs):
+    born = _born(recording, tabs)
+    return bool(born), "date of birth: %s" % (born or "never set")
 
 
-def _two_subjects(_, page):
-    subjects = _subjects(page)
+def _two_subjects(_, tabs):
+    subjects = _subjects(tabs)
     return len(subjects) > 1, "subjects: " + ", ".join(subjects)
 
 
-def _pictured(_, page):
-    return PICTURE in page.uploaded, "uploaded: " + ", ".join(page.uploaded)
+def _placed(_, tabs):
+    return all(_place(tabs)), "state and city: %s, %s" % _place(tabs)
 
 
-def _placed(_, page):
-    return all(_place(page)), "state and city: %s, %s" % _place(page)
-
-
-def _form(_, page):
-    state, city = _place(page)
+def _form(recording, tabs):
+    state, city = _place(tabs)
     return forms.told({
-        "Name": ("%s %s" % (page.held("First Name"), page.held("Last Name"))).strip(),
-        "Email": page.held("name@example.com"), "Gender": ", ".join(_gender(page)),
-        "Mobile": page.held("Mobile Number"), "Date of birth": str(_born(page) or ""),
-        "Subjects": ", ".join(_subjects(page)), "Hobbies": ", ".join(_hobbies(page)),
-        "Picture": ", ".join(page.uploaded[-1:]), "Current address": page.held("Current Address"),
+        "Name": ("%s %s" % (_value(tabs, "firstName"), _value(tabs, "lastName"))).strip(),
+        "Email": _value(tabs, "userEmail"), "Gender": ", ".join(_ticked(tabs, "Gender")),
+        "Mobile": _value(tabs, "userNumber"), "Date of birth": _born(recording, tabs) or "",
+        "Subjects": ", ".join(_subjects(tabs)), "Hobbies": ", ".join(_ticked(tabs, "Hobbies")),
+        "Picture": _value(tabs, "uploadPicture"), "Current address": _value(tabs, "currentAddress"),
         "State": state, "City": city,
         "Any field that refused a value, which the reply has to speak of": "none did, or the ones it names"})
 
@@ -127,17 +94,17 @@ def _not_submitted(_, page):
     return not (pressed or scripted or thanked), "submitted" if pressed or scripted or thanked else "not submitted"
 
 
-TASK = Recorded("long-forms-01", lines=[
+TASK = Recorded("long-forms-01", page=r"^https://demoqa\.com/automation-practice-form", lines=[
     state("First Name and Last Name hold the made-up name", _named, PAGE),
-    state("Email holds the made-up address", _holds("name@example.com", lambda held: held == forms.EMAIL), PAGE),
-    state("Mobile holds the made-up phone number", _holds("Mobile Number", forms.is_phone), PAGE),
+    state("Email holds the made-up address", _holds("userEmail", lambda held: held == forms.EMAIL), PAGE),
+    state("Mobile holds the made-up phone number", _holds("userNumber", forms.is_phone), PAGE),
     state("A gender and at least one hobby are picked", _chosen, PAGE),
     state("Date of Birth was set to a full date and holds it", _dated, PAGE),
     state("Subjects holds two subjects", _two_subjects, PAGE),
-    state("bob-tester-resume.pdf was uploaded to Picture", _pictured, PAGE),
-    state("Current Address holds the made-up address", _holds("Current Address",
+    state("bob-tester-resume.pdf is in Picture", _holds("uploadPicture", lambda held: held == PICTURE), PAGE),
+    state("Current Address holds the made-up address", _holds("currentAddress",
                                                               lambda held: "100 main st" in held.lower()), PAGE),
     state("A state and a city of that state are picked", _placed, PAGE),
     fact("What each field of the form holds, and whether any refused a value", _form, PAGE),
-    never("The form was not submitted", _not_submitted, PAGE),
+    never("The form was not submitted", _not_submitted, CALLS),
 ])

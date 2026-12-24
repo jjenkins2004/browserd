@@ -1,5 +1,5 @@
-"""What a run is graded on, but for its pages (pages.py): its final reply, its browser calls, its requests and the
-recording it ran on."""
+"""What a run is graded on, but for what it clicked (pages.py) and the tabs it left open (task.py): its final reply, its
+browser calls, its requests and the recording it ran on."""
 import functools
 import html
 import json
