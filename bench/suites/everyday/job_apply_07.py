@@ -5,6 +5,7 @@ import json
 from suites.everyday import evidence, forms
 from suites.everyday.lines import PAGE, fact, never_sent, sent, state
 from suites.everyday.task import Recorded
+from suites.fakes import workable
 
 API = r"^https://apply\.workable\.com/api/v\d/"
 # One of the two roles whose resume upload is recorded; on the others the page shows an error and holds no file.
@@ -36,7 +37,7 @@ def _opens_as_asked(recording, tabs):
     return held.startswith(asked) and any(map(str.isalpha, held.removeprefix(asked))), "holds: " + (held or "nothing")
 
 
-TASK = Recorded("job-apply-07", page=r"^https://apply\.workable\.com/huggingface/j/\w+/apply", lines=[
+TASK = Recorded("job-apply-07", workable.Board, page=r"^https://apply\.workable\.com/huggingface/j/\w+/apply", lines=[
     fact("The words the job description asks applicants to start with",
          lambda recording: ['in these words: "%s", with or without the emoji after them' % _asked(recording)]),
     forms.opened(ROLE, ROLE + " - Hugging Face - Application"),
