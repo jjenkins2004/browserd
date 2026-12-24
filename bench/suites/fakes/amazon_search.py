@@ -5,9 +5,10 @@ What Amazon does with a search that was not recorded is assumed: a product is fo
 and it has at least half of them, and a search that finds none says so; the pages after a recorded first one go on with
 the products that have the most of the words; the lengths, brands, prices and stars filters go by what the card says;
 Best Sellers goes by the "bought in past month" there, and Avg. Customer Review by the stars, then the number of
-ratings. A filter or sort that no card settles (a color, a delivery day, Newest Arrivals) and a page after the last card
-are not answered. A made page leaves out the advertisements and suggestions around the results, but a product recorded
-only as an advertisement is a result there, marked Sponsored."""
+ratings; no card promises delivery today or tomorrow, so the Delivery Day filters find nothing, but the Prime Delivery
+ones find all that comes with Prime. Any other filter or sort that no card settles (a color, Newest Arrivals) is not
+answered, and a page after the last card has no results. A made page leaves out the advertisements and suggestions
+around the results, but a product recorded only as an advertisement is a result there, marked Sponsored."""
 
 import html
 import itertools
@@ -21,12 +22,13 @@ HEADING = r'<h2 class="a-size-base a-spacing-small a-spacing-top-small a-text-no
 PAGING = r'<span class="s-pagination-strip">(.*?</ul></span>)'
 PER_PAGE = 16
 PRIME, SELLER, PRICE, BRANDS = "p_85", "p_6", "p_36", ("p_123", "p_89")
+PRIME_DELIVERY, DELIVERY_DAY = "p_101", "p_90"
 LENGTH = r"(\d+(?:\.\d+)?)[ -]?(ft|feet|foot|'|m|met(?:er|re)s?|inch(?:es)?)(?![a-z])"
 FEET = {"f": 1, "'": 1, "m": 3.28084, "i": 1 / 12}
 IDLE = {"a", "and", "by", "for", "in", "of", "the", "to", "with"}
 DEPARTMENTS = {"", "aps", "electronics", "search-alias=aps", "search-alias=electronics"}  # all the cards are in both
-TRACKING = {"_encoding", "content-id", "crid", "dc", "ds", "language", "pd_rd_r", "pd_rd_w", "pd_rd_wg", "pf_rd_p",
-            "pf_rd_r", "qid", "ref", "ref_", "rnid", "sprefix", "xpid"}
+TRACKING = {"_encoding", "bbn", "content-id", "crid", "dc", "ds", "language", "pd_rd_r", "pd_rd_w", "pd_rd_wg",
+            "pf_rd_p", "pf_rd_r", "psc", "qid", "ref", "ref_", "rnid", "sprefix", "tag", "th", "xpid"}
 
 
 class _Card(typing.NamedTuple):
@@ -97,8 +99,6 @@ class Search:
             shown = list(dict.fromkeys(self.cards[card.asin] for card in _cards(first) if not _advertised(card)))
             last = max(map(rank, shown))
             found = shown[:PER_PAGE] + [card for card in found if card not in shown and rank(card) >= last]
-        if asked.page > 1 and len(found) <= (asked.page - 1) * PER_PAGE:
-            return None
         return self._assembled(asked, found)
 
     def _found(self, words, loosely):
@@ -122,8 +122,10 @@ class Search:
         label = self.labels.get((group, value), "")
         if group in BRANDS and (brand := label or group == "p_89" and value):
             return lambda card: card.title.lower().startswith(brand.lower())
-        if group == PRIME:
+        if group in (PRIME, PRIME_DELIVERY):
             return lambda card: card.asin in self.prime
+        if group == DELIVERY_DAY:
+            return lambda card: False
         if group == SELLER:
             return lambda card: card.seller == value
         if group == PRICE and (span := re.fullmatch(r"(\d*)-(\d*)", value)):
