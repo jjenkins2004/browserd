@@ -20,7 +20,7 @@ Rules that hold in every step:
   open while you write or wait. Each holds over 1 GB, and several agents' at once have pushed a 24 GB Mac into swap; a
   crash takes every agent's work with it.
 - Never delete a run or a recording: set it aside in `<data>/results/_invalid/`.
-- The set of tasks, their recordings, fakes and lines are frozen as v2: changing any makes v3
+- The set of tasks, their recordings, fakes and lines is a version, now v3: changing any makes the next one
   (`bench/tasks/selection.md`), so get the author's word before a counted run uses the change.
 
 ## 1. Write the flow and say what is graded
@@ -33,8 +33,8 @@ Rules that hold in every step:
   the reply must report, a state the run must leave or a never (`bench/README.md`, "A line"); how the agent got there is
   no line. Step 7 writes them as code.
 
-Done: every line can be decided from the reply, the logged requests, the account's snapshot, the tabs the run left open
-or its browser calls.
+Done: every line can be decided from the reply, the logged requests, the account's snapshot or the tabs the run left
+open.
 
 ## 2. Record it
 
@@ -103,10 +103,10 @@ Done: every miss that matters has one of these.
 
 ## 6. Build a fake, if one is needed
 
-One module per site in `bench/suites/fakes/`, holding a class made with the recording folder; pass that class to
-the task's object (`bench/suites/everyday/<task_with_underscores>.py`). How to write one, the traps, and every shared helper with
-when to reach for it are below, printed from the helper file as this skill loads, so there is no need to open it. (Where a command stands
-there instead, run `python3 -m pydoc ./bench/suites/fakes/__init__.py`.)
+A module in `bench/suites/fakes/`, for one site or for two of a task, holding a class made with the recording folder;
+pass that class to the task's object (`bench/suites/everyday/<task_with_underscores>.py`). How to write one, the traps,
+and every shared helper with when to reach for it are below, printed from the helper file as this skill loads, so there
+is no need to open it. (Where a command stands there instead, run `python3 -m pydoc ./bench/suites/fakes/__init__.py`.)
 
 ```!
 python3 -m pydoc "${CLAUDE_SKILL_DIR}/../../../bench/suites/fakes/__init__.py"
@@ -123,20 +123,21 @@ They go in the task's object, `lines=[...]` in `bench/suites/everyday/<task_with
 the kinds and `bench/README.md`, "A line", says what each check gets and returns. Start from a task like it.
 
 - Work a right value out from the recorded pages (`recording.pages`), never write it in the module: recording the task
-  again may change it. A page's own data (JSON in a script tag, an attribute or an API's answer) is steadier than its
-  markup. A value that no recorded answer holds and only the drawn page shows is saved by `record.py` as text: name the
-  page under `texts` in the task's `needs` file.
-- Where the task's fake made what the run saw, make the fake from `recording.folder` and ask it, as `job_apply_04.py`
-  does: the line then goes by what the run was served, not by a recorded page it never saw.
+  again may change it. Only a value the task's own goal gives, such as an answer to put in a form, or a fixed one on a
+  live site, which has no recording, is written there. A page's own data (JSON in a script tag, an attribute or an API's
+  answer) is steadier than its markup. A value that no recorded answer holds and only the drawn page shows is saved by
+  `record.py` as text: name the page under `texts` in the task's `needs` file.
+- Where the task's fake made what the run saw, make the fake from `recording.folder` and ask it, as
+  `collect_rows_03.py` does: the line then goes by what the run was served, not by a recorded page it never saw.
 - A task is recorded 2 or 3 times, and a run is given a page's first version at its first load, the next at its next. So
-  a fact has a right value for each version.
+  a fact has a right value for each version, unless the task's fake serves one version at every load, as `mapquest.py`
+  does: then only that version's value is right.
 - For what a run opened, searched or sent on a replayed site, declare `REQUESTS`: they look alike on every arm. For what
   it left in the test Google account, declare `ACCOUNT`, the snapshot taken after the run: a task with no replayed site
   has no requests, and a live site's posts are in none. For what a page holds at the end, such as a form's fields,
   declare `PAGE` and give the object's `page` a regex that the page's address matches: the check gets each tab left open
-  there, as `testbed_tabs.js` saved it, and the line is unmet when there is none. Declare `CALLS`, the run's browser
-  calls, only for what none of these shows, such as a click on a cookie banner: their wording differs between browserd
-  builds.
+  there, as `testbed_tabs.js` saved it, and the line is unmet when there is none. Do not declare `CALLS`, the run's
+  browser calls, as no task does now: their wording differs between browserd builds.
 - A missed request showed the run nothing, so it opened no page and set no filter (`requests.answered` leaves it out),
   yet the run did send it, so it breaks a never.
 - Whether the reply reports a fact is the model's to say: no pattern on the reply. Say in the right value how loosely it

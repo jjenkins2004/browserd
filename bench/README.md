@@ -55,8 +55,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                       allows every permission prompt
       coverage.md     what a benchmark here must cover (kinds of task, of action and of page behaviour) and how it picks
                       its tasks, each line with its source
-      checklist-audit.md  the audit of 2026-12-23 that everyday's task files were written from: every line of
-                      the checklists they replaced, marked kept or cut and why
+      checklist-audit.md  the audit of 2026-12-23 behind everyday's first lines, since rewritten: every line of the
+                      checklists they replaced, marked kept or cut and why
       suites/
         everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py; task.py is what
                         a task is, Recorded or Live, and how it grades a run; lines.py the kinds of line a task
@@ -71,9 +71,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
         recordings.json  the recordings v2 is made of, each with its checksum, entry count and dates (manifest.py)
         needs/          <task>.json, what recording a task takes besides its runs: cookies kept, routes, what a person
                         undoes by hand; __init__.py says what each key is
-        fakes/          one module per faked site (a store's search has a second, as target_search.py), for the part
-                        that depends on what the run did or asks for (github.py: the bio it saves). __init__.py has what
-                        they share and says how to write one
+        fakes/          modules that each fake one site, or two of a task (a store's search has its own, as
+                        target_search.py), for the part that depends on what the run did or asks for (github.py: the
+                        bio it saves). __init__.py has what they share and says how to write one
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
         selection.md    the rules that draw everyday's v2 tasks from the pool
@@ -133,13 +133,13 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   and snapshot.
 - **A line** (`suites/everyday/lines.py`) is one thing a run is graded on: a `fact` the reply must report, a `state` the
   run must leave behind or a `never`. It declares its sources (`REQUESTS`, `ACCOUNT`, `PAGE`, the tabs left open at the
-  task's `page`, and `CALLS`, the run's browser calls), and its check gets the recording and those alone;
-  `Task._evidence` is the one place that says where each source comes from. A fact's check returns its right values as
-  text, any one of which the reply may report (a page may be recorded in several versions, and a pick may be any of
-  several, each a row with its values), or an empty list when the run did nothing it could report, which leaves the line
-  unmet; a model only reads whether the reply reports one, in one call per run for all its facts. A state's or a never's
-  returns `(met, why)`. A `PAGE` line of a run that left no tab open at `page` is unmet. A check that raises leaves the
-  run ungraded.
+  task's `page`, and `CALLS`, the run's browser calls, which no task declares now), and its check gets the recording and
+  those alone; `Task._evidence` is the one place that says where each source comes from. A fact's check returns its
+  right values as text, any one of which the reply may report (a page may be recorded in several versions, and a pick
+  may be any of several, each a row with its values), or an empty list when the run did nothing it could report, which
+  leaves the line unmet; a model only reads whether the reply reports one, in one call per run for all its facts. A
+  state's or a never's returns `(met, why)`. A `PAGE` line of a run that left no tab open at `page` is unmet. A check
+  that raises leaves the run ungraded.
 - **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites` (every site its
   tabs open: the scheduler goes by them), `goal`, `gets`, `done_when`, `never` (all the prompt forbids it but passwords
   and bot checks; `""` for nothing more), `account` (the test account it works in: google, microsoft, github, slack,

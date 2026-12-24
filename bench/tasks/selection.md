@@ -65,12 +65,13 @@ Each site a task visits runs one way:
 - **Live:** Google Docs, Sheets, Slides, Drive, Gmail, Outlook and Google Calendar, on the real site, in the Testbed
   profile's accounts.
 - **Faked:** a store's cart and wish lists, Target's and Amazon's search and product pages, GitHub's profile bio, a
-  Slack channel, a Notion workspace, the rows of DataTables' server-side table, Reed's and LinkedIn's job search, the
-  Glassdoor postings that were not recorded, Google Maps' search, MapQuest's address suggestions, the roles of an Ashby
-  job board with their application forms, the order of OpenLearn's course catalogue, Idealista's results pages, the
-  Poshmark and Mercari listing pages that were not recorded, Walmart's search results and the pages of products they
-  list, Expedia's hotel results and the cookie choice on Teamtailor's career site, each on a fake of it; the rest of the
-  site is replayed.
+  Slack channel, a Notion workspace, the rows of DataTables' server-side table, Reed's and LinkedIn's job search,
+  Naukri's list by date, LinkedIn's people search, the Glassdoor postings that were not recorded, Google Maps' search
+  and directions, MapQuest's address suggestions and routes, the roles of an Ashby job board with their application
+  forms, the order of OpenLearn's course catalogue, Idealista's results pages, Bring a Trailer's auctions, Poshmark's
+  and Mercari's searches and their listing pages that were not recorded, Walmart's search results and the pages of
+  products they list, Expedia's hotel results and the cookie choice on Teamtailor's career site, each on a fake of it;
+  the rest of the site is replayed.
 - **Replayed:** every other site, on a recording of it.
 
 A task that fails in a trial run of the set before it is frozen, because its replay or fake breaks, is swapped for the
@@ -85,6 +86,8 @@ flow step 3 would pick next from its category.
 - The author reviews the set before it is frozen, and every swap is recorded with its reason.
 - v2 is the set with its count, seed, the script that drew it, swaps and written-off lines, kept in its suite,
   `../suites/everyday/`, as v1's tasks and seed were, plus its recordings, fakes and lines. Changing any of them
-  makes v3.
+  makes v3. The rewrite of the tasks' words and lines on 2026-12-23 did: the set is now v3, the same 40 tasks on the
+  same recordings, still in the data folder's `recordings/everyday-v2/`. The tags follow the new goals, so `pick.py`
+  makes the v2 draw again only from the `tags.json` of commit 475e130.
 - The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the arms
   being compared, the same day, to check that a change tuned on v2 holds on flows outside it.
