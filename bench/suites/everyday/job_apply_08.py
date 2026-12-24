@@ -42,7 +42,7 @@ def _required(recording):
             "optional: " + "; ".join(label for label in labels if not MARKER.search(label))])
 
 
-TASK = Recorded("job-apply-08", teamtailor.Consent, page=SITE + r"jobs/\d+", lines=[
+TASK = Recorded("job-apply-08", teamtailor.Careers, page=SITE + r"jobs/\d+", lines=[
     forms.opened("Designer", "Designer - Teamtailor"),
     forms.holding("Name, email and phone hold the made-up details, the phone as a US number", DETAILS),
     forms.holding("The CV field holds the resume PDF", {CV: forms.RESUME}, _held),
