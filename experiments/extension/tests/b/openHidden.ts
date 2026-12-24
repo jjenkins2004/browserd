@@ -11,6 +11,7 @@ const LISTEN_MS = 1000;
 function takeOver(): void {
   const page = window as unknown as TakenOver;
   const open = window.open;
+  const named = new Set<string>(); // the popups the page opens by a name, which a link may then load into
   page.wantedTabs = [];
   const want = (url: string, noReferrer: boolean) => {
     // Another site gets no address of this page, which may be private. A click would send it the origin at most.
@@ -19,7 +20,8 @@ function takeOver(): void {
   const onClick = (event: Event) => {
     const link = event.composedPath().find(node => (node instanceof HTMLAnchorElement || node instanceof HTMLAreaElement) && node.href) as HTMLAnchorElement | undefined;
     const target = link?.target || document.querySelector<HTMLBaseElement>('base[target]')?.target;
-    if (!link || event.defaultPrevented || target?.toLowerCase() !== '_blank' || link.hasAttribute('download') || !/^https?:/.test(link.href))
+    const stays = !target || /^_(self|parent|top)$/i.test(target) || target === window.name || target in window || named.has(target); // a frame's name is in window
+    if (!link || event.defaultPrevented || stays || link.hasAttribute('download') || !/^https?:/.test(link.href))
       return;
     event.preventDefault();
     want(link.href, link.relList.contains('noreferrer'));
@@ -28,8 +30,11 @@ function takeOver(): void {
   window.open = (url, name, features) => {
     const address = url ? new URL(url, document.baseURI).href : '';
     // One with a size, a name or no address yet is left to the page, which may go on talking to it.
-    if (String(features ?? '').replace(/noopener|noreferrer|[\s,]/gi, '') || (name && String(name).toLowerCase() !== '_blank') || !/^https?:/.test(address))
+    if (String(features ?? '').replace(/noopener|noreferrer|[\s,]/gi, '') || (name && String(name).toLowerCase() !== '_blank') || !/^https?:/.test(address)) {
+      if (String(name).toLowerCase() !== '_blank')
+        named.add(String(name));
       return open.call(window, url, name, features);
+    }
     want(address, /noreferrer/i.test(String(features ?? '')));
     return null;
   };
@@ -47,7 +52,7 @@ export async function clickOpeningHidden(page: Page, selector: string): Promise<
   const openWanted = async (take: () => Wanted[]) => {
     const wanted = await page.evaluate(take).catch(() => []); // the click took the page elsewhere
     for (const { url, referer } of wanted)
-      await (await page.context().newPage()).goto(url, { referer });
+      await (await page.context().newPage()).goto(url, { referer, waitUntil: 'domcontentloaded' });
     return wanted.length;
   };
   await page.evaluate(takeOver);

@@ -5,14 +5,17 @@ Playwright in a local process, for Chrome only. `../extension/unknowns.md` lists
 here (`f2b`) are the tests in `../extension/tests/`.
 
 **Nothing found so far rules the move out.** In the user's everyday Chrome a session reached nothing it should not, no
-site was stricter with an agent that only opened pages, and the two things that broke have fixes that worked there:
-early input, and tabs jumping in front, except some `window.open` calls. No ordinary step brought Chrome, a window or a
-tab to the front. Still open: clicks on real sites, real password managers, speed, and the rest of the list.
+site was shown to be stricter with an agent, opening pages or clicking, and the two things that broke have fixes that
+worked there: early input, and tabs jumping in front, except some `window.open` calls. No ordinary step brought Chrome,
+a window or a tab to the front. Still open: clicks on Best Buy, Target, Walmart and Amazon, real password managers,
+speed, and the rest of the list.
 
 ## Setup
 
 - **The user's Chrome**: Google Chrome 159.0.8154.113 on macOS 26.6.2, the profile they browse with. The safety rows ran
-  on b3ce07c on 2026-12-22, the deciding rows on 62552e2 a day later, and b2f, b3f and b1 to b1c on 05b3534.
+  on b3ce07c on 2026-12-22, the deciding rows on 62552e2 a day later, b3f and b1 to b1c on 05b3534, and b2f and d3d on
+  the commit that added d3d. On that commit b2f ran with the screen locked; its run with another app in front was one
+  line of the fix earlier.
 - **The throwaway Chrome**: Playwright's headless Chrome for Testing with an empty profile (`../extension/dev.ts`), on
   a60e827, one row at a time, while other work kept the Mac busy. It shows that the tests work and what to expect. It
   has none of the user's extensions, logins or settings, so none of its results go in `unknowns.md`.
@@ -90,14 +93,16 @@ did it too (b2d). Today's browserd has the same problem and gives the focus back
   that time can go to the wrong app. A minimized window for the agent's tabs does not help (b2b, b2c).
 - **The fix is that the session opens the tab, not the page** (`../extension/tests/b/openHidden.ts`): for one click it
   catches a link to a new tab, or a `window.open`, stops it, and opens the address in a hidden tab. With another app in
-  front, nothing moved in any of the 10 cases tried, two of them links that open no tab, which still work (b2f).
+  front, nothing moved in any of the 12 cases tried, three of them links that open no tab, which still work (b2f). It
+  covers links that name their tab, as the Etsy links looked at do.
 - What it leaves to the page: a `window.open` with a size, as a sign-in popup has, or with a name. Both were among the
-  4, so they still come in front and have to be put back (b2a). By the code, not run: so do a link that names its tab, a
-  `window.open` with no address yet, a form sent to a new tab, a second tab the same click opens later, and a link in a
-  frame or whose page keeps the click to itself.
+  4, so they still come in front and have to be put back (b2a). By the code, not run: so do a `window.open` with no
+  address yet, a form sent to a new tab, a second tab the same click opens later, and a link in a frame or whose page
+  keeps the click to itself.
 - What it costs: a page whose `window.open` was stopped is told no tab opened, so some may say a popup was blocked; that
-  has not been tried on real sites. Another site is not told which site the click came from. An address is lost when the
-  same click also takes its page elsewhere, and one that downloads makes the click report a failure.
+  has not been tried on real sites. Another site is not told which site the click came from. A link that names its tab
+  gets a new one each time, which cannot talk to the page that opened it. An address is lost when the same click also
+  takes its page elsewhere, and one that downloads makes the click report a failure.
 
 ### Another extension's frame in the page
 
@@ -111,8 +116,13 @@ manager is still to be tried.
 - **None of 12 sites was stricter with a driven tab** than with a plain one, 3 loads each way (d3b). Walmart challenged
   3 of 3 plain and 2 of 3 driven, Yelp 1 plain and none driven, the rest neither. The row counts as failed, since it
   asks for the same answer both ways.
-- `d3b` only opens pages. Amazon is known to show its check after a click a driver sends, in today's browserd too;
-  clicks on real sites have not been tried through the extension.
+- **8 of 10 sites met one click on a link as they did its address**, and opened again afterwards (d3d). Of the 8, Indeed
+  asked both ways to sign in, and on YouTube the link was only its logo. Best Buy's product page failed both ways, and
+  in a plain tab too, in a one-off script. Target's search page loads only some of the time, in a plain tab too, so its
+  link was never clicked; the last run counts as failed for that.
+- **Walmart is not settled.** One click there, in an earlier version of d3d, brought its check, right after the same
+  link had opened by its address. But it also checked all 3 plain loads in d3b, so the click may not be why. Amazon was
+  left out: it is known to show its check after a click a driver sends, in today's browserd too.
 - A page sees nothing of the extension itself (d1a). While driven, it can notice Playwright's `Runtime.enable`, and
   `UtilityScript` in the stack when a script Playwright runs calls one of its functions (d1b). Once the debugger lets
   go, `Runtime.enable` no longer shows, but the page is hidden and still has the focus (d1c).

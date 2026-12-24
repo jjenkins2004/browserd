@@ -55,7 +55,7 @@ challenge that appears is written down, never solved or worked round.
 |---|---|---|---|---|---|
 | D1 | Which signs a page can see: Runtime.enable, navigator.webdriver, injected scripts and bindings, the bar's effect on window size | A local page that looks for each, with the extension loaded, attached and driving | None, or a known list | auto | None of the extension. Of Playwright: `Runtime.enable`, and `UtilityScript` in a stack; once the debugger lets go, a hidden page that has the focus (2026-12-23) |
 | D2 | Can the user finish a form an agent filled, where a site refuses agents | The debugger lets go of the tab, the user passes any check and submits | What was typed is kept and the form submits | user | |
-| D3 | Do real sites treat the profile differently with an agent driving | Load 12 sites browserd's agents use most, plain (opened by the extension, with no debugger on it) and driven, 3 times each; nothing is clicked, but the searches join the user's history, there and in the browser | The same page both ways | auto | None of the 12 stricter with the driven tab; pages only, no clicks (2026-12-23) |
+| D3 | Do real sites treat the profile differently with an agent driving | Load 12 sites browserd's agents use most, plain (opened by the extension, with no debugger on it) and driven, 3 times each. Then on 10 of them follow a link by a click and by its address (`d3d`). The searches and pages join the user's history, there and in the browser | The same page both ways | auto | None of the 12 stricter with the driven tab, nor any of the 8 whose link opened both by click and by address; clicks on Best Buy, Target, Walmart and Amazon not settled (2026-12-23) |
 
 ## E. Staying connected
 

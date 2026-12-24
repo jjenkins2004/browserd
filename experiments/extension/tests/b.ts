@@ -168,6 +168,7 @@ async function openers(kit: Kit, { putBack = false, minimised = false, held = fa
 const NEW_TABS: { [name: string]: { page: string, opens?: string[], clicks?: number, title?: string } } = {
   'a link': { page: '<a id=go target=_blank href="there">go</a>', opens: ['there'] },
   'a link clicked twice': { page: '<a id=go target=_blank href="there">go</a>', clicks: 2, opens: ['there', 'there'] },
+  'a link that names its tab': { page: '<a id=go target=shop.1 href="there">go</a>', opens: ['there'] },
   'a word inside a link': { page: '<a target=_blank href="there"><b><span id=go>go</span></b></a>', opens: ['there'] },
   'a link of a page that opens all in new tabs': { page: '<base target=_blank><a id=go href="there">go</a>', opens: ['there'] },
   'a link to another site': { page: `<a id=go target=_blank>go</a><script>go.href = Object.assign(new URL('there', location), { hostname: 'localhost' })</script>`, opens: ['there, no referer'] },
@@ -175,6 +176,7 @@ const NEW_TABS: { [name: string]: { page: string, opens?: string[], clicks?: num
   'window.open with noopener': { page: `<button id=go onclick="window.open('there', '_blank', 'noopener, noreferrer')">go</button>`, opens: ['there, no referer'] },
   'window.open after a request': { page: `<button id=go onclick="fetch('slow').then(() => window.open('there'))">go</button>`, opens: ['there'] },
   'a link its page handles': { page: `<a id=go target=_blank href="there" onclick="event.preventDefault(); document.title = 'handled'">go</a>`, title: 'handled' },
+  'a link into a frame': { page: '<iframe name=shop.1></iframe><a id=go target=shop.1 href="there">go</a>' },
   'a link in the same tab': { page: '<a id=go href="there">go</a>', title: 'there' },
 };
 

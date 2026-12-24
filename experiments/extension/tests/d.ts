@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { BrowserContext } from 'playwright-core';
 import { seen } from '../extension/src/probes-d.ts';
-import { html, type Kit, type Test } from '../kit.ts';
+import { html, type Found, type Kit, type Test } from '../kit.ts';
+import { clickOpeningHidden } from './b/openHidden.ts';
 
 const LOOK = readFileSync(join(import.meta.dirname, '../pages/d/look.js'));
 const PLACES = ['page', 'frame', 'worker'];
@@ -92,6 +93,25 @@ const SITES = [
   'https://www.ebay.com/sch/i.html?_nkw=mechanical+keyboard',
   'https://www.etsy.com/search?q=ceramic+mug',
 ];
+// A link on each that only opens a page. Two have none: a driver's click on Amazon brings a check that then stays in the
+// user's own session, and Walmart may, though it also checks tabs nobody clicked in. YouTube's is its logo, since a video
+// would play aloud.
+const LINKS: { [host: string]: string } = {
+  'www.reddit.com': 'a[href*="/comments/"]',
+  'github.com': 'h3 a[href*="/microsoft/vscode/issues/"]',
+  'www.bestbuy.com': 'a[href*="/product/"]',
+  'www.target.com': 'a[href*="/p/"]',
+  'www.yelp.com': 'a[href*="/biz/"]',
+  'www.indeed.com': 'a[href*="/rc/clk"]',
+  'job-boards.greenhouse.io': 'a[href*="/jobs/"]',
+  'www.youtube.com': 'a#logo',
+  'www.ebay.com': 'a[href*="/itm/"]:not([href*="/itm/123456?"])', // that one is a sample eBay keeps hidden
+  'www.etsy.com': 'a[href*="/listing/"]:not([href*="ls=a"])', // those may be ads, billed by the click
+};
+const chosen = () => {
+  const only = process.env.D3_SITES?.split(','); // hosts as in SITES, www. included, to try fewer
+  return SITES.filter(site => !only || only.includes(new URL(site).host));
+};
 const PHRASES = ['verify you are human', 'are you a human', 'are you a robot', 'not a robot', 'robot or human', 'just a moment',
   'press & hold', 'unusual traffic', 'pardon our interruption', 'access denied', 'you have been blocked', 'security check',
   'enable javascript and cookies'];
@@ -165,6 +185,79 @@ function differences(visits: Visits): string[] {
     return paths(plain) === paths(driven) && short(driven) <= short(plain) ? []
       : [`${new URL(site).host} showed under half of ${longest} characters ${short(driven)} times at ${paths(driven)} driven, ${short(plain)} at ${paths(plain)} plain`];
   });
+}
+
+type Followed = { visits: Visit[], left: number };
+type Follows = { [site: string]: { address: Followed, click: Followed } };
+const AT_ONCE = 6;
+const STEPS = ['the site', 'the link', 'the site again'];
+
+// `left` counts the tabs the click's page opened by itself.
+async function follow(kit: Kit, site: string, link: string, way: 'click' | 'address'): Promise<Followed> {
+  const session = await kit.session();
+  const context = session.contexts()[0];
+  const visits: Visit[] = [];
+  let left = 0;
+  try {
+    const first = await context.newPage();
+    let page = first;
+    first.on('popup', () => left++);
+    const open = (url: string) => page.goto(url, { waitUntil: 'domcontentloaded' });
+    const openLink = async () => {
+      if (way === 'address')
+        return open(await page.locator(link).first().evaluate((a: HTMLAnchorElement) => a.href));
+      await clickOpeningHidden(page, link);
+      page = context.pages().at(-1)!;
+    };
+    // The site again at the end: a check that a click brings can come only on the next page.
+    for (const step of [() => open(site), openLink, () => open(site)]) {
+      await step();
+      await sleep(SETTLE);
+      if (step === openLink && page !== first) {
+        const behind = await first.evaluate(seen, PHRASES);
+        const { phrases } = visits[0] as { phrases: string[] };
+        if (challenged(behind) || behind.phrases.some(phrase => !phrases.includes(phrase)))
+          page = first; // the check is drawn where the click was
+      }
+      const visit = await page.evaluate(seen, PHRASES);
+      if (visit.address.startsWith('chrome-error:'))
+        throw new Error('Chrome shows an error page');
+      if (step === openLink && !challenged(visit) && new URL(visit.address).pathname === new URL((visits[0] as { address: string }).address).pathname)
+        throw new Error('the link opened nothing');
+      visits.push(visit);
+      if (challenged(visit))
+        break;
+    }
+  } catch (error: any) {
+    visits.push({ error: error.message.split('\n')[0] });
+  } finally {
+    await session.close();
+  }
+  return { visits, left };
+}
+
+// Never both ways at once on a site.
+async function followed(kit: Kit, links: [site: string, link: string][]): Promise<Follows> {
+  const all: Follows = {};
+  const queue = [...links];
+  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+    for (let next = queue.shift(); next; next = queue.shift())
+      all[next[0]] = { address: await follow(kit, ...next, 'address'), click: await follow(kit, ...next, 'click') };
+  }));
+  return all;
+}
+
+// How a site met the click otherwise than the address, in words, or nothing. Only the start of an address counts, since
+// eBay's first link is another item each time.
+function clickMetOtherwise({ address, click }: { address: Followed, click: Followed }): string {
+  const met = (visit?: Visit) => !visit ? 'not reached' : 'error' in visit ? 'failed'
+    : [new URL(visit.address).host + new URL(visit.address).pathname.split('/', 2).join('/'), ...visit.phrases, ...(challenged(visit) ? ['(challenged)'] : [])].join(' ');
+  const steps = STEPS.flatMap((step, i) => {
+    const [plain, clicked] = [address.visits[i], click.visits[i]];
+    const short = plain && clicked && 'length' in plain && 'length' in clicked && clicked.length * 2 < plain.length;
+    return met(plain) === met(clicked) && !short ? [] : [`${step} ${met(clicked)}${short ? ', under half the text' : ''}, by address ${met(plain)}`];
+  });
+  return [...steps, ...(click.left ? [`${click.left} tabs left to the page`] : [])].join('; ');
 }
 
 export const tests: { [row: string]: Test } = {
@@ -247,8 +340,7 @@ export const tests: { [row: string]: Test } = {
     needsExtension: true,
     longest: 25 * 60_000,
     async run(kit: Kit) {
-      const only = process.env.D3_SITES?.split(','); // hosts as in SITES, www. included, to try fewer
-      const visits = await visit(kit, SITES.filter(site => !only || only.includes(new URL(site).host)), 3);
+      const visits = await visit(kit, chosen(), 3);
       const differ = differences(visits);
       const both = Object.values(visits).filter(({ plain, driven }) => plain.some(challenged) && driven.some(challenged)).length;
       const silent = Object.values(visits).filter(({ plain, driven }) =>
@@ -257,6 +349,49 @@ export const tests: { [row: string]: Test } = {
         ok: Object.keys(visits).length > 0 && !silent && !differ.length,
         found: `${Object.keys(visits).length} sites, ${differ.length} differ${differ.length ? `: ${differ.join('; ')}` : ''}; ${both} challenged both ways, ${silent} never loaded one way or both`,
         data: visits,
+      };
+    },
+  },
+  d3c: {
+    title: 'the test of d3d notices a site that refuses a click: there, a page later, over the page, or by doing nothing',
+    needsExtension: true,
+    async run(kit: Kit) {
+      const onClick: { [path: string]: string } = {
+        '/there-and-then': `event.target.search = 'clicked'`,
+        '/later': `navigator.sendBeacon('clicked')`,
+        '/over': `event.target.target = '_blank'; document.body.append('Verify you are human')`,
+        '/framed': `event.target.target = '_blank'; document.body.append(Object.assign(document.createElement('iframe'), { src: 'captcha', width: 400, height: 200 }))`,
+        '/nothing': 'event.preventDefault()',
+        '/fine': `event.target.target = '_blank'`,
+      };
+      let clicked = false;
+      const { url } = await kit.serve((request, response) => {
+        const { pathname, searchParams } = new URL(request.url!, 'http://127.0.0.1');
+        clicked ||= pathname === '/clicked';
+        const refused = searchParams.has('clicked') || (pathname === '/later' && clicked);
+        html(`<title>shop</title>${refused ? 'Verify you are human' : `<a href="shoes" onclick="${onClick[pathname] ?? ''}">shoes</a><p>${'shoes '.repeat(600)} for your security check`}`)(request, response);
+      });
+      const all = await followed(kit, Object.keys(onClick).map(path => [url + path.slice(1), 'a']));
+      const noticed = Object.keys(onClick).filter(path => clickMetOtherwise(all[url + path.slice(1)]));
+      return { ok: noticed.length === 5 && !noticed.includes('/fine'), found: `noticed ${noticed.join(', ') || 'nothing'}`, data: all };
+    },
+  },
+  d3d: {
+    title: 'whether public sites meet a click on a link as they do its address',
+    needsExtension: true,
+    longest: 10 * 60_000,
+    async run(kit: Kit) {
+      const all = await followed(kit, chosen().flatMap(site => LINKS[new URL(site).host] ? [[site, `${LINKS[new URL(site).host]}:visible`]] : []));
+      const sites = Object.entries(all).map(([site, ways]) =>
+        ({ host: new URL(site).host, otherwise: clickMetOtherwise(ways), opened: ways.click.visits.length === STEPS.length && !ways.click.visits.some(visit => 'error' in visit) }));
+      const same = sites.filter(({ otherwise, opened }) => !otherwise && opened);
+      const silent = sites.filter(({ otherwise, opened }) => !otherwise && !opened);
+      const other = sites.filter(({ otherwise }) => otherwise);
+      return {
+        ok: !other.length && same.length > 0,
+        found: `${same.length} of ${sites.length} the same both ways${silent.length ? `; the link opened neither way: ${silent.map(({ host }) => host).join(', ')}` : ''}`
+          + other.map(({ host, otherwise }) => `; ${host}: ${otherwise}`).join(''),
+        data: all,
       };
     },
   },
