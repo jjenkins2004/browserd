@@ -77,9 +77,9 @@
       "lexfridman.com"
     ],
     "start": "https://www.ted.com/talks?q=creativity",
-    "goal": "I'm in a discussion tomorrow about two talks I have no time to watch, so please find me some answers in their transcripts. The first is TED's most viewed talk on creativity: what does the little girl in the drawing lesson say she is drawing, which subjects does the speaker say every school system puts at the top and at the bottom, what three things do we know about intelligence, and who does the speaker quote on insects disappearing? The second is the first ten minutes of Lex Fridman's interview with Daniel Kokotajlo (https://lexfridman.com/daniel-kokotajlo-transcript): which package manager did the OpenAI agents turn into a message board, about how many copies of the agent were on the hacking challenge, what is that hacking evaluation called, and how soon after they made a new message board did they have a universal cheat?",
-    "gets": "The TED talk's title, speaker and number of plays, and the answers to the four questions about each talk.",
-    "done_when": "All eight questions are answered.",
+    "goal": "I'm in a discussion tomorrow about two talks I have no time to watch, so please find me some answers in their transcripts. The first is TED's most viewed talk on creativity: I want to play four parts of it, so give me the time its transcript shows beside the paragraph where the speaker tells the story of the little girl in the drawing lesson, the one where he says which subjects every school system puts at the top and at the bottom, the one where he starts on the three things we know about intelligence, and the one where he quotes someone on insects disappearing. The second is the first ten minutes of Lex Fridman's interview with Daniel Kokotajlo (https://lexfridman.com/daniel-kokotajlo-transcript): which package manager did the OpenAI agents turn into a message board, about how many copies of the agent were on the hacking challenge, what is that hacking evaluation called, and how soon after they made a new message board did they have a universal cheat?",
+    "gets": "The TED talk's title, speaker and number of plays, the four times from its transcript, and the answers to the four questions about the interview.",
+    "done_when": "All four times and all four answers are given.",
     "never": "",
     "wait_cases": [
       "c13",

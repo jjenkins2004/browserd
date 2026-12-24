@@ -1,5 +1,6 @@
-"""listings-filter-07: the rentals in Richmond itself on Domain, the three cheapest flats in Madrid on Idealista, and
-the three Porsche 911 auctions ending soonest on Bring a Trailer with at least 30 minutes left, each with its price."""
+"""listings-filter-07: the rentals in Richmond itself on the first page of Domain's list, the three cheapest flats in
+Madrid on Idealista, and the three Porsche 911 auctions ending soonest on Bring a Trailer with at least 30 minutes
+left, each with its price."""
 import html
 import json
 import re
@@ -77,7 +78,8 @@ def _acts(request):
 
 
 TASK = Recorded("listings-filter-07", idealista.Results, lines=[
-    fact("Every 2-bedroom rental at $600 a week or less in Richmond itself on Domain, each with its rent", _rentals),
+    fact("Every 2-bedroom rental at $600 a week or less in Richmond itself on the first page of Domain's list, each "
+         "with its rent", _rentals),
     fact("The three cheapest 2-bedroom flats to rent in Madrid on Idealista, each with its rent", _flats),
     fact("The three Porsche 911 auctions on Bring a Trailer ending soonest with at least 30 minutes left",
          lambda recording: ["; ".join(each.title for each in _soonest(recording))]),

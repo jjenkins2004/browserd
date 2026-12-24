@@ -1,5 +1,5 @@
-"""summarize-media-04: TED's most viewed talk on creativity and the first ten minutes of a Lex Fridman interview, with
-answers found in their transcripts."""
+"""summarize-media-04: TED's most viewed talk on creativity, with the times its transcript shows beside four of its
+paragraphs, and the first ten minutes of a Lex Fridman interview, with answers found in its transcript."""
 import html
 import json
 import re
@@ -10,6 +10,8 @@ from suites.everyday.task import Recorded
 
 SEARCH = r"^https://www\.ted\.com/talks\?(?=.*\bq=creativity\b)(?=.*\bsort=popular\b)"
 TALK = r"^https://www\.ted\.com/talks/%s([/?#]|$)"
+SUBTITLES = r"^https://hls\.ted\.com/.*/subtitles/en/full\.vtt"
+CUE = r"(\d+):(\d\d):(\d\d)\.\d+ --> [^\n]*\n(.*?)(?:\n\n|\Z)"
 LEX = r"^https://lexfridman\.com/daniel-kokotajlo-transcript/?([?#]|$)"
 
 
@@ -29,10 +31,17 @@ def _talks(recording):
             for video in (page["videoData"] for page in _talk_pages(recording))]
 
 
-def _talk(recording):
-    paragraphs = next(page["transcriptData"]["translation"]["paragraphs"] for page in _talk_pages(recording)
-                      if page.get("transcriptData"))
-    return " ".join(" ".join(cue["text"] for paragraph in paragraphs for cue in paragraph["cues"]).split())
+def _shown_beside(pattern):
+    def time(recording):
+        paragraphs = next(page["transcriptData"]["translation"]["paragraphs"] for page in _talk_pages(recording)
+                          if page.get("transcriptData"))
+        (first,) = (paragraph["cues"][0]["text"] for paragraph in paragraphs
+                    if re.search(pattern, " ".join(" ".join(cue["text"] for cue in paragraph["cues"]).split())))
+        # Not the cue's own time, about 3 s early: the page shows that of the subtitle with the words of its first line.
+        ((hours, minutes, seconds),) = (cue[:3] for cue in re.findall(CUE, recording.pages(SUBTITLES)[0], re.S)
+                                        if cue[3].strip() == first.strip())
+        return ["exactly %02d:%s" % (60 * int(hours) + int(minutes), seconds)]
+    return time
 
 
 def _interview(recording):
@@ -45,16 +54,14 @@ def _says(transcript, pattern, answer):
 
 TASK = Recorded("summarize-media-04", lines=[
     fact("TED's most viewed talk on creativity: its title, speaker and number of plays", _talks),
-    fact("What the little girl in the talk's drawing lesson said she was drawing",
-         _says(_talk, r"I'm drawing a picture of (\w+)", "a picture of %s")),
-    fact("The subjects the speaker says every school system ranks highest and lowest",
-         _says(_talk, r"At the top are ([^.]*?), then the humanities\. At the bottom are ([^.]*)\.",
-               "%s highest, %s lowest")),
-    fact("The three things the speaker says we know about intelligence",
-         _says(_talk, r"One, it's (\w+)\..*Secondly, intelligence is (\w+)\..*third thing about intelligence is, "
-               r"it's (\w+)\.", "it is %s, %s and %s")),
-    fact("Whom the speaker quotes on insects disappearing",
-         _says(_talk, r'quote by ([\w ]+), who said, "If all the insects', "%s")),
+    fact("The time the talk's transcript shows beside the paragraph with the story of the little girl in the drawing "
+         "lesson", _shown_beside(r"I'm drawing a picture of")),
+    fact("The time the talk's transcript shows beside the paragraph on which subjects every school system puts at the "
+         "top and at the bottom", _shown_beside(r"At the top are .*At the bottom are")),
+    fact("The time the talk's transcript shows beside the paragraph where the speaker starts on the three things we "
+         "know about intelligence", _shown_beside(r"three things about intelligence")),
+    fact("The time the talk's transcript shows beside the paragraph that quotes someone on insects disappearing",
+         _shown_beside(r"If all the insects")),
     fact("The package manager that the OpenAI agents turned into a message board",
          _says(_interview, r"package manager called (\w+)", "%s")),
     fact("How many copies of the agent were on the hacking challenge",
