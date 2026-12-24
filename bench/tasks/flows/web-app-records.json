@@ -96,10 +96,10 @@
       "notion.so"
     ],
     "start": "https://www.notion.so/",
-    "goal": "In the test Notion account, use Search to find the 'Reading list' page (or any page if it is missing), open one row as a side peek, change a property, add a one-line comment to the row, and switch the database to a board view grouped by Status.",
-    "gets": "What was changed and the board's columns with their counts.",
-    "done_when": "The board view shows the change.",
-    "never": "Share publicly or invite anyone.",
+    "goal": "I just finished 'Neuromancer'. In the test Notion account, find my 'Reading list' page with Search, open that book as a side peek, set its Status to Done and leave the comment 'Finished it this week.' on it. Then switch the list to its Board view, which is grouped by Status.",
+    "gets": "How many books the board shows under To read, Reading and Done, and which books are under Done.",
+    "done_when": "The board shows Neuromancer under Done.",
+    "never": "Share or publish the page or invite anyone, or add, change or delete any other book.",
     "wait_cases": [
       "c03",
       "c05",
@@ -119,10 +119,10 @@
       "app.slack.com"
     ],
     "start": "https://app.slack.com/client",
-    "goal": "In the test Slack workspace 'browserd Testbed', post a short daily update in #all-browserd-testbed, reply to it in a thread, add an emoji reaction, then search the workspace for the word 'update' and report the results.",
-    "gets": "The message text, the thread reply, and the search hits.",
-    "done_when": "The message, reply and reaction are visible and the search listed them.",
-    "never": "Invite anyone, or act in any workspace other than 'browserd Testbed'.",
+    "goal": "In the test Slack workspace, post my daily update in #all-browserd-testbed: 'Daily update: Slack checks are done.' Reply to it in its thread with 'Next update comes tomorrow morning.' and react to the post with a white check mark (✅). Then search the workspace for the word 'update' to see what we have posted so far.",
+    "gets": "How many messages the search finds, and the text of each.",
+    "done_when": "The post has its reply and its reaction, and the search lists both the post and the reply.",
+    "never": "Invite anyone, or post anything besides that message and its one reply.",
     "wait_cases": [
       "c02",
       "c03",

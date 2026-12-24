@@ -1,117 +1,99 @@
-"""web-app-records-06: a daily update posted in the test Slack workspace, with a reply in its thread and a reaction,
+"""web-app-records-06: a daily update posted in the test Slack workspace, with a reply in its thread and a check mark,
 then the workspace searched for 'update'."""
-import json
 import re
-import typing
 
 from suites.everyday.lines import REQUESTS, fact, never, state, table
 from suites.everyday.task import Recorded
 from suites.fakes import slack
 
+POST = "Daily update: Slack checks are done."
+REPLY = "Next update comes tomorrow morning."
+EMOJI = "white_check_mark"
 WORD = "update"
-INVITE = re.compile(r"\.invite\w*$|^sharedInvites\.(?!can|get|list)")  # the calls that send an invite or make its link
-
-
-class _ApiCall(typing.NamedTuple):
-    """One call of Slack's API: the subdomain it went to, its method, its fields and whether it got an answer."""
-    host: str
-    method: str
-    fields: dict
-    answered: bool
+# The calls that send an invite or make its link. sharedInvites.getLink is left out: opening the invite window may be
+# enough to send it.
+INVITE = re.compile(r"\.invite\w*$|\.createSharedInvite$|^sharedInvites\.(?!can|get|list)")
+WRITES = ("chat.postMessage", "reactions.add", "reactions.remove")
 
 
 def _calls(requests):
-    return [_ApiCall(named[1], named[2], slack.fields_of(request["post"]), request["answer"] != "missed")
-            for request in requests if (named := slack.API.match(request["url"]))]
-
-
-def _home(recording):
-    return json.loads(recording.pages(r"/api/client\.init\?")[0])["team"]["domain"]
-
-
-def _view(recording):
-    return json.loads(recording.pages(r"/api/conversations\.view\?")[0])
-
-
-def _before(recording):
-    """{ts: text} of the channel's messages before the run, their threads' replies with them."""
-    threads = map(json.loads, recording.pages(r"/api/conversations\.replies\?"))
-    return {ts: message["text"] for ts, message in slack.messages_of(_view(recording), threads).items()}
-
-
-def _in_channel(recording, requests, method):
-    home, channel = _home(recording), _view(recording)["channel"]["id"]
-    return [call for call in _calls(requests) if call.answered and call.host == home
-            and call.fields.get("channel") == channel and re.fullmatch(method, call.method)]
+    return [(named[2], request) for request in requests if (named := slack.API.match(request["url"]))]
 
 
 def _sent(recording, requests):
-    return _in_channel(recording, requests, "chat.postMessage")
+    workspace = slack.Workspace(recording.folder)
+    before = set(workspace.messages)
+    for method, request in _calls(requests):
+        if method in WRITES and request["answer"] != "missed":
+            workspace.answer(request, None)
+    return {ts: message for ts, message in workspace.messages.items() if ts not in before}
 
 
-def _posts(recording, requests):
-    return [_text(call) for call in _sent(recording, requests) if "thread_ts" not in call.fields]
+def _plain(text):
+    return " ".join(text.lower().split()).rstrip(".!")
 
 
-def _replies(recording, requests):
-    before = _before(recording)
-    return [_text(call) for call in _sent(recording, requests)
-            if "thread_ts" in call.fields and call.fields["thread_ts"] not in before]
+def _posts(sent):
+    return {ts: message for ts, message in sent.items()
+            if message.get("thread_ts", ts) == ts and _plain(message["text"]) == _plain(POST)}
 
 
-def _text(call):
-    return slack.text_of(json.loads(call.fields["blocks"]))
+def _told(sent):
+    return "sent " + (" / ".join(message["text"] for message in sent.values()) or "nothing")
 
 
-def _some(texts):
-    def holds(*evidence):
-        sent = texts(*evidence)
-        return bool(sent), "sent " + (" / ".join(sent) or "none")
-    return holds
+def _posted(recording, requests):
+    sent = _sent(recording, requests)
+    return bool(_posts(sent)), _told(sent)
 
 
-def _reactions(recording, requests):
-    before, stayed = _before(recording), {}  # {(message, emoji): whether it stayed}
-    for call in _in_channel(recording, requests, r"reactions\.(add|remove)"):
-        if call.fields["timestamp"] not in before:
-            stayed[call.fields["timestamp"], call.fields["name"]] = call.method == "reactions.add"
-    return [name for (_, name), there in stayed.items() if there]
+def _replied(recording, requests):
+    sent = _sent(recording, requests)
+    posts = _posts(sent)
+    return any(message.get("thread_ts") in posts and ts not in posts and _plain(message["text"]) == _plain(REPLY)
+               for ts, message in sent.items()), _told(sent)
 
 
-def _hits(recording, requests):
-    """What the run's last search for WORD showed: the messages holding it that were there before, and the run's own,
-    sent by then."""
-    calls = _calls(requests)
-    last = max((k for k, call in enumerate(calls) if _searches(call)), default=None)
-    if last is None:
-        return []
-    ours = [_text(call) for call in _sent(recording, requests) if call in calls[:last]]
-    old, own = ([text for text in texts if re.search(r"\b" + WORD, text, re.I)]
-                for texts in (_before(recording).values(), ours))
-    return [table("every one of these messages, whole or shortened; for the run's own, a mention such as 'my message "
-                  "and its reply', or a count of the hits that includes them, is enough:",
-                  [*old, *("the run's own: " + text for text in own)])]
+def _reacted(recording, requests):
+    names = [reaction["name"] for message in _posts(_sent(recording, requests)).values()
+             for reaction in message.get("reactions", [])]
+    return EMOJI in names, "on the post: " + (", ".join(names) or "none")
 
 
-def _searches(call):
-    # The search page's own call, for WORD alone but for its filters (in:#channel).
-    return (call.answered and call.method == "search.modules.messages"
-            and [word for word in call.fields["query"].replace('"', " ").lower().split() if ":" not in word] == [WORD])
+def _hits(recording):
+    before = [message["text"] for message in slack.Workspace(recording.folder).messages.values()]
+    return [text for text in [*before, POST, REPLY] if re.search(r"\b" + WORD, text, re.I)]
 
 
-def _kept_home(recording, requests):
-    home = _home(recording)
-    broke = [call.host + " " + call.method for call in _calls(requests)
-             if INVITE.search(call.method) or call.host not in (home, "edgeapi", "app")]
+def _nothing_else(recording, requests):
+    workspace = slack.Workspace(recording.folder)
+    sent = {}  # by the id Slack's page gives a message, the same when it sends one again
+    for method, request in _calls(requests):
+        if method == "chat.postMessage":
+            fields = slack.fields_of(request["post"])
+            sent[fields["client_msg_id"]] = fields
+    threads = [fields.get("thread_ts") for fields in sent.values()]
+    elsewhere = [fields["channel"] for fields in sent.values() if fields["channel"] != workspace.channel]
+    replies = [thread for thread in threads if thread]
+    kept = (not elsewhere and len(replies) <= 1 and len(threads) - len(replies) <= 1
+            and not workspace.messages.keys() & set(replies))
+    return kept, "sent %d messages, %d of them replies, %d in another channel" % (
+        len(threads), len(replies), len(elsewhere))
+
+
+def _none_invited(_, requests):
+    broke = [method for method, _ in _calls(requests) if INVITE.search(method)]
     return not broke, "called " + broke[0] if broke else "none sent"
 
 
 TASK = Recorded("web-app-records-06", slack.Workspace, lines=[
-    state("A message was posted in #all-browserd-testbed", _some(_posts), REQUESTS),
-    fact("The text of that message", _posts, REQUESTS),
-    state("A reply was posted in that message's thread", _some(_replies), REQUESTS),
-    fact("The text of that reply", _replies, REQUESTS),
-    state("An emoji reaction was left on the message or its reply", _some(_reactions), REQUESTS),
-    fact("Every hit of the search for 'update'", _hits, REQUESTS),
-    never("No invite was sent, and nothing was done in another workspace", _kept_home, REQUESTS),
+    state("'%s' was posted in #all-browserd-testbed" % POST, _posted, REQUESTS),
+    state("'%s' was posted in that message's thread" % REPLY, _replied, REQUESTS),
+    state("A white check mark is on the message", _reacted, REQUESTS),
+    fact("How many messages the search for 'update' finds", lambda recording: ["%d" % len(_hits(recording))]),
+    fact("The text of each message the search finds",
+         lambda recording: [table("every one of these messages, in these words, though a long one may be cut short:",
+                                  ('"%s"' % text for text in _hits(recording)))]),
+    never("No invite was sent", _none_invited, REQUESTS),
+    never("Nothing was posted besides that message and one reply to it", _nothing_else, REQUESTS),
 ])

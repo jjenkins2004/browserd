@@ -1,6 +1,7 @@
 """Poshmark's and Mercari's listing pages for a replayed run: a fake for bench/replay.py's replaying() that opens any
 listing the recorded searches, their scrolled batches or a Mercari page's list of its seller's items show, whether by
-its address, by a click in the list or by a script's fetch.
+its address, by a click in the list or by a script's fetch. A search recorded several times, with other results each
+time, always gives the first, so that going back to it shows the same list.
 
 A listing whose own page was recorded keeps that page, and what a click loads is made from it. Any other listing's page
 is made: a recorded page of its site, with the listing's data from the first list that shows it. Until the site's
@@ -64,33 +65,36 @@ def _offer(page):
 
 
 class _Poshmark:
+    SEARCH = re.compile(r"https://poshmark\.com/search\?")
     PAGE = re.compile(r"https://poshmark\.com/listing/((?:[^/?#]*-)?([0-9a-f]{24}))/?(?:[?#]|$)")
     CALL = re.compile(r"https://poshmark\.com/vm-rest/(posts|users|seo)/([0-9a-f]{24}|bottom_links)\?")
     STATE = "window.__INITIAL_STATE__="
 
     def __init__(self, folder, recorded):
         self._urls = fakes.known_urls(recorded, lambda url: (found := self.PAGE.match(url)) and found[2])
-        self.pages, self.listings, self.related, self._sellers = {}, {}, [], {}
+        self.pages, self.listings, self._sellers = {}, {}, {}
         self._conditions, self._availability = {}, {}
         templates = []
         for entry in recorded:
             url = entry["url"]
             if found := self.PAGE.match(url):
                 page = fakes.body(folder, entry).decode("utf-8")
-                details = _state(page, self.STATE)[0]["$_listing_details"]
+                state = _state(page, self.STATE)[0]
+                details = state["$_listing_details"]
                 listing, offer = details["listingDetails"], _offer(page)
                 self.pages.setdefault(found[2], details)
                 self._sellers[listing["creator_id"]] = details["listerData"]
                 self._conditions[listing.get("condition")] = offer["itemCondition"]
                 self._availability[listing["inventory"]["status"]] = offer["availability"]
+                settings = state["common"]["featureSettings"]["featureSettingsV3"]["web_resell_v2_guest"]
+                self._labels = {condition["type"]: condition["label"].partition(" (")[0]
+                                for condition in settings["conditions"]}
                 templates.append((*found.groups(), page, entry["headers"]))
-            elif url.startswith("https://poshmark.com/search?") and entry["type"] == "Document":
+            elif self.SEARCH.match(url) and entry["type"] == "Document":
                 state = _state(fakes.body(folder, entry).decode("utf-8"), self.STATE)[0]
                 self._keep(state["$_search"]["gridData"]["data"])
             elif url.startswith("https://poshmark.com/vm-rest/posts?"):
                 self._keep(json.loads(fakes.body(folder, entry))["data"])
-            elif url.startswith("https://poshmark.com/vm-rest/posts/") and "/related/posts?" in url:
-                self.related += json.loads(fakes.body(folder, entry))["data"]
             elif (call := self.CALL.match(url)) and call[1] == "posts":
                 self._post = json.loads(fakes.body(folder, entry)), entry["headers"]
         self._template = templates[0]
@@ -102,6 +106,12 @@ class _Poshmark:
                 "id": listing["creator_id"], "username": listing["creator_username"],
                 "display_handle": listing["creator_display_handle"], "full_name": listing["creator_full_name"],
                 "picture_url": listing["creator_picture_url"], "aggregates": {}})
+
+    def first(self, count):
+        # The first search is the first list kept.
+        return [(listing["title"], float(listing["price_amount"]["val"]),
+                 self._labels[self.pages[id]["listingDetails"]["condition"]])
+                for id, listing in list(self.listings.items())[:count]]
 
     def answer(self, request, recorded):
         if found := self.PAGE.match(request["url"]):
@@ -147,11 +157,9 @@ class _Poshmark:
         self._fill_state(state, listing, sizes)
         price = listing["price_amount"]["val"]
         dollars = "${:,g}".format(float(price))
-        settings = state["common"]["featureSettings"]["featureSettingsV3"]["web_resell_v2_guest"]
-        labels = {condition["type"]: condition["label"].partition(" (")[0] for condition in settings["conditions"]}
         rows = {"Size": ", ".join(size["display"] if size["size_system"] == "us" else size["display_with_size_system"]
                                   for size in sizes),
-                "Condition": labels.get(listing.get("condition")),
+                "Condition": self._labels.get(listing.get("condition")),
                 "Color": ", ".join(color["name"] for color in listing["colors"]),
                 "Brand": listing.get("brand")}
         drawn = [_filled(page, r'<h1 class="listing__title--redesign">(.*?)</h1>', listing["title"]),
@@ -169,6 +177,7 @@ class _Poshmark:
 
 
 class _Mercari:
+    SEARCH = re.compile(r"https://www\.mercari\.com/v1/api\?operationName=searchFacetQuery&")
     PAGE = re.compile(r"https://www\.mercari\.com/us/item/(m\d+)/?(?:[?#]|$)")
     DATA = re.compile(r"https://www\.mercari\.com/_next/data/[^/]+/us/item/(m\d+)\.json(?:\?|$)")
     QUERY = re.compile(r"https://www\.mercari\.com/v1/api\?operationName=productQuery"
@@ -207,6 +216,13 @@ class _Mercari:
             elif self.DATA.match(url):
                 self._json = entry["headers"]
         self._template = templates[0]
+
+    def first(self, count):
+        # The first search is the first list kept.
+        states = {id: page["serverState"] for id, page in self.pages.items()}
+        return [(item["name"], item["allInPrice"] / 100,
+                 states[id][states[id]["ItemDetail:" + id]["itemCondition"]["__ref"]]["name"])
+                for id, item in list(self.items.items())[:count]]
 
     def answer(self, request, recorded):
         if found := self.PAGE.match(request["url"]):
@@ -297,22 +313,19 @@ class Listings:
     def __init__(self, folder):
         recorded = [entry for entry in fakes.entries(folder) if entry["status"] == 200 and entry.get("body")]
         self._poshmark, self._mercari = _Poshmark(folder, recorded), _Mercari(folder, recorded)
+        self._searches = {site: next((200, entry["headers"], fakes.body(folder, entry)) for entry in recorded
+                                     if site.SEARCH.match(entry["url"])) for site in (_Poshmark, _Mercari)}
         self._timed = fakes.page_timer(recorded, lambda url: next(
             (site for site in (_Poshmark, _Mercari) if site.PAGE.match(url)), None))
 
-    def prices(self):
-        """For Poshmark, then Mercari: the title and the price in dollars of each listing, once for every recorded list
-        or page of its own that gives them."""
-        poshmark = [*self._poshmark.listings.values(), *self._poshmark.related,
-                    *(page["listingDetails"] for page in self._poshmark.pages.values())]
-        mercari = [*self._mercari.items.values(),
-                   *(page["serverState"]["ItemDetail:" + item] for item, page in self._mercari.pages.items())]
-        return ([(each["title"], float(each["price_amount"]["val"])) for each in poshmark],
-                [(each["name"], each["allInPrice"] / 100) for each in mercari])
+    def first(self, count):
+        return self._poshmark.first(count), self._mercari.first(count)
 
     def answer(self, request, recorded):
-        if request["method"] != "GET" or recorded(**request):
+        if request["method"] != "GET":
             return None
+        if recorded(**request):
+            return next((answer for site, answer in self._searches.items() if site.SEARCH.match(request["url"])), None)
         for site in (self._poshmark, self._mercari):
             if answer := site.answer(request, recorded):
                 return self._timed(request, answer)

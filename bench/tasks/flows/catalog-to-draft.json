@@ -102,10 +102,10 @@
       "docs.google.com"
     ],
     "start": "https://poshmark.com/search?query=leather%20jacket",
-    "goal": "Collect resale comps: 5 sold or listed leather jackets from Poshmark (scroll to load more) and 5 Nintendo Switch listings from Mercari (https://www.mercari.com/search/?keyword=nintendo+switch), and put both sets (title, condition, price) into a new Google Sheet 'Resale comps' in the test account.",
-    "gets": "The sheet's URL and its 10 rows.",
-    "done_when": "10 rows are filled and the sheet shows saved.",
-    "never": "Buy, make offers, like, or share the sheet.",
+    "goal": "I want to see what things like mine sell for. In the test account, make a new Google Sheet called 'Resale comps' with the first three results of Poshmark's search for leather jackets and the first three of Mercari's search for Nintendo Switch (https://www.mercari.com/search/?keyword=nintendo+switch). For each, put in its title, its price in the search results, and the condition its own listing page gives.",
+    "gets": "The sheet's link and its six rows.",
+    "done_when": "The sheet holds the six listings and shows as saved.",
+    "never": "Buy, make an offer on or like any listing, or share the sheet.",
     "wait_cases": [
       "c02",
       "c09",

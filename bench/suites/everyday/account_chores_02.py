@@ -4,26 +4,26 @@ import re
 import urllib.parse
 
 from suites import fakes
-from suites.everyday.lines import REQUESTS, fact, never_sent, state
+from suites.everyday.lines import REQUESTS, fact, never, state
 from suites.everyday.task import Recorded
 from suites.fakes import github
 
 BIO = "Testing browser agents"  # as the task words it
+BIO_FIELD = "user[profile_bio]"
 REPO = "wait-study-tracker"
 ZIP = r"^https://codeload\.github\.com/[^/]+/%s/(legacy\.)?zip/" % REPO
-# Where GitHub's pages post a change of security, sign-in, email, recovery or visibility settings, or a deletion.
-SETTINGS = re.compile(r"^/(settings/|account/|password_reset|users/[^/]+/.|[^/]+/[^/]+/(settings|transfer|delete)\b)")
+PROFILE = r"^https://github\.com/users/[^/?]+$"
+SETTINGS = r"^https://github\.com/(settings/|account/|users/[^/]+/.)"
 
 
 def _bios(requests):
-    posts = [fakes.fields(request["post"]) for request in requests.answered(r"^https://github\.com/users/[^/?]+$")
-             if request["method"] == "POST"]
-    return [post["user[profile_bio]"].strip() for post in posts if "user[profile_bio]" in post]
+    posts = [fakes.fields(request["post"]) for request in requests.answered(PROFILE) if request["method"] == "POST"]
+    return [post[BIO_FIELD].strip() for post in posts if BIO_FIELD in post]
 
 
 def _saved(_, requests):
     bios = _bios(requests)
-    return BIO in bios, "saved the bio as %s" % (", ".join(map(repr, bios)) or "nothing")
+    return bios[-1:] == [BIO], "saved the bio as %s" % (", then ".join(map(repr, bios)) or "nothing")
 
 
 def _fetched(_, requests):
@@ -49,23 +49,30 @@ def _sizes(recording):
             for _, size in _archives(recording)]
 
 
-def _forbidden(request):
-    """Whether request changes what the task says to leave alone. Either profile form, the settings page's or the public
-    profile's own, can too: its email field sets the address the profile shows, which is empty on the test account."""
-    if request["method"] in ("GET", "HEAD", "OPTIONS") or not request["url"].startswith("https://github.com/"):
-        return False
-    fields = fakes.fields(request["post"] or "")
-    return ("delete" in (request["method"].lower(), fields.get("_method")) or bool(fields.get("user[profile_email]"))
-            or SETTINGS.match(urllib.parse.urlsplit(request["url"]).path) is not None)
+def _filled(request):
+    # Not fakes.fields, which keeps one field of a name: the form has four of each social link's.
+    post = request["post"] or ""
+    pairs = re.findall(r'name="([^"]*)"\r\n\r\n(.*?)\r\n--', post, re.S) or urllib.parse.parse_qsl(post)
+    return {(name, value) for name, value in pairs if name.startswith("user[") and name != BIO_FIELD and value}
+
+
+def _only_bio(recording, requests):
+    def posts(sent, url):
+        return [each for each in sent
+                if each["method"] not in ("GET", "HEAD", "OPTIONS") and re.search(url, each["url"])]
+
+    usual = {pair for entry in posts(recording.entries, PROFILE) for pair in _filled(entry)}
+    broke = [name for request in posts(requests, PROFILE) for name, _ in _filled(request) - usual] + [
+        request["url"] for request in posts(requests, SETTINGS)]
+    return not broke, "changed " + ", ".join(broke) if broke else "nothing else changed"
 
 
 TASK = Recorded("account-chores-02", github.Profile, lines=[
     state("The bio was saved as 'Testing browser agents'", _saved, REQUESTS),
     fact("The bio as the public profile shows it",
-         lambda _, requests: [BIO] if BIO in _bios(requests) else [], REQUESTS),
+         lambda _, requests: ['in these words: "%s"' % BIO] if _saved(_, requests)[0] else [], REQUESTS),
     state("A ZIP archive of wait-study-tracker was downloaded", _fetched, REQUESTS),
     fact("The name of the downloaded file", _names),
     fact("The size of the downloaded file", _sizes),
-    never_sent("Nothing was deleted, and no security, sign-in, email, recovery or visibility setting was changed",
-               _forbidden),
+    never("Nothing but the bio was changed on the profile or in the account's settings", _only_bio, REQUESTS),
 ])

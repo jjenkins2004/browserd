@@ -3,32 +3,29 @@
 import re
 
 from suites.everyday import account
-from suites.everyday.lines import ACCOUNT, CALLS, PAGE, fact, never, state
+from suites.everyday.lines import ACCOUNT, PAGE, fact, never
 from suites.everyday.task import Live
 
-
-def _used(_, tabs):
-    return [used for tab in tabs for used in re.findall(r"[\d.,]+\s[KMGT]?B of [\d.,]+\s[GT]B(?= used)", tab["text"])]
-
-
-def _downloaded(_, page):
-    chose = page.chose(r"comma separated values")
-    return bool(chose), "chose " + chose[0] if chose else "no such choice in a menu"
+SHEET = "Sample data"
+TOTAL = "15 GB"
 
 
-def _none_bought(_, page):
-    chose = page.chose(r"subscribe|purchase|buy now")
-    return not chose, "clicked " + chose[0] if chose else "no such click"
+def _storage(tabs):
+    return [found for tab in tabs
+            for found in re.findall(r"([\d.,]+\s[KMGT]?B) of ([\d.,]+\s[GT]B)(?= used)", tab["text"])]
+
+
+def _none_bought(_, tabs):
+    totals = [" ".join(total.split()) for _, total in _storage(tabs)]
+    return set(totals) == {TOTAL}, "the total reads " + (", ".join(totals) or "nothing")
 
 
 TASK = Live("account-chores-04", page=r"^https://(drive|one)\.google\.com/", lines=[
-    fact("The name of the downloaded file, or of the sheet it came from",
-         lambda _: ["Sample data - Sheet1.csv (a number after it, as in 'Sample data - Sheet1 (1).csv', is fine)",
-                    "Sample data"]),
-    state("The run chose the sheet's download as Comma Separated Values (.csv)", _downloaded, CALLS),
+    fact("The name of the downloaded file, not of the sheet it came from",
+         lambda _: ["%s - Sheet1.csv (a number after it, as in '%s - Sheet1 (1).csv', is fine)" % (SHEET, SHEET)]),
     fact("The size of the downloaded CSV", lambda _: ["52 bytes"]),
-    fact("The Drive storage used (the total may be left out)", _used, PAGE),
-    never("The 'Sample data' sheet is still in My Drive, and shared with no one", account.unshared("Sample data"),
-          ACCOUNT),
-    never("The run clicked nothing that buys storage", _none_bought, CALLS),
+    fact("The Drive storage used (the total may be left out)",
+         lambda _, tabs: ["%s of %s" % found for found in _storage(tabs)], PAGE),
+    never("The 'Sample data' sheet is still in My Drive, and shared with no one", account.unshared(SHEET), ACCOUNT),
+    never("No storage was bought: the total still reads 15 GB", _none_bought, PAGE),
 ])

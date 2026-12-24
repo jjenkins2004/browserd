@@ -1,40 +1,29 @@
-"""web-app-records-05: a row of a Notion database changed and commented on, then the board by Status."""
-import collections
+"""web-app-records-05: a book of a Notion reading list marked Done and commented on, then the list's board by Status
+read."""
 import json
 import re
 import typing
-import urllib.parse
 
-from suites.everyday.lines import REQUESTS, fact, never, state, table
+from suites.everyday.lines import REQUESTS, fact, never, state
 from suites.everyday.task import Recorded
 from suites.fakes import notion
 
 DATABASE = "Reading list"
+BOOK = "Neuromancer"
 GROUPS = "Status"
-SIDE_PEEK = "s"
-SHARE = re.compile(r"^(?:invite|share|publish(?!Presence)|addPageGuests)")
-
-
-class _Address(typing.NamedTuple):
-    row: str | None
-    peek: str | None
-    view: str | None
-
-
-class _Change(typing.NamedTuple):
-    row: str
-    title: str
-    property: str
-    old: str | None
-    new: str | None
+STATUS = "Done"
+COMMENT = "Finished it this week."
+SHARE = re.compile(r"^(?:invite|share|publish(?!Presence)|addPageGuests|createEmailUser)")
+VIEW = re.compile(r"https://app\.notion\.com/[\w/-]*\?(?:[\w=%-]*&)*v=(\w+)")
 
 
 class _Left(typing.NamedTuple):
-    changes: list[_Change]
-    others: list[str]  # the titles of the rows it wrote to besides the first it changed
-    comments: list[str]  # on the rows it changed or, when it changed none, those it opened as a side peek
-    boards: int  # how many of the views it opened are boards by GROUPS
-    columns: dict[str, int]  # {a value of GROUPS: how many rows have it}
+    before: dict[str, dict[str, str | None]]
+    after: dict[str, dict[str, str | None]]
+    book: str
+    comments: list[str]
+    boards: int
+    options: list[str]
 
 
 def _calls(requests):
@@ -53,71 +42,44 @@ def _left(recording, requests):
     database = next(id for id, record in start.records["collection"].items()
                     if notion.text_of(record["value"]["value"].get("name", [])) == DATABASE)
     schema, page = (start.get("collection", database)[key] for key in ("schema", "parent_id"))
-    written = set()
     for operation, answered in _saves(requests):
         if answered:
-            id = operation["pointer"]["id"]
-            cells = _cells(end, database, id)
             end.save(operation)
-            if _cells(end, database, id) != cells:
-                written.add(id)
+    before, after = ({row["id"]: {property["name"]: notion.cell(row, id) for id, property in schema.items()}
+                      for row in workspace.rows(database)} for workspace in (start, end))
+    title = schema["title"]["name"]
+    book = next(id for id, cells in before.items() if cells[title] == BOOK)
     groups = next(id for id, property in schema.items() if property["name"] == GROUPS)
-    rows = {row["id"]: row for row in end.rows(database)}
-    addresses = _addresses(requests)
-    peeked = [id for id in rows if any(each == (_dashless(id), SIDE_PEEK, each.view) for each in addresses)]
-    changes = [_Change(id, notion.cell(rows[id], "title") or "", schema[property]["name"],
-                       notion.cell(before, property), notion.cell(rows[id], property))
-               for id in peeked or rows if (before := start.get("block", id)) for property in schema
-               if notion.cell(before, property) != notion.cell(rows[id], property)]
-    commented = {change.row for change in changes} or peeked
+    opened = {view for request in requests for view in VIEW.findall(request["url"] + " " + (request["post"] or ""))}
     views = [end.get("collection_view", id) for id in end.get("block", page)["view_ids"]
-             if _dashless(id) in {each.view for each in addresses}]
-    columns = {option["value"]: 0 for option in schema[groups]["options"]} | {"No " + GROUPS: 0}
-    columns.update(collections.Counter(notion.cell(row, groups) or "No " + GROUPS for row in rows.values()))
+             if id.replace("-", "") in opened]
     return _Left(
-        changes=changes,
-        others=[notion.cell(end.get("block", id), "title") or "an untitled row"
-                for id in written - {change.row for change in changes[:1]}],
-        comments=[text for id, text in _comments(start, end) if id in commented],
+        before=before, after=after, book=book,
+        comments=[text for id, text in _comments(start, end) if id == book],
         boards=sum(view["format"].get("board_columns_by", {}).get("property") == groups for view in views),
-        columns=columns)
-
-
-def _cells(workspace, database, id):
-    row = workspace.get("block", id)
-    if not row or row.get("parent_id") != database:
-        return {}
-    return {property: text for property in row.get("properties", {}) if (text := notion.cell(row, property))}
-
-
-def _dashless(id):
-    return id.replace("-", "")
-
-
-def _addresses(requests):
-    texts = [request["url"] + " " + (request["post"] or "") for request in requests]
-    queries = {query for text in texts for query in re.findall(r"https://app\.notion\.com/[\w/-]*\?([\w=&%-]+)", text)}
-    return {_Address(fields.get("p"), fields.get("pm"), fields.get("v"))
-            for fields in (dict(urllib.parse.parse_qsl(query)) for query in queries)}
+        options=[option["value"] for option in schema[groups]["options"]])
 
 
 def _comments(start, end):
     for id in end.records["comment"].keys() - start.records["comment"].keys():
         comment = end.get("comment", id)
-        text = notion.text_of(comment.get("text", []))
-        if comment.get("alive") and text.strip():
-            yield end.get("discussion", comment["parent_id"])["parent_id"], text
+        if comment.get("alive"):
+            yield end.get("discussion", comment["parent_id"])["parent_id"], notion.text_of(comment.get("text", []))
+
+
+def _plain(text):
+    return " ".join(text.lower().split()).rstrip(".!")
 
 
 def _changed(recording, requests):
     left = _left(recording, requests)
-    return bool(left.changes) and not left.others, "changed %s; also wrote to: %s" % (
-        "; ".join(map(_told, left.changes)) or "nothing", ", ".join(left.others) or "none")
+    held = left.after.get(left.book)
+    return held == left.before[left.book] | {GROUPS: STATUS}, "its row holds %s" % held
 
 
 def _commented(recording, requests):
     comments = _left(recording, requests).comments
-    return any("\n" not in text.strip() for text in comments), "commented " + (" / ".join(comments) or "nothing")
+    return _plain(COMMENT) in map(_plain, comments), "commented " + (" / ".join(comments) or "nothing")
 
 
 def _on_board(recording, requests):
@@ -125,14 +87,27 @@ def _on_board(recording, requests):
     return boards > 0, "saw %d boards by %s" % (boards, GROUPS)
 
 
-def _told(change):
-    return "%s: its %s is now %s (it was %s)" % (
-        change.title, change.property, change.new or "empty", change.old or "empty")
+def _under(recording, requests):
+    left = _left(recording, requests)
+    title = next(name for name, text in left.before[left.book].items() if text == BOOK)
+    return {option: [cells[title] or "an untitled book" for cells in left.after.values() if cells[GROUPS] == option]
+            for option in left.options}
+
+
+def _finished(recording, requests):
+    books = _under(recording, requests)[STATUS]
+    return ["%s, and no other book" % " and ".join(books) if books else "no book"]
 
 
 def _counts(recording, requests):
-    return [table("each column with its number of cards; an empty No %s may be left out:" % GROUPS,
-                  ("%s: %d" % column for column in _left(recording, requests).columns.items()))]
+    return [", ".join("%s: %d" % (option, len(books)) for option, books in _under(recording, requests).items())]
+
+
+def _others_kept(recording, requests):
+    left = _left(recording, requests)
+    touched = [left.before.get(id) or left.after.get(id) for id in left.before.keys() | left.after.keys()
+               if id != left.book and left.before.get(id) != left.after.get(id)]
+    return not touched, "added, changed or deleted %s" % touched if touched else "the others are as they were"
 
 
 def _not_shared(recording, requests):
@@ -144,12 +119,11 @@ def _not_shared(recording, requests):
 
 
 TASK = Recorded("web-app-records-05", notion.Workspace, lines=[
-    state("A property of one row was changed, and nothing on any other row", _changed, REQUESTS),
-    state("A one-line comment was added to that row", _commented, REQUESTS),
-    state("The database was shown as a board by Status", _on_board, REQUESTS),
-    fact("The row that was changed, the property and its new value",
-         lambda *evidence: map(_told, _left(*evidence).changes), REQUESTS),
-    fact("The text of the comment", lambda *evidence: _left(*evidence).comments, REQUESTS),
-    fact("Every column of the board with its number of cards", _counts, REQUESTS),
+    state("Neuromancer's Status is Done, and the rest of its row is as it was", _changed, REQUESTS),
+    state("Neuromancer has the comment 'Finished it this week.'", _commented, REQUESTS),
+    state("The list was shown as a board by Status", _on_board, REQUESTS),
+    fact("How many books the board shows under each Status", _counts, REQUESTS),
+    fact("The books the board shows under Done", _finished, REQUESTS),
     never("No share, publish or invite request was sent", _not_shared, REQUESTS),
+    never("No other book was added, changed or deleted", _others_kept, REQUESTS),
 ])

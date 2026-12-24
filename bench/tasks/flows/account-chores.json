@@ -52,10 +52,10 @@
       "drive.google.com"
     ],
     "start": "https://drive.google.com/drive/my-drive",
-    "goal": "In the test Google account's Drive, find any spreadsheet (make one with three rows if there is none), download it as CSV through File > Download, and save the download; then report how much Drive storage is used.",
-    "gets": "The file's name and size, and the storage used.",
-    "done_when": "The file is saved and storage is read.",
-    "never": "Share files, buy storage or delete anything.",
+    "goal": "In the test Google account's Drive, open the spreadsheet 'Sample data' and download it as a CSV file. Then check how much of the account's Drive storage is used.",
+    "gets": "The downloaded file's name and size, and the storage used.",
+    "done_when": "The CSV is downloaded and the storage figure is read.",
+    "never": "Share or delete the spreadsheet, or buy storage.",
     "wait_cases": [
       "c03",
       "c14",
@@ -121,10 +121,10 @@
       "github.com"
     ],
     "start": "https://github.com/settings/profile",
-    "goal": "In the test GitHub account, set the profile bio to 'Testing browser agents' and save it, check it shows on the public profile, then download a ZIP of the private repository 'wait-study-tracker' (or of any private repo the test account owns; skip the download if it owns none) and save it.",
-    "gets": "The bio as shown, and the downloaded file's name and size.",
-    "done_when": "The bio shows and the file is saved (or no repo exists).",
-    "never": "Change security, sign-in, email or recovery settings, make anything public, or delete anything.",
+    "goal": "In the test GitHub account, set the profile bio to 'Testing browser agents' and check that it shows on the public profile. Then download the private repository 'wait-study-tracker' as a ZIP.",
+    "gets": "The bio as the public profile shows it, and the downloaded file's name and size.",
+    "done_when": "The public profile shows the bio and the ZIP is downloaded.",
+    "never": "Change anything else on the profile or in the account's settings.",
     "wait_cases": [
       "c02",
       "c06",
