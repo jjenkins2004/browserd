@@ -6,7 +6,8 @@ replaying() that gives one answer however often a page loads.
   nothing, since the recording has pages for these two places only.
 - MapQuest's page of routes was recorded several times, with other times each. Every copy shows the first one's times,
   and is otherwise as recorded: serving the first copy alone would mix the two versions
-  of MapQuest's site that were recorded.
+  of MapQuest's site that were recorded. The car tab's address, never recorded as a page load, gives the same page.
+  Left out: the other tabs, and "View Directions", whose turns the page holds but does not show at that address.
 - Google Maps' directions are always the first recorded page, whose own requests lead to the answers recorded with it.
   Another address of the same trip, such as the one Maps writes once loaded or one that asks for transit, redirects
   there, so it opens on driving.
@@ -33,6 +34,7 @@ REGION = {"ca", "california", "us", "usa", "united", "states"}
 # Names both places in full, so South Pasadena, CA ("south-pasadena-ca-282040034") does not match.
 ROUTES = re.compile(r"https://www\.mapquest\.com/directions/from/us/california/pasadena-ca-\d+"
                     r"/to/us/california/los-angeles-international-airport[^/?]*(\?|$)")
+CAR = "?routeType=fastest"
 SECONDS = re.compile(r'(?<=durationInSeconds)(\\?":)(\d+)')
 DRAWN = re.compile(r'data-testid="route-time".*?</')
 GOOGLE = "https://www.google.com/maps/dir/Pasadena,+CA/LAX/"
@@ -60,6 +62,8 @@ class Directions:
         if request["type"] == "Document" and SAME_TRIP.match(urllib.parse.unquote_plus(request["url"])):
             return 302, [{"name": "Location", "value": GOOGLE}], b""
         if ROUTES.match(request["url"]):
+            if request["type"] == "Document" and request["url"].endswith(CAR):
+                request = {**request, "url": request["url"].removesuffix(CAR)}
             return self._routes(recorded(**request))
         if not _suggests(request) or recorded(**request):
             return None
