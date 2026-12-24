@@ -21,7 +21,7 @@ import json
 import manifest
 from suites.everyday.task import REPLAY_FILE
 
-VERSION = "V2"  # goes up with each change to the set (../../tasks/selection.md): runs of two versions do not compare
+VERSION = "V3"  # goes up with each change to the set (../../tasks/selection.md): runs of two versions do not compare
 SYSTEM = "You are an agent for browser automation, doing a task for a person who asked for it."
 MAX_TURNS = 40
 

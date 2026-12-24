@@ -71,9 +71,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
         recordings.json  the recordings everyday runs on, each with its checksum, entry count and dates (manifest.py)
         needs/          <task>.json, what recording a task takes besides its runs: cookies kept, routes, what a person
                         undoes by hand; __init__.py says what each key is
-        fakes/          modules that each fake one site, or two of a task (a store's search has its own, as
+        fakes/          modules that each fake one site, or the sites of a task (a store's search has its own, as
                         target_search.py), for the part that depends on what the run did or asks for (github.py: the
-                        bio it saves). __init__.py has what they share and says how to write one
+                        bio it saves); addresses.py is shared by tasks that only lack other addresses of their
+                        recorded pages. __init__.py has what they share and says how to write one
       tasks/          the task pool everyday draws from
         categories.md   23 categories of task, with their evidence and how many flows each gets
         selection.md    the rules that draw everyday's tasks from the pool

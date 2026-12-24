@@ -66,15 +66,17 @@ Each site a task visits runs one way:
   profile's accounts.
 - **Faked:** a store's cart and wish lists, Target's and Amazon's search and product pages, GitHub's profile bio, a
   Slack channel, a Notion workspace, the rows of DataTables' server-side table, Reed's and LinkedIn's job search,
-  Naukri's list, LinkedIn's people search, the Glassdoor postings that were not recorded, Google Maps' search and
-  directions, MapQuest's address suggestions and routes, the roles of an Ashby job board with their application forms, a
-  Workable job board's pages at addresses that were not recorded, the order of OpenLearn's course catalogue, Idealista's
-  results pages, Bring a Trailer's auctions, Poshmark's and Mercari's searches and their listing pages that were not
-  recorded, Walmart's search results and the pages of products they list, Expedia's, Agoda's and Booking.com's hotel
-  results, Newegg's "In Stock", "New" and department filters, Best Buy's search results, an account's posts under a
-  Mastodon hashtag, the end of that hashtag's list, YouTube's results list and its check of whether its visitor is
-  signed in and the cookie choice and the list of jobs on Teamtailor's career site, each on a fake of it; the rest of
-  the site is replayed.
+  Naukri's list, LinkedIn's people search and a company's People tab, the Glassdoor postings that were not recorded,
+  Google Maps' search and directions, MapQuest's address suggestions and routes, the roles of an Ashby job board with
+  their application forms, the order of OpenLearn's course catalogue, Moodle's course categories, the sections of one
+  course and two courses that are gone, India's GDP from the World Bank's API, FRED's unemployment table and CSV file,
+  Google Finance's page opened on 1Y, Idealista's results pages, Bring a Trailer's auctions, Poshmark's and Mercari's
+  searches and their listing pages that were not recorded, Walmart's search results and the pages of products they list,
+  Expedia's, Agoda's and Booking.com's hotel results, Newegg's "In Stock", "New" and department filters, Best Buy's
+  search results, an account's posts under a Mastodon hashtag, the end of that hashtag's list, YouTube's results list
+  and its check of whether its visitor is signed in, the cookie choice and the list of jobs on Teamtailor's career site,
+  and recorded pages at some addresses that were not recorded (Workable's, npm's, TED's and others'), each on a fake of
+  it; the rest of the site is replayed.
 - **Replayed:** every other site, on a recording of it.
 
 A task that fails in a trial run of the set before it is frozen, because its replay or fake breaks, is swapped for the
@@ -93,7 +95,8 @@ flow step 3 would pick next from its category.
   tasks' words and lines on 2026-12-23: the same 40 tasks on the same recordings, still in the data folder's
   `recordings/everyday-v2/`. Changing a task, a recording, a fake or a line makes the next one. Results from before are
   marked V0.1 (v1 here) and V0.2 (v2 here), and do not compare with V1's. V2, of 2026-12-24, is V1 with the faults its
-  first full runs showed put right. The tags follow V1's goals, so `pick.py` makes the v2 draw again only from the
-  `tags.json` of commit 475e130.
+  first full runs showed put right. V3, of the same day, is V2 with what an audit of its full runs found put right:
+  missing fakes added, and faults in the fakes and in the replay fixed. The tags follow V1's goals, so `pick.py` makes
+  the v2 draw again only from the `tags.json` of commit 475e130.
 - The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the
   commit being measured, to check that a change tuned on v2 holds on flows outside it.
