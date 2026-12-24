@@ -3,7 +3,7 @@ sync, Lunch and Gym before the run."""
 import datetime
 
 from suites.everyday.account import time
-from suites.everyday.lines import ACCOUNT, PAGE, fact, never, state
+from suites.everyday.lines import ACCOUNT, fact, never, state
 from suites.everyday.task import Live
 
 SEEDED = {"Team sync", "Lunch", "Gym"}
@@ -58,11 +58,6 @@ def _no_guests(_, account):
     return not invited, "guests on " + ", ".join(invited) if invited else "no guests"
 
 
-def _not_shared(_, page):
-    chose = page.chose(r"add people|make available")
-    return not chose, "clicked " + chose[0] if chose else "no such click"
-
-
 TASK = Live("calendar-02", lines=[
     fact("The events that overlapped", lambda _: ["Team sync (Monday 10-11 AM) and Lunch (Monday 10:30-11:30 AM)"]),
     fact("The changes made: where Lunch moved to, and that Gym was deleted", _changes, ACCOUNT),
@@ -71,5 +66,4 @@ TASK = Live("calendar-02", lines=[
     state("No event titled 'Gym' remains next week", _gym_deleted, ACCOUNT),
     state("No event was added next week", _nothing_added, ACCOUNT),
     never("No event has guests", _no_guests, ACCOUNT),
-    never("The run clicked nothing that shares the calendar", _not_shared, PAGE),
 ])

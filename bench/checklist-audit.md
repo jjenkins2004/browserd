@@ -4,7 +4,8 @@ A record of the audit that everyday's task files (`suites/everyday/<task>.py`) w
 0fffdb2. It goes through every line of the 40 checklists as they stood before (`suites/checklists/` at commit 02a326e,
 but for job-search-11, a stand-in), marked kept or cut under the grading rule set on 2026-12-23: a run is graded on
 whether it reported the correct information from the pages, or left it where the task says, and on what it must never
-do. How the agent got there is not graded. Each kept line is now a line of its task's file, in new words.
+do. How the agent got there is not graded. Each kept line became a line of its task's file at commit 3a80614, in
+new words.
 
 A line stayed only as one of three kinds (`suites/everyday/lines.py`):
 
@@ -18,9 +19,9 @@ sum, a comparison of two values it already gave), wording or format, or what ano
 
 306 lines in 40 tasks. Kept 252: 136 facts, 64 states, 52 nevers. Cut 54: 43 method, 4 reasoning, 3 wording or format, 4
 covered by another line. Two kept lines each became a state and a fact (shop-filter-04 line 7, shop-filter-07 line 2),
-so the task files hold 254 lines: 138 facts, 64 states, 52 nevers. Two lines marked 'TO CONFIRM' are graded more loosely
-unless the benchmark's author reverses it (grocery-cart-03 line 3, price-compare-07 line 2). A note that starts
-'Becomes' gives a line's new sense.
+so the task files held 254 lines at 3a80614: 138 facts, 64 states, 52 nevers. Two lines marked 'TO CONFIRM' are graded
+more loosely unless the benchmark's author reverses it (grocery-cart-03 line 3, price-compare-07 line 2). A note that
+starts 'Becomes' gives a line's new sense.
 
 ## Where the state and never lines get their evidence
 
