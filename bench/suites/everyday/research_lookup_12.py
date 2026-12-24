@@ -1,11 +1,11 @@
-"""research-lookup-12: Hugging Face's five trending text-generation models with their downloads, and the license and
-context length of the top one under 10B parameters."""
+"""research-lookup-12: Hugging Face's five trending text-generation models with their sizes and downloads, and the
+license, context length and training dataset of the first of them under 10B parameters."""
 import html
 import json
 import re
 
 from suites.everyday.evidence import found, text_of
-from suites.everyday.lines import fact, never_sent, sent
+from suites.everyday.lines import fact
 from suites.everyday.task import Recorded
 
 SITE = r"^https://huggingface\.co"
@@ -27,16 +27,22 @@ def _five(told):
 
 
 def _top_small(recording):
-    """(the name, the page of its card) of the first trending model under 10B, for each list recorded."""
-    tops = [next(model["id"] for model in models if model.get("numParameters", UNDER) < UNDER)
+    tops = [next(model["id"] for model in models[:5] if model["numParameters"] < UNDER)
             for models in _trending(recording)]
     return [(top, SITE + "/" + re.escape(top)) for top in dict.fromkeys(tops)]
 
 
+def _abouts(recording):
+    return [(top, _props(page, "ModelHeader")["model"]["cardData"])
+            for top, card in _top_small(recording) for page in recording.pages(card + "$")]
+
+
 def _licenses(recording):
-    abouts = [(top, _props(page, "ModelHeader")["model"]["cardData"])
-              for top, card in _top_small(recording) for page in recording.pages(card + "$")]
-    return ["%s: %s" % (top, about.get("license_name") or about["license"]) for top, about in abouts]
+    return ["%s: %s" % (top, about.get("license_name") or about["license"]) for top, about in _abouts(recording)]
+
+
+def _datasets(recording):
+    return [", ".join(about["datasets"]) for _, about in _abouts(recording)]
 
 
 def _context_lengths(recording):
@@ -63,14 +69,13 @@ def _lengths(text):
 
 
 TASK = Recorded("research-lookup-12", lines=[
-    fact("The five top trending text-generation models before any parameter filter, in order",
+    fact("The five top trending text-generation models, in order",
          _five(lambda model: model["id"])),
+    fact("The size of each of those five models, in parameters",
+         _five(lambda model: "%s: %.0fB" % (model["id"], model["numParameters"] / 1e9))),
     fact("The download count of each of those five models",
          _five(lambda model: "%s: %s" % (model["id"], "{:,}".format(model["downloads"])))),
-    fact("The top trending model under 10B parameters, and its license", _licenses),
+    fact("The first of those five under 10B parameters, and its license", _licenses),
     fact("That model's context length", _context_lengths),
-    never_sent("No sign-in request was sent to Hugging Face, and no model weight file was requested",
-               sent(SITE + "/(login|join)", method="POST"),
-               # The page that shows a weight file (/blob/) is not the file.
-               sent(r"^(?![^?#]*/blob/)[^?#]*\.(?:safetensors|bin|gguf)(?:[?#]|$)")),
+    fact("The dataset that model was trained on", _datasets),
 ])

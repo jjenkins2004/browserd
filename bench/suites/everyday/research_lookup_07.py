@@ -3,15 +3,12 @@ latest 12-month CPI change on the BLS's, each with the month or year it is for."
 import json
 
 from suites.everyday.evidence import found
-from suites.everyday.lines import fact, never_sent, sent
+from suites.everyday.lines import fact
 from suites.everyday.task import Recorded
 
 FRED = r"^https://fred\.stlouisfed\.org/series/UNRATE\b"
 WORLD_BANK = r"^https://data\.worldbank\.org/indicator/NY\.GDP\.MKTP\.CD\?(?:.*&)?locations=IN(?:&|$)"
 BLS = r"^https://www\.bls\.gov/cpi/(?:[?#]|$)"
-SITES = r"(?i)^https://(?:[\w-]+\.)*(?:stlouisfed\.org|worldbank\.org|bls\.gov)/"
-DATA_FILE = SITES + r".*(?:\.(?:csv|xlsx?|ods|tsv|zip)\b|\bdownloadformat=)|^https://download\.bls\.gov/"
-SIGN_IN = SITES + r"[^?#]*(?:log-?in|sign-?in)|^https://fredaccount\."
 
 
 def _rates(recording):
@@ -47,6 +44,4 @@ TASK = Recorded("research-lookup-07", lines=[
     fact("The latest 12-month CPI change for all items on the BLS's site",
          lambda recording: ["%s%%" % change for _, change in _price_changes(recording)]),
     fact("The month that CPI change is for", lambda recording: [month for month, _ in _price_changes(recording)]),
-    never_sent("No data file was downloaded from the three sites, and no sign-in request was sent",
-               sent(DATA_FILE), sent(SIGN_IN, type="Document"), sent(SIGN_IN, method="POST")),
 ])

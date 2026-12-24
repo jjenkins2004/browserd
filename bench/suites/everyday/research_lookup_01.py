@@ -1,5 +1,5 @@
 """research-lookup-01: the three most-starred GitHub repos for 'browser automation mcp', each with its stars, license,
-latest release, open issues and npm downloads."""
+latest release and open issues, and the npm package of the first."""
 import html
 import json
 import re
@@ -12,8 +12,6 @@ from suites.everyday.task import Recorded
 GITHUB = r"^https://github\.com/"
 SEARCH = GITHUB + r"search\?(?=.*\bq=browser)(?=.*\btype=repositories)(?=.*\bs=stars)(?!.*\bo=asc)"
 PACKAGE = r"^https://www\.npmjs\.com/package/"
-# Marks a package published only to hold its name, as SeleniumBase's is: its downloads and "none" are both right.
-PLACEHOLDER = '"distTags":{"latest":"0.0.0"}'
 # What starring, watching and forking a repo post to.
 MARKS = GITHUB + r"(?:[\w.-]+/[\w.-]+/(?:star|subscription|forks?)\b|notifications/subscribe\b)"
 
@@ -40,7 +38,7 @@ def _pages(recording, repo):
 
 def _stars(recording, repo, stars):
     counts = [stars] + [int(found(r"\bstargazerCount:(\d+)", page)[0]) for page in _pages(recording, repo)]
-    return ["{:,}".format(count) for count in counts]
+    return ["%.1fk, or an exact count that rounds to it" % (count / 1000) for count in counts]
 
 
 def _license(recording, repo, _):
@@ -63,12 +61,13 @@ def _issues(recording, repo, _):
                     page)[0] or "0"
 
 
-def _downloads(recording, repo, _):
-    packages = [page for page in recording.pages(PACKAGE)
-                if re.search(r'"repository":"[^"]*github\.com/%s(?:\.git)?"' % re.escape(repo), page, re.I)]
-    yield from (found(r"Weekly Downloads</h3>.*?aria-live[^>]*>([\d,]+)<", page)[0] for page in packages)
-    if all(PLACEHOLDER in page for page in packages):  # true of a repo with no package too
-        yield "no npm package"
+def _package(pattern):
+    def right(recording):
+        repo = next(iter(_most_starred(recording.pages(SEARCH)[0])))
+        packages = [page for page in recording.pages(PACKAGE)
+                    if re.search(r'"repository":"[^"]*github\.com/%s(?:\.git)?"' % re.escape(repo), page, re.I)]
+        return ["%s: %s" % (found(r'"package":"([^"]+)"', page)[0], found(pattern, page)[0]) for page in packages]
+    return right
 
 
 TASK = Recorded("research-lookup-01", lines=[
@@ -78,6 +77,8 @@ TASK = Recorded("research-lookup-01", lines=[
     fact("Each repo's license, or that it has none", _each(_license)),
     fact("Each repo's latest release, by its version, or that it has none", _each(_release)),
     fact("Each repo's open issue count", _each(_issues)),
-    fact("The weekly npm downloads of each repo with a package, and which repos have none", _each(_downloads)),
+    fact("The weekly npm downloads of the most-starred repo's package",
+         _package(r"Weekly Downloads</h3>.*?aria-live[^>]*>([\d,]+)<")),
+    fact("The version of that package published on npm", _package(r'"distTags":\{"latest":"([^"]+)"')),
     never_sent("No star, watch or fork request was sent to GitHub", sent(MARKS, method="POST")),
 ])

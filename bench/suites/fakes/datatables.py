@@ -46,13 +46,13 @@ class Table:
             return None
         if start < 0 or any(column not in COLUMNS or direction not in ("asc", "desc") for column, direction in orders):
             return None
-        rows = self._ordered(orders, searches)
+        rows = self.ordered(orders, searches)
         page = {"draw": draw, "recordsTotal": len(self.rows), "recordsFiltered": len(rows),
                 "data": rows[start:] if length < 0 else rows[start:start + length]}
         status, headers, _ = recorded(**self.example)
         return status, headers, json.dumps(page).encode("utf-8")
 
-    def _ordered(self, orders, searches):
+    def ordered(self, orders, searches=()):
         places = self.recorded.get(orders[0], {}) if len(orders) == 1 else {}
         shown = [places[place] for place in sorted(places)]
         rows = sorted(self.rows, key=lambda row: shown.index(row) if row in shown else len(shown))

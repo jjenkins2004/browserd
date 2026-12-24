@@ -53,10 +53,10 @@
       "scrapethissite.com"
     ],
     "start": "https://datatables.net/examples/server_side/simple.html",
-    "goal": "Collect the first 50 rows of DataTables' server-side example by paging (10 per page) and sorting by Office, and the 2015 Oscar winners from Scrape This Site's AJAX table (https://www.scrapethissite.com/pages/ajax-javascript/), into two CSVs.",
-    "gets": "Both CSVs' row counts and first rows.",
-    "done_when": "Both CSVs are written.",
-    "never": "Nothing outside the two demo sites.",
+    "goal": "Make me two CSVs. The first is the 50 people who started most recently in the table of DataTables' server-side example: sort it by Start date, newest first, and take the first five pages at its usual 10 a page, with every column. The second is every 2015 film on Scrape This Site's Oscar films page (https://www.scrapethissite.com/pages/ajax-javascript/), with its title, nominations and awards.",
+    "gets": "Both CSVs in full, every row written out, and how many rows each has.",
+    "done_when": "Both CSVs are in the reply, the first with 50 people and the second with every 2015 film.",
+    "never": "",
     "wait_cases": [
       "c05",
       "c06",

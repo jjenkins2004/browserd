@@ -32,10 +32,10 @@
       "google.com/finance"
     ],
     "start": "https://finance.yahoo.com/quote/AAPL/",
-    "goal": "Read Apple's current price on Yahoo Finance and switch its chart to 5Y to report the 5-year change; then read NVIDIA's price and 1-year change on Google Finance (https://www.google.com/finance/quote/NVDA:NASDAQ).",
-    "gets": "Both prices and both changes.",
-    "done_when": "All four numbers are reported.",
-    "never": "Sign in, add to watchlists or click ads.",
+    "goal": "How are Apple and NVIDIA doing? On Yahoo Finance, find what Apple opened at today, then switch its chart to 5Y and see how far it is up or down over the five years. On Google Finance (https://www.google.com/finance/quote/NVDA:NASDAQ), find what NVIDIA opened at today, then switch its chart to 1Y and see how far it is up or down over the year. Whole percents are fine. Leave both charts open on those ranges so I can look at them.",
+    "gets": "Both opening prices, and both changes in percent, up or down.",
+    "done_when": "All four numbers are reported and both charts are open on the range asked for.",
+    "never": "Change any of my Google Finance watchlists.",
     "wait_cases": [
       "c06",
       "c14",

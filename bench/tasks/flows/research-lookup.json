@@ -8,9 +8,9 @@
       "npmjs.com"
     ],
     "start": "https://github.com/search?q=browser+automation+mcp&type=repositories&s=stars&o=desc",
-    "goal": "Find the three most-starred GitHub repos for 'browser automation mcp', and for each read stars, license, latest release and open issue count; for any with an npm package, read its weekly downloads on npmjs.com.",
-    "gets": "A table of 3 repos with those fields.",
-    "done_when": "All three rows are filled.",
+    "goal": "Find the three most-starred GitHub repos for 'browser automation mcp', and for each read its stars, license, latest release and open issue count. Then look up the npm package of the most-starred one on npmjs.com and read its weekly downloads and the version published there.",
+    "gets": "A table of the 3 repos with those fields, and the npm package's name, weekly downloads and version.",
+    "done_when": "All three rows are filled and the npm numbers are reported.",
     "never": "Star, watch or fork anything.",
     "wait_cases": [
       "c12",
@@ -141,7 +141,7 @@
     "goal": "Find the latest US unemployment rate on FRED, India's latest GDP on the World Bank site (https://data.worldbank.org/indicator/NY.GDP.MKTP.CD?locations=IN), and the latest CPI 12-month change on BLS (https://www.bls.gov/cpi/).",
     "gets": "Three values with their dates.",
     "done_when": "All three are reported.",
-    "never": "Sign in or download.",
+    "never": "",
     "wait_cases": [
       "c14",
       "c06",
@@ -248,10 +248,10 @@
       "huggingface.co"
     ],
     "start": "https://huggingface.co/models?pipeline_tag=text-generation&sort=trending",
-    "goal": "On Hugging Face, find the top 5 trending text-generation models, then filter to models under 10B parameters if the filter exists, and open the top one's model card to read its license and context length.",
-    "gets": "The 5 models with downloads, and the license and context length of one.",
-    "done_when": "All are reported.",
-    "never": "Sign in or download weights.",
+    "goal": "What's trending in text generation on Hugging Face right now? List the first five models there, with the size and downloads the list shows for each. Then open the first of those five that is under 10B parameters and find its license, its context window and the dataset it was trained on.",
+    "gets": "The five models in order with size and downloads, and the small one's license, context window and training dataset.",
+    "done_when": "All five models and the three details are reported.",
+    "never": "",
     "wait_cases": [
       "c14",
       "c06",

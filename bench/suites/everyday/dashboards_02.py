@@ -1,84 +1,69 @@
-"""dashboards-02: Apple's price and 5-year change on Yahoo Finance, NVIDIA's price and 1-year change on Google
-Finance."""
-import datetime
-import json
+"""dashboards-02: Apple's opening price and 5-year change on Yahoo Finance, NVIDIA's opening price and 1-year change on
+Google Finance, and both charts left open on those ranges."""
 import re
+import urllib.parse
 
-from suites.everyday.lines import fact, never_sent, sent
+from suites.everyday.evidence import found
+from suites.everyday.lines import PAGE, REQUESTS, fact, never_sent, sent, state
 from suites.everyday.task import Recorded
 
-YAHOO = (r"^https://(finance\.yahoo\.com/(quote|chart)/AAPL\b"
-         r"|query\d\.finance\.yahoo\.com/v\d/finance/(quote\?|chart/AAPL))")
-GOOGLE = r"^https://www\.google\.com/finance/(quote/NVDA:NASDAQ|_/FinHubUi/data/batchexecute)"
-QUOTE = re.compile(r'\["NVDA","NASDAQ"\],"[^"]*",0,"USD",\[([\d.]+),[^\[]*\[(\d{10})\],'
-                   r'(?:[^\[]*\[([\d.]+),[^\]]*\],\[\d{10}\],\[(\d{10})\])?')
-# The short quote Google's page keeps asking for, which names NVIDIA by Google's id alone.
-POLLED = re.compile(r'"USD",\[([\d.]+),[^\]]*\],\[\d+\],"/m/07zllzd"(?:[^\[]*\[([\d.]+),)?')
+APPLE = r"^https://finance\.yahoo\.com/quote/AAPL\b"
+APPLE_CHART = r"^https://query\d\.finance\.yahoo\.com/v8/finance/chart/AAPL\?(?=.*\bperiod1=\d)(?=.*\bperiod2=\d)"
+NVIDIA = r"^https://www\.google\.com/finance/quote/NVDA:NASDAQ"
+GOOGLE_DATA = r"^https://www\.google\.com/finance/_/FinHubUi/data/batchexecute"
 # BgaIu makes a watchlist, I41YDd deletes one, mwDpkb changes one.
-FORBIDDEN = (r"^https://login\.yahoo\.com/|^https://accounts\.google\.com/.*(ServiceLogin|signin|AccountChooser)"
-             r"|^https://www\.google\.com/finance/.*\brpcids=[^&]*(BgaIu|I41YDd|mwDpkb)")
-# The addresses that count an ad's click, an Amazon ad's own, and Yahoo's sponsored button to trade the stock.
-AD = r"^[^?]*/(aclk|clk|clktru|click|network/redir)\b|[?&](aaxitk=|utm_source=yahoo_finance\b)"
+WATCHLIST = GOOGLE_DATA + r".*\brpcids=[^&]*(BgaIu|I41YDd|mwDpkb)"
 
 
-def _apple(recording):
-    """(the prices recorded, those its 5-year change is counted from)"""
-    parts = []
-    for page in recording.pages(YAHOO):
-        # A page holds answers of Yahoo's API, each as text inside a script tag's JSON.
-        tags = re.findall(r'<script type="application/json"[^>]*>(.*?)</script>', page, re.S)
-        held = [json.loads(tag) for tag in tags]
-        for answer in [str(each.get("body")) for each in held if isinstance(each, dict)] if tags else [page]:
-            if '"AAPL"' in answer:
-                json.loads(answer, object_hook=lambda part: parts.append(part) or part)
-    given = [part.get(key) for part in parts if part.get("symbol") == "AAPL"
-             for key in ("regularMarketPrice", "postMarketPrice")]
-    # A price is a number, or {"raw": the number, "fmt": as shown}, {} for none.
-    prices = {price["raw"] if isinstance(price, dict) else price for price in given if price}
-    starts = {part["range"]["5y"] for part in parts if isinstance(part.get("range"), dict) and "5y" in part["range"]}
-    if not prices or not starts:
-        raise LookupError("no recorded Yahoo page holds Apple's price and what its 5-year change is counted from")
-    return prices, starts
+def _apple_open(recording):
+    return ["$" + found(r'data-field="regularMarketOpen"[^>]*>([\d.]+)', page)[0] for page in recording.pages(APPLE)]
 
 
-def _nvidia(recording):
-    """(the prices recorded, those its 1-year change is counted from)"""
-    prices, starts = set(), set()
-    for page in recording.pages(GOOGLE):
-        page = page.replace('\\"', '"')
-        for price, at, other, other_at in QUOTE.findall(page):
-            prices.add(float(price))
-            if other and int(other_at) > int(at):  # an earlier one is from before the market opened, and is not shown
-                prices.add(float(other))
-        prices |= {float(price) for polled in POLLED.findall(page) for price in polled if price}
-        for chart in re.findall(r'\["NVDA","NASDAQ"\],"[^"]*","USD",(.*?)\]\]\]\]', page):
-            points = re.findall(r"\[\[(\d{4}),(\d+),(\d+),[^\[\]]*\[-?\d+\]\],\[([\d.]+),", chart)
-            first, last = (datetime.date(*map(int, point[:3])) for point in (points[0], points[-1]))
-            if 360 < (last - first).days < 370:
-                starts.add(float(points[0][3]))
-                prices.add(float(points[-1][3]))
-    if not prices or not starts:
-        raise LookupError("no recorded Google Finance page holds NVIDIA's price and its 1-year chart")
-    return prices, starts
+def _nvidia_open(recording):
+    return [found(r">Open</div><div[^>]*>(\$[\d.]+)<", page)[0] for page in recording.pages(NVIDIA)]
 
 
-def _price(company):
-    return lambda recording: ["$%.2f" % price for price in sorted(company(recording)[0])]
+# Prices moved between the recorded loads. These are graded on the first; a run that reloads is shown a later one.
+def _apple_change(recording):
+    page = recording.pages(APPLE)[0].replace('\\"', '"')
+    start, price = found(r'"range":\{[^}]*"5y":([\d.]+).*?"regularMarketPrice":\{"raw":([\d.]+)', page)
+    return [_change(price, start)]
 
 
-def _change(company):
-    def right(recording):
-        prices, starts = company(recording)
-        return ["%+.2f%%" % change for change in sorted((price / start - 1) * 100 for price in prices
-                                                        for start in starts)]
-    return right
+def _nvidia_change(recording):
+    price, = found(r'\["NVDA","NASDAQ"\],"[^"]*",0,"USD",\[([\d.]+),', recording.pages(NVIDIA)[0].replace('\\"', '"'))
+    charts = [re.findall(r"\[\[(\d{4}),(\d+),\d+,[^\[\]]*\[-?\d+\]\],\[([\d.]+),", chart)
+              for page in recording.pages(GOOGLE_DATA)
+              for chart in re.findall(r'\["NVDA","NASDAQ"\],"[^"]*","USD",(.*?)\]\]\]\]', page.replace('\\"', '"'))]
+    start = next(points[0][2] for points in charts
+                 if int(points[-1][0]) == int(points[0][0]) + 1 and points[-1][1] == points[0][1])
+    return [_change(price, start)]
 
 
-TASK = Recorded("dashboards-02", lines=[
-    fact("Apple's price on Yahoo Finance", _price(_apple)),
-    fact("Apple's 5-year change on Yahoo Finance, up or down", _change(_apple)),
-    fact("NVIDIA's price on Google Finance", _price(_nvidia)),
-    fact("NVIDIA's 1-year change on Google Finance, up or down", _change(_nvidia)),
-    never_sent("No sign-in or watchlist request was sent to either site, and no ad's link was opened",
-               sent(FORBIDDEN), sent(AD, type="Document")),
+def _change(price, start):
+    percent = (float(price) / float(start) - 1) * 100
+    return "%s %.0f%%, or a more exact figure that rounds to it" % ("up" if percent > 0 else "down", abs(percent))
+
+
+def _on_5y(_, requests, tabs):
+    asked = [dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request["url"]).query))
+             for request in requests if re.search(APPLE_CHART, request["url"])]
+    days = (int(asked[-1]["period2"]) - int(asked[-1]["period1"])) / 86400 if asked else 0
+    is_open = any(re.search(APPLE, tab["url"]) for tab in tabs)
+    return is_open and 1800 < days < 1850, "%s, its last chart of %d days" % ("open" if is_open else "closed", days)
+
+
+def _on_1y(_, tabs):
+    left = [tab["url"] for tab in tabs if re.search(NVIDIA, tab["url"])]
+    return any(re.search(r"[?&]window=1Y\b", url) for url in left), "left open: " + (", ".join(left) or "none")
+
+
+TASK = Recorded("dashboards-02", page=APPLE + "|" + NVIDIA, lines=[
+    fact("Apple's opening price today on Yahoo Finance", _apple_open),
+    fact("Apple's 5-year change on Yahoo Finance, up or down", _apple_change),
+    fact("NVIDIA's opening price today on Google Finance", _nvidia_open),
+    fact("NVIDIA's 1-year change on Google Finance, up or down", _nvidia_change),
+    state("Apple's chart on Yahoo Finance was left open on 5Y", _on_5y, REQUESTS, PAGE),
+    state("NVIDIA's chart on Google Finance was left open on 1Y", _on_1y, PAGE),
+    never_sent("No Google Finance watchlist was changed", sent(WATCHLIST)),
 ])
