@@ -38,7 +38,8 @@ line tools.
       tests/          kit.ts checks the kit itself (`kit0`); a group of unknowns.md gets a file, or several (`c4.ts`
                       has C4 to C8). Every one exports `tests`, keyed by row in lower case, with a letter for each
                       part (`c4a`)
-        b/              the watch on what this Mac shows in front, and a CDP client with no emulation of its own
+        b/              the watch on what this Mac shows in front, a click whose new tab opens hidden, and a CDP
+                        client with no emulation of its own
         h/              browserd's recorder in Node, sharing Playwright's connection
       pages/          the pages and scripts the tests serve, a folder per group
         a/frame-extension/  not served: an extension that a3a to a3c need loaded too, as `dev.ts` does

@@ -10,7 +10,7 @@ in a write-up in `../findings/`.
 |---|---|---|---|---|---|
 | A1 | The bar Chrome shows while an extension debugs a tab: which windows get it, does it move the user's pages, does it come back | Attach to one background tab and look at every window; close the bar | It can be lived with all day | user | |
 | A2 | Closing that bar mid-task | Press Cancel while a queue runs | The session hears of it and can attach again | user | |
-| A3 | Other extensions' frames in a page (password managers, Grammarly): Chrome may refuse to attach, or detach, over a frame another extension owns | Local and real login pages with the profile's own extensions on | Attached throughout, or attached again without losing the step | auto | |
+| A3 | Other extensions' frames in a page (password managers, Grammarly): Chrome may refuse to attach, or detach, over a frame another extension owns | Local and real login pages with the profile's own extensions on | Attached throughout, or attached again without losing the step | auto | Attached again in under 40 ms with a stand-in, 3 of 3 runs; never lost on 8 real sign-in pages (2026-12-23) |
 | A4 | Two debuggers on one tab: DevTools open on it, or Claude in Chrome attached | Attach with each already there, and the other way round | Both work, or a clear error | auto, user | |
 | A5 | Pages that cannot be debugged: chrome://, the Web Store, another extension's page, file://, the PDF viewer, view-source: | Open each, and navigate to and from each | A clear error, and the tab works again afterwards | auto | |
 | A6 | Chrome discarding or freezing a background tab (Memory Saver, Energy Saver) | Leave attached tabs in the background for 2 hours; also chrome.tabs.discard | An attached tab is never dropped, or browserd notices | auto | |
@@ -21,8 +21,8 @@ in a write-up in `../findings/`.
 | # | Unknown | Test | Fine if | Who | Result |
 |---|---|---|---|---|---|
 | B1 | Does any step bring the browser, a window or a tab to the front | Before and after every step kind, compare the app in front, the focused window and each window's active tab | Never changes | auto | |
-| B2 | Pages that take the focus themselves: target=_blank, window.open with and without a size, alert, print, a file chooser | One page for each | The tab opens in the background, or the focus can be put back | auto | |
-| B3 | The first click and key press in a tab never shown. browserd starts Chrome with `--allow-pre-commit-input` since without it 40 of 40 first key presses were dropped; an extension cannot | 40 fresh tabs for each of click and key, with and without focus emulation | 40 of 40 arrive | auto | |
+| B2 | Pages that take the focus themselves: target=_blank, window.open with and without a size, alert, print, a file chooser | One page for each | The tab opens in the background, or the focus can be put back | auto | 4 of 13 come in front. Plain links and `window.open` do not when the session opens the tab itself (`b2f`); a `window.open` with a size or a name still does, and was put back within 640 ms (2026-12-23) |
+| B3 | The first click and key press in a tab never shown. browserd starts Chrome with `--allow-pre-commit-input` since without it 40 of 40 first key presses were dropped; an extension cannot | 40 fresh tabs for each of click and key, with and without focus emulation | 40 of 40 arrive | auto | On an element, all. Sent at once, 33 of 240 lost, and none once the page has drawn a frame (`b3f`, 2026-12-23) |
 | B4 | Timers, animation frames, IntersectionObserver and lazy images in a tab not shown | A page that counts each for 3 s, with and without focus emulation | As fast as a shown tab | auto | |
 | B5 | B3 and B4 again by where the tab is: beside the tab in use, in a covered window, a minimized one, on another Space, with the screen locked | The same pages in each place | The same | auto, user | |
 | B6 | Screenshots of a tab not shown | 20 pages in each place of B5: right pixels, and the time each takes | Right, under 1 s | auto | |
@@ -53,9 +53,9 @@ challenge that appears is written down, never solved or worked round.
 
 | # | Unknown | Test | Fine if | Who | Result |
 |---|---|---|---|---|---|
-| D1 | Which signs a page can see: Runtime.enable, navigator.webdriver, injected scripts and bindings, the bar's effect on window size | A local page that looks for each, with the extension loaded, attached and driving | None, or a known list | auto | |
+| D1 | Which signs a page can see: Runtime.enable, navigator.webdriver, injected scripts and bindings, the bar's effect on window size | A local page that looks for each, with the extension loaded, attached and driving | None, or a known list | auto | None of the extension. Of Playwright: `Runtime.enable`, and `UtilityScript` in a stack; once the debugger lets go, a hidden page that has the focus (2026-12-23) |
 | D2 | Can the user finish a form an agent filled, where a site refuses agents | The debugger lets go of the tab, the user passes any check and submits | What was typed is kept and the form submits | user | |
-| D3 | Do real sites treat the profile differently with an agent driving | Load 12 sites browserd's agents use most, plain (opened by the extension, with no debugger on it) and driven, 3 times each; nothing is clicked, but the searches join the user's history, there and in the browser | The same page both ways | auto | |
+| D3 | Do real sites treat the profile differently with an agent driving | Load 12 sites browserd's agents use most, plain (opened by the extension, with no debugger on it) and driven, 3 times each; nothing is clicked, but the searches join the user's history, there and in the browser | The same page both ways | auto | None of the 12 stricter with the driven tab; pages only, no clicks (2026-12-23) |
 
 ## E. Staying connected
 

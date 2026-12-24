@@ -1,16 +1,18 @@
 # Findings: browserd as an extension in the user's own Chrome
 
-In progress, last added to on 2026-12-22. The plan is a fork of Playwright's extension that passes each tab's CDP to
+In progress, last added to on 2026-12-23. The plan is a fork of Playwright's extension that passes each tab's CDP to
 Playwright in a local process, for Chrome only. `../extension/unknowns.md` lists what has to be known first; row names
 here (`f2b`) are the tests in `../extension/tests/`.
 
-**The safety rows a script can judge passed in the user's everyday Chrome. Nothing else has run there yet**, so whether
-browserd can move is still open. The rows that could sink it are clicks in hidden tabs, focus, password managers and bot
-checks, and so far they have results only from a throwaway Chrome, or none (`d3b`, how real sites treat an agent).
+**Nothing found so far rules the move out.** In the user's everyday Chrome a session reached nothing it should not, no
+site was stricter with an agent that only opened pages, and the two things that broke have fixes that worked there:
+early input, and tabs jumping in front, except some `window.open` calls. Still open: whether any ordinary step moves the
+screen (`b1`), clicks on real sites, real password managers, speed, and the rest of the list.
 
 ## Setup
 
-- **The user's Chrome**: Google Chrome 159.0.8154.113 on macOS 26.6.2, the profile they browse with, on b3ce07c.
+- **The user's Chrome**: Google Chrome 159.0.8154.113 on macOS 26.6.2, the profile they browse with. The safety rows ran
+  on b3ce07c on 2026-12-22, the deciding rows on 62552e2 a day later, and b2f and b3f on the commit that added them.
 - **The throwaway Chrome**: Playwright's headless Chrome for Testing with an empty profile (`../extension/dev.ts`), on
   a60e827, one row at a time, while other work kept the Mac busy. It shows that the tests work and what to expect. It
   has none of the user's extensions, logins or settings, so none of its results go in `unknowns.md`.
@@ -58,6 +60,57 @@ The price is that a session has no Playwright cookie calls, offline mode, contex
 One way is untested: by Chromium's source, another extension that redirects an agent's page to `about:blank` could give
 that page our extension's origin.
 
+## The deciding rows, in the user's Chrome
+
+### Clicks and keys in a tab never shown
+
+Today's browserd starts Chrome with `--allow-pre-commit-input`, without which early input is lost. An extension runs in
+a Chrome already started, so it needs another way.
+
+- By Playwright's click or press on an element, which waits for the element first, all 480 arrived (b3a, six runs).
+- Sent at once to a point or to whatever has the focus, 33 of 240 were lost, all on a fresh tab's first page (b3, three
+  runs). The throwaway Chrome lost none.
+- **The fix is to wait until the page has drawn a frame**, about 31 ms in a one-off script: 80 of 80 arrived (b3f). It
+  needs the focus emulation Playwright turns on before the page loads: with that alone or the wait alone some or all are
+  lost (b3c, b3d), and with neither none arrive (b3b).
+
+### Tabs that come in front
+
+Chrome shows its window for any tab a page opens, and on a Mac that brings Chrome to the front. Its source
+(`BrowserWebContentsDelegate::AddNewContents`, 159.0.8154.113) does so whatever the click asked for, and a Command-click
+did it too (b2d). Today's browserd has the same problem and gives the focus back (`../../browser/chrome/opens.py`).
+
+- Left alone, 4 of 13 kinds of page came in front (b2). Put back, all 4 returned, after 640 ms at most (b2a); typing in
+  that time can go to the wrong app. A minimized window for the agent's tabs does not help (b2b, b2c).
+- **The fix is that the session opens the tab, not the page** (`../extension/tests/b/openHidden.ts`): for one click it
+  catches a link to a new tab, or a `window.open`, stops it, and opens the address in a hidden tab. With another app in
+  front, nothing moved in any of the 10 cases tried, two of them links that open no tab, which still work (b2f).
+- What it leaves to the page: a `window.open` with a size, as a sign-in popup has, or with a name. Both were among the
+  4, so they still come in front and have to be put back (b2a). By the code, not run: so do a link that names its tab, a
+  `window.open` with no address yet, a form sent to a new tab, a second tab the same click opens later, and a link in a
+  frame or whose page keeps the click to itself.
+- What it costs: a page whose `window.open` was stopped is told no tab opened, so some may say a popup was blocked; that
+  has not been tried on real sites. Another site is not told which site the click came from. An address is lost when the
+  same click also takes its page elsewhere, and one that downloads makes the click report a failure.
+
+### Another extension's frame in the page
+
+The stand-in for a password manager takes the debugger off the tab, which was back in under 40 ms, and the login was
+filled in as typed, 3 of 3 runs each (a3a to a3c). All 8 real sign-in pages gave a field to click, and none lost the
+debugger; Dropbox showed a bot check (a3d). The run does not record which extensions the profile has, so a real password
+manager is still to be tried.
+
+### Being taken for a bot
+
+- **None of 12 sites was stricter with a driven tab** than with a plain one, 3 loads each way (d3b). Walmart challenged
+  3 of 3 plain and 2 of 3 driven, Yelp 1 plain and none driven, the rest neither. The row counts as failed, since it
+  asks for the same answer both ways.
+- `d3b` only opens pages. Amazon is known to show its check after a click a driver sends, in today's browserd too;
+  clicks on real sites have not been tried through the extension.
+- A page sees nothing of the extension itself (d1a). While driven, it can notice Playwright's `Runtime.enable`, and
+  `UtilityScript` in the stack when a script Playwright runs calls one of its functions (d1b). Once the debugger lets
+  go, `Runtime.enable` no longer shows, but the page is hidden and still has the focus (d1c).
+
 ## The rest, in the throwaway Chrome only
 
 The full run was 80 rows, the seven safety rows and the kit's own check among them, and left out the rows that measure
@@ -65,21 +118,14 @@ speed: 61 passed, 3 need a person to judge, 16 failed. One failure was a bug, `a
 b3ce07c. One was a speed row run by mistake (`e5`, below). `e3d`, the extension reloading, cannot pass there, since the
 throwaway Chrome has Developer mode off. The other 13 are limits the real build has to work with, below.
 
-What passed, of the rows that matter most:
-- **Clicks and keys in a tab never shown** (b3, b3a, b3b): 40 of 40 each, on the first page and the next.
-- **Today's steps through Playwright** (c11): 39 of 39.
-- **Another extension's frame in the page** (a3a to a3c): it takes the debugger off the tab, which was back in about 50
-  ms, and the login was filled in as typed. `a3c` failed once in 273 tries, all its steps in the sign-in frame timing
-  out; 171 tries to reproduce it did not, and the cause is unknown. Real password managers have not been tried.
-- **Signs of a bot** (d1a): a page sees nothing of the extension, loaded or attached.
+Today's steps through Playwright all worked, 39 of 39 (c11). `a3c` failed once in 273 tries, all its steps in the
+sign-in frame timing out; 171 tries to reproduce it did not, and the cause is unknown.
 
 ### What the real build has to handle
 
-- **Focus.** Links and scripts that open a tab or window bring it to the front (b2: 4 of 13 pages). Putting the user's
-  tab back took up to 262 ms (b2a). "Leave site?" moves the screen too (c6b), unless our own listener is there first
-  (c6c).
-- **Bot signs.** Playwright turns on `Runtime.enable`, which a page can notice (d1b). Once the debugger lets go that
-  sign is gone, but the page is hidden and still has the focus (d1c).
+- **Early input and tabs that come in front**, by the two fixes above. "Leave site?" moves the screen too (c6b), unless
+  our own listener is there first (c6c).
+- **Bot signs** of Playwright, as above (d1b, d1c).
 - **A driven page looks different** (c8): its focus, visibility and window size change, and with Playwright's defaults
   its colour scheme and fonts too.
 - **Browser boxes.** An open passkey request swallows clicks and typing (c7b) unless the debugger answers it with
@@ -105,10 +151,9 @@ No result to go by yet. The one speed row in the full run, `e5`, took 4.6 times 
 
 ## Still to do
 
-1. In the user's Chrome: b1 to b3, d1, d3 and a3, then a decision on whether to go on. `d3b` and `a3d` open real sites,
-   which join the user's history.
+1. In the user's Chrome: b1, with the user at the Mac.
 2. The other rows there, speed included, and the ones that need the user's hands.
 3. Windows, and the Web Store's review.
 
 For the user to decide: an agent can upload any local file by its path and paste the real clipboard, as in today's
-browserd; and whether the `Runtime.enable` sign is acceptable, once `d3b` shows how real sites treat it.
+browserd; and whether the `Runtime.enable` sign is acceptable, now that no site in `d3b` acted on it.

@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { Browser, Page } from 'playwright-core';
 import { html, type Found, type Kit, type Test } from '../kit.ts';
 import { Front, TAB_SETTLE, told } from './b/front.ts';
+import { clickOpeningHidden } from './b/openHidden.ts';
 import { Raw, type Command, type RawTab } from './b/raw.ts';
 
 const median = (all: number[]) => Math.round(all.toSorted((a, b) => a - b)[Math.floor(all.length / 2)]);
@@ -164,6 +165,50 @@ async function openers(kit: Kit, { putBack = false, minimised = false, held = fa
   return { ok: judged(front, !stuck.length && !front.notRun.length), found: `${start}; ${kept.length} were put back, the longest after ${longest} ms, and ${stuck.length} were not${list(stuck)}${front.failures}`, data };
 }
 
+const NEW_TABS: { [name: string]: { page: string, opens?: string[], clicks?: number, title?: string } } = {
+  'a link': { page: '<a id=go target=_blank href="there">go</a>', opens: ['there'] },
+  'a link clicked twice': { page: '<a id=go target=_blank href="there">go</a>', clicks: 2, opens: ['there', 'there'] },
+  'a word inside a link': { page: '<a target=_blank href="there"><b><span id=go>go</span></b></a>', opens: ['there'] },
+  'a link of a page that opens all in new tabs': { page: '<base target=_blank><a id=go href="there">go</a>', opens: ['there'] },
+  'a link to another site': { page: `<a id=go target=_blank>go</a><script>go.href = Object.assign(new URL('there', location), { hostname: 'localhost' })</script>`, opens: ['there, no referer'] },
+  'window.open': { page: `<button id=go onclick="window.open('there')">go</button>`, opens: ['there'] },
+  'window.open with noopener': { page: `<button id=go onclick="window.open('there', '_blank', 'noopener, noreferrer')">go</button>`, opens: ['there, no referer'] },
+  'window.open after a request': { page: `<button id=go onclick="fetch('slow').then(() => window.open('there'))">go</button>`, opens: ['there'] },
+  'a link its page handles': { page: `<a id=go target=_blank href="there" onclick="event.preventDefault(); document.title = 'handled'">go</a>`, title: 'handled' },
+  'a link in the same tab': { page: '<a id=go href="there">go</a>', title: 'there' },
+};
+
+async function openedHidden(kit: Kit): Promise<Found> {
+  const { url } = await kit.serve((request, response) => {
+    const { pathname, search } = new URL(request.url!, 'http://localhost');
+    const page = NEW_TABS[decodeURIComponent(search.slice(1))]?.page ?? '';
+    setTimeout(() => html(pathname === '/' ? `<title>opens</title>${page}` : `<title>there</title>${request.headers.referer ? '' : ', no referer'}`)(request, response), pathname === '/slow' ? 300 : 0);
+  });
+  const front = await Front.watch(kit);
+  const wrong: string[] = [];
+  for (const [name, { opens = [], clicks = 1, title = 'opens' }] of Object.entries(NEW_TABS)) {
+    const session = await kit.session();
+    const page = await session.contexts()[0].newPage();
+    await page.goto(`${url}?${encodeURIComponent(name)}`);
+    await front.step(name, async () => {
+      for (let click = 0; click < clicks; click++)
+        await clickOpeningHidden(page, '#go');
+    }, { settle: 1000 });
+    const opened = await Promise.all(session.contexts()[0].pages().filter(other => other !== page)
+        .map(async other => `${await other.title()}${await other.evaluate('document.body.innerText')}`));
+    const itsOwn = await page.evaluate(`window.open.toString().includes('native code')`);
+    if (await page.title() !== title || opened.join() !== opens.join() || !itsOwn)
+      wrong.push(`${name}: the page says ${await page.title()}, opened ${opened.join(' and ') || 'nothing'}${itsOwn ? '' : ', window.open not given back'}`);
+    await session.close();
+  }
+  await front.stop();
+  return {
+    ok: judged(front, !wrong.length && !front.moves.length && !front.notRun.length),
+    found: `with ${front.appAtStart} in front, ${front.report}; ${wrong.length} of ${Object.keys(NEW_TABS).length} went wrong${wrong.length ? `: ${wrong.join('; ')}` : ''}`,
+    data: { inFront: front.appAtStart, moves: front.moves, wrong },
+  };
+}
+
 const INPUT_PAGE = `<title>first input</title><script>
 arrived = { click: 0, key: 0 };
 addEventListener('click', event => event.isTrusted && arrived.click++);
@@ -183,13 +228,17 @@ type Arrived = { inFreshTab: number, onNextPage?: number, count: number };
 const TABS_AT_A_TIME = 10;
 const ARRIVAL_MS = 1000;
 
-async function playwrightTab(session: Browser, byElement: boolean): Promise<Tab> {
+async function playwrightTab(session: Browser, byElement: boolean, afterFrame = false): Promise<Tab> {
   const page = await session.contexts()[0].newPage();
   page.setDefaultTimeout(2000);
   return {
     goto: url => page.goto(url, { waitUntil: 'domcontentloaded' }),
-    send: input => input === 'click' ? byElement ? page.click('button') : page.mouse.click(50, 50)
-      : byElement ? page.press('#text', 'a') : page.keyboard.press('a'),
+    async send(input) {
+      if (afterFrame && !await page.evaluate(FRAME))
+        throw new Error('no frame was drawn');
+      await (input === 'click' ? byElement ? page.click('button') : page.mouse.click(50, 50)
+        : byElement ? page.press('#text', 'a') : page.keyboard.press('a'));
+    },
     evaluate: expression => page.evaluate(expression),
     close: () => page.close(),
   };
@@ -256,11 +305,11 @@ async function inputBeforeDrawn(kit: Kit): Promise<Found> {
   return { ok: Object.values(data).every(whole), found: Object.entries(data).map(([name, got]) => tally(name, got)).join('; '), data };
 }
 
-async function playwrightInput(kit: Kit, byElement: boolean): Promise<Found> {
+async function playwrightInput(kit: Kit, { byElement = false, afterFrame = false } = {}): Promise<Found> {
   const { url } = await kit.serve(html(INPUT_PAGE));
   const session = await kit.session();
-  const click = await arrivals(() => playwrightTab(session, byElement), url, 'click');
-  const key = await arrivals(() => playwrightTab(session, byElement), url, 'key');
+  const click = await arrivals(() => playwrightTab(session, byElement, afterFrame), url, 'click');
+  const key = await arrivals(() => playwrightTab(session, byElement, afterFrame), url, 'key');
   return { ok: whole(click) && whole(key), found: `with the focus emulation Playwright always sends: ${tally('click', click)}; ${tally('key', key)}`, data: { click, key } };
 }
 
@@ -533,13 +582,19 @@ export const tests: { [row: string]: Test } = {
       return { ok: 'look', found: `${opened ? told(front.moves.slice(0, opened)) : 'nothing came in front'}; after its tab closed: ${told(front.moves.slice(opened)) || 'nothing more'}${front.failures}. Is any box still open?`, data: front.moves };
     },
   },
+  b2f: {
+    title: 'links and buttons that open a tab, opened by the session in the page\'s place',
+    user: 'Put another app in front of this browser, then leave the Mac alone for half a minute. Nothing should flash up.',
+    needsExtension: true,
+    run: openedHidden,
+  },
   b3: {
     title: 'the first click and key press in 40 fresh background tabs, as Playwright sends them',
-    run: kit => playwrightInput(kit, false),
+    run: kit => playwrightInput(kit),
   },
   b3a: {
     title: 'the same by Playwright\'s click and press on an element, which wait for it first',
-    run: kit => playwrightInput(kit, true),
+    run: kit => playwrightInput(kit, { byElement: true }),
   },
   b3b: {
     title: 'the first click and key press without focus emulation',
@@ -557,6 +612,10 @@ export const tests: { [row: string]: Test } = {
   b3c: { title: 'ways to make the first click arrive, over a raw CDP socket', longest: 600_000, run: kit => remedies(kit, 'click') },
   b3d: { title: 'ways to make the first key press arrive, over a raw CDP socket', longest: 600_000, run: kit => remedies(kit, 'key') },
   b3e: { title: 'input sent before a page is drawn, while its stylesheet is still loading', run: inputBeforeDrawn },
+  b3f: {
+    title: 'the same as b3, each once the page has drawn a frame',
+    run: kit => playwrightInput(kit, { afterFrame: true }),
+  },
   b4: {
     title: 'the speed of a background page under Playwright',
     async run(kit: Kit) {
