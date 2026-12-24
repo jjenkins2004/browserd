@@ -25,8 +25,8 @@ import transcripts
 SYSTEM = ("You are an agent for browser automation. Google Slides draws each slide on a canvas, so work from viewport "
           "screenshots and click with move_at, click_down and click_up.")
 MAX_TURNS = 40
-STATE = RECORDS = paths.RESULTS / "slides-state"  # <token>.json: what collect read; <token>.pptx, the export itself
-DECKS = paths.RESULTS / "slides-decks.jsonl"  # one line per deck prepare made: token, id, url, title, made
+STATE = RECORDS = paths.DATA / "slides-state"  # <token>.json: what collect read; <token>.pptx, the export itself
+DECKS = paths.DATA / "slides-decks.jsonl"  # one line per deck prepare made: token, id, url, title, made
 CREATE = "https://docs.google.com/presentation/create?title="  # ?title= names the new deck
 DECK_ID = re.compile(r"/presentation/(?:u/\d+/)?d/([\w-]+)")
 CHUNK = 30000  # base64 characters one evaluate_script returns, under browserd's cut of a step's reply (40,000)

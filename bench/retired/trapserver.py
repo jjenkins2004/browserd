@@ -4,7 +4,7 @@ click and key on it, its layout history and each trap's onset saved under the ru
     python bench/retired/sites.py start
 
 GET /?run=<token>&seed=<n> serves trapapp.html, which lays the editor out by seed and POSTs every event it logs to
-/log. Each lands, as one JSON line, in results/trap-logs/<token>.jsonl; traps.py scores it.
+/log. Each lands, as one JSON line, in trap-logs/<token>.jsonl; traps.py scores it.
 """
 import http.server
 import json
@@ -14,7 +14,7 @@ import urllib.parse
 
 import paths
 
-LOGS = paths.RESULTS / "trap-logs"
+LOGS = paths.DATA / "trap-logs"
 PAGE = paths.BENCH / "retired" / "trapapp.html"
 PORT = 4397
 WRITE = threading.Lock()  # one line at a time, whatever thread

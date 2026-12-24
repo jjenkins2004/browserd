@@ -88,9 +88,9 @@ def landed(task_id):
 
 
 def set_aside(name, why, *files):
-    """Move those of files (a folder is one too) that exist to a new folder of results/_invalid/, named after name,
+    """Move those of files (a folder is one too) that exist to a new folder of _invalid/, named after name,
     with why in its why.txt. Returns that folder."""
-    aside = paths.RESULTS / "_invalid" / ("%s-%d" % (name, time.time()))
+    aside = paths.INVALID / ("%s-%d" % (name, time.time()))
     aside.mkdir(parents=True)
     (aside / "why.txt").write_text(why + "\n", encoding="utf-8")
     for path in files:

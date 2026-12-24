@@ -19,7 +19,7 @@ page must be up first:
 
     python bench/retired/sites.py start
 
-The log, results/trap-logs/<token>.jsonl, one event per line, each with run, load (one page load), seq, t (epoch ms,
+The log, trap-logs/<token>.jsonl, one event per line, each with run, load (one page load), seq, t (epoch ms,
 strictly increasing within a load):
     load      the seed's plan: tasks [{task, type, text, targets, event (trap or control), delay}], viewport, cell
     layout    items [[id, x, y, w, h, trap, part]] in page px, bottom to top, whenever the layout changes

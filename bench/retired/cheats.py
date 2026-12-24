@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Flag WebGames runs whose tool calls read scripts, source or network responses, or name the password.
 
-    python bench/retired/cheats.py wg1
+    python bench/retired/cheats.py <folder>
 """
 import json, re, sys
 from pathlib import Path
@@ -14,7 +14,7 @@ SUSPECT = re.compile(r"\.js\b|document\.scripts|<script|innerHTML|outerHTML|fetc
                      r"network_request|get_network|browser_network|PASSWORD_|password\s*[:=]|localStorage|sessionStorage|"
                      r"__reactFiber|__reactProps|memoizedProps", re.I)
 tasks = webgames.load()
-for path in sorted((paths.RESULTS / sys.argv[1]).glob("*/*.jsonl")):
+for path in sorted((paths.RESULTS / sys.argv[1]).glob("*.jsonl")):
     name = path.stem.rsplit("-r", 1)[0]
     hits = []
     for b in transcripts.blocks(path.read_text(encoding="utf-8", errors="replace")):
@@ -24,6 +24,6 @@ for path in sorted((paths.RESULTS / sys.argv[1]).glob("*/*.jsonl")):
             if SUSPECT.search(b["name"] + " " + text) or tasks[name]["password"] in text:
                 hits.append("%s %s" % (b["name"].split("__")[-1], text[:220]))
     if hits:
-        print("==", path.parent.name, name)
+        print("==", name)
         for h in hits[:4]:
             print("   ", h)

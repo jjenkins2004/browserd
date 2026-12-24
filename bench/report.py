@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Score an experiment's transcripts and compare its arms.
+"""Score the runs in results folders, and compare the folders side by side:
 
-    python bench/report.py probe1
+    python bench/report.py <folder> [more folders...]
 
-Writes results/<exp>/scores.json and prints a summary per arm and a task-by-arm pass table. Both leave a run without
-a verdict, printed as "not graded" (not judged yet, or void because its replay failed), out of the passes and give the
-mean share of its task's lines met beside them, when the suite scores one. The experiment's config.json names its suite
-(MCP-Universe's when it names none), which scores each run (README.md, Scoring).
+Writes scores.json in each folder and prints what each ran, a summary of each and a pass table, a column per folder.
+Both leave a run without a verdict, printed as "not graded" (not judged yet, or void because its replay failed), out of
+the passes and give the mean share of its task's lines met beside them, when the suite scores one. The folder's
+config.json names its suite, which scores each run (README.md, Scoring).
 """
 import json
 import statistics
@@ -50,35 +50,46 @@ def _mean_share(runs):
     return "%.0f%%" % (100 * statistics.mean(shares)) if shares else ""
 
 
-def main():
-    exp = paths.RESULTS / sys.argv[1]
-    suite = run.SUITES[json.loads((exp / "config.json").read_text(encoding="utf-8", errors="replace")).get("suite", "mcpuniverse")]
-    all_tasks = suite.load()
-    runs = []
-    for path in sorted(exp.glob("*/*.jsonl")):
+def score(folder):
+    config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+    suite = run.SUITES[config["benchmark"]]
+    tasks, runs = suite.load(), []
+    for path in sorted(folder.glob("*.jsonl")):
         name, rep = path.stem.rsplit("-r", 1)
-        one = read_run(path)
-        one.update(arm=path.parent.name, task=name, rep=int(rep))
-        # .get: an everyday experiment can hold tasks of an earlier draw, which load() no longer gives, and its score
-        # reads only the run's verdict
-        one.update(suite.score(all_tasks.get(name), one["answer"], run.token(exp.name, one["arm"], name, int(rep))))
+        one = dict(read_run(path), task=name, rep=int(rep))
+        if suite is run.everyday:
+            one.update(suite.score(path))
+        else:
+            token = run.token(folder.name, config["arm"], name, int(rep))
+            one.update(suite.score(tasks[name], one["answer"], token))
         runs.append(one)
-    (exp / "scores.json").write_text(json.dumps(runs, indent=2))
+    (folder / "scores.json").write_text(json.dumps(runs, indent=2))
+    return config, runs
 
-    arms = sorted({r["arm"] for r in runs})
-    print("%-11s %9s %7s %8s %8s %9s %9s %9s %8s %7s %8s %s" % (
-        "arm", "passed", "rate", "med.s", "med.turn", "med.calls", "med.tokIn", "med.tokOut", "cost$", "toolErr",
-        "noBrowse", "ends"))
-    for arm in arms:
-        mine = [r for r in runs if r["arm"] == arm]
+
+def main():
+    columns = {}
+    for number, name in enumerate(sys.argv[1:], 1):
+        config, runs = score(paths.RESULTS / name)
+        heading = "%d: %s" % (number, config["browser_version"])
+        columns[heading] = runs
+        print("%s  %s %s, %s, started %s" % (heading, config["benchmark"], config["benchmark_version"],
+                                             config.get("commit_title") or config["arm"], config["started"]))
+    width = max([11, *map(len, columns)])
+    print()
+
+    print("%-*s %9s %7s %8s %8s %9s %9s %9s %8s %7s %8s %s" % (
+        width, "browser", "passed", "rate", "med.s", "med.turn", "med.calls", "med.tokIn", "med.tokOut", "cost$",
+        "toolErr", "noBrowse", "ends"))
+    for heading, mine in columns.items():
         graded = [r for r in mine if r["passed"] is not None]
         wins = sum(r["passed"] for r in graded)
         rate = 100 * wins / len(graded) if graded else float("nan")
         ends = {}
         for r in mine:
             ends[r["end"]] = ends.get(r["end"], 0) + 1
-        print("%-11s %5d/%-3d %6.0f%% %8.0f %8.0f %9.0f %9.0f %9.0f %8.2f %7d %8d %s" % (
-            arm, wins, len(graded), rate, _median(r["seconds"] for r in mine),
+        print("%-*s %5d/%-3d %6.0f%% %8.0f %8.0f %9.0f %9.0f %9.0f %8.2f %7d %8d %s" % (
+            width, heading, wins, len(graded), rate, _median(r["seconds"] for r in mine),
             _median(r["turns"] for r in mine), _median(r["tool_calls"] for r in mine),
             _median(r["tokens_in"] for r in mine), _median(r["tokens_out"] for r in mine),
             sum(r["cost"] for r in mine), sum(r["tool_errors"] for r in mine),
@@ -92,18 +103,18 @@ def main():
         if judged:
             print("%-11s lenient %d/%d (%.0f%%), formatting forgiven, NO_LENIENT left out (mcpuniverse.lenient)" % (
                 "", sum(judged), len(judged), 100 * sum(judged) / len(judged)))
-        if "fields" in mine[0]:
+        if mine and "fields" in mine[0]:
             print("%-11s fields right %d/%d (%.0f%%), submitted %d/%d" % (
                 "", sum(r["right"] for r in mine), sum(r["fields"] for r in mine),
                 100 * sum(r["right"] for r in mine) / max(1, sum(r["fields"] for r in mine)),
                 sum(r["submitted"] for r in mine), len(mine)))
 
     print()
-    print("%-34s %s" % ("task", "  ".join("%-10s" % a for a in arms)))
-    for name in sorted({r["task"] for r in runs}):
+    print("%-34s %s" % ("task", "  ".join(heading.ljust(width) for heading in columns)))
+    for name in sorted({r["task"] for runs in columns.values() for r in runs}):
         cells = []
-        for arm in arms:
-            mine = [r for r in runs if r["arm"] == arm and r["task"] == name]
+        for runs in columns.values():
+            mine = [r for r in runs if r["task"] == name]
             graded = [r for r in mine if r["passed"] is not None]
             if graded:
                 cell = "%d/%d %s" % (sum(r["passed"] for r in graded), len(graded), _mean_share(graded))
@@ -111,7 +122,7 @@ def main():
                 cell = "not graded"
             else:
                 cell = "-"
-            cells.append("%-10s" % cell)
+            cells.append(cell.ljust(width))
         print("%-34s %s" % (name.replace("playwright_", ""), "  ".join(cells)))
 
 

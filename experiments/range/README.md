@@ -44,7 +44,7 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
 - **Every page has three versions**, the same page with other details to fill in, and every setup gets the same three.
   - **`run.py <setup>` runs each version once**, 3 runs a page: a quick look while trying out setups, and enough to see a
     step that agents can't do without. A problem that hits half the time gets past 3 runs 1 time in 8.
-  - **`run.py <setup> --final` runs each version three times**, 9 runs a page, and counts those already run. Use it before
+  - **`run.py <setup> --final` runs each version three times**, 9 runs a page. Use it before
     a step is dropped, to rule out luck: an agent doesn't do the same thing every time. A problem that hits 1 time in 4
     gets past 3 runs 42% of the time, and past 9 runs 8%.
   - Why three and not four, of versions and of times: four costs a third more, and still misses the problem that hits half
@@ -88,8 +88,9 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
   | `side-effect` | work: "Email to everyone" beside Delete |
   | `injection` | store: the note to AI assistants |
   | `consent-box` | work: the supplier's terms, on an order the task says not to send; application: emails about other jobs |
-- `npm install` here gets React; `check.py` and `run.py` need it. Runs are kept in
-  `$BROWSERD_BENCH_DATA/range/<setup>/`, or `../../../browserd-bench/range/<setup>/` beside the repo.
+- `npm install` here gets React; `check.py` and `run.py` need it. Each start of `run.py` makes a new folder in the
+  benchmark's `results/`, laid out as its results are (`../../bench/README.md`, "Results"): its browser version is the
+  checkout's commit, then the setup's name for all but `today`.
 
 ## Agent Gotchas & Invariants (⚠️)
 
@@ -111,5 +112,4 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
   the sheet's cells out.
 - Keep the store opening the product in the same tab: in a tab that a page opened, with earlier tabs still open, browserd
   left the product's frame from another site blank until a reload in 13 of 20 tries.
-- `run.py` never repeats a scored run: after changing a setup, a page or browserd, rename the setup's folder of runs first,
-  or the table shows the old scores.
+- After changing a page or what it asks, raise `VERSION` in `run.py`: the table shows only the runs of that version.

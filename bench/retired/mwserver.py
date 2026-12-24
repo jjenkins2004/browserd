@@ -6,7 +6,7 @@ Every miniwob/<task>.html is served with HOOK added before </body>, after the ta
 window.onload starts the episode. HOOK starts the episode at once (no START cover), seeded by the page's ?seed=,
 gives it 30 minutes rather than MiniWoB's 10 to 30 seconds (made for fast policies, not a model thinking between
 steps), POSTs the first episode's raw reward to /reward, and then covers the task with DONE instead of starting
-another. Rewards land in results/miniwob-rewards/<token>.jsonl.
+another. Rewards land in miniwob-rewards/<token>.jsonl.
 """
 import http.server
 import json
@@ -15,7 +15,7 @@ import time
 import paths
 
 ROOT = paths.DATA / "miniwob-plusplus" / "miniwob" / "html"
-REWARDS = paths.RESULTS / "miniwob-rewards"
+REWARDS = paths.DATA / "miniwob-rewards"
 PORT = 4390
 
 HOOK = b"""<script>

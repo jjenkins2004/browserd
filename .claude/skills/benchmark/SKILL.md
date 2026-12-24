@@ -12,15 +12,15 @@ PATH.
 
 ## 1. Before anything
 
-- Run one batch at a time; `--jobs 2`, or one per arm when each arm has a browser of its own: `run.py` checks
-  neither memory nor other `claude -p` batches, and other agents on browserd (a batch of job applications, say) load
-  the same machine.
-- Never restart the main server on 9230. Never delete a run: set it aside in `<data>/results/_invalid/`.
+- Run one batch at a time: `run.py` checks neither memory nor other `claude -p` batches, and other agents on browserd
+  (a batch of job applications, say) load the same machine.
+- Never restart the main server on 9230. Never delete a run: set it aside in `<data>/_invalid/`.
+- Look in `<data>/results/` first: what already has a result is not run again (`bench/README.md`, "Results").
 - Ask the user which suites and arms, and say the cost first. On 2026-09-29 (`final2`), MCP-Universe cost $0.45 a run
   on average ($0.33 Playwright to $0.68 agent-browser; $87 for 4 arms × 48 runs), FormFactory $0.47 a form ($0.19
   browserd to $1.21 agent-browser; $95 for 4 arms × 50) and WebGames $0.65 a run ($0.56 Playwright to $0.77
   agent-browser; $133 for 4 arms × 51); MCP-Universe and FormFactory about 70 to 80 minutes each for 4
-  arms, 2 runs at a time, WebGames about 2.5 hours.
+  arms, 2 runs at a time, WebGames about 2.5 hours; one at a time, as now, allow about twice that.
 
 ## 2. Set up (once, and after a pull)
 
@@ -53,31 +53,32 @@ PATH.
 
 - `python bench/retired/sites.py start` for a suite with a local site (formfactory, webgames, miniwob, clicks, haystack,
   traps).
-- `python bench/chain.py <name> <arms> "<suite>[:<run.py args>]"...`, for example
-  `python bench/chain.py final3 browserd,playwright,devtools,claudechrome "mcpuniverse:--k 2 --jobs 4" formfactory webgames`. Give each
-  measurement a `<name>` not yet in `<data>/results/`: a used one resumes that experiment, keeping its done runs from
-  whatever commit made them. It detaches itself; progress is in `<data>/results/chain.log` and each suite's
-  `<data>/results/<name>-<suite>.log`.
-- Check the first run of each arm reached a browser: `python bench/report.py <name>-<suite>` after a few runs, and
+- For each arm in turn, once the last chain is done:
+  `python bench/chain.py <browser version> <arm> "<suite>[:<run.py args>]"...`, for example
+  `python bench/chain.py playwright-0.0.82 playwright "mcpuniverse:--k 2" formfactory webgames`. The version is the
+  commit a browserd arm's server runs, or the other server's name and version. Each suite gets a new folder in
+  `<data>/results/`, its runs' lines in `log.txt` there. It detaches itself; the chain's own progress is in
+  `<data>/chain.log`.
+- Check the arm's first run reached a browser: `python bench/report.py <folder>` after a few runs, and
   read one transcript's last line. A batch whose runs all end in seconds with no tool call is broken, not fast.
 
 ## 5. While it runs
 
-- `stopped (try 1)` in `chain.log` resumes by itself 2 minutes later: leave it. A halt (`chain <name> halts`): read the
-  suite's log for the line with "the batch stops", fix the cause, and run the same chain again; done runs are skipped.
-- When it stopped on runs that reached no browser ("no browser call succeeded"), set those aside first, as
-  `bench/README.md`, "The stops", says: they count as done. Their records the runner sets aside itself.
-- An outage (wifi, a site down): set aside the runs of every arm in its window, not only the flagged ones, then resume.
-- The plan's session limit ("You've hit your session limit"): the run it cut off part way counts as done. Set aside
-  every run whose transcript says "session limit", then resume after the reset or under another account.
+- `stopped (try 1)` in `chain.log` resumes by itself 2 minutes later: leave it. A halt (`the chain halts`): read the
+  folder's `log.txt` for the line with "the batch stops" and fix the cause. What is missing, the chain's later suites
+  included, then goes in a new batch of those tasks alone (`--tasks`), once the user says so.
+- Runs that reached no browser ("no browser call succeeded"), that an outage (wifi, a site down) hit, or that the plan's
+  session limit cut off part way ("You've hit your session limit") count as done: set them aside, as
+  `bench/README.md`, "The stops", says.
 - The machine short on memory: stop the batch (stop the chain, its `run.py`, and each `claude -p` run's process tree
   with `procs.stop_tree`), close the cut-off runs' browserd sessions with
-  `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`, and resume later.
+  `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`.
 
 ## 6. Score and report
 
-- `python bench/report.py <exp>` for each suite; `python bench/tools/paired.py <exp>` for sign tests (and
-  `--key lenient <exp>` on MCP-Universe); `python bench/tools/analyze.py <exp>` for tool use.
+- For each suite, with the folder of every arm: `python bench/report.py <folder> <folder>...`;
+  `python bench/tools/paired.py <folder> <folder>...` for sign tests of the first against each other one (and
+  `--key lenient <folder> <folder>...` on MCP-Universe); `python bench/tools/analyze.py <folder>...` for tool use.
 - Report per arm: passed (and the lenient score on MCP-Universe), fields right on FormFactory, median time, turns,
   input tokens, cost, tool errors, and the sign tests. Say plainly when a difference is within noise.
 - Write the results into `experiments/findings/benchmark.md`, then `python bench/retired/sites.py stop` and stop the bench server

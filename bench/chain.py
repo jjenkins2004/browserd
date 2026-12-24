@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Run suites one after another as one batch, detached from the shell that starts it, so closing that shell or a
-Claude Code window does not stop it:
+"""Run suites one after another on one browser MCP server, detached from the shell that starts it, so closing that shell
+or a Claude Code window does not stop it:
 
-    python bench/chain.py <name> <arms> "<suite>[:<run.py arguments>]"...
-    python bench/chain.py final browserd,playwright,devtools,claudechrome "mcpuniverse:--k 2" formfactory
+    python bench/chain.py <browser version> <arm> "<suite>[:<run.py arguments>]"...
+    python bench/chain.py playwright-0.0.82 playwright "mcpuniverse:--k 2" formfactory
 
-Suite <suite> runs as experiment <name>-<suite>, its log in the data folder's results/<name>-<suite>.log; each start,
-stop and end goes to results/chain.log. A suite whose batch stopped is resumed once, 2 minutes later, since
-Playwright's server can fail to start a few times in a row; if it stops again the chain halts.
+Each suite gets a new folder in results/, its runs' lines in log.txt there; the chain's own go to chain.log in the data
+folder. A suite whose batch stopped is resumed once, 2 minutes later, since Playwright's server can fail to start a few
+times in a row; if it stops again the chain halts.
 """
 import os
 import shlex
@@ -17,30 +17,29 @@ import time
 
 import paths
 import procs
+import run
 
 RESUME_AFTER = 120  # seconds before a stopped suite is resumed, once
 
 
 def log(text):
-    with (paths.RESULTS / "chain.log").open("a", encoding="utf-8") as handle:
-        handle.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M"), text))
+    print("%s %s" % (time.strftime("%Y-%m-%d %H:%M"), text), flush=True)
 
 
-def suite(name, arms, which, given):
-    """Run one suite as experiment <name>-<which>, resumed once if its batch stops; whether it finished."""
-    exp, out = "%s-%s" % (name, which), paths.RESULTS / ("%s-%s.log" % (name, which))
+def suite(folder, given):
+    out = folder / "log.txt"
     for attempt in (1, 2):
         before = out.stat().st_size if out.exists() else 0
         with out.open("a", encoding="utf-8") as handle:
-            code = subprocess.run([sys.executable, str(paths.BENCH / "run.py"), "--exp", exp, "--suite", which,
-                                   "--arms", arms] + shlex.split(given), stdout=handle, stderr=subprocess.STDOUT).returncode
+            code = subprocess.run([sys.executable, str(paths.BENCH / "run.py"), str(folder)] + shlex.split(given),
+                                  stdout=handle, stderr=subprocess.STDOUT).returncode
         with out.open("rb") as handle:
             handle.seek(before)
             added = handle.read().decode("utf-8", errors="replace")
         if code == 0 and "the batch stops" not in added:
-            log("%s done" % exp)
+            log("%s done" % folder.name)
             return True
-        log("%s stopped (try %d)" % (exp, attempt))
+        log("%s stopped (try %d)" % (folder.name, attempt))
         if attempt == 1:
             time.sleep(RESUME_AFTER)
             with out.open("a", encoding="utf-8") as handle:
@@ -50,24 +49,31 @@ def suite(name, arms, which, given):
 
 def main():
     if len(sys.argv) < 4:
-        raise SystemExit('usage: python bench/chain.py <name> <arms> "<suite>[:<run.py arguments>]"...')
-    paths.RESULTS.mkdir(parents=True, exist_ok=True)
-    name, arms, specs = sys.argv[1], sys.argv[2], sys.argv[3:]
+        raise SystemExit('usage: python bench/chain.py <browser version> <arm> "<suite>[:<run.py arguments>]"...')
+    version, arm, specs = sys.argv[1], sys.argv[2], [spec.partition(":") for spec in sys.argv[3:]]
+    if "/" in version:
+        raise SystemExit("a browser version names a folder, so it takes no /: %s" % version)
+    if unknown := [which for which, _, _ in specs if which not in run.SUITES]:
+        raise SystemExit("no such suite: %s" % ", ".join(unknown))
+    if arm not in run.ARMS:
+        raise SystemExit("no such arm: %s" % arm)
     if not os.environ.get("CHAIN_DETACHED"):
-        with (paths.RESULTS / ("chain-%s.out" % name)).open("a", encoding="utf-8") as out:
+        progress = paths.DATA / "chain.log"
+        with progress.open("a", encoding="utf-8") as out:
             subprocess.Popen([sys.executable, os.path.abspath(__file__)] + sys.argv[1:], stdin=subprocess.DEVNULL,
                              stdout=out, stderr=subprocess.STDOUT, env=dict(os.environ, CHAIN_DETACHED="1"),
                              **procs.DETACHED)
-        print("chain %s started; progress in %s" % (name, paths.RESULTS / "chain.log"))
+        print("chain started; progress in %s" % progress)
         return
     procs.keep_awake()
-    log("chain %s starts: arms %s; %s" % (name, arms, " ".join(specs)))
-    for spec in specs:
-        which, _, given = spec.partition(":")
-        if not suite(name, arms, which, given):
-            log("chain %s halts" % name)
+    for which, _, given in specs:
+        # The retired suites have no VERSION, as they never change.
+        folder = paths.new_folder(which, getattr(run.SUITES[which], "VERSION", "V1"), version, arm=arm)
+        log("%s starts: %s on %s %s" % (folder.name, which, arm, given))
+        if not suite(folder, given):
+            log("the chain halts")
             raise SystemExit(1)
-    log("chain %s done" % name)
+    log("the chain is done")
 
 
 if __name__ == "__main__":

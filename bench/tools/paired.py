@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Paired comparison of browserd against each other arm, per task: wins, losses, exact two-sided sign test. browserd
-is the arm named browserd, or else next; key is the scores.json field compared, passed unless named (lenient on
-MCP-Universe, whose runs without one are left out).
+"""Paired comparison of one results folder against others, per task: wins, losses, exact two-sided sign test. key is
+the scores.json field compared, passed unless named (lenient on MCP-Universe, whose runs without one are left out).
 
-    python bench/tools/paired.py [--key lenient] ff1 [more experiments...]
-Reads each experiment's scores.json (run report.py first).
+    python bench/tools/paired.py [--key lenient] <folder> <folder> [more folders...]
+Reads each folder's scores.json (run report.py first).
 """
 import collections
 import json
@@ -28,36 +27,18 @@ given = sys.argv[1:]
 key = "passed"
 if given[:1] == ["--key"]:
     key, given = given[1], given[2:]
-for exp in given:
-    rows = json.loads((paths.RESULTS / exp / "scores.json").read_text())
+rates = []
+for folder in given:
     rate = collections.defaultdict(list)
-    for r in rows:
+    for r in json.loads((paths.RESULTS / folder / "scores.json").read_text()):
         if r.get(key) is not None:
-            rate[(r["task"], r["arm"])].append(r[key])
-    arms = sorted({r["arm"] for r in rows})
-    mine = "browserd" if "browserd" in arms else "next"
-    if mine not in arms:
-        print("== %s: no browserd or next arm (%s)" % (exp, ", ".join(arms)))
-        continue
-    tasks = sorted({r["task"] for r in rows})
-    print("== %s (%d tasks)" % (exp, len(tasks)))
-    for other in arms:
-        if other == mine:
-            continue
-        wins = losses = 0
-        won, lost = [], []
-        for t in tasks:
-            a, b = rate.get((t, mine)), rate.get((t, other))
-            if not a or not b:
-                continue
-            d = sum(a) / len(a) - sum(b) / len(b)
-            if d > 0:
-                wins += 1
-                won.append(t)
-            elif d < 0:
-                losses += 1
-                lost.append(t)
-        print("  %s vs %-12s better on %2d, worse on %2d, sign test p=%.3f" % (mine, other, wins, losses,
-                                                                              sign_p(wins, losses)))
-        print("     better:", ", ".join(won))
-        print("     worse: ", ", ".join(lost))
+            rate[r["task"]].append(r[key])
+    rates.append({task: sum(got) / len(got) for task, got in rate.items()})
+mine = rates[0]
+for folder, theirs in zip(given[1:], rates[1:]):
+    both = sorted(mine.keys() & theirs.keys())
+    won, lost = [t for t in both if mine[t] > theirs[t]], [t for t in both if mine[t] < theirs[t]]
+    print("%s vs %s (%d tasks): better on %2d, worse on %2d, sign test p=%.3f" % (
+        given[0], folder, len(both), len(won), len(lost), sign_p(len(won), len(lost))))
+    print("   better:", ", ".join(won))
+    print("   worse: ", ", ".join(lost))

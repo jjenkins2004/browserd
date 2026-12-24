@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
 """Measure a browserd change: run the everyday suite on its commit, grade the runs and print report.py's table.
 
-    python bench/measure.py <name> <commit> [--k 1] [--tasks a,b] [--width 4]
-    python bench/measure.py <name>                                                  only show the result again
+    python bench/measure.py <commit> [--k 1] [--tasks a,b] [--width 4]
 
-It runs one commit. To compare it with another, show that one's result and read the two tables side by side: never run
-again what already has results (README.md).
-
-The runs are those of experiment <name>-everyday. The work is done by a process of its own, which goes on when this
-window closes: this one only follows its log, results/<name>-everyday.log in the data folder. On macOS and Linux
-`kill -- -<pid>`, with the pid printed at the start, stops it, all but a claude -p under way, which is in a group of its
-own. The same command again runs what has no result yet, grades what has no verdict and shows the result; a name keeps
-the commit it was first given. A measurement started while another runs is refused, or waits for it to end.
+It runs one commit, into a new folder of the data folder's results/ (README.md, "Results"). The work is done by a
+process of its own, which goes on when this window closes: this one only follows its log, log.txt in that folder. On
+macOS and Linux `kill -- -<pid>`, with the pid printed at the start, stops it, all but a claude -p under way, which is
+in a group of its own. A measurement started while another runs is refused, or waits for it to end.
 
 The commit is checked out in TREE, a worktree of its own, and served there by nextserver.py. Every measurement uses that
 one tree: its .run/ holds the profiles they all run on, and the paths of the files browserd saves, which the agent
@@ -19,7 +14,6 @@ reads, are the same in each.
 """
 import argparse
 import contextlib
-import json
 import os
 import subprocess
 import sys
@@ -38,7 +32,7 @@ from suites.everyday.task import REPLAY, TESTBED
 TREE = paths.MEASURE
 ARM = "new"  # run.py's arm on the browserd served here
 PORTS = (9250, 9251)  # nextserver.py's, which that arm names
-MODEL = "claude-sonnet-5-5"  # wait1-everyday's and wait2-everyday's; run.py's default is claude-sonnet-5
+MODEL = "claude-sonnet-5-5"  # run.py's default is claude-sonnet-5
 everyday = run.SUITES["everyday"]
 PROFILES = (TESTBED, REPLAY)
 DRIVE = "drive.google.com"
@@ -59,11 +53,9 @@ def resolve(commit):
     return found.stdout.strip()
 
 
-def measured(exp):
-    """{ARM: hash}, or None when the experiment is not one of this script's. One from when it took two commits has the
-    other's too, as "old"."""
-    config = paths.RESULTS / exp / "config.json"
-    return json.loads(config.read_text(encoding="utf-8")).get("commits") if config.exists() else None
+def title(commit):
+    return subprocess.run(["git", "-C", str(paths.ROOT), "show", "--no-patch", "--format=%s", commit],
+                          capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
 
 
 def refuse_if_taken():
@@ -125,38 +117,29 @@ def check_google(arm):
         run.close_sessions([session], arm["page"])
 
 
-def show(exp, commits):
-    for side, commit in commits.items():
-        print("%s: " % side, end="", flush=True)
-        do(["git", "-C", str(paths.ROOT), "show", "--no-patch", "--format=%h %s", commit])
-    do([sys.executable, str(paths.BENCH / "report.py"), exp])
-
-
-def measure(name, commit, k, tasks, width):
+def measure(folder, commit, k, tasks, width):
     procs.keep_awake()
-    lock = (paths.RESULTS / "measure.lock").open("w")  # held until this process ends: two at once would share TREE
+    lock = (paths.DATA / "measure.lock").open("w")  # held until this process ends: two at once would share TREE
     system.lock(lock)
-    exp, chosen = name + "-everyday", run.chosen(everyday, tasks)
-    print("--- %s" % commit, flush=True)
-    with serving(commit, paths.RESULTS / (exp + "-server.log")):
+    chosen = run.chosen(everyday, tasks)
+    with serving(commit, folder / "server.log"):
         if any(task.flow.get("account") == "google" for task in chosen.values()):
             check_google(run.ARMS[ARM])
-        if not chain.suite(name, ARM, "everyday", "--k %d --model %s --width %d --tasks %s" % (
-                k, MODEL, width, ",".join(chosen))):
-            raise SystemExit("the runs stopped, as said above: the same command again goes on from there")
-    do([sys.executable, str(paths.BENCH / "tools" / "judge.py"), exp])
-    show(exp, measured(exp))
-    names = ["%s/%s-r%d" % (ARM, task, rep) for task in chosen for rep in range(1, k + 1)]
-    missing = [name for name in names if not run.finished(paths.RESULTS / exp / (name + ".jsonl"))]
+        finished = chain.suite(folder, "--k %d --model %s --width %d --tasks %s" % (
+            k, MODEL, width, ",".join(chosen)))
+    do([sys.executable, str(paths.BENCH / "tools" / "judge.py"), str(folder)])
+    do([sys.executable, str(paths.BENCH / "report.py"), str(folder)])
+    names = ["%s-r%d" % (task, rep) for task in chosen for rep in range(1, k + 1)]
+    missing = [name for name in names if not run.finished(folder / (name + ".jsonl"))]
     if missing:
-        raise SystemExit("%d runs have no result (not started, or timed out): %s. The same command again runs them"
-                         % (len(missing), ", ".join(missing)))
+        raise SystemExit("%d runs have no result (not started, or timed out): %s" % (len(missing), ", ".join(missing)))
+    if not finished:
+        raise SystemExit("the batch stopped, and again when resumed: its lines above say why")
 
 
-def follow(process, log, start):
-    """Print what is added to log from byte start on, until process ends."""
+def follow(process, log):
+    """Print what is written to log until process ends."""
     with log.open(encoding="utf-8", errors="replace") as lines:
-        lines.seek(start)
         while process.poll() is None:
             print(lines.read(), end="", flush=True)
             time.sleep(1)
@@ -165,45 +148,29 @@ def follow(process, log, start):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("name")
-    parser.add_argument("commit", nargs="?", help="the one to measure; without it, only show the result again")
+    parser.add_argument("commit")
     parser.add_argument("--k", type=int, default=1, help="runs of each task")
     parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
     parser.add_argument("--width", type=int, default=1, help="replayed tasks run at once, in one Chrome")
     args = parser.parse_args()
-    # chain.suite's own names for the experiment and its log, so run.py's lines land in the log followed here.
-    exp = args.name + "-everyday"
-    known, log = measured(exp), paths.RESULTS / (exp + ".log")
-    if not args.commit:
-        if known is None:
-            raise SystemExit("no measurement is called %s" % args.name)
-        print("log: %s" % log)
-        show(exp, known)
-        return
     commit = resolve(args.commit)
-    if os.environ.get("MEASURE_DETACHED"):
-        measure(args.name, commit, args.k, args.tasks, args.width)
+    if folder := os.environ.get("MEASURE_FOLDER"):
+        measure(paths.RESULTS / folder, commit, args.k, args.tasks, args.width)
         return
-    folder = paths.RESULTS / exp
-    if folder.exists() and (known or {}).get(ARM) != commit:
-        raise SystemExit("%s holds the runs of %s: a new measurement needs a new name" % (
-            folder, " and ".join(commit[:7] for commit in known.values()) if known else "another experiment"))
     if not run.chosen(everyday, args.tasks):
         raise SystemExit("no everyday task's name holds any of: %s" % args.tasks)
     everyday.check()
     refuse_if_taken()
-    folder.mkdir(parents=True, exist_ok=True)
-    if known is None:
-        (folder / "config.json").write_text(json.dumps({"commits": {ARM: commit}}, indent=2), encoding="utf-8")
-    start = log.stat().st_size if log.exists() else 0
-    with log.open("a", encoding="utf-8") as out:
+    folder = paths.new_folder("everyday", everyday.VERSION, commit[:7], arm=ARM, commit_title=title(commit))
+    log = folder / "log.txt"
+    with log.open("a", encoding="utf-8") as out:  # "a", as chain.suite adds run.py's lines to it meanwhile
         process = subprocess.Popen(
-            [sys.executable, os.path.abspath(__file__), args.name, commit, "--k", str(args.k),
-             "--tasks", args.tasks, "--width", str(args.width)],
+            [sys.executable, os.path.abspath(__file__), commit, "--k", str(args.k), "--tasks", args.tasks,
+             "--width", str(args.width)],
             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-            env=dict(os.environ, MEASURE_DETACHED="1", PYTHONUTF8="1"), **procs.DETACHED)
-    print("measuring as pid %d, which goes on if this window closes; log: %s" % (process.pid, log), flush=True)
-    follow(process, log, start)
+            env=dict(os.environ, MEASURE_FOLDER=folder.name, PYTHONUTF8="1"), **procs.DETACHED)
+    print("measuring as pid %d, which goes on if this window closes, in %s" % (process.pid, folder), flush=True)
+    follow(process, log)
     raise SystemExit(process.returncode)
 
 

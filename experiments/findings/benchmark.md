@@ -21,14 +21,15 @@ median MCP-Universe run went from 35s to 21s and its FormFactory run from 41s to
 
 The bench is `../../bench/` (these suites now in its `retired/`), whose READMEs say how to run it:
 - transcripts and scores are in its data folder (`paths.DATA`: `browserd-bench` beside the repo, or
-  `$BROWSERD_BENCH_DATA`), one folder per experiment in `results/`:
+  `$BROWSERD_BENCH_DATA`), in `results/`, a folder per arm of each experiment below, whose `config.json` gives the
+  experiment and arm under `was` (`final2-mcpuniverse/next`):
   - `probe1/` (MCP-Universe), `ff1/` (FormFactory), `wg1/` (WebGames): the first comparison;
   - `fix8/` (MCP-Universe after the fixes), `clicks1/` (click accuracy), `hay1/` (the view cap);
   - `main1/` (MCP-Universe on main), `full-mcpu/` and `full-ff/` (the four-arm run stopped part way), `final-mcpu/`
     and `final-ff/` (the 2026-09-28 run), `fillrun-ff/` (fills read in one call);
   - `final2-mcpuniverse/`, `final2-formfactory/`, `final2-webgames/`: the final run;
-  - `_invalid/`, the runs thrown out (below);
-- `../../bench/report.py <exp>` scores an experiment and `../../bench/tools/analyze.py` breaks down its tool use;
+  - and in `_invalid/` beside `results/`, the runs thrown out (below);
+- `../../bench/report.py <folder>...` scores folders and `../../bench/tools/analyze.py` breaks down its tool use;
   `tools/miscalls.py`, which counted calls of a name browserd does not serve, and `probes/`, the pairing bug's replays
   and probes (below), are in `../bench/` at b58ef7b.
 
@@ -403,7 +404,7 @@ cost from $24.06 to $18.49 on MCP-Universe, $11.79 to $9.43 on FormFactory and $
 
 botwall is built and smoke-tested (`botwall.py`); MiniWoB++ ran in `pub3` ([own-profiles.md](own-profiles.md)). The
 first botwall and MiniWoB++ batch stopped when `claude -p` began failing with "Not logged in" (the keychain seemed to have locked) and the Research
-Chrome hung; those runs are in `results/_invalid/`.
+Chrome hung; those runs are in `_invalid/`.
 
 ## Incidents
 
@@ -413,7 +414,7 @@ Chrome hung; those runs are in `results/_invalid/`.
   - 6 agents ran at once, each Playwright or devtools run with its own headless Chrome, beside another session's
     6-agent experiment on the `test` profile;
   - nothing watched memory, and nothing stopped when the Research Chrome hung.
-  - Since then `run.py` runs 2 at a time, stops each run's process tree, and closes each run's browserd session on
+  - Since then `run.py` stops each run's process tree, and closes each run's browserd session on
     the browserd page; until 2026-10-04 it also started a run only with 25% of memory free and refused to run beside
     another batch.
 - **Files left in `~/Downloads`** by browserd runs: "grampa's old note.txt" (×3) and "credentials.txt" (×2), WebGames'

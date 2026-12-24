@@ -19,9 +19,9 @@ Rules that hold in every step:
 - One headless Chrome at a time, up only while you drive it: start it for a test, stop it right after, and have none
   open while you write or wait. Each holds over 1 GB, and several agents' at once have pushed a 24 GB Mac into swap; a
   crash takes every agent's work with it.
-- Never delete a run or a recording: set it aside in `<data>/results/_invalid/`.
-- The set of tasks, their recordings, fakes and lines is a version, now v3: changing any makes the next one
-  (`bench/tasks/selection.md`), so get the author's word before a counted run uses the change.
+- Never delete a run or a recording: set it aside in `<data>/_invalid/`.
+- The set of tasks, their recordings, fakes and lines is a version: changing any makes the next one
+  (`VERSION` in `bench/suites/everyday/__init__.py`), so get the author's word before a counted run uses the change.
 
 ## 1. Write the flow and say what is graded
 
@@ -157,9 +157,9 @@ Done: it says all recordings match, and `bench/suites/recordings.json` is in the
 
 ## 9. Run it once end to end
 
-`python bench/measure.py <a new name> HEAD --k 2 --tasks <task>` serves browserd, runs the task twice on replay, grades
+`python bench/measure.py HEAD --k 2 --tasks <task>` serves browserd, runs the task twice on replay, grades
 both runs and shows the result. Quit the Testbed and Replay Chromes and the server on 9250 first: it refuses to start
 while they are open.
 
 Done: both runs reached every page they asked for, each verdict is right by your own reading of the transcript, and no
-miss in `<data>/results/everyday-verdicts/<token>.replay.json` is one the task needs.
+miss in the run's `.replay.json`, beside its transcript, is one the task needs.

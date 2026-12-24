@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Run each task through `claude -p` once per arm and repeat: same model, same prompt, only the browser MCP differs.
+"""Run one batch: a suite's tasks through `claude -p` on one browser MCP server, its arm. measure.py and chain.py start
+it, in the folder they made for it (paths.new_folder), whose config.json names the suite and the arm:
 
-    python bench/run.py --exp probe1 --arms next,playwright [--suite mcpuniverse] [--k 1] [--jobs 2] [--tasks sports]
+    python bench/run.py <folder> [--k 1] [--tasks sports]
 
-Each run's stream-json transcript lands in the data folder's results/<exp>/<arm>/<task>-r<n>.jsonl. A run whose
-transcript already ends in a result is skipped, so running the same --exp again finishes what is missing.
+Each run's stream-json transcript lands in the folder as <task>-r<n>.jsonl.
 
 Every run cleans up after itself: its whole process tree is stopped (its MCP servers, and through them any Chrome they
 started), an everyday run's open tabs are saved and closed (its task's collect), each browserd session it started is
 closed on the browserd page, which closes that session's tabs, and a `chrome` arm's Chrome is left holding one blank
-tab, as each of its runs begins too. Before a run starts, what an earlier attempt of it left in its suite's RECORDS
-(its <token>.* files) is moved to results/_invalid/. schedule.py says which runs go at once. The batch stops at the
-first sign that the runs are broken.
+tab, as each of its runs begins too. schedule.py says which runs go at once. The batch stops at the first sign that the
+runs are broken; chain.py then starts it once more, for the runs that have no result yet.
 """
 import argparse
 import contextlib
@@ -70,9 +69,9 @@ MEASURED = str(paths.MEASURE / ".run" / "state.db")
 # {profile: its Claude extension's device id}: the long-tasks batch's own file, as the lineup runs on its profiles.
 DEVICES = Path(os.environ.get("BROWSERD_LONG_TASKS_DATA", paths.ROOT.parent / "browserd-long-tasks"),
                "claude-devices.json")
-# Each `chrome` arm's window, in DIP, and how far each is set from the last: Chrome draws no tab in a minimized or a
-# fully covered window, and Playwright's and Claude in Chrome's screenshots wait for a frame.
-WINDOW, CASCADE = (1280, 900), (240, 60)
+# A `chrome` arm's window, in DIP: Chrome draws no tab in a minimized or a fully covered window, and Playwright's and
+# Claude in Chrome's screenshots wait for a frame.
+WINDOW = (1280, 900)
 # claudechrome's system line; ready() fills in its profile's device id from DEVICES.
 SELECT = ("Claude in Chrome's browser for this task is the one whose deviceId is {device}: select it with "
           "select_browser before any other browser action.")
@@ -96,7 +95,7 @@ ARMS = {
     # picks its runs' profile, Testbed or Replay.
     "wait-old": _browserd(9230, "Testbed"),
     "wait-new": _browserd(9250, "Testbed"),
-    # The commit measure.py measures, named in its experiment's config.json, served by nextserver.py.
+    # The commit measure.py measures, served by nextserver.py.
     "new": _browserd(9250, "Testbed", MEASURED),
     # wait-new's browserd on the live sites, recording them for everyday's replays (suites/everyday/task.py).
     "record": dict(_browserd(9250, "Testbed"), record=True),
@@ -140,8 +139,8 @@ BROKEN = {"Please run /login": "claude -p is not logged in",
 # Calls that can succeed with no page reached: browserd's, and Claude in Chrome's that list or pick the browsers its
 # extension connected, or find its tab group.
 IDLE = ("session_start", "tab_list", "list_connected_browsers", "select_browser", "tabs_context_mcp")
-DEAD_AFTER = 2  # runs in a row of one arm that reached no browser, after which the batch stops
-dead = {}  # arm name -> its runs in a row that reached no browser
+DEAD_AFTER = 2  # runs in a row that reached no browser, after which the batch stops
+dead = 0  # the latest runs in a row that reached no browser
 dead_lock = threading.Lock()
 stop = threading.Event()
 
@@ -216,9 +215,9 @@ def _stamped(source, sink, sessions):
         sink.flush()
 
 
-def token(exp, arm_name, task_name, rep):
+def token(folder_name, arm_name, task_name, rep):
     """The run's own id, which a suite puts in its page's URL to tell its runs' submissions apart."""
-    return hashlib.sha1(("%s/%s/%s/%d" % (exp, arm_name, task_name, rep)).encode()).hexdigest()[:10]
+    return hashlib.sha1(("%s/%s/%s/%d" % (folder_name, arm_name, task_name, rep)).encode()).hexdigest()[:10]
 
 
 def close_sessions(sessions, page_url):
@@ -256,39 +255,32 @@ def chosen(suite, wanted):
             if not wanted or any(part in name for part in wanted.split(","))}
 
 
-def ready(names):
-    """{name: arm} for the arms named, each `chrome` arm's "{cdp}" and "{device}" filled in: its profile's DevTools
-    port from browserd's records, and its extension's device id from DEVICES; and its "slot" in the windows' cascade.
-    Exits when an arm's Chrome is down or is not its profile's, or when a device id is missing."""
-    devices = json.loads(DEVICES.read_text(encoding="utf-8")) if DEVICES.exists() else {}
-    arms = {}
-    for name in names:
-        arm = ARMS[name]
-        if "chrome" in arm:
-            # Opened only for a chrome arm: a fresh checkout has no records to open.
-            profile = State(STATE_FILE).profile(arm["chrome"])
-            if profile is None:
-                raise SystemExit("browserd has no profile %s, the %s arm's" % (arm["chrome"], name))
-            try:
-                cdp.Browser(profile).close()
-            except (OSError, cdp.CdpError, WebSocketError) as exc:
-                raise SystemExit("the %s arm's Chrome: %s" % (name, exc))
-            endpoint = "http://127.0.0.1:%d" % profile.port
-            arm = dict(arm, slot=sum("chrome" in a for a in arms.values()),
-                       mcp={server: dict(entry, args=[arg.replace("{cdp}", endpoint) for arg in entry["args"]])
-                            for server, entry in arm["mcp"].items()})
-            system = typing.cast(str, arm["system"])
-            if "{device}" in system:
-                if arm["chrome"] not in devices:
-                    raise SystemExit("%s gives no device id for %s, the %s arm's" % (DEVICES, arm["chrome"], name))
-                arm = dict(arm, system=system.replace("{device}", devices[arm["chrome"]]),
-                           device=devices[arm["chrome"]])
-        arms[name] = arm
-    return arms
+def ready(name):
+    arm = ARMS[name]
+    if "chrome" not in arm:
+        return arm
+    # Opened only for a chrome arm: a fresh checkout has no records to open.
+    profile = State(STATE_FILE).profile(arm["chrome"])
+    if profile is None:
+        raise SystemExit("browserd has no profile %s, the %s arm's" % (arm["chrome"], name))
+    try:
+        cdp.Browser(profile).close()
+    except (OSError, cdp.CdpError, WebSocketError) as exc:
+        raise SystemExit("the %s arm's Chrome: %s" % (name, exc))
+    endpoint = "http://127.0.0.1:%d" % profile.port
+    arm = dict(arm, mcp={server: dict(entry, args=[arg.replace("{cdp}", endpoint) for arg in entry["args"]])
+                         for server, entry in arm["mcp"].items()})
+    system = typing.cast(str, arm["system"])
+    if "{device}" in system:
+        devices = json.loads(DEVICES.read_text(encoding="utf-8")) if DEVICES.exists() else {}
+        if arm["chrome"] not in devices:
+            raise SystemExit("%s gives no device id for %s, the %s arm's" % (DEVICES, arm["chrome"], name))
+        arm = dict(arm, system=system.replace("{device}", devices[arm["chrome"]]), device=devices[arm["chrome"]])
+    return arm
 
 
 def clear_chrome(arm):
-    """Leave the arm's Chrome holding one blank tab, in a new window at the arm's slot in the cascade (WINDOW):
+    """Leave the arm's Chrome holding one blank tab, in a new window of size WINDOW:
     Playwright and chrome-devtools-mcp see every tab of it, and an earlier run's tab could still submit a form or post
     a reward under that run's token. A tab an open browserd session owns is someone else's and stays. Returns the blank
     tab's target."""
@@ -301,7 +293,7 @@ def clear_chrome(arm):
         # bounds until it is made normal.
         browser.call("Browser.setWindowBounds", windowId=window, bounds={"windowState": "normal"})
         browser.call("Browser.setWindowBounds", windowId=window, bounds={
-            "left": CASCADE[0] * arm["slot"], "top": CASCADE[1] * arm["slot"], "width": WINDOW[0], "height": WINDOW[1]})
+            "left": 0, "top": 0, "width": WINDOW[0], "height": WINDOW[1]})
         live = {session.id for session in state.open_sessions()}
         owned = {tab.target for tab in state.open_tabs(arm["chrome"]) if tab.session in live}
         for info in browser.call("Target.getTargets")["targetInfos"]:
@@ -339,16 +331,6 @@ def selected(text):
             if block.get("type") == "tool_use" and block.get("name", "").endswith("select_browser")}
 
 
-def set_aside(records, run_token):
-    """Move the <token>.* files an earlier attempt of a run left in records to results/_invalid/<records' name>/: a
-    rerun keeps the run's token, so its score would read them too."""
-    aside, stamp = paths.RESULTS / "_invalid" / records.name, int(time.time())
-    for path in records.glob("%s.*" % run_token):
-        aside.mkdir(parents=True, exist_ok=True)
-        # All that follows the token, so <token>.json and <token>.replay.json stay apart.
-        os.replace(path, aside / ("%s-%d%s" % (run_token, stamp, path.name[len(run_token):])))
-
-
 class SuiteTask:
     domains = schedule.Domains(set(), set())
     during = None
@@ -356,7 +338,7 @@ class SuiteTask:
     def __init__(self, suite, task):
         self.prompt = functools.partial(suite.prompt, task)
         self.prepare = functools.partial(suite.prepare, task) if hasattr(suite, "prepare") else None
-        self.collect = (lambda arm, token, transcript, owns: suite.collect(task, token, transcript, arm["url"])
+        self.collect = (lambda arm, token, path, transcript, owns: suite.collect(task, token, transcript, arm["url"])
                         ) if hasattr(suite, "collect") else None
 
     def profile(self, arm):
@@ -380,12 +362,12 @@ def prepare(task, arm, run_token):
 
 class Run:
     def __init__(self, suite, name, task, arm_name, arm, rep, model, max_turns, out):
-        self._suite, self.task, self._arm_name = suite, task, arm_name
+        self._suite, self.task = suite, task
         self._arm = on_profile(arm, task.profile(arm)) if "profile" in arm else arm
         self._model, self._max_turns = model, max_turns
-        self._path = out / arm_name / ("%s-r%d.jsonl" % (name, rep))
+        self._path = out / ("%s-r%d.jsonl" % (name, rep))
         self._token = token(out.name, arm_name, name, rep)
-        self._label = "%s %s r%d" % (arm_name, name, rep)
+        self._label = "%s r%d" % (name, rep)
         self._sessions = set()
 
     @property
@@ -444,7 +426,7 @@ class Run:
             def owns(target):
                 return target not in before
 
-            with self.task.during(self._arm, self._token, owns):
+            with self.task.during(self._arm, self._token, self._path, owns):
                 yield owns
             return
         with contextlib.closing(State(self._arm["state"])) as state:
@@ -452,7 +434,7 @@ class Run:
                 tab = state.tab_for_target(self._arm["profile"], target)
                 return tab is not None and tab.session in self._sessions
 
-            with self.task.during(self._arm, self._token, owns):
+            with self.task.during(self._arm, self._token, self._path, owns):
                 yield owns
 
     def run(self):
@@ -464,7 +446,6 @@ class Run:
             return "already done"
         if stop.is_set():
             return "not run, the batch stopped"
-        path.parent.mkdir(parents=True, exist_ok=True)
         done = threading.Event()  # the run has ended
         if "chrome" in arm:
             try:
@@ -475,8 +456,11 @@ class Run:
             if arm.get("own_tab"):
                 threading.Thread(target=close_when_replaced, args=(arm, blank, done), daemon=True).start()
         started = time.time()
+        left = [*path.parent.glob(path.stem + ".*.json")]  # by an earlier attempt that was cut off
         if hasattr(self._suite, "RECORDS"):
-            set_aside(self._suite.RECORDS, self._token)
+            left += self._suite.RECORDS.glob(self._token + ".*")
+        for file in left:
+            file.unlink()
         if self.task.prepare and "profile" in arm:
             problem = prepare(self.task, arm, self._token)
             if problem is not None:
@@ -497,7 +481,7 @@ class Run:
             transcript = said + path.with_suffix(".err").read_text(encoding="utf-8", errors="replace")
             if self.task.collect and "profile" in arm:
                 try:
-                    self.task.collect(arm, self._token, transcript, owns)
+                    self.task.collect(arm, self._token, path, transcript, owns)
                 except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
                     notes.append("could not collect what it left on its tabs (%s)" % exc)
             try:
@@ -519,6 +503,7 @@ class Run:
         return "; ".join([ended, *notes])
 
     def _broken(self, said, transcript):
+        global dead
         notes = []
         strays = selected(said) - {self._arm["device"]} if "device" in self._arm else set()
         if strays:
@@ -533,65 +518,54 @@ class Run:
             stop.set()
             notes.append("the batch stops: claude -p ended the run before it began: %s" % error[:200])
         with dead_lock:
-            dead[self._arm_name] = 0 if reached_browser(said) else dead.get(self._arm_name, 0) + 1
-            if dead[self._arm_name]:
+            dead = 0 if reached_browser(said) else dead + 1
+            if dead:
                 notes.append("no browser call succeeded")
-            if dead[self._arm_name] >= DEAD_AFTER:
+            if dead >= DEAD_AFTER:
                 stop.set()
-                notes.append("the batch stops: %d %s runs in a row reached no browser" % (
-                    dead[self._arm_name], self._arm_name))
+                notes.append("the batch stops: %d runs in a row reached no browser" % dead)
         return notes
 
 
-def passes(suite, runs, arms, jobs, width):
-    if suite is everyday:
-        recorded = [run for run in runs if isinstance(run.task, Recorded)]
-        return [(recorded, width), ([run for run in runs if run not in recorded], 1)]  # live ones share the accounts
-    # A round is one task on every arm: the arms see each site at about the same time, and no arm has two runs at once:
-    # clear_chrome would close another run's tabs, and Claude in Chrome's one extension serves one run.
-    return [(runs[at:at + len(arms)], jobs) for at in range(0, len(runs), len(arms))]
+def passes(runs, width):
+    recorded = [run for run in runs if isinstance(run.task, Recorded)]
+    # The rest go one at a time: live ones share the accounts, clear_chrome would close another run's tabs, and Claude
+    # in Chrome's one extension serves one run.
+    return [(recorded, width), ([run for run in runs if run not in recorded], 1)]
 
 
 def main():
     # A run's line may name a page in any language.
     typing.cast(io.TextIOWrapper, sys.stdout).reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser()
-    parser.add_argument("--exp", required=True)
-    parser.add_argument("--suite", default="mcpuniverse", choices=SUITES)
-    parser.add_argument("--arms", required=True, help="comma-separated names from ARMS")
+    parser.add_argument("folder", type=Path)
     parser.add_argument("--k", type=int, default=1)
-    parser.add_argument("--jobs", type=int, default=2, help="arms at once, on every suite but everyday")
     parser.add_argument("--width", type=int, default=1, help="everyday's replayed tasks at once, in one Chrome")
     parser.add_argument("--model", default="claude-sonnet-5")
     parser.add_argument("--max-turns", type=int, help="default: the suite's MAX_TURNS")
     parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
     args = parser.parse_args()
 
-    suite = SUITES[args.suite]
-    names = list(dict.fromkeys(args.arms.split(",")))  # an arm named twice would have two runs at once
-    if hasattr(suite, "check") and not any(ARMS[name].get("record") for name in names):
+    config = args.folder / "config.json"
+    about = json.loads(config.read_text(encoding="utf-8"))
+    suite = SUITES[about["benchmark"]]
+    if hasattr(suite, "check") and not ARMS[about["arm"]].get("record"):
         suite.check()
     if args.width < 1:
         parser.error("--width is at least 1")
-    if args.width > 1 and not all(ARMS[name].get("state") for name in names):
-        parser.error("--width above 1 needs browserd arms whose state.db is known (ARMS)")
+    if args.width > 1 and not ARMS[about["arm"]].get("state"):
+        parser.error("--width above 1 needs a browserd arm whose state.db is known (ARMS)")
     max_turns = args.max_turns or suite.MAX_TURNS
-    out = paths.RESULTS / args.exp
-    out.mkdir(parents=True, exist_ok=True)
     tasks = chosen(suite, args.tasks)
-    arms = ready(names)
-    # Keep the commit measure.py wrote there, and the arms of an experiment run one arm at a time.
-    config = out / "config.json"
-    kept = json.loads(config.read_text(encoding="utf-8")) if config.exists() else {}
+    arm = ready(about["arm"])
     config.write_text(encoding="utf-8", data=json.dumps({
-        **kept, "suite": args.suite, "model": args.model, "system": suite.SYSTEM, "max_turns": max_turns, "k": args.k,
-        "arms": {**kept.get("arms", {}), **arms}, "tasks": list(tasks)}, indent=2))
-    runs = [Run(suite, name, task if suite is everyday else SuiteTask(suite, task), arm_name, arm, rep, args.model,
-                max_turns, out)
-            for rep in range(1, args.k + 1) for name, task in tasks.items() for arm_name, arm in arms.items()]
-    print("%d runs, %d at a time" % (len(runs), args.width if suite is everyday else min(args.jobs, len(arms))),
-          flush=True)
-    for group, at_once in passes(suite, runs, arms, args.jobs, args.width):
+        **about, "model": args.model, "system": suite.SYSTEM, "max_turns": max_turns, "k": args.k, "server": arm,
+        "tasks": list(tasks)}, indent=2))
+    runs = [Run(suite, name, task if suite is everyday else SuiteTask(suite, task), about["arm"], arm, rep, args.model,
+                max_turns, args.folder)
+            for rep in range(1, args.k + 1) for name, task in tasks.items()]
+    print("%d runs, %d at a time" % (len(runs), args.width if suite is everyday else 1), flush=True)
+    for group, at_once in passes(runs, args.width):
         for line in schedule.run_pass(group, at_once):
             print(line, flush=True)
 

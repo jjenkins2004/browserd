@@ -5,7 +5,7 @@
 FormFactory's routes hand every POST to save_submission_to_json, which appends it to one file per form; runs of
 the same form at once would land together, and request.form.to_dict() keeps only the first of a field's values.
 This replaces that function: the whole POST (every value of every field, and the uploaded files' names) is
-appended to results/formfactory-submissions/<token>.jsonl, the token read from the page's ?run= query, which a
+appended to formfactory-submissions/<token>.jsonl, the token read from the page's ?run= query, which a
 form's POST carries in its own URL (action="") or else in its Referer.
 
 Every page it serves has its file fields' required attribute taken out: formfactory.py never scores a file field, and
@@ -22,7 +22,7 @@ from flask import request
 
 import paths
 
-SUBMISSIONS = paths.RESULTS / "formfactory-submissions"
+SUBMISSIONS = paths.DATA / "formfactory-submissions"
 PORT = 5055
 
 sys.path.insert(0, str(paths.DATA / "formfactory"))

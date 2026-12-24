@@ -4,7 +4,7 @@ pixels reach them (no uid), each trusted click on it saved under the run's token
     python bench/retired/sites.py start
 
 GET /?run=<token>&seed=<n> draws 12 squares at seeded places, POSTs their layout to /layout, and POSTs each
-trusted click on the canvas to /click. Both land in results/click-hits/<token>.jsonl.
+trusted click on the canvas to /click. Both land in click-hits/<token>.jsonl.
 """
 import http.server
 import json
@@ -12,7 +12,7 @@ import time
 
 import paths
 
-HITS = paths.RESULTS / "click-hits"
+HITS = paths.DATA / "click-hits"
 PORT = 4395
 
 PAGE = """<!doctype html><title>Click accuracy</title>

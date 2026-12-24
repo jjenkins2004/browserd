@@ -7,7 +7,7 @@ Each pass has an agent do each task once on the live sites, one at a time (run.p
 task is recorded a few times, as a replay times each answer by the median over its recordings. The routes no agent run
 is sure to take are visited and recorded too (suites/needs/, which holds all a task takes besides its runs), most after
 the passes. Each run and each page of a route (a URL it opens, with the route's steps run on it) is checked before it
-joins the task's recording, and a bad one is set aside in results/_invalid/ with the reason (landing.py). A route ends
+joins the task's recording, and a bad one is set aside in _invalid/ with the reason (landing.py). A route ends
 at the first bot check, wait page, sign-in page or refusal it meets: the pages before it are kept, and no other route
 opens that site until the next start. Then the texts of pages some tasks' lines read are saved into the recordings
 (pagetexts.py), and last the recordings' rows in the list counted runs are held to (manifest.py) are written, for a
@@ -44,17 +44,19 @@ import procs
 from browser.chrome import cdp
 from suites import everyday, testbed
 from suites.everyday import evidence
+from suites.everyday.task import REPLAY_FILE
 
-CHAIN, SUITE, ARM = "v2rec", "everyday", "record"
-EXP = "%s-%s" % (CHAIN, SUITE)  # the experiment chain.py runs them as
-LOG = paths.RESULTS / (EXP + ".log")
+# EXP is hashed into the tokens in each landed.txt: renamed, every route would count as not recorded.
+EXP, ARM = "v2rec-everyday", "record"
+RUNS = paths.DATA / "recordings" / EXP  # the agents' runs, which every start adds to: they are no results
+LOG = RUNS / "log.txt"
 MODEL = measure.MODEL  # the counted runs' model, so that the ways recorded are the ones it takes
 stop = threading.Event()  # set by a signal while routes are recorded
 SETTLE = 3  # seconds a visited page gets, once open and after each step, to fetch what it loads late
 
 
 def transcript(task_id, rep):
-    return paths.RESULTS / EXP / ARM / ("%s-r%d.jsonl" % (task_id, rep))
+    return RUNS / ("%s-r%d.jsonl" % (task_id, rep))
 
 
 def missing(task_id, passes):
@@ -115,20 +117,19 @@ def visit(entry, label, reasons_to_stop=lambda: []):
     return None
 
 
-def land(task, token, name, why, *files):
+def land(task, token, path, name, why):
     """Add what token recorded to the task's recording; or, when why or a check of it says it is bad, set it aside
-    with files, as name: what was wrong, or None."""
+    with what is beside path, as name: what was wrong, or None."""
     folder = landing.LANDINGS / token
-    tally = everyday.RECORDS / (token + ".replay.json")
     if why is None:
-        hanging = json.loads(tally.read_text(encoding="utf-8"))["errors"]
+        hanging = json.loads(path.with_suffix(REPLAY_FILE).read_text(encoding="utf-8"))["errors"]
         why = "; ".join(walls(task, token) + hanging) or None
     if why is None:
         landing.add(task.id, token)
         return None
     if not folder.exists():  # it never began
         return why
-    return "%s; set aside in %s" % (why, landing.set_aside(name, why, *files, tally, folder))
+    return "%s; set aside in %s" % (why, landing.set_aside(name, why, folder, *path.parent.glob(path.stem + ".*")))
 
 
 def land_run(task, rep):
@@ -141,8 +142,7 @@ def land_run(task, rep):
         why = None if said.lower().startswith("none") else "its reply says BLOCKED: %s" % (said or "(nothing)")
     else:
         why = "the run did not finish: see %s" % LOG
-    problem = land(task, token, "%s-%s-r%d" % (EXP, task.id, rep), why,
-                   path, path.with_suffix(".part"), path.with_suffix(".err"))
+    problem = land(task, token, path, "%s-%s-r%d" % (EXP, task.id, rep), why)
     print("%s r%d: %s" % (task.id, rep, problem or "recorded"), flush=True)
     return problem
 
@@ -173,7 +173,7 @@ def one_run(task, rep):
     """The task's before visits, then its agent run: what went wrong, or None."""
     if why := make_ready(task):
         return why
-    going = chain.suite(CHAIN, ARM, SUITE, "--tasks %s --k %d --jobs 1 --model %s" % (task.id, rep, MODEL))
+    going = chain.suite(RUNS, "--tasks %s --k %d --model %s" % (task.id, rep, MODEL))
     problem = land_run(task, rep)
     if not going:
         raise SystemExit("the batch stopped, and again when resumed: see %s" % LOG)
@@ -227,11 +227,12 @@ def record_route(task, route, checked):
     if why := make_ready(task) or run.prepare(task, arm, next(iter(due))):
         return why
     for token, page in due.items():
-        with task.during(arm, token):
+        path = RUNS / (token + ".jsonl")
+        with task.during(arm, token, path):
             problem = visit(page, "route of " + task.id, lambda: walls(task, token))
         if walls(task, token):
             checked |= opened_hosts([route])
-        problem = land(task, token, "%s-%s-route" % (EXP, task.id), problem)
+        problem = land(task, token, path, "%s-%s-route" % (EXP, task.id), problem)
         print("%s, the route's page %s: %s" % (task.id, page["open"][0], problem or "recorded"), flush=True)
         if problem:
             return problem
@@ -280,12 +281,13 @@ def main():
         tasks = {task_id: tasks[task_id] for task_id in args.tasks.split(",")}
     else:
         tasks = {task_id: task for task_id, task in tasks.items() if not task.needs["held"]}
-    paths.RESULTS.mkdir(parents=True, exist_ok=True)
+    RUNS.mkdir(parents=True, exist_ok=True)
+    (RUNS / "config.json").write_text(json.dumps({"benchmark": "everyday", "arm": ARM}), encoding="utf-8")
     procs.keep_awake()
 
     if args.again:
         for task_id in tasks:
-            runs = transcript(task_id, 1).parent.glob(task_id + "-r*")
+            runs = RUNS.glob(task_id + "-r*")
             aside = landing.set_aside("%s-%s" % (EXP, task_id), "recorded again from the start",
                                       manifest.RECORDINGS / task_id, *runs)
             print("%s: what it had is in %s" % (task_id, aside))

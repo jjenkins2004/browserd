@@ -36,10 +36,7 @@ FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt,
 # Where a run finds FILES: prepare copies them to /tmp, since no arm's upload_file takes a file from this repo
 # (browser/tabs/devtools.py FILE_ROOTS).
 UPLOADS = Path("/tmp/browserd-everyday")
-# <token>.json: tools/judge.py's verdict on a run; <token>.replay.json: its replay's or recording's tally;
-# <token>.account.json: what it left in the test Google account, and when it started; <token>.tabs.json: what each tab
-# it left open held (testbed.saved).
-RECORDS = paths.RESULTS / "everyday-verdicts"
+REPLAY_FILE, TABS_FILE, ACCOUNT_FILE = ".replay.json", ".tabs.json", ".account.json"
 # The browserd profiles runs use; ../../README.md says why REPLAY stays signed out.
 TESTBED = "Testbed"  # signed in to the test accounts
 REPLAY = "Replay"  # signed in to nothing
@@ -134,8 +131,7 @@ class Task:
                 testbed.clear(call, origins)
 
     @contextlib.contextmanager
-    def during(self, arm, token, owns=None):
-        RECORDS.mkdir(parents=True, exist_ok=True)
+    def during(self, arm, token, path, owns=None):
         if not self.on_recording:
             yield
             return
@@ -147,40 +143,41 @@ class Task:
             keep = replay.replaying(port, self.recording, fake, owns)
         with keep as tally:
             yield
-        (RECORDS / ("%s.replay.json" % token)).write_text(json.dumps(tally, indent=1), encoding="utf-8")
+        path.with_suffix(REPLAY_FILE).write_text(json.dumps(tally, indent=1), encoding="utf-8")
 
-    def collect(self, arm, token, transcript, owns):
+    def collect(self, arm, token, path, transcript, owns):
         # A page with an alert open answers no read.
         with testbed.devtools(arm["profile"], timeout=20) as call:
             tabs = testbed.tabs(call, owns)
             try:
                 left = [testbed.saved(call, tab) for tab in tabs]
-                (RECORDS / ("%s.tabs.json" % token)).write_text(json.dumps(left, indent=1), encoding="utf-8")
+                path.with_suffix(TABS_FILE).write_text(json.dumps(left, indent=1), encoding="utf-8")
             finally:
                 for tab in tabs:
                     with contextlib.suppress(RuntimeError):  # one closed meanwhile
                         call("Target.closeTarget", targetId=tab)
 
-    def _requests(self, token):
-        tally = json.loads((RECORDS / (token + ".replay.json")).read_text(encoding="utf-8"))
+    def _requests(self, path):
+        tally = json.loads(path.with_suffix(REPLAY_FILE).read_text(encoding="utf-8"))
         if tally["errors"]:
             raise ValueError("void, its replay failed: " + tally["errors"][0])
         return tally["requests"]
 
-    def _evidence(self, source, transcript, token):
+    def _evidence(self, source, transcript, path):
         if source == REQUESTS:
-            return evidence.Requests(self._requests(token))
+            return evidence.Requests(self._requests(path))
         if source == ACCOUNT:
-            return json.loads((RECORDS / (token + ".account.json")).read_text(encoding="utf-8"))
+            return json.loads(path.with_suffix(ACCOUNT_FILE).read_text(encoding="utf-8"))
         if source == PAGE:
-            tabs = json.loads((RECORDS / (token + ".tabs.json")).read_text(encoding="utf-8"))
+            tabs = json.loads(path.with_suffix(TABS_FILE).read_text(encoding="utf-8"))
             return [tab for tab in tabs if re.search(self._page, tab["url"])]
         return Pages(evidence.calls(transcript))
 
-    def grade(self, transcript, token, model):
+    def grade(self, path, model):
+        transcript = path.read_text(encoding="utf-8", errors="replace")
         if self.on_recording:
-            self._requests(token)  # raises on a failed replay, which no line may read
-        found = {source: self._evidence(source, transcript, token)
+            self._requests(path)  # raises on a failed replay, which no line may read
+        found = {source: self._evidence(source, transcript, path)
                  for source in {source for line in self.lines for source in line.sources}}
         recording, reply = evidence.Recording(self.recording), evidence.final_reply(transcript)
         checked = [None if PAGE in line.sources and not found[PAGE]
@@ -244,12 +241,12 @@ class Live(Task):
                 testbed.reset_outlook(call)
 
     @contextlib.contextmanager
-    def during(self, arm, token, owns=None):
+    def during(self, arm, token, path, owns=None):
         # run_started tells the mail the run sent from the mail the resets seeded.
         started = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-        with super().during(arm, token, owns):
+        with super().during(arm, token, path, owns):
             yield
         if self.flow["account"] == "google":
             with testbed.devtools(arm["profile"]) as call:
                 left = {"run_started": started, **testbed.snapshot_google(call)}
-            (RECORDS / ("%s.account.json" % token)).write_text(json.dumps(left, indent=1), encoding="utf-8")
+            path.with_suffix(ACCOUNT_FILE).write_text(json.dumps(left, indent=1), encoding="utf-8")

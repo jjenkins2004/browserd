@@ -85,9 +85,11 @@ flow step 3 would pick next from its category.
   one; code checks the rest.
 - The author reviews the set before it is frozen, and every swap is recorded with its reason.
 - v2 is the set with its count, seed, the script that drew it, swaps and written-off lines, kept in its suite,
-  `../suites/everyday/`, as v1's tasks and seed were, plus its recordings, fakes and lines. Changing any of them
-  makes v3. The rewrite of the tasks' words and lines on 2026-12-23 did: the set is now v3, the same 40 tasks on the
-  same recordings, still in the data folder's `recordings/everyday-v2/`. The tags follow the new goals, so `pick.py`
+  `../suites/everyday/`, as v1's tasks and seed were, plus its recordings, fakes and lines.
+- The benchmark's own versions (`VERSION` in `../suites/everyday/__init__.py`) began at V1 with the rewrite of the
+  tasks' words and lines on 2026-12-23: the same 40 tasks on the same recordings, still in the data folder's
+  `recordings/everyday-v2/`. Changing a task, a recording, a fake or a line makes the next one. Results from before are
+  marked V0.1 (v1 here) and V0.2 (v2 here), and do not compare with V1's. The tags follow the new goals, so `pick.py`
   makes the v2 draw again only from the `tags.json` of commit 475e130.
 - The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the
   commit being measured, to check that a change tuned on v2 holds on flows outside it.

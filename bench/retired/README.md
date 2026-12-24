@@ -5,7 +5,7 @@
 The suites measured before `everyday`, retired on 2026-12-17: never use one to measure a browserd change, since
 `everyday` (`../README.md`) is the benchmark. They stay runnable for the write-ups that cite them
 (`../../experiments/findings/benchmark.md`, `own-profiles.md`, `text-check.md` and others) and for browserd's numbers
-against other browser MCP servers, on the bench's runner, arms and rules (`python bench/run.py --suite <suite>`;
+against other browser MCP servers, on the bench's runner, arms and rules (`chain.py` in
 `../README.md`). `../../.claude/skills/benchmark/SKILL.md` walks an agent through a rerun.
 
 | Suite | What it measures | Tasks | Scored by |
@@ -39,7 +39,7 @@ The last run of the other servers' arms (2026-10-06, `pub3`) was `mcpuniverse`, 
       setup.py        clones each benchmark at its pinned commit, builds WebGames, fetches its tasks, Flask venv
       sites.py        start|stop the local sites, detached, logs in the data folder
       cheats.py       WebGames runs whose calls read the source or name the password
-      represses.py    an experiment's presses read again off its transcripts, for a suite with a STATE
+      represses.py    a folder's presses read again off its transcripts, for a suite with a STATE
       trapcheck.py    traps' scoring on synthetic logs; a real run's log against its layout history
 
     <data folder>/    as ../README.md says, and from setup.py and sites.py:
@@ -83,6 +83,5 @@ The last run of the other servers' arms (2026-10-06, `pub3`) was `mcpuniverse`, 
   responses; `cheats.py` checks transcripts for it. Its Patience keeps its start time in 127.0.0.1:4380's
   localStorage, which the runner never resets, so clear that origin's data in each arm's profile before running
   WebGames there again. **MiniWoB++** episodes start with the page (no START cover) and last 30 minutes, not 10 to 30
-  seconds; only the first counts. Its copy-paste tasks use the OS clipboard, which every arm shares: run them first
-  with `--tasks copy-paste --jobs 1`. **botwall** answers are not checked against the sites. **FormFactory**'s pages
+  seconds; only the first counts. **botwall** answers are not checked against the sites. **FormFactory**'s pages
   are served with no file field required (`ffserver.py` says why).
