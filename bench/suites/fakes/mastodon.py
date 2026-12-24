@@ -1,13 +1,17 @@
 """Mastodon's lists of posts under #browsers for a replayed run: a fake for bench/replay.py's replaying() that answers
-an account's page of its posts under the hashtag (/@name/tagged/browsers) and the end of the hashtag's own list, from
-the hashtag's recorded timeline.
+an account's page of its posts under the hashtag (/@name/tagged/browsers), the hashtag's own page however its name is
+capitalized, and the end of its list, from the hashtag's recorded timeline.
 
 The timeline holds every public post under the hashtag back to where the recording ends. So for each account that
 posted there, the fake serves the app's page (recorded at the hashtag's address), the account as its newest post there
 carries it, and its posts under the hashtag, newest first. Past the last recorded page of the hashtag's own list it
 gives what the other recorded passes hold of older posts, then an end.
 
-Both lists end where the recording does, though the site's go on. Made up: no post is pinned and the account features
+The account the task reads tags each recorded post with its product and #browsers, so the fake also serves that
+account's posts under a product's hashtag (/@name/tagged/MicrosoftEdge). Assumed: it has none there without #browsers.
+Other accounts' posts under those hashtags are unknown, so the product hashtags' own pages are missed.
+
+The lists end where the recording does, though the site's go on. Made up: no post is pinned and the account features
 no hashtag, as no recording tells either, and the page asks for both. Left to the recording, so missed: an account's
 header picture, and the lists of all its posts or of only those with media.
 """
@@ -20,8 +24,10 @@ from suites import fakes
 SITE = "https://mastodon.social"
 API = SITE + "/api/v1/"
 HASHTAG = "browsers"
+PRODUCTS = "whatsnew_fyi"
 TIMELINE = re.compile(re.escape(API) + "timelines/tag/" + HASHTAG, re.I)
-PAGE = re.compile(re.escape(SITE) + r"/@([^/]+)/tagged/" + HASHTAG, re.I)
+NAMED = re.compile("(%s/tags/|%stags/)%s" % (re.escape(SITE), re.escape(API), HASHTAG), re.I)
+PAGE = re.compile(re.escape(SITE) + r"/@([^/]+)/tagged/(\w+)")
 ACCOUNT = re.compile(re.escape(API) + r"accounts/(\d+)/(statuses|featured_tags)")
 LOOKUP = API + "accounts/lookup"
 PAGE_SIZE = 20
@@ -47,7 +53,10 @@ class Posts:
         url, asked = parts._replace(query="").geturl(), dict(urllib.parse.parse_qsl(parts.query))
         if request["method"] != "GET":
             return None
-        if (found := PAGE.fullmatch(url)) and request["type"] == "Document" and self._written("acct", found[1]):
+        if (found := NAMED.fullmatch(url)) and not url.endswith(HASHTAG):
+            return self._timed(request, recorded(**{**request, "url": found[1] + HASHTAG}))
+        if (found := PAGE.fullmatch(url)) and request["type"] == "Document" and self._under(
+                found[2], self._written("acct", found[1])):
             return self._timed(request, recorded(**{**request, "url": "%s/tags/%s" % (SITE, HASHTAG)}))
         if TIMELINE.fullmatch(url) and asked.keys() <= HASHTAG_TOLD and asked.get("local", "false") == "false":
             # A recorded page is left to the recording, which gives it at its own recorded pace.
@@ -59,7 +68,8 @@ class Posts:
         return None
 
     def _statuses(self, posts, url, asked):
-        if asked.get("tagged", "").lower() != HASHTAG or not asked.keys() <= ACCOUNT_TOLD:
+        posts = self._under(asked.get("tagged", ""), posts)
+        if not posts or not asked.keys() <= ACCOUNT_TOLD:
             return None
         if asked.get("pinned") == "true":
             return self._json([])
@@ -69,6 +79,12 @@ class Posts:
 
     def _written(self, key, value):
         return [post for post in self._newest_first if post["account"][key] == value]
+
+    def _under(self, hashtag, posts):
+        if hashtag.lower() == HASHTAG:
+            return posts
+        return [post for post in posts if post["account"]["acct"] == PRODUCTS
+                and any(tag["name"] == hashtag.lower() for tag in post["tags"])]
 
     def _listed(self, newest_first, url, asked):
         if not all(asked.get(name, "0").isdecimal() for name in PAGING):
