@@ -4,8 +4,8 @@
     python bench/measure.py <commit> [--k 1] [--tasks a,b] [--width 4]
     python bench/measure.py <commit> --arm everyday-playwright [--k 1] [--tasks a,b] [--width 3]
 
-With --arm it measures another server, one of run.py's arms that names its `version`, on the replayed tasks: the
-commit's browserd is served as ever, and no run uses it.
+With --arm it measures another server, one of run.py's arms that names its `version`, on the same tasks: the commit's
+browserd then only sets up the Chrome of the live tasks, and no run's agent is given it.
 
 It runs one commit, into a new folder of the data folder's results/ (README.md, "Results"). The work is done by a
 process of its own, which goes on when this window closes: this one only follows its log, log.txt in that folder. On
@@ -158,7 +158,7 @@ def main():
     parser.add_argument("--width", type=int, default=1, help="replayed tasks run at once")
     others = [name for name, arm in run.ARMS.items() if "version" in arm]
     parser.add_argument("--arm", default=ARM, choices=[ARM, *others],
-                        help="another server to measure, on the replayed tasks, in place of the commit's browserd")
+                        help="another server to measure; the commit's browserd then only sets up live tasks' Chrome")
     args = parser.parse_args()
     if problem := run.unfit(args.arm, run.chosen(everyday, args.tasks), args.width):
         parser.error(problem)

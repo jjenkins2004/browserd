@@ -9,9 +9,9 @@ Each run's stream-json transcript lands in the folder as <task>-r<n>.jsonl.
 Every run cleans up after itself: its whole process tree is stopped (its MCP servers, and through them any Chrome they
 started), an everyday run's open tabs are saved and closed (its task's collect), each browserd session it started is
 closed on the browserd page, which closes that session's tabs, a `chrome` arm's Chrome is left holding one blank
-tab, as each of its runs begins too, and a `chromes` arm's run stops the Chrome it started and removes its folder.
-schedule.py says which runs go at once. The batch stops at the first sign that the runs are broken; chain.py then
-starts it once more, for the runs that have no result yet.
+tab, as each of its runs begins too, and a `chromes` arm's run stops the Chrome it started, or leaves Testbed's
+holding one blank tab, and removes its folder. schedule.py says which runs go at once. The batch stops at the first
+sign that the runs are broken; chain.py then starts it once more, for the runs that have no result yet.
 """
 import argparse
 import contextlib
@@ -47,6 +47,7 @@ from browser.records.state import State  # noqa: E402
 from retired import (botwall, canvas, clicks, formfactory, haystack, mcpuniverse, miniwob, popups, slides,  # noqa: E402
                      traps, webgames)
 from suites import everyday, testbed  # noqa: E402
+from suites.everyday import task as everyday_task  # noqa: E402
 from suites.everyday.task import Recorded  # noqa: E402
 from tools import replaychrome  # noqa: E402
 
@@ -72,6 +73,7 @@ def _browserd(port, profile, state=None):
 
 STATE_FILE = os.path.join(RUN, "state.db")  # browserd's records: each profile's Chrome folder and DevTools port
 MEASURED = str(paths.MEASURE / ".run" / "state.db")
+DOWNLOADS = paths.MEASURE / ".run" / "downloads"  # where the browserd measure.py serves saves each profile's downloads
 # {profile: its Claude extension's device id}: the long-tasks batch's own file, as the lineup runs on its profiles.
 DEVICES = Path(os.environ.get("BROWSERD_LONG_TASKS_DATA", paths.ROOT.parent / "browserd-long-tasks"),
                "claude-devices.json")
@@ -82,7 +84,7 @@ WINDOW = (1280, 900)
 SELECT = ("Claude in Chrome's browser for this task is the one whose deviceId is {device}: select it with "
           "select_browser before any other browser action.")
 # Where a `chromes` arm's run keeps its files, each run in a folder of its own that it removes: what its server writes
-# ({out}) and, in downloads/, what its pages download ({downloads}).
+# ({out}) and, in downloads/, what the pages of a Chrome of its own download ({downloads}; in Testbed's, DOWNLOADS).
 RUN_FILES = Path("/tmp/browserd-everyday-runs")
 
 ARMS = {
@@ -124,22 +126,26 @@ ARMS = {
         "system": "",
         "chrome": "lt-parks",
     },
-    # Playwright MCP on everyday's replayed tasks (unfit refuses its live ones), each run in a headless Chrome of its
-    # own on one of "chromes", as the server works in every tab of the Chrome it attaches to. Run fills in {cdp}, {out}
-    # and {downloads}; ready() turns "npx" into the command.
-    "everyday-playwright": {
+    # Playwright MCP on everyday. The server works in every tab of the Chrome it attaches to, so a run has its Chrome
+    # to itself. A replayed task's run gets a headless one, started for it on one of "chromes". A live task's run gets
+    # Testbed's: measure.py's browserd sets it up ("url", "page"), then the run shows it (testbed.shown). Run fills in
+    # {cdp}, {out} and {downloads}; ready() turns "npx" into the command.
+    "everyday-playwright": dict(
+        _browserd(9250, "Testbed"),
         # --allow-unrestricted-file-access: the task's files (task.UPLOADS) are outside the folder the server starts
         # in, and without it it refuses to upload them or open one in a tab.
-        "mcp": {"playwright": {"args": ["--cdp-endpoint", "{cdp}", "--output-dir", "{out}",
-                                        "--allow-unrestricted-file-access"]}},
-        "npx": ("@playwright/mcp", "0.0.82"),
+        mcp={"playwright": {"args": ["--cdp-endpoint", "{cdp}", "--output-dir", "{out}",
+                                     "--allow-unrestricted-file-access"]}},
+        npx=("@playwright/mcp", "0.0.82"),
         # Attached to a Chrome it did not start, the server neither says where a download went nor sets where it
-        # goes, so the run does (testbed.downloading), and this line says where.
-        "system": "A file a page downloads is saved in {downloads}.",
-        "profile": None,  # each task names its own; a run finds its Chrome by its port
-        "chromes": (9343, 9344, 9345),
-        "version": "playwright-mcp-0.0.82",
-    },
+        # goes, so the run does (testbed.downloading), and this line says where (Run._downloads).
+        system="A file a page downloads is saved in {downloads}.",
+        chromes=(9343, 9344, 9345),
+        version="playwright-mcp-0.0.82",
+        # No turn limit: the server does one action a call, and the suite's limit, which no browserd run has met,
+        # cut its longer runs off. TIMEOUT still ends a run.
+        max_turns=None,
+    ),
     "claudechrome": {
         # Claude in Chrome: Claude Code's own --chrome tools, through the Claude extension signed in on the profile.
         # Every profile's extension connects to every claude --chrome, and a run acts in none until it selects one, so
@@ -424,8 +430,8 @@ def prepare(task, arm, run_token):
 
 
 def every_tab(target):
-    """A `chromes` arm's owns: its server works in every tab of the Chrome it attaches to, the blank one a run's own
-    Chrome starts with among them."""
+    """A `chromes` arm's owns: its server works in every tab of the Chrome it attaches to, the blank one its run begins
+    on among them."""
     return True
 
 
@@ -438,7 +444,8 @@ class Run:
         self._token = token(out.name, arm_name, name, rep)
         self._label = "%s r%d" % (name, rep)
         self._sessions = set()
-        self._own = contextlib.ExitStack()  # a `chromes` arm's run's own: its Chrome, and its folder of RUN_FILES
+        # A `chromes` arm's run's own: the Chrome it started, if any, and its folder of RUN_FILES.
+        self._own = contextlib.ExitStack()
         self._files = RUN_FILES / self._token
 
     @property
@@ -455,7 +462,7 @@ class Run:
             "--permission-mode", "bypassPermissions",
             "--setting-sources", "project",
             "--no-session-persistence",
-            "--max-turns", str(self._max_turns),
+            *(["--max-turns", str(self._max_turns)] if self._max_turns else []),
             *self._arm.get("flags", []),
             "--append-system-prompt", " ".join(filter(None, [self._suite.SYSTEM, self._arm["system"]]))])
 
@@ -485,14 +492,24 @@ class Run:
                 proc.wait()
                 copier.join(timeout=30)  # a process outside the stopped tree may still hold claude's stdout
 
+    @property
+    def _downloads(self):
+        """Where a `chromes` arm's run has its Chrome save what its pages download: in the run's own folder, or in a
+        profile's Chrome browserd's folder for the profile, which browserd sets again every 30 s over any other."""
+        return self._files / "downloads" if "port" in self._arm else DOWNLOADS / self._arm["profile"]
+
     def _placed(self) -> dict[str, typing.Any]:
-        """The run's arm with {cdp}, {out} and {downloads} filled in for its Chrome and for its own new folder of
-        RUN_FILES, which goes with the run."""
+        """The run's arm with {cdp}, {out} and {downloads} filled in: its Chrome, its own new folder of RUN_FILES,
+        which goes with the run, and _downloads, empty: its agent could take an earlier run's file there for its
+        own."""
         shutil.rmtree(self._files, ignore_errors=True)  # an earlier attempt's, cut off
-        (self._files / "downloads").mkdir(parents=True)
+        self._files.mkdir(parents=True)
         self._own.callback(shutil.rmtree, self._files, ignore_errors=True)
-        values = {"{cdp}": "http://127.0.0.1:%d" % self._arm["port"], "{out}": str(self._files),
-                  "{downloads}": str(self._files / "downloads")}
+        self._downloads.mkdir(parents=True, exist_ok=True)
+        for left in self._downloads.iterdir():
+            left.unlink()
+        values = {"{cdp}": "http://127.0.0.1:%d" % everyday_task.port(self._arm), "{out}": str(self._files),
+                  "{downloads}": str(self._downloads)}
 
         def filled(text):
             for name, value in values.items():
@@ -509,8 +526,13 @@ class Run:
             yield None
             return
         if "chromes" in self._arm:
-            with (testbed.downloading(self._arm["port"], self._files / "downloads"),
-                  self.task.during(self._arm, self._token, self._path, every_tab)):
+            port = everyday_task.port(self._arm)
+            # A profile's Chrome is shown, and that ends before during does, so the blank tab it leaves is there when
+            # during's end opens a tab of its own (Live's read of the account). The run sets where it saves downloads
+            # there too, rather than count on browserd's setting still holding as its agent starts.
+            shown = contextlib.nullcontext() if "port" in self._arm else testbed.shown(port)
+            with (testbed.downloading(port, self._downloads),
+                  self.task.during(self._arm, self._token, self._path, every_tab), shown):
                 yield every_tab
             return
         if self._arm["state"] is None:
@@ -556,7 +578,7 @@ class Run:
             left += self._suite.RECORDS.glob(self._token + ".*")
         for file in left:
             file.unlink()
-        if "chromes" in arm:
+        if "chromes" in arm and isinstance(self.task, Recorded):
             try:
                 arm = self._arm = dict(arm, port=self._own.enter_context(own_chrome()))
             except (OSError, RuntimeError, WebSocketError) as exc:
@@ -640,10 +662,6 @@ def unfit(name, tasks, width):
     if width > 1 and not arm.get("state") and width > len(ports):
         return ("--width above 1 needs a browserd arm whose state.db is known, or an arm with as many `chromes` "
                 "(ARMS)")
-    # A live task runs in Testbed's Chrome, which browserd started: there browserd sets the download folder again
-    # every 30 s, and the first tab a server finds is browserd's placeholder, in a minimized window.
-    if ports and not all(isinstance(task, Recorded) for task in tasks.values()):
-        return "%s runs only replayed tasks so far: name them with --tasks" % name
     return None
 
 
@@ -662,7 +680,7 @@ def main():
     parser.add_argument("--k", type=int, default=1)
     parser.add_argument("--width", type=int, default=1, help="everyday's replayed tasks at once")
     parser.add_argument("--model", default="claude-sonnet-5")
-    parser.add_argument("--max-turns", type=int, help="default: the suite's MAX_TURNS")
+    parser.add_argument("--max-turns", type=int, help="default: the arm's own, else the suite's MAX_TURNS")
     parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
     args = parser.parse_args()
 
@@ -673,7 +691,7 @@ def main():
         suite.check()
     if args.width < 1:
         parser.error("--width is at least 1")
-    max_turns = args.max_turns or suite.MAX_TURNS
+    max_turns = args.max_turns or ARMS[about["arm"]].get("max_turns", suite.MAX_TURNS)
     tasks = chosen(suite, args.tasks)
     if problem := unfit(about["arm"], tasks, args.width):
         parser.error(problem)

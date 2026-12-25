@@ -19,8 +19,8 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
 
     python bench/measure.py <commit>           measure one browserd commit: everyday on it, graded; --k 2 runs each task
                                                twice, --width 4 up to 4 replayed tasks at once; --arm
-                                               everyday-playwright measures Playwright MCP instead, on the
-                                               replayed tasks (name them with --tasks; --width up to 3)
+                                               everyday-playwright measures Playwright MCP instead (--width up
+                                               to 3)
     python bench/report.py <folder> [...]      show a result again, or several side by side; <folder> is its name in
                                                results/
     python bench/nextserver.py --tree <tree>   browserd from a worktree of its own, on 9250, for the next arm
@@ -90,7 +90,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       tools/          judge.py (everyday's grader, run before report.py), analyze.py (tool use by arm), paired.py
                       (sign tests), replaychrome.py (a recording replayed in a headless Chrome of its own: the command
                       opens a page to look at, the replayed() context tries a fake or a task's lines on it, and
-                      chrome() starts the Chrome of each run of a `chromes` arm)
+                      chrome() starts the Chrome of each replayed run of a `chromes` arm)
       retired/        the retired suites, their local sites and the scripts only they use (retired/README.md)
 
     <data folder>/    paths.DATA: ../../browserd-bench beside the repo, or $BROWSERD_BENCH_DATA
@@ -169,8 +169,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   arm on a Chrome profile of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port
   `run.ready` reads from browserd's records as a batch starts. An arm that measures another server on `everyday` names
   its `version`, for the batch's folder, and the ports of its `chromes`: its server works in every tab of the Chrome it
-  attaches to, so each run gets a headless Chrome of its own on one of them (`run.own_chrome`), every tab of which is
-  the run's, and `--width` goes up to their number. A batch runs one arm. The lineup is `browserd`,
+  attaches to, so each replayed run gets a headless Chrome of its own on one of them (`run.own_chrome`), every tab of
+  which is the run's, and `--width` goes up to their number; a live task's run has Testbed's Chrome to itself
+  (`testbed.shown`). Such an arm may name its own `max_turns` in place of the suite's, `None` for no limit. A batch
+  runs one arm. The lineup is `browserd`,
   `playwright`, `devtools` and `claudechrome`. The current arms:
   - `new`: the commit `measure.py` measures, for `everyday`, served by `nextserver.py` on 9250 from
     `../../browserd-measure` (its docstring says why one worktree).
@@ -180,12 +182,19 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     beside another takes ports of its own (`--port`, and `--from` for its profile's Chrome).
   - `playwright`: `npx @playwright/mcp@0.0.82 --cdp-endpoint`, pinned so a release mid-batch cannot change the arm,
     on profile lt-capex's Chrome.
-  - `everyday-playwright`: the same Playwright MCP on `everyday`'s replayed tasks (`measure.py --arm
-    everyday-playwright`; `run.unfit` refuses the live ones), run by node from the copy npx keeps. The harness also
-    makes these differ from a browserd run: a run's Chrome is headless, new, cut off from the network and given the
-    user agent of the Chrome that made the recordings (`tools/replaychrome.py`), where browserd's runs share the
-    Replay profile's; the server has `--allow-unrestricted-file-access`; and a system line says where a page's
-    downloads are saved, in the run's own folder of `/tmp/browserd-everyday-runs`.
+  - `everyday-playwright`: the same Playwright MCP on `everyday` (`measure.py --arm everyday-playwright`), run by node
+    from the copy npx keeps. The commit's browserd sets a live task's Chrome up and is not the agent's. The harness
+    also makes these differ from a browserd run:
+    - A replayed run's Chrome is headless, new, cut off from the network and given the user agent of the Chrome that
+      made the recordings (`tools/replaychrome.py`), where browserd's runs share the Replay profile's.
+    - A live run begins on one blank tab in a normal window of Testbed's Chrome, and the harness emulates focus on
+      every tab (`testbed.focused`), as Playwright does itself in a browser it starts: its clicks otherwise time out
+      in a covered window or on a locked screen.
+    - There is no turn limit: the server does one action a call, and `everyday`'s limit, which no browserd run has
+      met, cut 4 of its first 99 runs off. `run.TIMEOUT` still ends a run.
+    - The server has `--allow-unrestricted-file-access`.
+    - A system line says where a page's downloads are saved: the run's own folder of `/tmp/browserd-everyday-runs`,
+      or for a live run browserd's folder for Testbed (`run.DOWNLOADS`), which the run first empties.
   - `devtools`: this checkout's chrome-devtools-mcp (`../node_modules`), stock, `--browserUrl`, on profile
     lt-parks's Chrome: browserd's engine without browserd's layer.
   - `claudechrome`: Claude in Chrome, Claude Code's own `--chrome` tools, through the Claude extension signed in on
@@ -206,12 +215,12 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     server's Chromes on those folders have quit.
   - `record`: `wait-new`'s server with `record=True`, by which `everyday` records the live sites; `record.py` runs it.
 - **A run** is a `run.Run`: `claude -p` (PATH's, or `$BROWSERD_BENCH_CLAUDE`) with the arm's servers only
-  (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), the suite's max turns, and its transcript
-  streamed to `<task>-r<n>.part` in its batch's folder, each line stamped `_t` (when it arrived), renamed `.jsonl` once
-  its collect and cleanup are done. `everyday`'s replayed tasks go first, up to `--width` at once (1 unless given), and
-  its live ones after them, one at a time, as another suite's all do. A run whose `.jsonl` ends in a result is done, so
-  when `chain.py` starts a stopped batch once more, only what is missing runs, a run cut off before its cleanup
-  included.
+  (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), the max turns of the arm, or else of the
+  suite, and its transcript streamed to `<task>-r<n>.part` in its batch's folder, each line stamped `_t` (when it
+  arrived), renamed `.jsonl` once its collect and cleanup are done. `everyday`'s replayed tasks go first, up to
+  `--width` at once (1 unless given), and its live ones after them, one at a time, as another suite's all do. A run
+  whose `.jsonl` ends in a result is done, so when `chain.py` starts a stopped batch once more, only what is missing
+  runs, a run cut off before its cleanup included.
 - **Scoring** is `report.py`, through each suite's `score`: `passed` (`None` for a run not graded, which is counted
   apart) and, for `everyday`, `share`, the share of its task's lines the run met, and `gaps` (Gotchas, below).
   `everyday`'s reads the verdict `tools/judge.py` wrote for the run, so run the judge first. How the retired suites
@@ -285,7 +294,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   tabs an `everyday` run left open (on an arm whose `state.db` is not known, every tab opened since the run began; on
   a `chromes` arm, every tab), and closes each browserd session the run started on the browserd page (Close session),
   only those; before and after each run of a `chrome` arm, `run.clear_chrome` clears that Chrome, leaving a new window,
-  and a `chromes` arm's run stops the Chrome it started and removes its folder of files. A run killed by hand leaves its
+  and a `chromes` arm's run stops the Chrome it started, or leaves Testbed's holding one blank tab, and removes its
+  folder of files. A run killed by hand leaves its
   sessions open: close them with `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`. Close only a
   run's own sessions: every other session on the page is the user's.
 - **The lineup's profiles are the long-tasks batch's too** (lt-capex, lt-parks, lt-trip;

@@ -2,8 +2,8 @@
 during and collect: it clears sites' cookies and storage, and resets the test accounts before a run (Google through the
 web app of testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state. It also
 reads what a run left: its open tabs (tabs, saved) and the test Google account (snapshot_google). start opens that
-Chrome, through the browserd under test, at the page size the recordings were made at (PAGE); size gives it to a Chrome
-started another way, which connected reaches by its port.
+Chrome, through the browserd under test, at the page size the recordings were made at (PAGE); size gives it to any
+running Chrome, leaving it one blank tab, and connected reaches a Chrome by its port.
 
     start(mcp_url, session, "Testbed")
     with devtools("Testbed") as call:
@@ -20,8 +20,9 @@ import urllib.request
 
 import browserd_call
 import paths
+import replay
 from browser.chrome import cdp, profiles
-from browser.protocol.ws import WebSocket
+from browser.protocol.ws import WebSocket, WebSocketError
 
 # The file holding the URL of testbed_reset.gs's web app: the test account's own, so it lives in the data folder.
 GOOGLE_RESET = paths.DATA / "testbed-google-reset.txt"
@@ -126,14 +127,49 @@ def size(call):
     started = [info["targetId"] for info in call("Target.getTargets")["targetInfos"] if info["type"] == "page"]
     target = call("Target.createTarget", url="about:blank")["targetId"]
     for other in started:
-        call("Target.closeTarget", targetId=other)
+        with contextlib.suppress(RuntimeError):  # one closed meanwhile
+            call("Target.closeTarget", targetId=other)
     window = call("Browser.getWindowForTarget", targetId=target)["windowId"]
+    # A window browserd opened is minimized, and keeps its size until it is made normal.
+    call("Browser.setWindowBounds", windowId=window, bounds={"windowState": "normal"})
     call("Browser.setContentsSize", windowId=window, width=PAGE[0], height=PAGE[1])
     attached = call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
     until(lambda expression: call("Runtime.evaluate", attached, expression=expression,
                                   returnByValue=True)["result"].get("value"),
           "innerWidth === %d && innerHeight === %d" % tuple(PAGE), 10)
     call("Target.detachFromTarget", sessionId=attached)
+
+
+@contextlib.contextmanager
+def focused(port):
+    """Emulate focus on every tab of the Chrome on port while the block runs. Playwright does that itself in a browser
+    it starts, and not in one it attaches to, where its clicks then wait for an animation frame that a page in a
+    covered or minimized window, or on a locked screen, never runs (measured on a locked screen: 5 s and a timeout,
+    against 0.5 s)."""
+    def attached(params, session):
+        if params["targetInfo"]["type"] == "page":
+            chrome.post("Emulation.setFocusEmulationEnabled", params["sessionId"], enabled=True)
+
+    chrome = replay._Chrome(port, {"Target.attachedToTarget": attached})
+    try:
+        chrome.call("Target.setAutoAttach", autoAttach=True, waitForDebuggerOnStart=False, flatten=True)
+        yield
+    finally:
+        chrome.close()
+
+
+@contextlib.contextmanager
+def shown(port):
+    """Give the Chrome on port, a profile's, to a server that works in every tab of it, while the block runs: one blank
+    tab at PAGE in a window on screen as it begins, focused() meanwhile, and one blank tab again as it ends, when the
+    run's tabs are closed, so that the page browserd opens there for the next run is PAGE too."""
+    with focused(port):
+        with connected(port) as call:
+            size(call)
+        yield
+        # The next run's start refuses a page of another size, so a failure here must not cost this run its result.
+        with contextlib.suppress(OSError, RuntimeError, WebSocketError), connected(port) as call:
+            size(call)
 
 
 @contextlib.contextmanager
