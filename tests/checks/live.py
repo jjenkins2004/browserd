@@ -1105,6 +1105,8 @@ RECORDED = {
     "/link": "<title>link</title><a href='/frame'>Go</a>",
     "/workers": ("<title>workers</title><button onclick=\"const script = window.URL.createObjectURL(new Blob(['']));"
                  " new Worker(script); new SharedWorker(script); fetch('/popup')\">Start</button>"),
+    "/leaving": ("<title>leaving</title><button onclick=\"fetch('/hang'); location.href = 'http://localhost:PORT/frame'\">"
+                 "Leave</button>"),
     # two buttons that change the page every 30ms for about a second, a few elements in turn so none is churn: Shown
     # what shows (a span's text, and two with no box of their own: a display:contents span's and an option added to a
     # select), Plumb only what shows nothing (a hidden div's text, script tags added, every other one taken away, a data
@@ -1171,8 +1173,8 @@ def recorder_live(profile, state):
     a ticker whose recording a read-only step does not end, a new tab, a dialog, a scroll-driven animation; the lines in
     order; and a page that sees no Runtime.enable with the recorder on its tab. And the wait after each action step:
     until the page has settled, a request with no response, one whose response is still coming, a link's navigation
-    and an includeSnapshot taken after it, a tab a click opens, changes that show nothing on the page, and web workers'
-    scripts, with settle.CAP cut to a second or so."""
+    and an includeSnapshot taken after it, a tab a click opens, changes that show nothing on the page, web workers'
+    scripts, and a request a page leaves behind, with settle.CAP cut to a second or so."""
     if _cannot_run("recorder"):
         return
     workdir = tempfile.mkdtemp(prefix="browser-recorder-")
@@ -1223,6 +1225,8 @@ def recorder_live(profile, state):
         queue({"tool": "navigate_page", "url": base + "/plumbing"}, {"tool": "click", "name": "Shown"})
         queue({"tool": "navigate_page", "url": base + "/plumbing"}, {"tool": "click", "name": "Plumb"})
         queue({"tool": "navigate_page", "url": base + "/workers"}, {"tool": "click", "name": "Start"})
+        queue({"tool": "navigate_page", "url": base + "/leaving"}, {"tool": "click", "name": "Leave"})
+        queue({"tool": "press_key", "key": "Shift"})
         opened = [t for t, info in tabs.list(mine)[0] if info.get("openerId") == opener]
         call(httpd, "tab_close", session=session, tabs=[tab] + opened)  # stops the recorder, which writes what it holds
         lines = [line for line in logged(root, mine) if line.get("tab") == tab]
@@ -1324,6 +1328,14 @@ def recorder_live(profile, state):
               and started.get("wait", {}).get("by") == "quiet" and started["wait"]["end"] >= POPUP_HELD * 1000,
               repr(started))
 
+        left, later = step[18, 2]["page"], step[19, 1]["page"]
+        asked = [row for row in left.get("requests", []) if row[0] == "Fetch"]
+        check("a request the page leaves behind as a click replaces it holds no wait, and ends with it",
+              left.get("wait", {}).get("by") == "quiet" and len(asked) == 1 and asked[0][7] is not None
+              and asked[0][8] == recorder.UNFOLLOWED, repr(left))
+        check("and the next step's line lists nothing as still open", not later.get("requests")
+              and not later.get("navigations"), repr((later.get("requests"), later.get("navigations"))))
+
         order = {}
         for line in lines:
             order.setdefault(line["call"], []).append(line["event"] if line["event"] != "step" else line["step"])
@@ -1335,7 +1347,8 @@ def recorder_live(profile, state):
                         10: ["asked", 1, 2, "answered"], 11: ["asked", 1, 2, "answered"],
                         12: ["asked", 1, 2, "answered"], 13: ["asked", 1, 2, "answered"],
                         14: ["asked", 1, 2, "answered"], 15: ["asked", 1, 2, "answered"],
-                        16: ["asked", 1, 2, "answered"], 17: ["asked", 1, 2, "answered"]}, repr(order))
+                        16: ["asked", 1, 2, "answered"], 17: ["asked", 1, 2, "answered"],
+                        18: ["asked", 1, 2, "answered"], 19: ["asked", 1, "answered"]}, repr(order))
         check("the page sees no Runtime.enable with the recorder on its tab: its console calls are not serialized",
               returned(probed[0]) == 0, probed[0][-300:])
     finally:

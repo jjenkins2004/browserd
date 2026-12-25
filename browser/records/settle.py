@@ -50,7 +50,7 @@ class _Hop:
 
 
 def _open_until(hop):
-    """When a request stops holding the wait: at its response, or, with none, once it fails. One with neither yet gives
+    """When a request stops holding the wait: at its response, or, with none, once it ends. One with neither yet gives
     a time past now, so judge sees it hold."""
     # design1.ts holds a request until it finishes. In the step records of the bench's 2026-12-16 everyday run on its
     # wait-new arm (in that arm's worktree's .run/logs, not the repo; ../../bench/README.md has the arm),
@@ -112,7 +112,7 @@ class Settling:
             hop.response = at
 
     def finished(self, request_id, at):
-        """A request finished or failed at at."""
+        """A request ended at at: it finished or failed, or its document went."""
         hop = self._current.pop(request_id, None)
         if hop is not None:
             hop.done = at

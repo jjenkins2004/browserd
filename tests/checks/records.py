@@ -4,6 +4,7 @@ after an action step (settle).
 
 import concurrent.futures
 import json
+import math
 import os
 import shutil
 import tempfile
@@ -236,11 +237,11 @@ def recorder_offline():
         began = 1000.0
         made = recording.Recording(began)
         made.until, made.by = began + 2.0, "time"
-        early = recording.Request("Fetch", "POST", "api.example/poll", "MAIN", began - 0.5)
+        early = recording.Request("Fetch", "POST", "api.example/poll", "MAIN", began - 0.5, "one")
         early.response, early.status, early.done = began - 0.1, 200, began + 0.1
         made.requests["early"] = early
         for at in range(recording.REQUESTS_MOST + 5):
-            made.requests[at] = recording.Request("Image", "GET", "img.example/%d.png" % at, "MAIN", began + 0.5)
+            made.requests[at] = recording.Request("Image", "GET", "img.example/%d.png" % at, "MAIN", began + 0.5, "one")
         # html (2) added with a div (3) and its p (4) inside; the span (5)'s text at 100, 200 and 500 ms and its
         # aria-busy at 600; the head (6)'s children at 700, which show nothing; and a ring that says it holds every
         # change only from 1.5 s on.
@@ -279,6 +280,134 @@ def recorder_offline():
             "frame 0 before 1500 ms" in note for note in page["notes"]), repr(page.get("notes")))
     finally:
         shutil.rmtree(root, ignore_errors=True)
+
+
+class Reads:
+    """Stands in for the recorder's connection to a tab whose main frame's reads answer with no change, or with late
+    are too late, as on a page whose main thread is busy; a frame on session GONE is one Chrome has dropped."""
+
+    def __init__(self, late):
+        self.late = late
+
+    def call(self, method, session=None, wait=None, **params):
+        if session == "GONE":
+            raise cdp.CdpError("%s: No frame for given id found" % method)
+        if method == "Runtime.evaluate" and self.late:
+            raise cdp.Late("Runtime.evaluate did not answer in time")
+        if method == "Runtime.evaluate" and params["expression"] == recorder.FRAMED:
+            return {"result": {"value": False}}
+        if method == "Runtime.evaluate":
+            return {"result": {"value": {"token": "t", "next": 0, "events": [], "elements": {}, "names": [],
+                                         "animations": [], "visibility": [], "complete": 0}}}
+        return {"executionContextId": 1, "bounds": {}, "targetInfo": {"url": "https://a.example/now"}}
+
+    def next_event(self, timeout):
+        return None
+
+
+def requests_offline():
+    """How long the recorder follows a request: until Chrome says it ended, or the document that sent it has gone, on
+    stand-in events of a tab whose main frame MAIN holds document one, and frame CHILD document inner."""
+    now = time.time()
+
+    def stepping():
+        made = recorder.Recorder("MAIN", None)
+        made._browser, made._main, made._attached = Reads(False), "S", now - 5
+        made._learn({"id": "MAIN", "url": "https://a.example/", "loaderId": "one"}, "S")
+        made._learn({"id": "CHILD", "parentId": "MAIN", "url": "https://a.example/in", "loaderId": "inner"}, "S")
+        step = recording.Recording(now - 1)
+        made._opened(step)
+        return made, step
+
+    def hear(made, method, session: str | None = "S", **params):
+        made._hear({"method": method, "params": params, "sessionId": session})
+
+    def send(made, request_id, loader, frame="MAIN", kind="Fetch"):
+        hear(made, "Network.requestWillBeSent", requestId=request_id, loaderId=loader, frameId=frame, type=kind,
+             wallTime=now - 0.5, timestamp=1.0, request={"url": "https://a.example/" + request_id})
+
+    def replace(made, loader, frame="MAIN"):
+        hear(made, "Page.frameNavigated", frame={"id": frame, "url": "https://a.example/" + loader, "loaderId": loader})
+
+    def waited_on(made):
+        return {hop.key for hop in made._settling._hops if settle._open_until(hop) == math.inf}
+
+    def key(request_id):
+        return hash("https://a.example/" + request_id)
+
+    made, step = stepping()
+    send(made, "old", "one")
+    send(made, "preload", "two", kind="Script")
+    send(made, "two", "two", kind="Document")
+    send(made, "three", "three", kind="Document")
+    replace(made, "two")
+    old = step.requests["old"]
+    check("a replaced document's requests end as it goes, for the step's line and for the wait",
+          old.done is not None and old.error == recorder.UNFOLLOWED and key("old") not in waited_on(made), repr(old.error))
+    check("the new document's, sent before it was there, do not, nor does the next navigation's",
+          set(made._requests) == {"preload", "two", "three"}
+          and waited_on(made) == {key("preload"), key("two"), key("three")}, repr(set(made._requests)))
+
+    made, step = stepping()
+    hear(made, "Target.targetCreated", session=None, targetInfo={"targetId": "worker", "type": "worker"})
+    send(made, "worker", "", kind="Script")
+    check("a web worker's own script is in the step's line but holds nothing, in this step or a later one",
+          "worker" in step.requests and not made._requests and not waited_on(made))
+    send(made, "worklet", "", kind="Script")
+    replace(made, "two")
+    check("a request Chrome names no document for ends with the one its frame held", not made._requests)
+
+    made, step = stepping()
+    send(made, "inside", "inner", frame="CHILD")
+    send(made, "next", "next", frame="CHILD", kind="Document")
+    send(made, "beside", "one")
+    hear(made, "Page.frameDetached", frameId="CHILD", reason="remove")
+    check("a removed frame's requests end with it, its next document's too, and no other frame's",
+          set(made._requests) == {"beside"} and "CHILD" not in made._latest, repr(set(made._requests)))
+
+    made, step = stepping()
+    send(made, "inside", "inner", frame="CHILD")
+    hear(made, "Network.webSocketCreated", requestId="socket", url="wss://a.example/live")
+    replace(made, "two")
+    check("the frames inside a replaced document go with it, and so do its websockets", not made._requests,
+          repr(set(made._requests)))
+
+    made, step = stepping()
+    made._learn({"id": "CHILD", "parentId": "MAIN", "url": "https://b.example/", "loaderId": "far"}, "FAR")
+    made._learn({"id": "GRAND", "parentId": "CHILD", "url": "https://b.example/in", "loaderId": "deep"}, "FAR")
+    send(made, "loading", "loading", frame="GRAND", kind="Document")
+    hear(made, "Page.frameDetached", frameId="CHILD", reason="remove")
+    check("what a frame inside a removed one was loading ends with it, its navigation too",
+          not made._requests and "GRAND" not in made._latest, repr((set(made._requests), set(made._latest))))
+
+    made, step = stepping()
+    made._followed["TAB"] = "T"
+    send(made, "opened", "opened", frame="TAB", kind="Document")
+    hear(made, "Target.targetDestroyed", session=None, targetId="TAB")
+    check("a tab the page opened that closes as it loads holds nothing more",
+          not made._requests and key("opened") not in waited_on(made), repr(set(made._requests)))
+
+    made, step = stepping()
+    made._followed["TAB"] = "T"
+    made._learn({"id": "TAB", "url": "https://a.example/tab", "loaderId": "tab"}, "T")
+    made._learn({"id": "AD", "parentId": "TAB", "url": "https://b.example/", "loaderId": "ad"}, "AD")
+    send(made, "ad", "ad", frame="AD")
+    made._unfollow()
+    check("and one no longer followed takes the frames on sessions of their own with it",
+          not made._requests and made._frames["AD"].gone, repr(set(made._requests)))
+
+    made, step = stepping()
+    for at in range(recorder.REQUESTS_HELD + 1):
+        send(made, "many%d" % at, "one")
+    check("past REQUESTS_HELD the oldest ends for the wait as for the log",
+          "many0" not in made._requests and key("many0") not in waited_on(made)
+          and step.requests["many0"].error == recorder.UNFOLLOWED)
+
+    made, step = stepping()
+    made._learn({"id": "CHILD", "parentId": "MAIN", "url": "https://b.example/", "loaderId": "far"}, "FAR")
+    send(made, "inside", "far", frame="CHILD")
+    hear(made, "Target.detachedFromTarget", session=None, sessionId="FAR")
+    check("and so do those of a frame whose session is lost", not made._requests, repr(set(made._requests)))
 
 
 def settle_offline():
@@ -423,34 +552,12 @@ def settle_offline():
     check("the page field's wait gives when the action ended and the wait did, in ms after the step began, and why",
           built.get("wait") == {"acted": 200, "end": 760, "by": "quiet", "saw": "quiet"}, repr(built.get("wait")))
 
-    class Reads:
-        """Stands in for the recorder's connection to a tab whose main frame's reads answer with no change, or with late
-        are too late, as on a page whose main thread is busy; a frame on session GONE is one Chrome has dropped."""
-
-        def __init__(self, late):
-            self.late = late
-
-        def call(self, method, session=None, wait=None, **params):
-            if session == "GONE":
-                raise cdp.CdpError("%s: No frame for given id found" % method)
-            if method == "Runtime.evaluate" and self.late:
-                raise cdp.Late("Runtime.evaluate did not answer in time")
-            if method == "Runtime.evaluate" and params["expression"] == recorder.FRAMED:
-                return {"result": {"value": False}}
-            if method == "Runtime.evaluate":
-                return {"result": {"value": {"token": "t", "next": 0, "events": [], "elements": {}, "names": [],
-                                             "animations": [], "visibility": [], "complete": 0}}}
-            return {"executionContextId": 1, "bounds": {}, "targetInfo": {"url": "https://a.example/now"}}
-
-        def next_event(self, timeout):
-            return None
-
     def waiting(late, moved=None):
         """The wait of a step that acted 0.9s ago on a quiet page at https://a.example/, once the recorder has read the
         frame once; moved is the url the step moved the page to within its document."""
         made = recorder.Recorder("MAIN", None)
         made._browser, made._main, made._attached = Reads(late), "S", time.time() - 5
-        made._learn({"id": "MAIN", "url": "https://a.example/"}, "S")
+        made._learn({"id": "MAIN", "url": "https://a.example/", "loaderId": "one"}, "S")
         made._frame("OLD").session = "GONE"
         step, answer = recording.Recording(time.time() - 1.0), concurrent.futures.Future()
         made._opened(step)

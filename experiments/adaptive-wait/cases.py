@@ -23,6 +23,7 @@ LOOPS = 3
 SLACK = 10
 WATCHED = 5_000
 NEVER = math.inf
+UNFOLLOWED = "not followed to its end"  # browser/records/recorder.py's
 
 
 @dataclass
@@ -101,13 +102,13 @@ def case(session, step, known):
     framed = bool(wait.get("framed"))
     requests = []
     for row in rows(page, "requests", page) if page.get("requests") else []:
-        if row["sent"] < 0 or worker_script(row):
+        if row["sent"] < 0 or worker_script(row) or row.get("error") == UNFOLLOWED and row.get("response") is None:
             continue
         first = row["response"] if row.get("response") is not None else row.get("done")
         host, _, path = row["url"].partition("/")
         requests.append(Request(row["sent"], NEVER if first is None else first,
-                                NEVER if row.get("done") is None else row["done"], row["type"], host, path,
-                                known.get(row["url"], 0),
+                                NEVER if row.get("done") is None or row.get("error") == UNFOLLOWED else row["done"],
+                                row["type"], host, path, known.get(row["url"], 0),
                                 row["type"] in COUNTED and (row["frame"] in main or framed)))
     match_ending(requests, wait, page["until"])
     changes = sorted({n * BUCKET + BUCKET / 2 for doc in page.get("changes", []) if framed or doc["frame"] not in cross
