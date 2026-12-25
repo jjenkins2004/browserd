@@ -571,7 +571,7 @@ class Recorder(threading.Thread):
         self._follow(request_id, Request(kind, asked.get("method", "GET"), cut(asked["url"]), frame_id,
                                          params["wallTime"], document))
         # Chrome asks for a web worker's own script under the worker's target id, which it announces first, and never
-        # says on the tab how that ended.
+        # says on the tab that it was answered.
         if request_id in self._web_workers:
             self._over(request_id, params["wallTime"], UNFOLLOWED)
         if nav:

@@ -1,4 +1,4 @@
-// Design 1, the wait browserd's next build is to have, as locked: replay only, with its numbers untuned. Watching
+// Design 1, the wait browserd has since been given, as locked: replay only, with its numbers untuned. Watching
 // starts at the action. A main-frame navigation is waited to DOMContentLoaded. Fetch, xhr, document, script and
 // stylesheet requests started after the action are waited to finish, but not a repeat of a url already requested
 // since the action (polling; a navigation's never is), and not past 5 s while one has no response. Then the page must

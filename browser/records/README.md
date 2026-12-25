@@ -75,10 +75,11 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   group's `read` says from when), and one replaced before any read leaves no group. `Recorder._navigating` skips such
   frames so the thread does not wait on them.
 - **Chrome does not say how a request ended once the tab's page that sent it is replaced** (measured; a same-site
-  frame's it ends with `loadingFailed`), and never does on the tab for a web worker's own script. So `Recorder._over`,
-  the one place a request ends, for the log and the wait both, ends a worker's script as it is sent, and a document's
-  requests (`Request.document`, its loader id) as it is replaced, its frame removed or its session lost, with those of
-  the frames inside it. Else they would stay in flight in every later step's line, and hold the wait to its cap.
+  frame's it ends with `loadingFailed`), and never says on the tab that a web worker's own script was answered, at most
+  that it failed. So `Recorder._over`, the one place a request ends, for the log and the wait both, ends a worker's
+  script as it is sent, and a document's requests (`Request.document`, its loader id) as it is replaced, its frame
+  removed or its session lost, with those of the frames inside it. Else they would stay in flight in every later step's
+  line, and hold the wait to its cap.
 - **Cross-site frames run before the recorder hears them** (`Target.setAutoAttach` without
   `waitForDebuggerOnStart`, which would make a frame wait on the recorder's thread): their first requests and changes
   can be missing. The recorder attaches to the tab, a tab it follows and their cross-site frames only, never to a

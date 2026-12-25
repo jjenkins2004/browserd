@@ -9,7 +9,7 @@ kind of interaction, with its timings as query parameters, and each page records
 Playwright, runs each case in a foreground and a background tab, with one rule waiting live, and records everything
 around the action. Every rule is then scored against the ground truth by replaying the recordings: in about a second,
 with no browser. The rules in `rules/` model browserd's current wait (`today`: chrome-devtools-mcp's wait, then the
-`wait` step with still 2000), its alternatives, and `design1`, the wait browserd's next build is to have. A real-site
+`wait` step with still 2000), its alternatives, and `design1`, the wait browserd has since been given. A real-site
 mode runs 18 cases on public sites, checking each case's expected result the moment the live rule ends. Recordings and
 results are run data and go in a data folder outside the repo.
 
