@@ -191,8 +191,6 @@ WIDGETS = r"""<title>checked scratch</title>
 <label for=locked>Locked</label><input id=locked readonly value=fixed>
 <label for=off>Off</label><input id=off disabled value=off>
 <div id=bio contenteditable role=textbox aria-multiline=true aria-label=Bio></div>
-<div id=quoted contenteditable role=textbox aria-label=Quoted></div>
-<div id=stopper contenteditable role=textbox aria-label=Stopper></div>
 <button>Warn me</button>
 <p id=parsing></p><label for=city>City</label><input id=city>
 <script>
@@ -222,19 +220,6 @@ function parseResume() {
   const timer = setInterval(() => { parsing.textContent = 'Parsing your resume' + '.'.repeat(++ticks % 4); }, 200);
   setTimeout(() => { clearInterval(timer); parsing.textContent = ''; city.value = 'Los Angeles'; }, 1000);
 }
-// Like React, keeps its own copy of the value and puts it back after any input event that is not trusted.
-let letterKept = letter.value;
-letter.addEventListener('input', (e) => { if (e.isTrusted) letterKept = letter.value; else letter.value = letterKept; });
-// Like Slides, curls each quote as it is typed; a paste goes in as it is.
-quoted.addEventListener('keydown', (e) => {
-  if (e.key === '"' || e.key === "'") { e.preventDefault(); document.execCommand('insertText', false, e.key === '"' ? '\u201c' : '\u2019'); }
-});
-// Like Slides, puts a paste's text in itself and stops the paste there, without cancelling Chrome's own insert.
-stopper.addEventListener('paste', (e) => { e.stopPropagation(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); });
-// Heard before paste's own listeners, and read once the event is done: was Chrome's insert cancelled?
-window.addEventListener('beforeinput', (e) => {
-  if (e.inputType === 'insertFromPaste' && e.target === stopper) setTimeout(() => { stopper.dataset.chrome = e.defaultPrevented ? 'cancelled' : 'went ahead'; });
-}, true);
 </script>"""
 
 
@@ -271,24 +256,19 @@ cb.addEventListener('input', (e) => {
 </script>"""
 
 
-# checked's scripts over each element given, in one call once the page's states are set by script: what READ_JS, FILL_JS
-# and SELECT_JS make of it, and FOCUS_JS of the focus once it is moved there.
+# checked's scripts over each element given, in one call once the page's states are set by script: what READ_JS and
+# FILL_JS make of it.
 KINDS_JS = """(...els) => {
   nm.value = 'Joshua Jenkins'; bio.textContent = 'A bio'; agree.checked = true; yes.setAttribute('aria-pressed', 'true');
   auth.value = 'US Citizen'; langs.options[1].selected = true;
-  return els.map((el) => {
-    document.activeElement.blur();
-    el.focus();
-    const focus = (%s)();
-    return {read: (%s)(el), fill: (%s)(el, 'x'), focus, select: (%s)(el)};
-  });
-}""" % (checked.FOCUS_JS, checked.READ_JS, checked.FILL_JS, checked.SELECT_JS)
+  return els.map((el) => ({read: (%s)(el), fill: (%s)(el, 'x')}));
+}""" % (checked.READ_JS, checked.FILL_JS)
 
 
 def checked_live(served, open_tab):
     """The checked steps over the queue tool where only Chrome can say: checked's scripts over each kind of element
-    they treat differently, and pick, type, paste, fills and a wait on widgets that take only trusted input and a
-    stand-in resume parser. steps.checked_offline has the rest of their logic."""
+    they treat differently, and pick, fills and a wait on widgets that take only trusted input and a stand-in resume
+    parser. steps.checked_offline has the rest of their logic."""
     httpd, session, tab = served.httpd, served.session, open_tab(WIDGETS)
     snapshot, _ = call(httpd, "queue", session=session, tab=tab, steps=[{"tool": "take_snapshot"}])
     field = lambda role, label: uid(snapshot, role, label) or uid(snapshot, role, " " + label)
@@ -300,7 +280,6 @@ def checked_live(served, open_tab):
     text, _ = call(httpd, "queue", session=session, tab=tab, steps=[
         {"tool": "evaluate_script", "function": KINDS_JS, "args": [field(*kind) for kind in kinds]}])
     found = returned(text) if isinstance(returned(text), list) else []
-    named = lambda answer: " ".join(next(iter(answer.items())))  # {"focused": "text"} as "focused text"
     check("READ_JS reads each kind of element as expect does, its state set by script: a box's value, an editor's "
           "text, a checkbox's tick, a pressed button, a select's option, what a dropdown shows beside its box in whole "
           "pieces, and a plain button's text",
@@ -309,12 +288,6 @@ def checked_live(served, open_tab):
               ["aria-pressed", "true"], ["select", "US Citizen"], ["select", "Go"],
               ["shown", "White (Not Hispanic or Latino)"], ["value", "fixed"], ["value", "off"], ["text", "Warn me"]]
           and set(found[7]["read"]["parts"]) == {"White (Not Hispanic or Latino)"}, text)
-    check("SELECT_JS focuses a text box, a textarea and a contenteditable, and refuses a checkbox, a dropdown's text "
-          "box, a read-only box, a disabled one, and what holds no text box",
-          [named(element["select"]) for element in found] == [
-              "focused text", "focused textarea", "focused editable", "refused checkbox", "refused none",
-              "refused none", "refused none", "refused combobox", "refused readonly", "refused disabled",
-              "refused none"], text)
     check("FILL_JS reads a text input, a textarea and a contenteditable as boxes, read-only or disabled as they are, a "
           "checkbox as a toggle, a select by its options, and a multiple select, a combobox input and a button as "
           "others",
@@ -322,13 +295,6 @@ def checked_live(served, open_tab):
            for element in found] == ["box", "box", "box", "toggle", "other", "select", "other", "other",
                                      "box readonly", "box disabled", "other"]
           and found[5]["fill"]["options"] == ["Select", "US Citizen"], text)
-    check("FOCUS_JS finds the focus in a text box, a textarea or a contenteditable, and refuses it in a checkbox, a "
-          "button, a select, a read-only box, and the page itself, which keeps it from a disabled box",
-          [named(element["focus"]) for element in found] == [
-              "focused text", "focused textarea", "focused editable", "refused input", "refused button",
-              "refused select", "refused select", "focused text", "refused input", "refused body",
-              "refused button"], text)
-
     clearance = field("combobox", "Clearance")
     text, is_error = call(httpd, "queue", session=session, tab=tab, steps=[
         {"tool": "pick", "uid": clearance, "text": 'Currently hold a "Secret" clearance'},
@@ -345,40 +311,6 @@ def checked_live(served, open_tab):
     check("pick chooses an option in a dropdown whose top sits just above the window's bottom edge, under a pinned "
           "bar, which takes none of its clicks",
           "--- 1 pick ok" in picked and returned(after) == ["0", "United States"], picked + after)
-
-    letter = "Dear team,\n" + "I would like to build forms that fill themselves. " * 3
-    text, is_error = call(httpd, "queue", session=session, tab=tab, steps=[
-        {"tool": "type", "uid": field("textbox", "Cover letter"), "text": letter},
-        {"tool": "type", "uid": field("textbox", "Bio"), "text": "Line one\nLine two"}])
-    check("type replaces a long text with real keys, in a field that ignores scripted changes, and reads it back",
-          "--- 1 type ok" in text and "typed %d characters; the field holds" % len(letter) in text, text)
-    check("type into a contenteditable element takes a line break and reads the text back",
-          not is_error and "--- 2 type ok" in text, text)
-
-    said, pasted = 'It\'s "exact"', 'Dear "team",\nit\'s me'
-    text, _ = call(httpd, "queue", session=session, tab=tab, steps=[
-        {"tool": "click", "uid": field("textbox", "Quoted")}, {"tool": "type_text", "text": said},
-        {"tool": "evaluate_script", "function": "() => { const t = quoted.textContent; quoted.textContent = ''; return t; }"}])
-    check("the stand-in editor curls quotes as they are typed, so a paste that keeps them straight was no typing",
-          returned(text.split("--- 3")[-1]) == "It\u2019s \u201cexact\u201c", text)
-    changes = system.clipboard_changes
-    changed_before = changes()
-    text, is_error = call(httpd, "queue", session=session, tab=tab, steps=[
-        {"tool": "evaluate_script", "function": "() => { quoted.focus() }"}, {"tool": "paste", "text": said},
-        {"tool": "expect", "uid": field("textbox", "Quoted"), "value": said},
-        {"tool": "paste", "uid": field("textbox", "Cover letter"), "text": pasted},
-        {"tool": "evaluate_script", "function": "() => { stopper.focus() }"}, {"tool": "paste", "text": said},
-        {"tool": "evaluate_script", "function": "() => [stopper.textContent, stopper.dataset.chrome]"}])
-    check("paste without a uid puts text in where the focus is, as it is, quotes straight",
-          "--- 2 paste ok" in text and "pasted %d characters where the focus is" % len(said) in text
-          and "--- 3 expect ok" in text, text)
-    check("paste with a uid replaces a text box's text, in a field that ignores scripted changes, and reads it back",
-          "--- 4 paste ok" in text and "pasted %d characters; the field holds" % len(pasted) in text, text)
-    check("an editor that puts a paste in itself, and stops it without cancelling Chrome's own insert, gets the text, "
-          "and Chrome's insert of the real clipboard is cancelled",
-          not is_error and returned(text.split("--- 7")[-1]) == [said, "cancelled"], text)
-    check("and the clipboard was never written: its change count is what it was before the pastes",
-          changes() == changed_before, str(changed_before))
 
     text, is_error = call(httpd, "queue", session=session, tab=tab, steps=[
         {"tool": "fill", "uid": field("textbox", "Name"), "value": "Grace Hopper"},
@@ -473,8 +405,8 @@ ROW = "<title>keys scratch</title>" + "".join("<input aria-label='Cell %s1'>" % 
 
 
 def keys_live(served, open_tab):
-    """Keys where only Chrome can say: a type_text whose text holds tabs fills a row of boxes, and press_key takes the
-    key names chrome-devtools-mcp refuses."""
+    """Keys where only Chrome can say: a type_text whose text holds tabs fills a row of boxes, press_key takes the key
+    names chrome-devtools-mcp refuses, and its Meta+A selects all."""
     queue, tab = served.queue, open_tab(ROW)
     values = {"tool": "evaluate_script", "function": "() => [...document.querySelectorAll('input')].map(i => i.value)"
                                                      ".concat(document.activeElement.getAttribute('aria-label'))"}
@@ -487,6 +419,9 @@ def keys_live(served, open_tab):
                            values)
     check("press_key takes Shift+Left and Del for Shift+ArrowLeft and Delete",
           not is_error and returned(text.split("--- 3")[-1]) == ["Q1", "100", "", "30", "Cell D1"], text)
+    text, is_error = queue(tab, {"tool": "press_key", "key": "Meta+A"}, {"tool": "type_text", "text": "7"}, values)
+    check("Meta+A selects what a box holds, so typing after it replaces that",
+          not is_error and returned(text.split("--- 3")[-1]) == ["Q1", "100", "", "7", "Cell D1"], text)
 
 
 def windows_live(profile, state):
@@ -550,7 +485,7 @@ def queue_live(profile, state):
     finally:
         devtools.close()
     check("chrome-devtools-mcp lists the form tools a queue needs",
-          {"take_snapshot", "fill", "fill_form", "click", "type_text", "press_key", "upload_file", "evaluate_script"} <= set(allowed))
+          {"take_snapshot", "fill", "click", "type_text", "press_key", "upload_file", "evaluate_script"} <= set(allowed))
     # The server's own way with the throwaway Chrome's downloads, so the queue's download checks show chrome-devtools-mcp
     # leaves them in the profile's folder.
     poll, downloads.POLL = downloads.POLL, EVENT_WAIT
@@ -634,7 +569,7 @@ def runtime_live(profile, state):
 
 def wait_live(profile, state):
     """chrome-devtools-mcp on one tab with no_wait and without: only without it does a click wait for the page's
-    changes and navigate_page for its load; with it, fill_form still fills each field."""
+    changes and navigate_page for its load."""
     if _cannot_run("wait", "no_wait"):
         return
     workdir = tempfile.mkdtemp(prefix="browser-wait-")
@@ -648,7 +583,7 @@ def wait_live(profile, state):
         browser.call("Page.enable", session=attached)
         browser.call("Page.navigate", session=attached, url=base + "/busy")
         browser.wait_for("Page.loadEventFired", session=attached, timeout=5)
-        took, filled = {}, None  # took: no_wait to (seconds the click took, seconds navigate_page took)
+        took = {}  # no_wait to (seconds the click took, seconds navigate_page took)
         for no_wait in (True, False):
             devtools = Devtools(os.path.join(workdir, "devtools.log"), profile.endpoint, no_wait=no_wait)
             try:
@@ -661,14 +596,6 @@ def wait_live(profile, state):
                 began = time.time()
                 devtools.text("navigate_page", {"pageId": page, "url": base + "/held"})
                 took[no_wait] = (clicked_in, time.time() - began)
-                if no_wait:
-                    devtools.text("navigate_page", {"pageId": page, "url": base + "/form"})
-                    snapshot = devtools.text("take_snapshot", {"pageId": page})
-                    devtools.text("fill_form", {"pageId": page, "elements": [
-                        {"uid": uid(snapshot, "textbox", "First"), "value": "one"},
-                        {"uid": uid(snapshot, "textbox", "Second"), "value": "two"}]})
-                    filled = returned(devtools.text("evaluate_script", {
-                        "pageId": page, "function": "() => [...document.querySelectorAll('input')].map(i => i.value)"}))
                 # Back to /busy, by whose url the next pass finds the tab.
                 devtools.text("navigate_page", {"pageId": page, "url": base + "/busy"})
             finally:
@@ -683,7 +610,6 @@ def wait_live(profile, state):
           "%ss has loaded" % HELD, took[False][0] > 1.5 and took[False][1] >= HELD, repr(took))
     check("with it, a click returns once it has acted, and navigate_page at DOMContentLoaded",
           took[True][0] < took[False][0] - 1 and took[True][1] < took[False][1] - 1, repr(took))
-    check("and fill_form, which keeps the wait between its fields, fills each", filled == ["one", "two"], repr(filled))
 
 
 class Queuing:
@@ -742,7 +668,8 @@ def forms_live(served, open_tab):
         snapshot = queue(tab, {"tool": "take_snapshot"})
         fields = lambda label: uid(snapshot[0], "textbox", label)
         reports[who] = snapshot, queue(tab, {"tool": "fill", "uid": fields("Name"), "value": "Agent " + who},
-                                       {"tool": "type", "uid": fields("Email"), "text": who.lower() + "@example.com"})
+                                       {"tool": "click", "uid": fields("Email")},
+                                       {"tool": "type_text", "text": who.lower() + "@example.com"})
 
     pair = [threading.Thread(target=first, args=(tab, who)) for tab, who in ((a, "A"), (b, "B"))]
     for thread in pair:
@@ -846,27 +773,32 @@ def forms_live(served, open_tab):
 
 
 def pointer_live(served, open_tab):
-    """The pointer steps on a page that records what reaches it: a drag, a click whose alert holds the page, a press
-    under a layer raised since, a double click, and a click at a point read off a viewport screenshot. No other block
+    """The pointer steps on a page that records what reaches it: a drag, a held press, a click whose alert holds the
+    page, a press under a layer raised since, a double click, and a click at a point read off a viewport screenshot. No other block
     takes a pointer step or a viewport screenshot, so the waits this one cuts are its own."""
     queue, pad = served.queue, open_tab(POINTER)
-    text, is_error = queue(pad, {"tool": "move_at", "x": 50, "y": 60}, {"tool": "click_down", "on": ""},
-                           {"tool": "move_at", "x": 150, "y": 160}, {"tool": "click_up"},
+    text, is_error = queue(pad, {"tool": "click_at", "x": 50, "y": 60, "on": "", "to_x": 150, "to_y": 160},
                            {"tool": "evaluate_script", "function": "() => seen"})
-    check("a drag is a press at one point, a move holding the button, and a let-go at another",
+    check("a click_at with to_x and to_y is a drag: a press at one point, a move holding the button, and a let-go at "
+          "the other",
           not is_error and returned(text) == [["mousemove", 50, 60, 0], ["mousedown", 50, 60, 1],
                                               ["mousemove", 150, 160, 1], ["mouseup", 150, 160, 0]], text)
-    took = sum(float(s) for s in re.findall(r"^--- [1-4] \S+ ok ([\d.]+)s$", text, re.M))
-    timing("and its four pointer steps take under 2s, and a frame's wait on Windows", took < 2 + FRAME_WAIT,
-           "%.1fs" % took)
+    took = re.search(r"^--- 1 click_at ok ([\d.]+)s$", text, re.M)
+    timing("and takes under 2s, and a frame's wait on Windows",
+           took is not None and float(took.group(1)) < 2 + FRAME_WAIT, text)
+    text, is_error = queue(pad, {"tool": "evaluate_script", "function": """() => {
+        for (const kind of ['mousedown', 'mouseup']) pad.addEventListener(kind, (e) => { window[kind] = e.timeStamp }) }"""},
+                           {"tool": "click_at", "x": 50, "y": 60, "on": "", "hold": 1},
+                           {"tool": "evaluate_script", "function": "() => mouseup - mousedown"})
+    held = returned(text.split("--- 3")[-1])
+    check("a click_at with hold 1 keeps the button down for a second", not is_error and held >= 1000, text)
 
     # The checks' own waits for a page held by an open alert, so waiting one out takes 2s, not 5s.
     waits, wait = (pointer.DIALOG_WAIT, screenshot.ANSWER_WAIT), 2.0
     pointer.DIALOG_WAIT = screenshot.ANSWER_WAIT = wait
     try:
         began = time.monotonic()
-        text, is_error = queue(pad, {"tool": "move_at", "x": 540, "y": 70}, {"tool": "click_down", "on": "Warn"},
-                               {"tool": "click_up"})
+        text, is_error = queue(pad, {"tool": "click_at", "x": 540, "y": 70, "on": "Warn"})
         took = time.monotonic() - began
         check("a click that opens an alert nothing waits on counts as done after pointer.DIALOG_WAIT, naming it",
               not is_error and 'the alert "hi" it opened blocks the page' in text
@@ -885,7 +817,7 @@ def pointer_live(served, open_tab):
     text, is_error = queue(pad, {"tool": "handle_dialog", "action": "accept"})
     check("and a handle_dialog step in the next queue answers it", not is_error, text)
     began = time.monotonic()
-    text, is_error = queue(pad, {"tool": "click_down", "on": "Warn"}, {"tool": "click_up"},
+    text, is_error = queue(pad, {"tool": "click_at", "x": 540, "y": 70, "on": "Warn"},
                            {"tool": "handle_dialog", "action": "accept"})
     took = time.monotonic() - began
     check("a click whose alert a handle_dialog step right after waits on is answered as it opens",
@@ -894,20 +826,16 @@ def pointer_live(served, open_tab):
 
     clicks = {"tool": "evaluate_script", "function": "() => clicks"}
     text, is_error = queue(pad, {"tool": "evaluate_script", "function": "() => cover()"},
-                           {"tool": "move_at", "x": 300, "y": 60}, {"tool": "click_down", "on": "Buy"},
-                           {"tool": "click_up"}, clicks)
+                           {"tool": "click_at", "x": 300, "y": 60, "on": "Buy"}, clicks)
     check("a press on a button under a layer raised since is not pressed, saying what is there, and its queue stops",
           is_error and 'Not pressed: at 300,60 is text "Publish now", not "Buy"' in text
-          and "not run: 4 click_up, 5 evaluate_script" in text, text)
-    text, is_error = queue(pad, {"tool": "move_at", "x": 300, "y": 60}, {"tool": "click_down", "on": ""},
-                           {"tool": "click_up"}, clicks, {"tool": "evaluate_script", "function": "() => modal.remove()"})
+          and "not run: 3 evaluate_script" in text, text)
+    text, is_error = queue(pad, {"tool": "click_at", "x": 300, "y": 60, "on": ""}, clicks,
+                           {"tool": "evaluate_script", "function": "() => modal.remove()"})
     check("and with on \"\" it is pressed there, on the layer",
           not is_error and returned(text) == ["modal"] and 'on text "Publish now"' in text, text)
-    text, is_error = queue(pad, {"tool": "move_at", "x": 430, "y": 60}, {"tool": "click_down", "on": "Double"},
-                           {"tool": "click_up"}, {"tool": "click_down", "count": 2}, {"tool": "click_up", "count": 2},
-                           clicks)
-    check("a double click is two presses, the second with count 2 and no on", not is_error and "dbl" in returned(text),
-          text)
+    text, is_error = queue(pad, {"tool": "click_at", "x": 430, "y": 60, "on": "Double", "count": 2}, clicks)
+    check("a click_at with count 2 is a double click", not is_error and "dbl" in returned(text), text)
 
     content = served.content(pad, {"tool": "evaluate_script", "function": "() => { scrollTo(0, 500); return [Math.round(visualViewport.width), Math.round(visualViewport.height)] }"},
                              {"tool": "take_screenshot", "format": "png"})
@@ -917,9 +845,9 @@ def pointer_live(served, open_tab):
     check("a viewport screenshot comes back as an image of the visible viewport (no scrollbar), one pixel per CSS pixel, the scroll offset included",
           images and images[0]["mimeType"] == "image/png" and shape == tuple(size or ()) and box == [300, 200, 339, 239],
           "%r %r %r" % (size, shape, box))
-    text, is_error = queue(pad, {"tool": "move_at", "x": 310, "y": 225}, {"tool": "click_down", "on": ""},
-                           {"tool": "click_up"}, {"tool": "evaluate_script", "function": "() => hits"})
-    check("move_at, click_down and click_up at a point read off that screenshot click there, with trusted input",
+    text, is_error = queue(pad, {"tool": "click_at", "x": 310, "y": 225, "on": ""},
+                           {"tool": "evaluate_script", "function": "() => hits"})
+    check("a click_at at a point read off that screenshot clicks there, with trusted input",
           not is_error and returned(text) == [[True, 10, 25]], text)
     check("and the press says it landed on a canvas", "at 310,225 on canvas, which has no words" in text, text)
 
@@ -934,26 +862,24 @@ def pointer_live(served, open_tab):
         "display:block'></button></div>"); return true }"""})
     for x, y, on, said in ((105, 315, "Bold", 'is button, which has no words, not "Bold"'),
                            (30, 360, "Table", 'is menu, which has no words, not "Table"')):
-        text, is_error = queue(pad, {"tool": "move_at", "x": x, "y": y}, {"tool": "click_down", "on": on},
-                               {"tool": "click_up"})
+        text, is_error = queue(pad, {"tool": "click_at", "x": x, "y": y, "on": on})
         check("a press the tree gives no words is not sent on its neighbours': %s" % said, is_error and said in text,
               text)
     # Beside the toolbar, not under the menu: a headless Chrome's viewport can be under 480px tall.
-    text, is_error = queue(pad, {"tool": "move_at", "x": 260, "y": 315}, {"tool": "click_down", "on": "Segment"},
-                           {"tool": "click_up"})
+    text, is_error = queue(pad, {"tool": "click_at", "x": 260, "y": 315, "on": "Segment"})
     check("but a wordless image in a labelled button the tree leaves out is named by that label",
           not is_error and 'on text "Segment"' in text, text)
 
     unready = open_tab(UNREADY)
     seen, _ = queue(unready, {"tool": "take_snapshot"})
     text, _ = queue(unready, {"tool": "click", "uid": uid(seen, "radio", "Yes, I am")})
-    press = re.search(r"so press it with (\[.*\])$", text, re.M)
+    press = re.search(r"so press it with (\{.*\})$", text, re.M)
     check("a click on a radio its label draws, which chrome-devtools-mcp never finds ready, says it is hidden and "
-          "gives the pointer steps that press the label", "did not become interactive" in text and press is not None
+          "gives the click_at that presses the label", "did not become interactive" in text and press is not None
           and "uid %s is hidden" % uid(seen, "radio", "Yes, I am") in text, text)
-    text, is_error = queue(unready, *json.loads(press.group(1)) if press else [],
+    text, is_error = queue(unready, *[json.loads(press.group(1))] if press else [],
                            {"tool": "evaluate_script", "function": "() => r.checked"})
-    check("and those steps, run as given, check the radio", not is_error and returned(text) is True, text)
+    check("and that step, run as given, checks the radio", not is_error and returned(text) is True, text)
     text, _ = queue(unready, {"tool": "click", "uid": uid(seen, "StaticText", "Tucked away")})
     check("a click on text a box sized to nothing hides says it shows nowhere", "shows nowhere, even scrolled into "
           "view" in text, text)
@@ -1130,7 +1056,6 @@ RECORDED = {
     "/busy": ("<title>busy</title><p id=out></p><button onclick=\"let left = 40; const tick = setInterval(() => "
               "{ out.textContent = left; if (!--left) clearInterval(tick); }, 50)\">Busy</button>"),
     "/held": "<title>held</title><img src='/hang'>",
-    "/form": "<title>form</title><input aria-label=First><input aria-label=Second>",
 }
 HELD = 3.0  # seconds /hang holds its answer, and /stream sends a chunk each 0.1s for
 POPUP_HELD = 0.6  # seconds /popup holds its answer, so a wait that follows its tab is told from one that does not

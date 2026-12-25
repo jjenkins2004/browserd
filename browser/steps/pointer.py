@@ -1,11 +1,11 @@
-"""A queue's pointer steps, move_at, click_down and click_up: real mouse input browserd sends the tab over its own
-connection, at a viewport screenshot's CSS pixels, as a hand moves, presses and lets go.
+"""A queue's pointer steps, click_at and move_at: real mouse input browserd sends the tab over its own connection, at a
+viewport screenshot's CSS pixels, as a hand moves, presses and lets go.
 
-Three steps, so a click (move_at, click_down, click_up), a drag (a second move_at before the let-go) and a hover (a
-move_at alone) are each made of them, none repeating another's work. chrome-devtools-mcp's own click_at cannot hover
-or drag: on WebGames' herding an agent given it spent 40 of them standing in for moves. README.md, "Agent Gotchas &
-Invariants", says how a handle_dialog step answers a dialog a step opens.
+README.md, "Agent Gotchas & Invariants", says how a handle_dialog step answers a dialog a step opens.
 """
+
+import contextlib
+import time
 
 from ..chrome import cdp
 from ..protocol.ws import WebSocketError
@@ -13,13 +13,12 @@ from . import hit
 
 BUTTONS = {"left": 1, "right": 2, "middle": 4}  # CDP's buttons bit for each
 MOST_COUNT = 3  # a triple click selects a paragraph; no page counts further
+MOST_HOLD = 10
 # Seconds a step waits for the page to take its input: a dialog it opens holds the input until answered (measured: it
 # waited out the whole 20s cdp.CALL_WAIT).
 DIALOG_WAIT = 5.0
-KEYS = {"move_at": {"tool", "x", "y"}, "click_down": {"tool", "on", "button", "count"},
-        "click_up": {"tool", "button", "count"}}
+KEYS = {"click_at": {"tool", "x", "y", "on", "to_x", "to_y", "count", "button", "hold"}, "move_at": {"tool", "x", "y"}}
 STEPS = tuple(KEYS)
-EVENTS = {"move_at": "mouseMoved", "click_down": "mousePressed", "click_up": "mouseReleased"}
 REFUSED = "Not pressed: "  # how a refused press's reply begins: Missed's message
 
 
@@ -28,10 +27,7 @@ class Missed(cdp.CdpError):
 
 
 class Busy(cdp.CdpError):
-    """Input sent that the page had not yet taken: it lands once the page is free, so the pointer moved all the same."""
-
-
-_pointers = {}  # target id: {"x", "y", "held": [buttons down]}; a tab's steps run in turn, under its Worker's lock
+    """Input sent that the page had not yet taken: it lands once the page is free."""
 
 
 def problem(step):
@@ -40,121 +36,134 @@ def problem(step):
     extra = set(step) - KEYS[tool]
     if extra:
         return "%s does not take %s" % (tool, ", ".join(sorted(extra)))
+    if not _point(step, "x", "y"):
+        return "%s needs x and y, a point's CSS coordinates in a viewport screenshot, as numbers from 0" % tool
     if tool == "move_at":
-        if any(isinstance(step.get(key), bool) or not isinstance(step.get(key), (int, float)) or step[key] < 0
-               for key in ("x", "y")):
-            return "move_at needs x and y, a point's CSS coordinates in a viewport screenshot, as numbers from 0"
         return None
-    if step.get("button", "left") not in BUTTONS:
-        return "%s's button must be left, right or middle" % tool
-    count = step.get("count", 1)
-    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MOST_COUNT:
-        return "%s's count must be 1, 2 or 3: which click of a double or triple click this is" % tool
-    if tool == "click_down" and count > 1 and step.get("on", "") != "":
-        return "click_down's on goes on the first press of a double or triple click, which is checked; give this one none"
-    if tool == "click_down" and count == 1 and not isinstance(step.get("on"), str):
-        return ('click_down needs on: a few words of what it presses, as the screenshot shows them (a button\'s label, '
+    if ("to_x" in step or "to_y" in step) and not _point(step, "to_x", "to_y"):
+        return "click_at's to_x and to_y go together, the point to let go at, as numbers from 0"
+    if not isinstance(step.get("on"), str):
+        return ('click_at needs on: a few words of what it presses, as the screenshot shows them (a button\'s label, '
                 'a menu item\'s text), or "" for what has none (a canvas, a map, a drag\'s handle)')
+    if str(step.get("button", "left")) not in BUTTONS:
+        return "click_at's button must be left, right or middle"
+    count, hold = step.get("count", 1), step.get("hold", 0)
+    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MOST_COUNT:
+        return "click_at's count must be 1, 2 or 3"
+    if isinstance(hold, bool) or not isinstance(hold, (int, float)) or not 0 <= hold <= MOST_HOLD:
+        return "click_at's hold must be a number of seconds from 0 to %d" % MOST_HOLD
     return None
+
+
+def _point(step, *keys):
+    return all(isinstance(step.get(key), (int, float)) and not isinstance(step[key], bool) and step[key] >= 0
+               for key in keys)
 
 
 def describe():
     """The pointer steps, in steps.describe's one-line-per-tool format."""
     return "\n".join([
+        "  click_at(x: number, y: number, on: string, to_x?: number, to_y?: number, count?: integer, button?: string, "
+        "hold?: number) - Click at a point's CSS coordinates in a viewport screenshot; on names what it presses (Pixels, "
+        "above); to_x and to_y, let go there instead (a drag); count 2 or 3, a double or triple click; button, left "
+        "(default), right or middle; hold, seconds to keep the button down",
         "  move_at(x: number, y: number) - Move the pointer to a point's CSS coordinates in a viewport screenshot, "
-        "over what is there (a hover); with a button down, a drag",
-        "  click_down(on: string, button?: string, count?: integer) - Press a button (left, right or middle; default "
-        "left) where the pointer is, and hold it; on names what it presses (Pixels, above); count is which click of a "
-        "double or triple click this is (default 1), and only the first takes on",
-        "  click_up(button?: string, count?: integer) - Let go of a button click_down holds, where the pointer is; "
-        "give it the same count as that click_down (default 1)",
+        "over what is there (a hover)",
     ])
 
 
+def _events(step):
+    here = {"x": step["x"], "y": step["y"]}
+    events = [{"type": "mouseMoved", **here, "button": "none", "buttons": 0}]
+    if step["tool"] == "move_at":
+        return events
+    button, presses = step.get("button", "left"), step.get("count", 1)
+    held = {"button": button, "buttons": BUTTONS[button]}
+    for count in range(1, presses + 1):
+        events.append({"type": "mousePressed", **here, **held, "clickCount": count})
+        if "to_x" in step and count == presses:
+            here = {"x": step["to_x"], "y": step["to_y"]}
+            events.append({"type": "mouseMoved", **here, **held})
+        events.append({"type": "mouseReleased", **here, "button": button, "buttons": 0, "clickCount": count})
+    return events
+
+
 def run(step, target, connect):
-    """(content, failed) for one pointer step: the input sent, and where the pointer is and what it holds after.
+    """(content, failed) for one pointer step: a line for each mouse event sent, or why one was not.
 
     Args:
         step (dict): a pointer step that problem has passed.
         target (str | None): the tab's target id, which the input is sent to.
         connect (callable | None): opens a proven connection to the tab's Chrome, a cdp.Browser.
     """
-    tool, button = step["tool"], step.get("button", "left")
     if target is None or connect is None:
         return _said("this queue was not given the tab's target id, so no input was sent"), True
-    pointer = _pointers.get(target)
-    if pointer is None and tool != "move_at":
-        return _said("%s acts where the pointer is, and it has not been placed on this tab (browserd forgets it "
-                     "when it restarts): put a move_at before it" % tool), True
-    held = list(pointer["held"]) if pointer else []
-    if tool == "click_down" and button in held:
-        return _said("the %s button is down already; click_up lets it go" % button), True
-    if tool == "click_up" and button not in held:
-        return _said("the %s button is not down; click_down presses it" % button), True
-    x, y = (step["x"], step["y"]) if tool == "move_at" else (pointer["x"], pointer["y"])
-    if tool == "click_down":
-        held.append(button)
-    elif tool == "click_up":
-        held.remove(button)
-    event = {"type": EVENTS[tool], "x": x, "y": y, "buttons": sum(BUTTONS[down] for down in held)}
-    if tool == "move_at":
-        # A move with a button down is a drag, naming the first held of left, right, middle, as puppeteer does.
-        event["button"] = next((name for name in BUTTONS if name in held), "none")
-    else:
-        event.update(button=button, clickCount=step.get("count", 1))
+    events, lines = _events(step), []
     try:
-        dialog, landed = _send(event, target, connect, tool == "click_down", step.get("on"))
+        with contextlib.closing(connect()) as browser:
+            for event in events:
+                # The first press may change what is there, so only it is checked against on.
+                dialog, said = _send(browser, target, event, step["on"] if event.get("clickCount") == 1 else "")
+                lines += said
+                if dialog is not None:
+                    lines.append(_blocked(dialog))
+                    break  # it would drop the rest
+                if event["type"] == "mousePressed":
+                    time.sleep(step.get("hold", 0))
     except Missed as exc:
         return _said(str(exc)), True
     except Busy as exc:
-        _pointers[target] = {"x": x, "y": y, "held": held}
-        return _said("sent the input, but %s" % exc), True
+        unsent = "; the rest of the click was not sent" if len(lines) < len(events) - 1 else ""
+        return _said("\n".join([*lines, "sent the input, but %s%s" % (exc, unsent)])), True
     except (cdp.CdpError, WebSocketError, OSError) as exc:
-        return _said("could not send the input: %s" % exc), True
-    _pointers[target] = {"x": x, "y": y, "held": held}
-    text = {"move_at": "the pointer is at %g,%g" % (x, y),
-            "click_down": "pressed the %s button at %g,%g %s%s; it stays down until a click_up"
-                          % (button, x, y, landed, _nth(step.get("count", 1))),
-            "click_up": "let go of the %s button at %g,%g%s" % (button, x, y, _nth(step.get("count", 1)))}[tool]
-    if tool == "move_at" and held:
-        text += ", the %s button%s down" % (" and ".join(held), "s" if len(held) > 1 else "")
-    if dialog is not None:
-        message = dialog.get("message")
-        text += ("\n(the %s%s it opened blocks the page, so the step counts as done; answer it with a handle_dialog "
-                 "step, and put one right after such a step to skip this %gs)"
-                 % (dialog.get("type", "dialog"), ' "%s"' % message if message else "", DIALOG_WAIT))
-    return _said(text), False
+        return _said("\n".join([*lines, "could not send the input: %s" % exc])), True
+    return _said("\n".join(lines)), False
 
 
-def _send(event, target, connect, press, on):
-    """Send one mouse event to the tab, and return (dialog, landed): dialog is the {type, message} of a dialog it
-    opened that kept the page from taking the input in time, or None; landed is _landed's words for a press, or None.
-    Raises Missed (nothing sent); CdpError (nothing sent) when a dialog open already holds the page; Busy when the
-    page has not taken the input after DIALOG_WAIT and no dialog opened."""
-    browser = connect()
+def _line(event, landed):
+    x, y, button, nth = event["x"], event["y"], event["button"], _nth(event.get("clickCount", 1))
+    return {"mouseMoved": "the pointer is at %g,%g%s" % (x, y, ", the %s button down" % button if event["buttons"] else ""),
+            "mousePressed": "pressed the %s button at %g,%g %s%s" % (button, x, y, landed, nth),
+            "mouseReleased": "let go of the %s button at %g,%g%s" % (button, x, y, nth)}[event["type"]]
+
+
+def _blocked(dialog):
+    message = dialog.get("message")
+    return ("(the %s%s it opened blocks the page, so the step counts as done; answer it with a handle_dialog step, and "
+            "put one right after such a step to skip this %gs)"
+            % (dialog.get("type", "dialog"), ' "%s"' % message if message else "", DIALOG_WAIT))
+
+
+def _send(browser, target, event, on):
+    """Send one mouse event to the tab, and return (dialog, said): dialog is the {type, message} of a dialog the step
+    opened that kept the page from taking the input in time, or None; said is the event's line, or none when the dialog
+    was open before it could be sent, as after a hold. Raises Missed (nothing sent); CdpError (nothing sent) when a
+    dialog the step did not open holds the page; Busy when the page has not taken the input after DIALOG_WAIT and no
+    dialog opened."""
+    # A session for each event, so a dialog an earlier one opened is not taken for this one's.
+    session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
     try:
-        session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        browser.call("Page.enable", session, DIALOG_WAIT)  # Page.javascriptDialogOpening, should the input open one
+    except cdp.Late:  # a dialog open already holds it, and would drop the input unseen
         try:
-            browser.call("Page.enable", session, DIALOG_WAIT)  # Page.javascriptDialogOpening, should the input open one
-        except cdp.Late:  # a dialog open already holds it, and would drop the input unseen
+            return browser.wait_for("Page.javascriptDialogOpening", timeout=0), []
+        except cdp.CdpError:
             raise cdp.CdpError("the page did not answer in %gs, as when a dialog is open on it: answer it with a "
                                "handle_dialog step first" % DIALOG_WAIT)
-        landed = _landed(browser, session, event["x"], event["y"], on) if press else None
+    landed = _landed(browser, session, event["x"], event["y"], on) if event["type"] == "mousePressed" else None
+    try:
+        browser.call("Input.dispatchMouseEvent", session, DIALOG_WAIT, **event)
+    except cdp.Late:
         try:
-            browser.call("Input.dispatchMouseEvent", session, DIALOG_WAIT, **event)
-        except cdp.Late:
-            try:
-                return browser.wait_for("Page.javascriptDialogOpening", session, 0), landed
-            except cdp.CdpError:
-                raise Busy("the page had not taken it after %gs, and takes it once free" % DIALOG_WAIT)
-        return None, landed
-    finally:
-        browser.close()
+            return browser.wait_for("Page.javascriptDialogOpening", session, 0), [_line(event, landed)]
+        except cdp.CdpError:
+            raise Busy("the page had not taken it after %gs, and takes it once free" % DIALOG_WAIT)
+    return None, [_line(event, landed)]
 
 
 def _landed(browser, session, x, y, on):
     """What a press at (x, y) lands on, read just before it goes out, for its report. Raises Missed, so nothing is sent,
-    when on is not "" or None and what is there does not carry its words, or could not be read."""
+    when on is not "" and what is there does not carry its words, or could not be read."""
     try:
         what = hit.read(browser, session, x, y)
     except cdp.CdpError as exc:

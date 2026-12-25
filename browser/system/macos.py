@@ -10,10 +10,10 @@ import subprocess
 
 from . import Unanswered
 
-__all__ = ["NAME", "CHROME", "CHROME_FLAGS", "BACKGROUND_WINDOWS", "APP", "CHROME_DATA", "DATA", "DESKTOP", "EXTRA_ROOTS", "COMMAND_KEY", "COMMAND_BIT",
-           "COMMAND_PROPERTY", "REUSE_ADDRESS", "command", "switches", "listeners", "chrome_owner", "launch_chrome",
+__all__ = ["NAME", "CHROME", "CHROME_FLAGS", "BACKGROUND_WINDOWS", "APP", "CHROME_DATA", "DATA", "DESKTOP", "EXTRA_ROOTS", "COMMAND_KEY",
+           "REUSE_ADDRESS", "command", "switches", "listeners", "chrome_owner", "launch_chrome",
            "kill_chrome", "front", "bring", "happened", "minimize", "lock", "spawn_detached", "hidden", "remove_own_folder", "drop_from_user_path", "ansi", "listen_for_stop", "request_stop",
-           "quit_hint", "remote_path", "python_problem", "clipboard_changes", "bind_exclusive"]
+           "quit_hint", "remote_path", "python_problem", "bind_exclusive"]
 
 NAME = "macOS"
 APP = "/Applications/Google Chrome.app"
@@ -26,7 +26,7 @@ CHROME_DATA = os.path.expanduser("~/Library/Application Support/Google")
 DATA = os.path.expanduser("~/Library/Application Support/browserd")
 DESKTOP = os.path.expanduser("~/Desktop")
 EXTRA_ROOTS = ["/private/tmp"]
-COMMAND_KEY, COMMAND_BIT, COMMAND_PROPERTY = "Meta", 4, "metaKey"  # the Command key
+COMMAND_KEY = "Meta"  # the Command key
 REUSE_ADDRESS = True
 
 
@@ -171,13 +171,6 @@ def remote_path(path):
 
 def python_problem():
     return None
-
-
-def clipboard_changes():
-    done = subprocess.run(["/usr/bin/osascript", "-l", "JavaScript", "-e",
-                           "ObjC.import('AppKit'); $.NSPasteboard.generalPasteboard.changeCount"],
-                          capture_output=True, text=True, timeout=10, check=True)
-    return int(done.stdout.strip())
 
 
 def bind_exclusive(sock):

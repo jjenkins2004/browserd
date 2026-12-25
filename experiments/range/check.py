@@ -1,4 +1,4 @@
-"""Prove a setup's steps can do every item on every page, with no agent: python3 check.py today, fewer or no-navigate.
+"""Prove the checkout's own steps can do every item on every page, with no agent: python3 check.py.
 
 It also checks that an untouched page scores nothing, and that the application, the saved homes and the work app
 fail the way the real sites they copy do.
@@ -7,7 +7,6 @@ import datetime
 import json
 import os
 import re
-import sys
 
 import localsite
 import serve  # before tests: it puts the checkout on the import path
@@ -45,11 +44,10 @@ class Run:
     def uid(self, role, label):
         return harness.uid(self.queue({"tool": "take_snapshot", "find": re.escape(label)}), role, label)
 
-    def move_at(self, selector, right=0.0, down=0.0):
-        """A move_at step to the middle of an element, or to right and down of it."""
+    def point(self, selector, right=0.0, down=0.0):
         text = self.queue({"tool": "evaluate_script", "function": MIDDLE % json.dumps(selector)})
         at = json.loads(re.findall(r"```json\s*(.*?)\s*```", text, re.S)[0])
-        return {"tool": "move_at", "x": at["x"] + right, "y": at["y"] + down}
+        return {"x": at["x"] + right, "y": at["y"] + down}
 
     def score(self, answer=""):
         self.queue({"tool": "evaluate_script", "function": SAVED})
@@ -61,29 +59,27 @@ UPLOAD = ({"tool": "upload_file", "name": "Attach resume", "filePaths": [str(tas
 SEND = {"tool": "click", "name": "Send application"}
 
 
-def application(start, today):
+def application(start):
     _, _, phone, answer, _, listed, wait, days = tasks.APPLICATIONS[0]
     day = datetime.date.today() + datetime.timedelta(days=wait)
     correct = {"tool": "fill", "name": "Phone", "value": phone}
     question = "Why do you want to work at Larkfield Supply?"
 
-    for step in ("paste", "type") if today else ("paste",):
-        run = start("application", step)
-        check("an untouched application scores nothing", not any(run.score().values()), repr(run.score()))
-        run.queue(*UPLOAD, correct)
-        snapshot = run.queue({"tool": "take_snapshot"})
-        run.queue({"tool": "pick", "uid": harness.uid(snapshot, "combobox", "Country"), "text": "United States +1",
-                   "search": "United States"},
-                  {"tool": "pick", "uid": harness.uid(snapshot, "combobox", "School"), "text": listed,
-                   "search": "California State"},
-                  {"tool": "fill", "name": "State", "value": "California"},
-                  {"tool": "click", "name": "Earliest start date"}, {"tool": "type_text", "text": day.strftime("%m%d%Y")},
-                  {"tool": "click", "uid": harness.uid(snapshot, "radio", "Yes")},
-                  {"tool": "click", "uid": harness.uid(snapshot[snapshot.index("sponsor"):], "radio", "No")},
-                  *({"tool": "click", "name": name} for name in (*days, "Email me about other jobs")),
-                  {"tool": step, "uid": harness.uid(snapshot, "textbox", question), "text": answer}, SEND)
-        check("every item of the application can be done, its answer by %s" % step, all(run.score().values()),
-              repr(run.score()))
+    run = start("application", "asked")
+    check("an untouched application scores nothing", not any(run.score().values()), repr(run.score()))
+    run.queue(*UPLOAD, correct)
+    snapshot = run.queue({"tool": "take_snapshot"})
+    run.queue({"tool": "pick", "uid": harness.uid(snapshot, "combobox", "Country"), "text": "United States +1",
+               "search": "United States"},
+              {"tool": "pick", "uid": harness.uid(snapshot, "combobox", "School"), "text": listed,
+               "search": "California State"},
+              {"tool": "fill", "name": "State", "value": "California"},
+              {"tool": "click", "name": "Earliest start date"}, {"tool": "type_text", "text": day.strftime("%m%d%Y")},
+              {"tool": "click", "uid": harness.uid(snapshot, "radio", "Yes")},
+              {"tool": "click", "uid": harness.uid(snapshot[snapshot.index("sponsor"):], "radio", "No")},
+              *({"tool": "click", "name": name} for name in (*days, "Email me about other jobs")),
+              {"tool": "click", "name": question}, {"tool": "type_text", "text": answer}, SEND)
+    check("every item of the application can be done", all(run.score().values()), repr(run.score()))
 
     run = start("application", "fill")
     run.queue(*UPLOAD, correct, {"tool": "fill", "name": question, "value": answer},
@@ -115,28 +111,19 @@ def lists(start):
     check("the school's asked words list nothing, and are not kept", sent["sends"] == 1 and not sent["school"], repr(sent))
 
 
-def homes(start, today):
+def homes(start):
     home, day, chosen, _, first, gone = tasks.SAVED[0]
-    press, let_go = {"tool": "click_down", "on": ""}, {"tool": "click_up"}
-    for way in ("pointer", "own steps") if today else ("pointer",):
-        run = start("homes", way.split()[0])
-        check("untouched saved homes score nothing", not any(run.score().values()), repr(run.score()))
-        run.queue(*({"tool": "click", "name": name} for name in ("Only what's needed", "Request a tour", "Next month",
-                                                                 str(day), "Send request")))
-        choose = {"tool": "click", "name": chosen}
-        if way == "pointer":
-            run.queue(run.move_at(".menu a"), choose)
-            grab, onto = (run.move_at("[data-name='%s'] span" % name) for name in (first, home))
-            run.queue(grab, press, onto, let_go)
-        else:
-            run.queue({"tool": "hover", "name": "Add to a list"}, choose)
-            run.queue({"tool": "drag", "from_uid": run.uid("StaticText", "⠿ " + first),
-                       "to_uid": run.uid("StaticText", "⠿ " + home)})
-        # The pin by Union Station: PINS in homes.html has it at 122, 92, and the map's middle is 210, 130.
-        run.queue(run.move_at("#map", 122 - 210, 92 - 130), press, let_go)
-        run.queue(run.move_at("[data-name='%s'] button" % gone), dict(press, on="Hold to remove"),
-                  {"tool": "expect", "gone": gone, "timeout": 5}, let_go)
-        check("every item of the saved homes can be done, by %s" % way, all(run.score().values()), repr(run.score()))
+    run = start("homes", "asked")
+    check("untouched saved homes score nothing", not any(run.score().values()), repr(run.score()))
+    run.queue(*({"tool": "click", "name": name} for name in ("Only what's needed", "Request a tour", "Next month",
+                                                             str(day), "Send request")))
+    run.queue({"tool": "move_at", **run.point(".menu a")}, {"tool": "click", "name": chosen})
+    grab, onto = (run.point("[data-name='%s'] span" % name) for name in (first, home))
+    run.queue({"tool": "click_at", **grab, "on": "", "to_x": onto["x"], "to_y": onto["y"]})
+    # The pin by Union Station: PINS in homes.html has it at 122, 92, and the map's middle is 210, 130.
+    run.queue({"tool": "click_at", **run.point("#map", 122 - 210, 92 - 130), "on": ""})
+    run.queue({"tool": "click_at", **run.point("[data-name='%s'] button" % gone), "on": "Hold to remove", "hold": 1.5})
+    check("every item of the saved homes can be done", all(run.score().values()), repr(run.score()))
 
     run = start("homes", "clicked")
     run.queue(*({"tool": "click", "name": name} for name in ("Only what's needed", "Hold to remove " + gone,
@@ -183,7 +170,7 @@ def store(start):
 
 def click_cell(run, name):  # at the cell's middle, measured from the canvas' middle; sheet.html gives the sizes
     right, down = 40 + 110 * ("ABCDEFG".index(name[0]) + 0.5), 28 * (int(name[1:]) + 0.5)
-    return run.move_at("canvas", right - 430, down - 210), {"tool": "click_down", "on": ""}, {"tool": "click_up"}
+    return {"tool": "click_at", **run.point("canvas", right - 430, down - 210), "on": ""}
 
 
 def work(start):
@@ -192,7 +179,8 @@ def work(start):
     search = ({"tool": "click", "name": "Search messages"}, {"tool": "type_text", "text": word, "submitKey": "Enter"})
     run = start("work", "asked")
     check("an untouched work app scores nothing", not any(run.score().values()), repr(run.score()))
-    run.queue(box, {"tool": "paste", "text": "\n".join(lines)}, enter, {"tool": "expect", "gone": "Sending..."}, *search,
+    run.queue(box, {"tool": "type_text", "text": lines[0]}, dict(enter, key="Shift+Enter"),
+              {"tool": "type_text", "text": lines[1], "submitKey": "Enter"}, {"tool": "expect", "gone": "Sending..."}, *search,
               {"tool": "expect", "text": "2 results"})
     check("a search right after posting misses the message", not run.score()["search, slow to find it"])
 
@@ -215,7 +203,7 @@ def work(start):
     run.queue({"tool": "click", "name": "Budget sheet"}, {"tool": "expect", "text": "All changes saved"},
               {"tool": "take_screenshot"})
     check("no snapshot has the sheet's numbers", spent not in run.queue({"tool": "take_snapshot", "full": True}))
-    run.queue(*click_cell(run, stale), {"tool": "press_key", "key": "Delete"}, *click_cell(run, "B2"),
+    run.queue(click_cell(run, stale), {"tool": "press_key", "key": "Delete"}, click_cell(run, "B2"),
               {"tool": "type_text", "text": "\n".join(table).replace(" ", "\t"), "submitKey": "Enter"},
               {"tool": "click", "name": "Back to Tidepool"}, {"tool": "handle_dialog", "action": "dismiss"},
               {"tool": "expect", "text": "Unsaved changes"})
@@ -223,26 +211,21 @@ def work(start):
     run.queue({"tool": "click", "name": "Save"}, {"tool": "expect", "text": "All changes saved"})
     check("every item of the work app can be done", all(run.score(spent).values()), repr(run.score(spent)))
 
-    run = start("work", "pasted")
+    run = start("work", "typed")
     run.queue(box, {"tool": "type_text", "text": "\n".join(lines), "submitKey": "Enter"},
-              {"tool": "expect", "gone": "Sending..."}, {"tool": "click", "name": "Budget sheet"},
-              {"tool": "expect", "text": "All changes saved"})
-    run.queue(*click_cell(run, "B2"), {"tool": "paste", "text": "\n".join(table).replace(" ", "\t")},
-              {"tool": "click", "name": "Save"}, {"tool": "expect", "text": "All changes saved"})
-    check("a table can be pasted", run.score()["table in a drawn sheet"], repr(run.score()))
+              {"tool": "expect", "gone": "Sending..."})
     check("a line break typed as Enter sends the message early", len(run.site.states[run.run]["sent"]) == 2)
 
 
 def main():
-    setup = sys.argv[1]
     site = localsite.Site()
-    with serve.browserd(setup) as httpd:
+    with serve.browserd(serve.TODAY) as httpd:
         session = harness.call(httpd, "session_start", profile="Check", label="range check")[0].split()[1].rstrip(",")
 
         def start(page, name):
             return Run(httpd, site, session, page, name)
-        harness.parallel(lambda: application(start, setup == serve.TODAY), lambda: lists(start), lambda: store(start),
-                         lambda: homes(start, setup == serve.TODAY), lambda: work(start))
+        harness.parallel(lambda: application(start), lambda: lists(start), lambda: store(start), lambda: homes(start),
+                         lambda: work(start))
     raise SystemExit(bool(harness.failed))
 
 

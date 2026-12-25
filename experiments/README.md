@@ -21,6 +21,9 @@ the user's own browsing.
       request-ends/
                   which requests Chrome never tells a tab the end of, on local pages: web workers' own scripts
                   and a replaced page's, and what browserd makes of the latter
+      sixteen-steps/
+                  what changed on the everyday benchmark when the kinds of step a queue can hold went from 22 to 16:
+                  two batches' runs compared, and how agents first pressed a thing that no name picks out
       steps/      how agents read the step interface: blind agents plan a scenario's calls against a checkout's tools,
                   with none run
       wait/       when a page is ready after an action: wait rules scored against pages that record when their effect
