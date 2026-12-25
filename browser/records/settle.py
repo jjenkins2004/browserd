@@ -16,7 +16,7 @@ QUIET = 50  # ms the page must then go without a counted change
 CHURN_COUNT = 3  # an element changed this many times, each under CHURN_GAP ms apart, while no counted request was open,
 CHURN_GAP = 50  # is churn: its changes count no more
 # A CSS animation that runs more times than this is not waited for, as a loop is. In the bench's 2026-12-16 everyday run
-# on its wait-new arm (../../bench/README.md), 478 animations looped forever, 597 ran once, none 2 or 3
+# on its wait-new arm (bench/README.md, branch everyday-bench), 478 animations looped forever, 597 ran once, none 2 or 3
 # times and 3 more than 3: two in a shimmer on IKEA's cart, which held its wait to the cap, and a pulse on a Finviz
 # page, which held none.
 LOOPS = 3
@@ -50,10 +50,10 @@ class _Hop:
 
 
 def _open_until(hop):
-    """When a request stops holding the wait: at its response, or, with none, once it fails. One with neither yet gives
+    """When a request stops holding the wait: at its response, or, with none, once it ends. One with neither yet gives
     a time past now, so judge sees it hold."""
     # design1.ts holds a request until it finishes. In the step records of the bench's 2026-12-16 everyday run on its
-    # wait-new arm (in that arm's worktree's .run/logs, not the repo; ../../bench/README.md has the arm),
+    # wait-new arm (in that arm's worktree's .run/logs, not the repo; bench/README.md on branch everyday-bench has it),
     # 99% of the 13,170 requests with a response that then finished did so within 50 ms of it, before the QUIET after it
     # ran out, and the 539 that never finished (ad trackers and their frames, sync streams) held the wait to its cap.
     # design1.ts also gives up on a request with no response 5 s after it was sent, and on a navigation whose document
@@ -77,7 +77,7 @@ class Settling:
         self.began = began
         self.acted: float | None = None  # when the step's action ended, once start says
         self.framed = False
-        self._hops = []  # every request sent since the step began, a redirect's hops each on its own, in the order sent
+        self._hops = []  # every request told of since the step began, each redirect's hop on its own, in the order sent
         self._current = {}  # the recorder's request id -> its latest hop, until it finished
         self._navigations = []  # (time, phase, disposition, main frame id) of the main frames' navigations, as heard
         # (time, in a cross-site frame, {(document, element): its kinds}), one document's changes in one ms each, until
@@ -112,7 +112,7 @@ class Settling:
             hop.response = at
 
     def finished(self, request_id, at):
-        """A request finished or failed at at."""
+        """A request ended at at: it finished or failed, or its document went."""
         hop = self._current.pop(request_id, None)
         if hop is not None:
             hop.done = at

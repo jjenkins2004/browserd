@@ -51,6 +51,7 @@ FRAMED = ("(() => { let el = document.activeElement; "
 DIALOG_HOLD = 10.0
 REQUESTS_HELD = 2000  # requests in flight followed at once; past it the oldest are let go
 NAVIGATIONS_HELD = 300
+UNFOLLOWED = "not followed to its end"
 STOP_WAIT = 3.0  # seconds stop waits for the thread to write its recordings' lines
 # Page.lifecycleEvent's names, as a Navigation's times: init is when a new document commits; commit comes only for a
 # frame's first, empty document.
@@ -88,9 +89,10 @@ class Recorder(threading.Thread):
         self._main = None  # the session on the tab
         self._attached = None  # when the recorder began hearing the tab
         self._known = set()  # targets there before the recorder, which no recording counts as opened by the page
+        self._web_workers = set()
         self._frames = {}  # frame id -> recording.Frame
         self._contexts = {}  # frame id -> the context id of its world
-        self._requests = {}  # request id -> recording.Request, while in flight
+        self._requests = {}  # request id -> recording.Request, while in flight and Chrome will say how it ends
         self._navigations = {}  # loader id -> recording.Navigation, the newest NAVIGATIONS_HELD
         self._latest = {}  # frame id -> its newest new-document Navigation
         self._dialogs = {}  # session -> the dialog open on it
@@ -176,7 +178,7 @@ class Recorder(threading.Thread):
         browser = self._browser
         self._known = {info["targetId"] for info in browser.call("Target.getTargets")["targetInfos"]}
         self._main = browser.call("Target.attachToTarget", targetId=self._target, flatten=True)["sessionId"]
-        browser.call("Target.setDiscoverTargets", discover=True)  # the tabs the page opens
+        browser.call("Target.setDiscoverTargets", discover=True)  # the tabs the page opens, and web workers
         self._setup(self._main)
         self._attached = time.time()
 
@@ -204,6 +206,9 @@ class Recorder(threading.Thread):
     def _learn(self, frame, session):
         """Take what a Page.Frame says of a frame, reached through session."""
         known = self._frame(frame["id"])
+        if known.document != frame["loaderId"]:
+            self._drop_document(frame["id"])
+            known.document = frame["loaderId"]
         known.parent = frame.get("parentId") or known.parent
         known.url = cut(frame.get("url"))
         known.site = site(frame.get("url"), frame.get("domainAndRegistry"))
@@ -512,9 +517,37 @@ class Recorder(threading.Thread):
     def _follow(self, request_id, request):
         self._requests[request_id] = request
         if len(self._requests) > REQUESTS_HELD:
-            self._requests.pop(next(iter(self._requests)))
+            self._over(next(iter(self._requests)), time.time(), UNFOLLOWED)
         if self._open is not None:
             self._open.requests[request_id] = request
+
+    def _over(self, request_id, at, error=None):
+        if self._settling is not None:
+            self._settling.finished(request_id, at * 1000)
+        request = self._requests.pop(request_id, None)
+        if request is not None:
+            request.done, request.error = at, error
+        return request
+
+    def _drop(self, chosen):
+        for request_id in [key for key, request in self._requests.items() if chosen(request)]:
+            self._over(request_id, time.time(), UNFOLLOWED)
+
+    def _drop_document(self, frame_id):
+        frame = self._frames[frame_id]
+        document, frame.document = frame.document, None
+        if document is not None:
+            self._drop(lambda request: request.document == document)
+        for child_id, child in self._frames.items():  # Chrome need not say they are detached
+            if child.parent == frame_id and not child.gone:
+                child.gone = True
+                self._drop_frame(child_id)
+
+    def _drop_frame(self, frame_id):
+        self._latest.pop(frame_id, None)
+        self._drop(lambda request: request.frame == frame_id)
+        if frame_id in self._frames:  # a followed tab's is not until its first document commits
+            self._drop_document(frame_id)
 
     # Each event's handler, given its params and the session it came on.
 
@@ -523,9 +556,9 @@ class Recorder(threading.Thread):
         request_id, asked = params["requestId"], params["request"]
         kind = params.get("type", "Other")
         nav = kind == "Document" and request_id == params.get("loaderId")  # a navigation's document request
+        frame_id = params.get("frameId")
         if self._settling is not None:
             # hash() tells the url, query included, from others without keeping it: README.md, "No page data".
-            frame_id = params.get("frameId")
             main = frame_id if self._main_frame(frame_id) else None
             self._settling.sent(request_id, kind, main, nav, hash(asked["url"]), params["wallTime"] * 1000,
                                 bool(params.get("redirectResponse")))
@@ -533,10 +566,16 @@ class Recorder(threading.Thread):
         if known is not None and params.get("redirectResponse"):
             known.redirects += 1
             return
-        self._follow(request_id, Request(kind, asked.get("method", "GET"), cut(asked["url"]), params.get("frameId"),
-                                         params["wallTime"]))
+        # A worker's or a worklet's script names no document.
+        document = params.get("loaderId") or (self._frames[frame_id].document if frame_id in self._frames else None)
+        self._follow(request_id, Request(kind, asked.get("method", "GET"), cut(asked["url"]), frame_id,
+                                         params["wallTime"], document))
+        # Chrome asks for a web worker's own script under the worker's target id, which it announces first, and never
+        # says on the tab how that ended.
+        if request_id in self._web_workers:
+            self._over(request_id, params["wallTime"], UNFOLLOWED)
         if nav:
-            navigation = self._navigation(request_id, params.get("frameId"))
+            navigation = self._navigation(request_id, frame_id)
             navigation.start = params["wallTime"]
             navigation.url = navigation.url or cut(asked["url"])
 
@@ -552,28 +591,21 @@ class Recorder(threading.Thread):
             navigation.status = request.status
 
     def _finished(self, params, session):  # Network.loadingFinished, Network.webSocketClosed
-        if self._settling is not None:
-            self._settling.finished(params["requestId"], self._wall(params["timestamp"]) * 1000)
-        request = self._requests.pop(params["requestId"], None)
-        if request is not None:
-            request.done = self._wall(params["timestamp"])
+        self._over(params["requestId"], self._wall(params["timestamp"]))
 
     def _failed(self, params, session):  # Network.loadingFailed
-        if self._settling is not None:
-            self._settling.finished(params["requestId"], self._wall(params["timestamp"]) * 1000)
-        request = self._requests.pop(params["requestId"], None)
-        if request is None:
-            return
-        request.done = self._wall(params["timestamp"])
-        request.error = params.get("errorText") or "failed"
+        error = params.get("errorText") or "failed"
         if params.get("blockedReason"):
-            request.error += " (blocked: %s)" % params["blockedReason"]
+            error += " (blocked: %s)" % params["blockedReason"]
+        request = self._over(params["requestId"], self._wall(params["timestamp"]), error)
         navigation = self._navigations.get(params["requestId"])
-        if navigation is not None:
-            navigation.error = request.error
+        if request is not None and navigation is not None:
+            navigation.error = error
 
     def _socket(self, params, session):  # Network.webSocketCreated
-        self._follow(params["requestId"], Request("WebSocket", "GET", cut(params["url"]), None, time.time()))
+        # Chrome does not say which frame opened it, so it is taken to last as long as the tab's document.
+        self._follow(params["requestId"], Request("WebSocket", "GET", cut(params["url"]), None, time.time(),
+                                                  self._frame(self._target).document))
 
     def _handshake(self, params, session):  # Network.webSocketWillSendHandshakeRequest
         request = self._requests.get(params["requestId"])
@@ -602,9 +634,10 @@ class Recorder(threading.Thread):
         if params.get("reason") == "swap":  # it goes on in a process, and a session, of its own
             if frame.session == session:  # not yet heard on that session, whose events can come first
                 frame.session = None
+                self._drop_document(params["frameId"])
             return
         frame.gone = True
-        self._latest.pop(params["frameId"], None)
+        self._drop_frame(params["frameId"])
 
     def _main_frame(self, frame_id):
         """Whether the wait watches frame_id as a main frame: the tab's, or a followed tab's (_follow_tab)."""
@@ -627,18 +660,10 @@ class Recorder(threading.Thread):
         self._stepped(frame["id"], "committed")
         self._learn(frame, session)
         self._contexts.pop(frame["id"], None)
-        self._orphan(frame["id"])
         navigation = self._navigation(frame.get("loaderId") or frame["id"], frame["id"])
         navigation.url = cut(frame.get("url"))
         if navigation.commit is None:
             navigation.commit = time.time()
-
-    def _orphan(self, frame_id):
-        """Mark gone the frames inside a frame whose document was replaced, which Chrome need not say detached."""
-        for child_id, child in self._frames.items():
-            if child.parent == frame_id and not child.gone:
-                child.gone = True
-                self._orphan(child_id)
 
     def _moved(self, params, session):  # Page.navigatedWithinDocument
         self._stepped(params["frameId"], "samedoc")
@@ -670,9 +695,7 @@ class Recorder(threading.Thread):
             self._stepped(params["frameId"], "dcl")
             # The document's request is done by now, though where it finished may be a session not heard yet, as a
             # cross-site frame's: so later recordings do not count it in flight, nor the wait.
-            self._requests.pop(params["loaderId"], None)
-            if self._settling is not None:
-                self._settling.finished(params["loaderId"], self._wall(params["timestamp"]) * 1000)
+            self._over(params["loaderId"], self._wall(params["timestamp"]), UNFOLLOWED)
         elif key == "load":
             self._next_read = 0.0  # read the new document now, before a next navigation can replace it unread
 
@@ -710,13 +733,17 @@ class Recorder(threading.Thread):
     def _target_detached(self, params, session):  # Target.detachedFromTarget
         if params.get("sessionId") == self._main:
             raise _Gone("the recorder lost the tab: it closed")
-        for frame in self._frames.values():
+        for frame_id, frame in self._frames.items():
             if frame.session == params.get("sessionId"):
                 frame.session = None
+                self._drop_document(frame_id)
         self._dialogs.pop(params.get("sessionId"), None)
 
     def _target_created(self, params, session):  # Target.targetCreated
         info = params["targetInfo"]
+        if info.get("type") in ("worker", "shared_worker"):
+            self._web_workers.add(info["targetId"])
+            return
         if info["targetId"] in self._known or info.get("openerId") != self._target or info.get("type") != "page":
             return
         self._known.add(info["targetId"])
@@ -766,11 +793,10 @@ class Recorder(threading.Thread):
         """Stop following the tabs the page opened: the wait they held has ended."""
         for target, session in self._followed.items():
             # No event will end its navigations and requests now, so they go, lest later recordings take them as open.
-            dropped = {frame_id for frame_id, frame in self._frames.items() if frame.session == session}
-            for frame_id in dropped:
-                self._frames[frame_id].session = None
-                self._latest.pop(frame_id, None)
-            self._requests = {key: each for key, each in self._requests.items() if each.frame not in dropped}
+            self._drop_frame(target)
+            for frame in self._frames.values():
+                if frame.session == session:
+                    frame.session = None
             try:
                 self._browser.call("Target.detachFromTarget", wait=READ_WAIT, sessionId=session)
             except (cdp.CdpError, WebSocketError, OSError):
@@ -785,8 +811,10 @@ class Recorder(threading.Thread):
     def _target_destroyed(self, params, session):  # Target.targetDestroyed
         if params.get("targetId") == self._target:
             raise _Gone("the recorder lost the tab: it closed")
+        self._web_workers.discard(params.get("targetId"))
         if params.get("targetId") in self._followed:
             self._stepped(params["targetId"], "closed")
+            self._drop_frame(params["targetId"])
 
 
 HEARD = {

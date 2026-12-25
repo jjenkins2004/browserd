@@ -37,13 +37,15 @@ COLUMNS = {
 
 
 class Request:
-    """One request, from when it was sent until it finished or failed, as long as recordings need it. Times are seconds
-    since the epoch; url is already cut."""
+    """One request, from when it was sent until it finished, failed or its document went, as long as recordings need it.
+    Times are seconds since the epoch; url is already cut; document is the loader id of the document that sent it."""
 
-    __slots__ = ("type", "method", "url", "frame", "sent", "response", "done", "status", "error", "redirects")
+    __slots__ = ("type", "method", "url", "frame", "document", "sent", "response", "done", "status", "error",
+                 "redirects")
 
-    def __init__(self, kind, method, url, frame, sent):
+    def __init__(self, kind, method, url, frame, sent, document):
         self.type, self.method, self.url, self.frame, self.sent = kind, method, url, frame, sent
+        self.document = document
         self.response: float | None = None
         self.done: float | None = None
         self.status: int | None = None
@@ -72,13 +74,14 @@ class Navigation:
 
 
 class Frame:
-    """What the recorder knows of one frame now: its document's url (cut), its parent's frame id, its site (scheme and
-    registrable domain, or None for a document that takes its parent's, as about:blank does), the ad tag Chrome gave it,
-    whether it is gone, and the session it is reached through."""
+    """What the recorder knows of one frame now: its document's loader id and url (cut), its parent's frame id, its site
+    (scheme and registrable domain, or None for a document that takes its parent's, as about:blank does), the ad tag
+    Chrome gave it, whether it is gone, and the session it is reached through."""
 
-    __slots__ = ("url", "parent", "site", "ad", "gone", "session")
+    __slots__ = ("document", "url", "parent", "site", "ad", "gone", "session")
 
     def __init__(self):
+        self.document: str | None = None
         self.url = ""
         self.parent: str | None = None
         self.site: str | None = None
@@ -402,7 +405,7 @@ class _Frames:
     def listed(self):
         """Each frame named: its url, its parent's place (every frame but the tab's main frame and a followed tab's),
         cross when its site is not the main frame's, ad when Chrome tagged it an ad (root or child), gone when it has
-        been removed."""
+        been removed, or was inside a followed tab as the wait on it ended."""
         listed, top = [], self._site(self._order[0])
         at = 0
         while at < len(self._order):  # naming a parent adds it to the list

@@ -33,8 +33,8 @@ the task the way a capable agent would for a person who asked for it. Do nothing
 ## Rules that hold in every task
 
 - Never type a password or sign in, and never create an account. The Testbed profile is already signed in to its
-  test accounts (Google, Microsoft, GitHub, Slack, Notion, Reddit, Amazon, LinkedIn); if a page asks you to sign in,
-  stop that part and report it.
+  test accounts (Google, Microsoft, GitHub, Slack, Notion, Reddit, Amazon); if a page asks you to sign in, stop that
+  part and report it.
 - Never solve a CAPTCHA or bot check, buy, check out, book, reserve, pay, or submit an application or form to anyone.
 - Never post, comment, vote, follow or message anyone, except where the task says to inside the test accounts: email
   only to the test account's own address, Slack and Notion only in the test workspace, GitHub only in the test

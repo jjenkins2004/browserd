@@ -16,6 +16,7 @@ KIND = {"click": "click", "move_at": "pixel", "click_down": "pixel", "click_up":
         "fill": "typing", "type": "typing", "type_text": "typing", "pick": "typing", "paste": "typing",
         "press_key": "key", "navigate_page": "navigate", "evaluate_script": "script"}
 QUIETS = [100, 500, 1000, 2000]
+UNFOLLOWED = "not followed to its end"  # browser/records/recorder.py's
 
 
 def spread(values, points=(50, 90, 99)):
@@ -67,7 +68,7 @@ def main(logs):
             if request.get("sent", -1) < 0 or request["type"] not in COUNTED:
                 continue
             done = request.get("done")
-            if done is not None:
+            if done is not None and request.get("error") != UNFOLLOWED:
                 request_ms[request["type"]].append(round(done - request["sent"]))
             if (page["until"] if done is None else done) - request["sent"] >= 5000:
                 held = True

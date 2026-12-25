@@ -23,7 +23,7 @@ SYSTEM = ("You are an agent for browser automation, doing a task for a person wh
 AT_ONCE = 6  # each takes about 2 GB: an agent, a browserd and a Chrome
 FREE = 15  # percent of memory; under it a run waits to start, since other work shares this Mac
 MAX_TURNS = 60
-# The same as _env in ../../bench/run.py, which says why.
+# The same as _env in ../bench/run.py.
 ENV = dict({key: value for key, value in os.environ.items() if not key.startswith(("CLAUDE", "MCP_CONNECTION"))},
            MCP_CONNECTION_NONBLOCKING="false", DISABLE_AUTOUPDATER="1")
 

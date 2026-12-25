@@ -2,14 +2,19 @@
 
 ## Module TL;DR
 
-The experiments on browserd and their write-ups, most of them run on the benchmark in `../bench/`: nothing here ships
-(`.gitattributes` leaves `/experiments` out of release archives), and nothing in `browser/` imports from here. Each
-folder but `findings/` (the write-ups) holds its own code and README; the data their runs make (transcripts, scores,
-recordings) lives outside the repo, since it holds the user's own browsing.
+Everything that measures browserd rather than being it: nothing here ships (`.gitattributes` leaves `/experiments` out
+of release archives), and nothing in `browser/` imports from here. Each folder but `findings/` (the write-ups) holds its
+own code and README; the data their runs make (transcripts, scores, recordings) lives outside the repo, since it holds
+the user's own browsing.
 
 ## Directory Layout
 
     experiments/
+      adaptive-wait/
+                  limits on browserd's wait that fit the connection: recorded waits rewritten as on slower internet and
+                  an overloaded computer, and formulas scored on them
+      bench/      the runner, its suites, arms and scoring: browserd against other browser MCP servers, and against
+                  variants of itself
       extension/  whether browserd can run as an extension in the user's own Chrome: each unknown, tested in their real
                   profile
       findings/   what each experiment found, one write-up per experiment
@@ -23,7 +28,8 @@ recordings) lives outside the repo, since it holds the user's own browsing.
 ## Core Abstractions & Shared Pieces
 
 - Code here that imports browserd's own modules puts the checkout root on the import path itself (long-tasks'
-  scripts, range's `serve.py`).
+  scripts, range's `serve.py`; `nextserver.py` takes a worktree's); `bench/paths.py`'s `ROOT` is that root for the
+  bench's own use.
 - Write-ups in `findings/` name the code they measured by path, from the repo root or relative to `findings/`.
 
 ## Agent Gotchas & Invariants (⚠️)
@@ -36,4 +42,5 @@ recordings) lives outside the repo, since it holds the user's own browsing.
   and the README text around it; the long tasks also set the headline's percentages.
 - Every window and tab the code here opens in a profile's Chrome comes from `opens.window` or `opens.tab`
   (`../browser/chrome/README.md`); in `long-tasks/compare.py` and `long-tasks/drawn.py` the other arms' own servers
-  open theirs, and `extension/` opens its tabs in the user's own Chrome through its extension.
+  open theirs, `bench/run.py`'s `clear_chrome` opens each `chrome` arm's window itself, normal and on screen
+  (`bench/README.md`), and `extension/` opens its tabs in the user's own Chrome through its extension.

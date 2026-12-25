@@ -87,7 +87,7 @@ def servers(arm, port):
         cmd = judge.command([str(ROOT / "node_modules/.bin/chrome-devtools-mcp"), "--browserUrl", cdp,
                              "--no-usage-statistics"])
         return {"devtools": {"command": cmd[0], "args": cmd[1:]}}
-    return {"allow": {"command": sys.executable, "args": [str(ROOT / "bench/allow.py")]}}
+    return {"allow": {"command": sys.executable, "args": [str(ROOT / "experiments/bench/allow.py")]}}
 
 
 def start_recorder(arm, run, profile):

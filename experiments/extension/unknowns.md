@@ -85,7 +85,7 @@ challenge that appears is written down, never solved or worked round.
 | H1 | The delay the extension adds to each command | 1,000 small commands through the extension and over a debugging port | Under 2 ms more at the median | auto | |
 | H2 | The wait after each action needs events in order and on time | `../wait/`'s cases through the relay, scored as they are now | The same verdicts | auto | |
 | H3 | The recorder and Playwright on one connection, where today each has its own | Both at once on the cases of H2 | Neither misses or slows the other | auto | |
-| H4 | Is it faster or cheaper than today's browserd | The everyday bench's tasks on both, once that bench is frozen | Measured, whatever it says | auto | |
+| H4 | Is it faster or cheaper than today's browserd | The everyday bench's tasks (`everyday-bench` branch) on both, once that bench is frozen | Measured, whatever it says | auto | |
 
 ## Vivaldi is out
 

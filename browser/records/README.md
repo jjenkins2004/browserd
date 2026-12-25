@@ -46,8 +46,9 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   - `navigations`: `frame`, `url`, `same` (the navigation type of a move within the document, which has `start`
     alone), `start`, `commit`, `dom`, `load`, `paint` (first contentful paint), `status`, `error`. A frame's first,
     empty document has no url.
-  - `requests` (rows): `sent` below 0 for one in flight as the step began; `done` is when it finished or failed;
-    `messages` counts a websocket's or event stream's messages heard while the recording was open.
+  - `requests` (rows): `sent` below 0 for one in flight as the step began; `done` is when it finished or failed, or,
+    with `error` `recorder.UNFOLLOWED`, when the recorder stopped following it (Gotchas); `messages` counts a
+    websocket's or event stream's messages heard while the recording was open.
   - `changes`: per document, `frame`, `doc` (its token), `read` (when it was last read, only if before `until`: its
     later changes are missing), `per_50ms` (elements changed in each 50 ms), `kinds` (sets of kinds of change:
     `children`, `text` and attribute names) and `elements` (rows; an element's `kinds` is a place in `kinds`, its
@@ -57,9 +58,10 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   - `tabs` the page opened (`at`, `url`, `frame`), `dialogs` (`type`, `opened`, `closed`), `downloads` (`at`, `frame`,
     `url`).
   - `frames`: each frame named, by place (0 is the main frame): `url`, `parent`, `cross` (another site than the main
-    frame's), `ad`, `gone`; a followed tab's main frame has no `parent`. `dropped` counts the entries `REQUESTS_MOST`,
-    `NAVIGATIONS_MOST`, `ANIMATIONS_MOST` and `ELEMENTS_MOST` left out (`recording.py`), while `per_50ms` stops at
-    `BUCKETS_MOST` uncounted; `notes` says what could not be heard or read, and why.
+    frame's), `ad`, `gone` (removed, or inside a followed tab as the wait on it ended); a followed tab's main frame has
+    no `parent`. `dropped` counts the entries `REQUESTS_MOST`, `NAVIGATIONS_MOST`, `ANIMATIONS_MOST` and `ELEMENTS_MOST`
+    left out (`recording.py`), while `per_50ms` stops at `BUCKETS_MOST` uncounted; `notes` says what could not be heard
+    or read, and why.
 
 ## Agent Gotchas & Invariants (⚠️)
 
@@ -72,6 +74,11 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   document commits, and sends it there (measured). So a replaced document's changes after its last read are lost (its
   group's `read` says from when), and one replaced before any read leaves no group. `Recorder._navigating` skips such
   frames so the thread does not wait on them.
+- **Chrome does not say how a request ended once the tab's page that sent it is replaced** (measured; a same-site
+  frame's it ends with `loadingFailed`), and never does on the tab for a web worker's own script. So `Recorder._over`,
+  the one place a request ends, for the log and the wait both, ends a worker's script as it is sent, and a document's
+  requests (`Request.document`, its loader id) as it is replaced, its frame removed or its session lost, with those of
+  the frames inside it. Else they would stay in flight in every later step's line, and hold the wait to its cap.
 - **Cross-site frames run before the recorder hears them** (`Target.setAutoAttach` without
   `waitForDebuggerOnStart`, which would make a frame wait on the recorder's thread): their first requests and changes
   can be missing. The recorder attaches to the tab, a tab it follows and their cross-site frames only, never to a
@@ -84,10 +91,10 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
 - **Times.** Requests and lifecycle times are Chrome's own; dialogs, tabs, downloads and moves within a document are
   from when the recorder heard them, later by however long it was busy.
 - **The wait is design1.ts's rule, its numbers as written, but for a tab the page opens, a request, which holds it until
-  its response or, with none, until it fails, and a navigation, which is not given up when its document request has no
-  response (`settle._open_until` says why for both), a change, which counts only if it shows on the page (`world.js`
-  says which do), an animation, which is not waited for if it runs more than `settle.LOOPS` times, and the cap
-  (`settle.CAP` says why); only how it hears differs.**
+  its response or, with none, until it ends (`Recorder._over`), and a navigation, which is not given up when its document
+  request has no response (`settle._open_until` says why for both), a change, which counts only if it shows on the page
+  (`world.js` says which do), an animation, which is not waited for if it runs more than `settle.LOOPS` times, and the
+  cap (`settle.CAP` says why); only how it hears differs.**
   Elements are told apart by `world.js`'s id, not design1.ts's tag, id and class; a batch of changes is one document's
   changes in one ms, not one MutationObserver call; open shadow roots count. Whether the step acted in a frame is read
   from the focus once it acted (`recorder.FRAMED`). Watching starts as the step begins, browserd's own work before the

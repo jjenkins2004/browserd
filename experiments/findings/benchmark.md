@@ -19,7 +19,7 @@ The first comparison was a tie on accuracy with browserd about 2× slower on loo
 median MCP-Universe run went from 35s to 21s and its FormFactory run from 41s to 17s (Playwright's from 18s to 17s and
 23s to 20s; the first comparison ran 4 to 6 at a time, the final run 2).
 
-The bench is `../../bench/` (these suites now in its `retired/`), whose READMEs say how to run it:
+The bench is `../bench/`, whose README says how to run it:
 - transcripts and scores are in its data folder (`paths.DATA`: `browserd-bench` beside the repo, or
   `$BROWSERD_BENCH_DATA`), one folder per experiment in `results/`:
   - `probe1/` (MCP-Universe), `ff1/` (FormFactory), `wg1/` (WebGames): the first comparison;
@@ -28,7 +28,7 @@ The bench is `../../bench/` (these suites now in its `retired/`), whose READMEs 
     and `final-ff/` (the 2026-09-28 run), `fillrun-ff/` (fills read in one call);
   - `final2-mcpuniverse/`, `final2-formfactory/`, `final2-webgames/`: the final run;
   - `_invalid/`, the runs thrown out (below);
-- `../../bench/report.py <exp>` scores an experiment and `../../bench/tools/analyze.py` breaks down its tool use;
+- `../bench/report.py <exp>` scores an experiment and `../bench/tools/analyze.py` breaks down its tool use;
   `tools/miscalls.py`, which counted calls of a name browserd does not serve, and `probes/`, the pairing bug's replays
   and probes (below), are in `../bench/` at b58ef7b.
 
@@ -271,8 +271,8 @@ failed the same way. A fresh throwaway Chrome never prerenders, so the live chec
   and most of every arm's failures there were formatting, not browsing, so the strict score no longer told the arms
   apart. 7 of the 8 paper tasks want each paper's full title as a JSON key, which the prompt does not say, and
   `huggingface_task_0002` needs a Hugging Face login no arm has. Since then `report.py` gives a lenient score beside the
-  strict one (`mcpuniverse.lenient`, in `../../bench/retired/README.md`), out of 46: it leaves out
-  `huggingface_task_0002`'s 2 runs.
+  strict one (`mcpuniverse.lenient`, in `../bench/README.md`), out of 46: it leaves out `huggingface_task_0002`'s 2
+  runs.
 - **One browserd miss was browserd's own:** `find` showed its matches one after another, so agents read them as
   neighbours. On one task `find: "ROLE"` showed `<ROLE>`, the block's first line and `</ROLE>`, and the agent answered
   with the first line alone; the second was left out between two matches. 9d72503 puts a line such as "(3 lines
@@ -376,8 +376,8 @@ Playwright runs made no tool call.
   failed in the first comparison, and is again the only arm to solve robo-check (the CAPTCHA). It still fails herding,
   and now fails color-harmony, which it solved in the first comparison; brick-buster and emoji-remember beat every arm.
 - browserd's 51 runs made 450 queue calls, a mean of 4.7 steps each, and 590 `move_at` steps.
-- **No cheating found** (`../../bench/retired/cheats.py`, then a look at the first tool result holding each password).
-  Two agent-browser runs read the password through `innerHTML` or `outerHTML`, but from the win message the page shows
+- **No cheating found** (`../bench/tools/cheats.py`, then a look at the first tool result holding each password). Two
+  agent-browser runs read the password through `innerHTML` or `outerHTML`, but from the win message the page shows
   once the challenge is solved.
 
 **Paired per task** (browserd better / worse, sign test):
