@@ -35,7 +35,7 @@ On the real sites, of the 51 runs with a ground truth:
   real sites agent-browser passes more, 26 to 14.** Its slow local runs include four long polls the action starts,
   held to the 5 s give-up (3.0 to 5.1 s over). On the real sites its slow runs were 0.1 to 0.9 s over (Allrecipes,
   Verizon, the IRS form, Built In, GitHub, CBS, the upload demo).
-- **`today`, browserd's current wait, passes none:** it ends a median of 2.2 s after the effect locally, and 2.1 to
+- **`today`, browserd's wait at the time, passes none:** it ends a median of 2.2 s after the effect locally, and 2.1 to
   11.2 s after it on the real sites.
 - **But Design 1 ends early more often than `today`:** 189 local runs against 78, and 18 real-site runs against 12.
   `today` was early too in 56 of Design 1's 189.
