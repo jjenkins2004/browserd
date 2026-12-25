@@ -126,9 +126,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     few runs of each task it has, and say how many. Run it again only when the user asks.
   - **To compare two versions,** give their folders to `report.py` (`range`'s own `run.py` prints its table). Compare
     only folders of the same `benchmark_version` and `model`.
-  - **The benchmark's version** is `VERSION` in `suites/everyday/__init__.py`, which goes up with each change to a task, a
-    recording, a fake or a line. When only lines changed, the agents need not run again: delete a folder's
-    `*.grade.json`, run `tools/judge.py` on it and set its `benchmark_version` to the new one.
+  - **The benchmark's version** is `VERSION` in `suites/everyday/__init__.py`, which goes up with each change to a task,
+    a recording, a fake, a line or the prompt in `suites/everyday/reading.py`. When only lines or that prompt changed,
+    the agents need not run again: delete a folder's `*.grade.json`, run `tools/judge.py` on it and set its
+    `benchmark_version` to the new one.
   - **A result that a write-up calls by another name,** such as `v2-full-everyday`, is the folder whose `config.json` has
     that name in `was`.
 - **A suite** is a module of `suites/` (or `retired/`) giving `SYSTEM`, `MAX_TURNS`, `load()` ({task name: task}),
@@ -155,9 +156,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   those alone; `Task._evidence` is the one place that says where each source comes from. A fact's check returns its
   right values as text, any one of which the reply may report (a page may be recorded in several versions, and a pick
   may be any of several, each a row with its values), or an empty list when the run did nothing it could report, which
-  leaves the line unmet; a model only reads whether the reply reports one, in one call per run for all its facts. A
-  state's or a never's returns `(met, why)`. A `PAGE` line of a run that left no tab open at `page` is unmet. A check
-  that raises leaves the run ungraded.
+  leaves the line unmet; a model only reads whether the reply reports one, in one call per run for all its facts, and
+  goes by the value the reply gives, not by how sure the reply is of it. A state's or a never's returns `(met, why)`.
+  A `PAGE` line of a run that left no tab open at `page` is unmet. A check that raises leaves the run ungraded.
 - **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites` (every site its
   tabs open: the scheduler goes by them), `goal`, `gets`, `done_when`, `never` (all the prompt forbids it but passwords
   and bot checks; `""` for nothing more), `account` (the test account it works in: google, microsoft, github, slack,

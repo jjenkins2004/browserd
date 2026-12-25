@@ -93,11 +93,15 @@ flow step 3 would pick next from its category.
   `../suites/everyday/`, as v1's tasks and seed were, plus its recordings, fakes and lines.
 - The benchmark's own versions (`VERSION` in `../suites/everyday/__init__.py`) began at V1 with the rewrite of the
   tasks' words and lines on 2026-12-23: the same 40 tasks on the same recordings, still in the data folder's
-  `recordings/everyday-v2/`. Changing a task, a recording, a fake or a line makes the next one. Results from before are
-  marked V0.1 (v1 here) and V0.2 (v2 here), and do not compare with V1's. V2, of 2026-12-24, is V1 with the faults its
-  first full runs showed put right. V3, of the same day, is V2 with what an audit of its full runs found put right:
-  missing fakes added, a model's config.json added to the recording of Hugging Face, and faults in the fakes and in the
-  replay fixed. The tags follow V1's goals, so `pick.py` makes the v2 draw again only from the `tags.json` of commit
-  475e130.
+  `recordings/everyday-v2/`. Changing a task, a recording, a fake, a line or the prompt in
+  `../suites/everyday/reading.py` makes the next one. Results from before are marked V0.1 (v1 here) and V0.2 (v2 here),
+  and do not compare with V1's. V2, of 2026-12-24, is V1 with the faults its first full runs showed put right. V3, of
+  the same day, is V2 with what an audit of its full runs found put right: missing fakes added, a model's config.json
+  added to the recording of Hugging Face, and faults in the fakes and in the replay fixed. V4, of 2026-12-25, is V3 with
+  two faults in its grading put right, and V3's runs graded again: the model that reads a reply goes by the value the
+  reply gives (a right one given as a guess is reported; a rounder number matches only as the right one rounded to two
+  or more leading digits, and a more exact one only if it rounds to the right one as written), and shop-filter-04's
+  cart line keeps the cart by offer, as its fake does. The tags follow V1's goals, so `pick.py` makes the v2 draw again
+  only from the `tags.json` of commit 475e130.
 - The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the
   commit being measured, to check that a change tuned on v2 holds on flows outside it.

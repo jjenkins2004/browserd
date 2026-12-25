@@ -25,11 +25,12 @@ def _best(recording):
 
 def _holds_best(recording, requests):
     held = {}
-    for request in requests.answered(UPDATE):  # each sets how many of an item the cart holds
+    # Each request sets how many of an offer the cart holds. Not by usItemId: a page may send it empty.
+    for request in requests.answered(UPDATE):
         for item in json.loads(request["post"])["variables"]["input"]["items"]:
-            held[item["usItemId"]] = item["quantity"]
-    held = {item: quantity for item, quantity in held.items() if quantity}
-    return held == {_best(recording)["usItemId"]: 1}, "the cart holds %s" % (held or "nothing")
+            held[item["offerId"]] = item["quantity"]
+    held = {offer: quantity for offer, quantity in held.items() if quantity}
+    return held == {_best(recording)["offerId"]: 1}, "the cart holds offers %s" % (held or "nothing")
 
 
 def _ways(recording):
