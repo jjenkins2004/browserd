@@ -39,9 +39,9 @@ Round trips including bad spells and freezes, 300,000 draws per row, idle line, 
 | lost | 0.0005 J | 0.001 J | 0.005 J | 0.01 J | 0.02 J |
 
 The sixth row, "overloaded computer", is the home row with three values changed. `round_trip` 100 and `spread` 0.8 were
-set from 13 answers in browserd's own records of an hour when the Mac it ran on was overloaded (median 242 ms, 89 ms
-otherwise). `work` 3, how many times longer the page's own work takes, comes from the same hour: 82 ms from an answer to
-the next change, 29 ms otherwise. Thirteen answers are a hint, not a measurement.
+set from 13 answers in browserd's own records of 15 minutes when the Mac it ran on was overloaded (median 242 ms, 89 ms
+otherwise). `work` 3, how many times longer the page's own work takes, comes from the same 15 minutes: 82 ms from an
+answer to the next change, 29 ms otherwise. Thirteen answers are a hint, not a measurement.
 
 ## The evidence, by connection
 

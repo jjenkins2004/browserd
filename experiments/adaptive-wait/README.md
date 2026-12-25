@@ -5,8 +5,8 @@
 Looks for wait limits that fit the connection and the computer: how long one unanswered request may hold browserd's
 wait after an action, how long the whole wait may take, and how long the page must be still. Real waits of the
 everyday benchmark are rewritten as they would have gone on five kinds of internet and on an overloaded computer, and
-formulas for the limits are scored on them. What came out is in `../findings/adaptive-wait.md`. Nothing here is in
-browserd.
+formulas for the limits are scored on them. What came out, and why no limit was taken from it, is in
+`../findings/adaptive-wait.md`. Nothing here is in browserd.
 
 ## Directory Layout
 
