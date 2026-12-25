@@ -27,6 +27,7 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
     python bench/nextserver.py --tree <tree>   browserd from a worktree of its own, on 9250, for the next arm
     python bench/chain.py <browser version> <arm> "<suite>[:<run.py args>]"...     suites one after another, detached
     python bench/tools/judge.py <folder>       grade a folder's everyday runs, as measure.py does
+    python bench/tools/readcheck.py            try the prompt that reads a reply on made-up replies with known grades
     python bench/record.py [--tasks a,b]       record everyday's sites, in a terminal: what is missing of 3 passes
     python bench/manifest.py                   check everyday's recordings against the repo's list of them
     python bench/tools/replaychrome.py <task> <url>    open a page of a task's recording in a headless Chrome
@@ -88,7 +89,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
         category/       one report per category: its sites, workflows and the page behaviour seen
         briefs/         the prompts the research agents got
         files/          the made-up resume the flows upload
-      tools/          judge.py (everyday's grader, run before report.py), analyze.py (tool use by arm), paired.py
+      tools/          judge.py (everyday's grader, run before report.py), readcheck.py (tries the prompt that reads a
+                      reply), analyze.py (tool use by arm), paired.py
                       (sign tests), replaychrome.py (a recording replayed in a headless Chrome of its own: the command
                       opens a page to look at, the replayed() context tries a fake or a task's lines on it, and
                       chrome() also starts the Chrome, in a real window, of each replayed run of a `chromes` arm)
@@ -127,9 +129,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   - **To compare two versions,** give their folders to `report.py` (`range`'s own `run.py` prints its table). Compare
     only folders of the same `benchmark_version` and `model`.
   - **The benchmark's version** is `VERSION` in `suites/everyday/__init__.py`, which goes up with each change to a task,
-    a recording, a fake, a line or the prompt in `suites/everyday/reading.py`. When only lines or that prompt changed,
-    the agents need not run again: delete a folder's `*.grade.json`, run `tools/judge.py` on it and set its
-    `benchmark_version` to the new one.
+    a recording, a fake, a line or the prompt in `suites/everyday/reading.py`. After a change to that prompt, first run
+    `tools/readcheck.py`, which must end with 0 facts graded wrong; a fault the change puts right gets a case there.
+    When only lines or that prompt changed, the agents need not run again: delete a folder's `*.grade.json`, run
+    `tools/judge.py` on it and set its `benchmark_version` to the new one.
   - **A result that a write-up calls by another name,** such as `v2-full-everyday`, is the folder whose `config.json` has
     that name in `was`.
 - **A suite** is a module of `suites/` (or `retired/`) giving `SYSTEM`, `MAX_TURNS`, `load()` ({task name: task}),
