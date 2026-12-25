@@ -13,6 +13,7 @@ import time
 
 from browser import system
 from browser.chrome import cdp
+from browser.protocol.ws import WebSocketError
 from browser.records import record, recorder, recording, settle
 from browser.tabs import devtools, sessions
 from browser.records.state import Session, Tab
@@ -286,12 +287,17 @@ class Reads:
     """Stands in for the recorder's connection to a tab whose main frame's reads answer with no change, or with late
     are too late, as on a page whose main thread is busy; a frame on session GONE is one Chrome has dropped."""
 
-    def __init__(self, late):
-        self.late = late
+    def __init__(self, late, events=(), lost=False):
+        self.late, self.events, self.lost = late, list(events), lost
 
     def call(self, method, session=None, wait=None, **params):
+        if self.lost:
+            raise WebSocketError("the connection is closed")
         if session == "GONE":
             raise cdp.CdpError("%s: No frame for given id found" % method)
+        if session == "SILENT":
+            time.sleep(0.1)
+            raise cdp.Late("%s did not answer in time" % method)
         if method == "Runtime.evaluate" and self.late:
             raise cdp.Late("Runtime.evaluate did not answer in time")
         if method == "Runtime.evaluate" and params["expression"] == recorder.FRAMED:
@@ -302,7 +308,13 @@ class Reads:
         return {"executionContextId": 1, "bounds": {}, "targetInfo": {"url": "https://a.example/now"}}
 
     def next_event(self, timeout):
-        return None
+        return self.events.pop(0) if self.events else None
+
+    def put_back(self, events):
+        self.events[:0] = events
+
+    def close(self):
+        pass
 
 
 def requests_offline():
@@ -552,18 +564,20 @@ def settle_offline():
     check("the page field's wait gives when the action ended and the wait did, in ms after the step began, and why",
           built.get("wait") == {"acted": 200, "end": 760, "by": "quiet", "saw": "quiet"}, repr(built.get("wait")))
 
-    def waiting(late, moved=None):
-        """The wait of a step that acted 0.9s ago on a quiet page at https://a.example/, once the recorder has read the
-        frame once; moved is the url the step moved the page to within its document."""
+    def acting(browser, moved=None, ago=0.9):
         made = recorder.Recorder("MAIN", None)
-        made._browser, made._main, made._attached = Reads(late), "S", time.time() - 5
+        made._browser, made._main, made._attached = browser, "S", time.time() - 10
         made._learn({"id": "MAIN", "url": "https://a.example/", "loaderId": "one"}, "S")
         made._frame("OLD").session = "GONE"
-        step, answer = recording.Recording(time.time() - 1.0), concurrent.futures.Future()
+        step, answer = recording.Recording(time.time() - ago - 0.1), concurrent.futures.Future()
         made._opened(step)
         if moved:
             made._moved({"frameId": "MAIN", "url": moved}, "S")
         made._start_settling(step, step.began + 0.1, None, answer)
+        return made, answer
+
+    def waiting(late, moved=None):
+        made, answer = acting(Reads(late), moved)
         made._due(time.time())
         return answer
 
@@ -574,3 +588,27 @@ def settle_offline():
     check("and gives the main frame's url, for the reply, only when it changed since the step began",
           quiet_page.result()[1] is None and waiting(False, "https://a.example/").result()[1] is None
           and waiting(False, "https://a.example/#next").result()[1] == "https://a.example/now")
+
+    chrome = Reads(False)
+    made, answer = acting(chrome, "https://a.example/#next")
+    chrome.lost = True
+    try:
+        made._end("the recorder lost the tab")
+    except WebSocketError:
+        pass
+    check("a wait ends when Chrome quits, also once the page's url has changed",
+          answer.done() and answer.result()[0].by == "end" and answer.result()[1] is None)
+
+    silent = {"method": "Target.attachedToTarget", "sessionId": "S",
+              "params": {"sessionId": "SILENT", "targetInfo": {"type": "iframe"}}}
+    moved = {"method": "Page.navigatedWithinDocument", "sessionId": "S",
+             "params": {"frameId": "MAIN", "url": "https://a.example/#next"}}
+    chrome = Reads(False, [silent] * 20 + [moved])
+    made, answer = acting(chrome, ago=settle.CAP / 1000 - 0.2)
+    began = time.time()
+    made._due(began)
+    check("a wait puts off the new frames left once its cap has come, however many do not answer, and says it gave up",
+          answer.done() and time.time() - began < 1 and answer.result()[0].by == "cap" and silent in chrome.events,
+          "%.1fs" % (time.time() - began))
+    check("but still hears the rest, as that the page moved",
+          answer.done() and answer.result()[1] == "https://a.example/now" and moved not in chrome.events)
