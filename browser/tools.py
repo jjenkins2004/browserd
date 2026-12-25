@@ -346,6 +346,14 @@ optional argument.
 A step that loads a new page (navigate_page, a link or submit click) makes every uid new: end the queue with
 take_snapshot, and use its uids in the next queue.
 
+Waiting is built in. Every step but those that only read (take_snapshot, take_screenshot, expect) returns once the
+page has finished what the step set off, for up to 5s: the response to each request it makes (a reply that streams
+in may still be coming), the page it goes to, a tab it opens. So what you read next shows its result: add nothing to
+wait for it. To check a step did what you meant, expect what it should have done, or read take_snapshot. Give expect
+a timeout only for work you have seen still going: the step's line says browserd stopped waiting at 5s, or what you
+read shows the page at work, like a "Parsing..." message; then expect gone with that text, or the value or text the
+work will give, with a timeout. Never wait with a setTimeout in evaluate_script.
+
 Which to use. fill for a text box, for a native select (an option's exact text, which take_snapshot under the select's
 uid lists), and for a date or time field, on its own line, in its own form: a Date line as 1957-08-01, an InputTime
 line as 14:30, a DateTime line as 1957-08-01T14:30 (a month's as 1957-08, a week's as 1957-W31). press_key acts where
@@ -354,12 +362,9 @@ in its text, moving to the next field or cell, and may add to text already there
 a sheet's rows, tab-separated, one per line: click the cell they start at first. type instead of fill for text of 100
 characters or more. pick for a dropdown you type into (react-select, an autocomplete). paste for text an editor
 changes as it is typed (Slides curls quotes, a code editor closes brackets): click into the editor and select what it
-replaces (__KEY__+A) first, or give a text box's uid; never set an editor's text with evaluate_script. fill, click and the
-other steps report success once they act, not once the page takes it: use expect after one whose result matters (pick,
-type, wait and a paste given a uid read the page back themselves). wait for a page still at work, like a resume parser
-after an upload: uid and value for a field it fills (passing at once if the field holds it already), or gone with its
-status text; never a setTimeout in evaluate_script. navigate_page leaves a page even when the page asks to confirm
-leaving (unsaved changes); give it handleBeforeUnload "dismiss" to stay.
+replaces (__KEY__+A) first, or give a text box's uid; never set an editor's text with evaluate_script. expect after a
+step whose result matters (pick, type and a paste given a uid read the page back themselves). navigate_page leaves a
+page even when the page asks to confirm leaving (unsaved changes); give it handleBeforeUnload "dismiss" to stay.
 
 Names: click, fill, hover and upload_file take name instead of uid, a few words of the element's name as a view or the
 screenshot shows it (name: "Table", name: "Width"). The step acts on a control whose name carries them, or else a
@@ -382,8 +387,9 @@ CSS pixels.
 
 Dialogs (alert, confirm and prompt; never a modal or banner the page draws itself): put a handle_dialog step right
 after the step that opens one (a click, a key press), and it answers the dialog the moment it opens, or up to 5s after
-that step for a late one; evaluate_script answers its own with dialogAction (default accept), so put no handle_dialog
-step after it. When a step opens a dialog and no handle_dialog step follows it, that step takes about 5s, counts as
+that step for a late one; evaluate_script answers one that opens while its script runs with dialogAction (default
+accept), so put no handle_dialog step after it; one that opens later is left open for a handle_dialog step in the next
+queue. When a step opens a dialog and no handle_dialog step follows it, that step takes about 5s, counts as
 done, and leaves the dialog open, blocking the page: answer it with a handle_dialog step in the next queue.
 
 Views: names and values show as the page has them, quotes and all, but a url over 300 characters, the page's own

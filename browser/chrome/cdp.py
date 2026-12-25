@@ -261,14 +261,21 @@ class Browser:
         raise CdpError("%s never arrived" % event)
 
     def next_event(self, timeout):
-        """The next event heard on this connection, or None when none comes within timeout seconds."""
+        """The next event heard on this connection, or None when none comes within timeout seconds; timeout 0 gives
+        only an event already read and kept."""
         if self._events:
             return self._events.pop(0)
+        if not timeout:
+            return None
         self._ws.settimeout(timeout)
         try:
             return json.loads(self._ws.recv())
         except Timeout:
             return None
+
+    def put_back(self, events):
+        """Keep events next_event gave, to give them again first."""
+        self._events[:0] = events
 
     def close(self):
         self._ws.close()

@@ -2,8 +2,10 @@
 // BROWSERD_NO_RUNTIME_ENABLE=1, it never sends Runtime.enable to a page or its workers (an extension's service worker
 // still gets it, from collectors/ServiceWorkerCollector.js, and no page sees that). A CDP client that has sent it makes
 // Chrome serialize the arguments of every console call, which a page notices: bot checks (reCAPTCHA's, hCaptcha's) log
-// an Error and see its stack formatted. The patch is exact text for the pinned version, so a version it does not fit
-// fails the install, saying so; a file it already patched is left as it is.
+// an Error and see its stack formatted. Run with BROWSERD_NO_WAIT=1, it returns from each step once the step has acted,
+// since browserd's recorder waits for the page to settle (browser/records/settle.py). The patch is exact text for the
+// pinned version, so a version it does not fit fails the install, saying so; a file it already patched is left as it
+// is.
 import {readFileSync, writeFileSync} from "node:fs";
 
 const BUILD = new URL("../../node_modules/chrome-devtools-mcp/build/src/", import.meta.url);
@@ -127,6 +129,54 @@ const NO_RUNTIME_ENABLE = process.env.BROWSERD_NO_RUNTIME_ENABLE === '1';
             this.worlds[MAIN_WORLD].clearContext();
             this.worlds[PUPPETEER_WORLD].clearContext();
         }
+`],
+  ],
+  // The wait after an action step: none past the action, so no wait for a navigation it began or for the DOM to settle,
+  // unless the tool asks to keep it. A dialog that opens while the action runs is still answered as the step asks.
+  "utils/WaitForHelper.js": [
+    [`        catch (error) {
+            // Clear up pending promises
+            this.#abortController.abort();
+            throw error;
+        }
+`, `        catch (error) {
+            // Clear up pending promises
+            this.#abortController.abort();
+            throw error;
+        }
+        // browserd: BROWSERD_NO_WAIT, as browser/tabs/patch_devtools.mjs says.
+        if (process.env.BROWSERD_NO_WAIT === '1' && !options?.keepWait) {
+            this.#abortController.abort();
+            return this.#getResult();
+        }
+`],
+  ],
+  // fill_form keeps the wait between its fields, as browserd's waits only after the step: a field the one before
+  // re-renders, like a state after a country, is filled once the page has.
+  "tools/input.js": [
+    [`        for (const element of request.params.elements) {
+            lastResult = await page.waitForEventsAfterAction(async () => {
+                await fillFormElement(element.uid, element.value, context, page);
+            });
+        }
+`, `        // browserd: BROWSERD_NO_WAIT, as browser/tabs/patch_devtools.mjs says.
+        for (const [at, element] of request.params.elements.entries()) {
+            lastResult = await page.waitForEventsAfterAction(async () => {
+                await fillFormElement(element.uid, element.value, context, page);
+            }, { keepWait: at < request.params.elements.length - 1 });
+        }
+`],
+  ],
+  // navigate_page's goto, back, forward and reload: they return at DOMContentLoaded, not load.
+  "tools/pages.js": [
+    [`            const options = {
+                timeout: request.params.timeout,
+            };
+`, `            const options = {
+                timeout: request.params.timeout,
+                // browserd: BROWSERD_NO_WAIT, as browser/tabs/patch_devtools.mjs says.
+                ...(process.env.BROWSERD_NO_WAIT === '1' ? { waitUntil: 'domcontentloaded' } : {}),
+            };
 `],
   ],
   // chrome-devtools-mcp's DevTools universe for each page (#devtoolsUniverse), whose RuntimeModel sends

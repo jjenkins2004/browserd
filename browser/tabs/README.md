@@ -15,7 +15,8 @@ time. `../README.md`'s Gotchas bind this folder too: read it first.
       tabs.py      Tabs: tab ids in state.db; open, list, show, close, hand over
       worker.py    Worker: one tab's process, paired with its page; Workers, one per tab id
       devtools.py  Devtools: an MCP client for one chrome-devtools-mcp over stdio; FILE_ROOTS
-      patch_devtools.mjs  npm ci's postinstall: chrome-devtools-mcp, patched to send pages no Runtime.enable when asked
+      patch_devtools.mjs  npm ci's postinstall: chrome-devtools-mcp, patched to send pages no Runtime.enable, and to
+                          wait for nothing after a step, when asked
 
 ## Core Abstractions & Shared Pieces
 
@@ -48,6 +49,11 @@ time. `../README.md`'s Gotchas bind this folder too: read it first.
   page of its Chrome, the user's own tabs too. So a queue's `list_console_messages` and `get_console_message` steps
   find only Chrome's own messages, like a failed resource load or a DevTools issue, never the page's console calls or
   uncaught errors.
+- **browserd's recorder is the wait after an action step** (`../records/README.md`). `Devtools(..., no_wait=True)`,
+  which `Worker.ensure` passes, starts a chrome-devtools-mcp whose steps return once they act (`patch_devtools.mjs`):
+  no wait for a navigation the step began or for the DOM to settle, and `navigate_page` returns at DOMContentLoaded,
+  not load. `fill_form` still waits between its fields, not after the last. A dialog that opens while the action runs
+  is still answered as the step asks; one that opens after is left open, for the recorder's wait to see.
 - **chrome-devtools-mcp's file tools may touch only `devtools.FILE_ROOTS`** (each passed as `--workspace`) **and the
   temporary folder.** `steps.check` refuses a `filePath` or `filePaths` anywhere else, or relative, before any step runs
   (`devtools.may_touch`).

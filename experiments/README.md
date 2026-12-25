@@ -10,11 +10,17 @@ the user's own browsing.
 ## Directory Layout
 
     experiments/
+      adaptive-wait/
+                  limits on browserd's wait that fit the connection: recorded waits rewritten as on slower internet and
+                  an overloaded computer, and formulas scored on them
       bench/      the runner, its suites, arms and scoring: browserd against other browser MCP servers, and against
                   variants of itself
       findings/   what each experiment found, one write-up per experiment
       long-tasks/ long, bounded tasks on real sites in the user's own Chrome, for a demo video, with answer keys
       range/      which queue steps an agent needs: agents given different steps and instructions, on local pages
+      request-ends/
+                  which requests Chrome never tells a tab the end of, on local pages: web workers' own scripts
+                  and a replaced page's, and what browserd makes of the latter
       steps/      how agents read the step interface: blind agents plan a scenario's calls against a checkout's tools,
                   with none run
       wait/       when a page is ready after an action: wait rules scored against pages that record when their effect
