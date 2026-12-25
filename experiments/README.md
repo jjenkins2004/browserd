@@ -15,11 +15,12 @@ the user's own browsing.
                   an overloaded computer, and formulas scored on them
       bench/      the runner, its suites, arms and scoring: browserd against other browser MCP servers, and against
                   variants of itself
-      extension/  whether browserd can run as an extension in the user's own Chrome: each unknown, tested in their real
-                  profile
       findings/   what each experiment found, one write-up per experiment
       long-tasks/ long, bounded tasks on real sites in the user's own Chrome, for a demo video, with answer keys
       range/      which queue steps an agent needs: agents given different steps and instructions, on local pages
+      request-ends/
+                  which requests Chrome never tells a tab the end of, on local pages: web workers' own scripts
+                  and a replaced page's, and what browserd makes of the latter
       steps/      how agents read the step interface: blind agents plan a scenario's calls against a checkout's tools,
                   with none run
       wait/       when a page is ready after an action: wait rules scored against pages that record when their effect
@@ -42,5 +43,5 @@ the user's own browsing.
   and the README text around it; the long tasks also set the headline's percentages.
 - Every window and tab the code here opens in a profile's Chrome comes from `opens.window` or `opens.tab`
   (`../browser/chrome/README.md`); in `long-tasks/compare.py` and `long-tasks/drawn.py` the other arms' own servers
-  open theirs, `bench/run.py`'s `clear_chrome` opens each `chrome` arm's window itself, normal and on screen
-  (`bench/README.md`), and `extension/` opens its tabs in the user's own Chrome through its extension.
+  open theirs, and `bench/run.py`'s `clear_chrome` opens each `chrome` arm's window itself, normal and on screen
+  (`bench/README.md`).

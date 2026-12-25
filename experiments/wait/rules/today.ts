@@ -1,4 +1,4 @@
-// What a browserd agent waits today: chrome-devtools-mcp's wait (./cdp-mcp-only.ts), then browserd's wait step with
+// What a browserd agent waited before design1: chrome-devtools-mcp's wait (./cdp-mcp-only.ts), then a wait step with
 // still 2000 (_still in browser/steps/checked.py at 9227162): take_snapshot, sleep 0.4 s, again, until a snapshot has
 // matched the one before it for 2000 ms; it gives up after 30 s, past any recording here.
 import { liveCdpMcp, replayCdpMcp } from './cdp-mcp-only.ts';

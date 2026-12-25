@@ -289,31 +289,37 @@ class Recorder(threading.Thread):
                 self._next_read = now + READ_EVERY
 
     def _settle_read(self, now):
-        """Read every frame for the step that waits, no read past its wait's cap, hear all that Chrome sent before the
+        """Read every frame for the step that waits, no read past its wait's cap, hear what Chrome sent before the
         reads, and judge. What has been read and heard covers the time up to now only once no frame was too late to
-        answer: a frame whose read fails at once, as one Chrome has dropped, holds nothing back."""
+        answer and no new one was put off: a frame whose read fails at once, as one Chrome has dropped, holds nothing
+        back."""
         cap = (typing.cast(float, typing.cast(settle.Settling, self._settling).acted) + settle.CAP) / 1000
         failed = self._read_all(self._since(), cap)  # a frame that fails to answer is read again next time
         left = cap - time.time()
-        if not any(isinstance(each, cdp.Late) for each in failed) and left > 0:
+        answered = not any(isinstance(each, cdp.Late) for each in failed) and left > 0
+        if answered:
             try:
                 # Chrome answers a call after the events it sent before: the reads' answers do that too, but no frame
                 # may have been read.
                 self._browser.call("Target.getTargetInfo", wait=min(READ_WAIT, left), targetId=self._target)
-                self._covered = now
             except cdp.Late:
-                pass  # judged again after the next read; the cap still ends the wait
-        self._drain()
+                answered = False  # judged again after the next read; the cap still ends the wait
+        if self._drain(cap) and answered:
+            self._covered = now
         self._next_read = now + SETTLE_READ_EVERY
         self._judge(time.time())
 
-    def _drain(self):
-        """Hear the events kept while calls waited for their answers."""
-        while True:
-            event = self._browser.next_event(0)
-            if event is None:
-                return
-            self._hear(event)
+    def _drain(self, until):
+        """Hear the events kept while calls waited for their answers, but after until (seconds since the epoch) put off
+        new cross-site frames, each of which takes READ_WAIT if it does not answer; whether none was put off."""
+        put_off = []
+        while (event := self._browser.next_event(0)) is not None:
+            if event.get("method") == "Target.attachedToTarget" and time.time() >= until:
+                put_off.append(event)
+            else:
+                self._hear(event)
+        self._browser.put_back(put_off)
+        return not put_off
 
     def _start_settling(self, recording, acted, cancelled, waited):
         """A step has acted and waits for the page to settle: start its Settling, which judges after each read from
@@ -355,12 +361,12 @@ class Recorder(threading.Thread):
         step began."""
         recording, _, waited = typing.cast(tuple, self._waiting)
         url = None
-        if self._url_heard != self._url_before:  # a connection lost here leaves the wait to _end
+        if self._url_heard != self._url_before:
             try:
                 url = self._browser.call("Target.getTargetInfo", wait=READ_WAIT, targetId=self._target)[
                     "targetInfo"].get("url")
-            except cdp.CdpError:
-                pass  # the tab closed: the reply names no url
+            except (cdp.CdpError, WebSocketError, OSError):
+                pass  # the tab closed, or the connection did: the reply names no url
         self._waiting = None
         recording.settled = verdict
         self._unfollow()
@@ -571,7 +577,7 @@ class Recorder(threading.Thread):
         self._follow(request_id, Request(kind, asked.get("method", "GET"), cut(asked["url"]), frame_id,
                                          params["wallTime"], document))
         # Chrome asks for a web worker's own script under the worker's target id, which it announces first, and never
-        # says on the tab how that ended.
+        # says on the tab that it was answered.
         if request_id in self._web_workers:
             self._over(request_id, params["wallTime"], UNFOLLOWED)
         if nav:

@@ -8,8 +8,8 @@ kind of interaction, with its timings as query parameters, and each page records
 (`window.__waitDone`, set by `mark()`): the ground truth. The installed Google Chrome, headless and driven through
 Playwright, runs each case in a foreground and a background tab, with one rule waiting live, and records everything
 around the action. Every rule is then scored against the ground truth by replaying the recordings: in about a second,
-with no browser. The rules in `rules/` model browserd's current wait (`today`: chrome-devtools-mcp's wait, then the
-`wait` step with still 2000), its alternatives, and `design1`, the wait browserd's next build is to have. A real-site
+with no browser. The rules in `rules/` model browserd's old wait (`today`: chrome-devtools-mcp's wait, then the
+`wait` step with still 2000), its alternatives, and `design1`, the wait browserd has since been given. A real-site
 mode runs 18 cases on public sites, checking each case's expected result the moment the live rule ends. Recordings and
 results are run data and go in a data folder outside the repo.
 
@@ -127,13 +127,13 @@ stay local, record what each page did after each action. Runs take their upload 
   per host and port across all its tabs, so runs sharing one queue behind each other's long-open requests. The
   `refused` origin is `port + 99`, which must stay closed.
 - **The rule models are reimplementations** of chrome-devtools-mcp 1.9.0 (`WaitForHelper.js`), Playwright MCP's
-  `waitForCompletion` (playwright-core 1.64) and browserd's `browser/steps/checked.py`, read from their source;
-  `agent-browser` is modelled from a summary of its source, not the code itself. After an upgrade, read the source again
-  and check the live-against-replay agreement. `today`'s replay places its 400 ms snapshot polls where its own clock
-  puts them, so it can differ from a live run by one poll. A snapshot taken while a navigation is pending blocks until
-  it commits; the replay reads that off the recorder's own long snapshot. In a background tab, when the page's change
-  and a rule's timer fall due in the same 1 s wake-up, the recording cannot say which ran first, so a replay can be off
-  by one wake-up.
+  `waitForCompletion` (playwright-core 1.64) and browserd's `browser/steps/checked.py` at 9227162, read from their
+  source; `agent-browser` is modelled from a summary of its source, not the code itself. After an upgrade, read the
+  source again and check the live-against-replay agreement. `today`'s replay places its 400 ms snapshot polls where its
+  own clock puts them, so it can differ from a live run by one poll. A snapshot taken while a navigation is pending
+  blocks until it commits; the replay reads that off the recorder's own long snapshot. In a background tab, when the
+  page's change and a rule's timer fall due in the same 1 s wake-up, the recording cannot say which ran first, so a
+  replay can be off by one wake-up.
 - **The full local live run is 542 runs** (271 variations, each in both tabs), 6 at a time, about 10 minutes; `--cases`
   runs a part. Keep `--jobs` low: a batch that ran many tabs at once ran a Mac out of memory. Real-site runs go at most
   3 at a time, in a background tab unless `--tabs` says otherwise.

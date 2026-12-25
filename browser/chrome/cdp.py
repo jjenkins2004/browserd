@@ -273,5 +273,9 @@ class Browser:
         except Timeout:
             return None
 
+    def put_back(self, events):
+        """Keep events next_event gave, to give them again first."""
+        self._events[:0] = events
+
     def close(self):
         self._ws.close()
