@@ -1,0 +1,20 @@
+{
+ "routes": [
+  {
+   "why": "The config.json of the first model under 10B, opened and fetched by script: it gives the context length.",
+   "open": [
+    "https://huggingface.co/HuggingFaceSwarms/SmolSwarm-9B/blob/main/config.json"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { await (await fetch('/HuggingFaceSwarms/SmolSwarm-9B/raw/main/config.json')).text(); }"}
+   ]
+  },
+  {
+   "why": "That model's list of files, which its Files tab opens: a run's way from the card to config.json.",
+   "open": [
+    "https://huggingface.co/HuggingFaceSwarms/SmolSwarm-9B/tree/main"
+   ],
+   "steps": []
+  }
+ ]
+}

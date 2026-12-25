@@ -96,7 +96,8 @@ flow step 3 would pick next from its category.
   `recordings/everyday-v2/`. Changing a task, a recording, a fake or a line makes the next one. Results from before are
   marked V0.1 (v1 here) and V0.2 (v2 here), and do not compare with V1's. V2, of 2026-12-24, is V1 with the faults its
   first full runs showed put right. V3, of the same day, is V2 with what an audit of its full runs found put right:
-  missing fakes added, and faults in the fakes and in the replay fixed. The tags follow V1's goals, so `pick.py` makes
-  the v2 draw again only from the `tags.json` of commit 475e130.
+  missing fakes added, a model's config.json added to the recording of Hugging Face, and faults in the fakes and in the
+  replay fixed. The tags follow V1's goals, so `pick.py` makes the v2 draw again only from the `tags.json` of commit
+  475e130.
 - The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the
   commit being measured, to check that a change tuned on v2 holds on flows outside it.
