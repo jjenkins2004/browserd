@@ -145,7 +145,8 @@ def focused(port):
     """Emulate focus on every tab of the Chrome on port while the block runs. Playwright does that itself in a browser
     it starts, and not in one it attaches to, where its clicks then wait for an animation frame that a page in a
     covered or minimized window, or on a locked screen, never runs (measured on a locked screen: 5 s and a timeout,
-    against 0.5 s)."""
+    against 0.5 s). browserd's engine does it in every tab it works in, and a page sees the same under either
+    (measured: visible, focused, about 60 frames a second)."""
     def attached(params, session):
         if params["targetInfo"]["type"] == "page":
             chrome.post("Emulation.setFocusEmulationEnabled", params["sessionId"], enabled=True)

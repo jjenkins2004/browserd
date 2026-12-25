@@ -90,7 +90,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       tools/          judge.py (everyday's grader, run before report.py), analyze.py (tool use by arm), paired.py
                       (sign tests), replaychrome.py (a recording replayed in a headless Chrome of its own: the command
                       opens a page to look at, the replayed() context tries a fake or a task's lines on it, and
-                      chrome() starts the Chrome of each replayed run of a `chromes` arm)
+                      chrome() also starts the Chrome, in a real window, of each replayed run of a `chromes` arm)
       retired/        the retired suites, their local sites and the scripts only they use (retired/README.md)
 
     <data folder>/    paths.DATA: ../../browserd-bench beside the repo, or $BROWSERD_BENCH_DATA
@@ -169,7 +169,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   arm on a Chrome profile of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port
   `run.ready` reads from browserd's records as a batch starts. An arm that measures another server on `everyday` names
   its `version`, for the batch's folder, and the ports of its `chromes`: its server works in every tab of the Chrome it
-  attaches to, so each replayed run gets a headless Chrome of its own on one of them (`run.own_chrome`), every tab of
+  attaches to, so each replayed run gets a Chrome of its own on one of them (`run.own_chrome`), every tab of
   which is the run's, and `--width` goes up to their number; a live task's run has Testbed's Chrome to itself
   (`testbed.shown`). Such an arm may name its own `max_turns` in place of the suite's, `None` for no limit. A batch
   runs one arm. The lineup is `browserd`,
@@ -185,11 +185,13 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   - `everyday-playwright`: the same Playwright MCP on `everyday` (`measure.py --arm everyday-playwright`), run by node
     from the copy npx keeps. The commit's browserd sets a live task's Chrome up and is not the agent's. The harness
     also makes these differ from a browserd run:
-    - A replayed run's Chrome is headless, new, cut off from the network and given the user agent of the Chrome that
-      made the recordings (`tools/replaychrome.py`), where browserd's runs share the Replay profile's.
-    - A live run begins on one blank tab in a normal window of Testbed's Chrome, and the harness emulates focus on
-      every tab (`testbed.focused`), as Playwright does itself in a browser it starts: its clicks otherwise time out
-      in a covered window or on a locked screen.
+    - A replayed run's Chrome is new, with one blank tab in a normal window of its own, cut off from the network
+      and given the user agent of the Chrome that made the recordings (`tools/replaychrome.py`), where browserd's
+      runs share the Replay profile's, in a minimized window.
+    - A live run begins on one blank tab in a normal window of Testbed's Chrome.
+    - The harness, not the server, emulates focus on every tab of a run's Chrome (`testbed.focused`), as Playwright
+      does itself in a browser it starts and browserd's engine does in every tab it works in: Playwright's clicks
+      otherwise time out in a covered window or on a locked screen.
     - There is no turn limit: the server does one action a call, and `everyday`'s limit, which no browserd run has
       met, cut 4 of its first 99 runs off. `run.TIMEOUT` still ends a run.
     - The server has `--allow-unrestricted-file-access`.

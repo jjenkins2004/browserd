@@ -127,9 +127,9 @@ ARMS = {
         "chrome": "lt-parks",
     },
     # Playwright MCP on everyday. The server works in every tab of the Chrome it attaches to, so a run has its Chrome
-    # to itself. A replayed task's run gets a headless one, started for it on one of "chromes". A live task's run gets
-    # Testbed's: measure.py's browserd sets it up ("url", "page"), then the run shows it (testbed.shown). Run fills in
-    # {cdp}, {out} and {downloads}; ready() turns "npx" into the command.
+    # to itself. A replayed task's run gets one in a window of its own, started for it on one of "chromes". A live
+    # task's run gets Testbed's: measure.py's browserd sets it up ("url", "page"), then the run shows it
+    # (testbed.shown). Run fills in {cdp}, {out} and {downloads}; ready() turns "npx" into the command.
     "everyday-playwright": dict(
         _browserd(9250, "Testbed"),
         # --allow-unrestricted-file-access: the task's files (task.UPLOADS) are outside the folder the server starts
@@ -301,11 +301,11 @@ def installed(package, version):
 
 @contextlib.contextmanager
 def own_chrome():
-    """A headless Chrome started for one run, its pages testbed.PAGE in size, on a port of its arm's no other run holds
-    until the block ends. Yields the port."""
+    """A Chrome started for one run in a window of its own, its pages testbed.PAGE in size, on a port of its arm's no
+    other run holds until the block ends. Yields the port."""
     port = free_ports.get()
     try:
-        with replaychrome.chrome(port):
+        with replaychrome.chrome(port, headless=False):
             with testbed.connected(port) as call:
                 testbed.size(call)
             yield port
@@ -530,9 +530,9 @@ class Run:
             # A profile's Chrome is shown, and that ends before during does, so the blank tab it leaves is there when
             # during's end opens a tab of its own (Live's read of the account). The run sets where it saves downloads
             # there too, rather than count on browserd's setting still holding as its agent starts.
-            shown = contextlib.nullcontext() if "port" in self._arm else testbed.shown(port)
+            focused = testbed.focused(port) if "port" in self._arm else testbed.shown(port)
             with (testbed.downloading(port, self._downloads),
-                  self.task.during(self._arm, self._token, self._path, every_tab), shown):
+                  self.task.during(self._arm, self._token, self._path, every_tab), focused):
                 yield every_tab
             return
         if self._arm["state"] is None:

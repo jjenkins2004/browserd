@@ -138,17 +138,18 @@ def _hold(folder, *flags):
 
 
 @contextlib.contextmanager
-def chrome(port):
-    """A headless Chrome with no network and its DevTools on port. Yields its new folder, a Path. However the block or
-    the caller's process ends, the Chrome is stopped and the folder removed."""
+def chrome(port, headless=True):
+    """A Chrome with no network and its DevTools on port, headless or in a window of its own. Yields its new folder, a
+    Path. However the block or the caller's process ends, the Chrome is stopped and the folder removed."""
     with socket.socket() as probe:
         if probe.connect_ex(("127.0.0.1", port)) == 0:
             raise RuntimeError("port %d is taken" % port)
     folder = tempfile.mkdtemp(prefix="replaychrome-")
     holder = subprocess.Popen(
-        [sys.executable, "-c", "import sys, replaychrome; replaychrome._hold(*sys.argv[1:])", folder, "--headless=new",
-         "--remote-debugging-port=%d" % port, "--user-agent=" + AGENT, "--no-first-run", "--no-default-browser-check",
-         "--use-mock-keychain", "--mute-audio", *OFFLINE, "about:blank"],
+        [sys.executable, "-c", "import sys, replaychrome; replaychrome._hold(*sys.argv[1:])", folder,
+         *(["--headless=new"] if headless else []), "--remote-debugging-port=%d" % port, "--user-agent=" + AGENT,
+         "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--mute-audio", *OFFLINE,
+         "about:blank"],
         cwd=Path(__file__).parent, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, **procs.TREE)
     try:
         for _ in range(200):
