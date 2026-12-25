@@ -2,7 +2,7 @@
 
 Every counted run must start from the state its task's other runs start from, or the arm run second starts from what the
 first left. A task whose every site is replayed (`Recorded`) runs on the Replay profile, signed in to nothing, or in a
-Chrome started for that run alone where the arm gives it one (`port`); the rest (`Live`), and every recording, on
+Chrome that run has to itself where the arm gives it one (`port`); the rest (`Live`), and every recording, on
 Testbed (`profile`). On a profile, `prepare` clears the cookies and storage of the task's replayed sites (on Testbed,
 all but those it is signed in to, `ACCOUNT_SITES`), resets the test Google account before a task in
 it (leaving one spreadsheet in Drive, which account-chores-04 finds), and resets the test Microsoft account before a
@@ -123,7 +123,10 @@ class Task:
 
     def prepare(self, arm, session, token):
         shutil.copytree(FILES, UPLOADS, dirs_exist_ok=True)
-        if "port" in arm:  # a Chrome started for this run, at the right page size and with nothing in it to clear
+        if "port" in arm:  # a Chrome this run has to itself, which the runner sizes
+            if "folders" in arm:  # kept from run to run, with what earlier runs left in it
+                with testbed.connected(arm["port"]) as call:
+                    testbed.clear(call, self._stale())
             return
         recording = arm.get("record")
         origins = self._signed_out(tuple(self.needs["keep_cookies"])) if recording else self._stale()

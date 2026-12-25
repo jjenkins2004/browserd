@@ -6,7 +6,8 @@ The benchmark that measures each browserd change: the `everyday` suite, real eve
 Testbed profile's test accounts, drawn by usage and by `coverage.md` from the task pool in `tasks/` (40 tasks, each run
 scored by the share of its task's lines it meets: `tools/judge.py`). Each site but the test accounts' Google and
 Microsoft apps (Docs, Gmail, Calendar, Drive, Outlook) is replayed from a recording (`replay.py`). Every run is
-`claude -p` with every built-in tool off (`--tools ""`), so the browser MCP server is the only way to the web. The
+`claude -p` with every built-in tool off (`--tools ""`; `everyday-claudechrome` alone has Read), so the browser MCP
+server is the only way to the web. The
 model, prompt and scoring stay the same across arms; only the server changes. The data (every run's transcript, the
 scores, the retired suites' benchmark repos) lives in a data folder outside the repo (`paths.DATA`, below); what
 experiments found with it is written up in `../experiments/findings/`. Nothing here ships: `.gitattributes` leaves
@@ -169,8 +170,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   arm on a Chrome profile of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port
   `run.ready` reads from browserd's records as a batch starts. An arm that measures another server on `everyday` names
   its `version`, for the batch's folder, and the ports of its `chromes`: its server works in every tab of the Chrome it
-  attaches to, so each replayed run gets a Chrome of its own on one of them (`run.own_chrome`), every tab of
-  which is the run's, and `--width` goes up to their number; a live task's run has Testbed's Chrome to itself
+  attaches to, so each replayed run gets a Chrome of its own on one of them (`run.own_chrome`: started for the run,
+  or kept running for the batch where the arm has `folders`), every tab of which is the run's, and `--width` goes up
+  to their number; a live task's run has Testbed's Chrome to itself
   (`testbed.shown`). Such an arm may name its own `max_turns` in place of the suite's, `None` for no limit. A batch
   runs one arm. The lineup is `browserd`,
   `playwright`, `devtools` and `claudechrome`. The current arms:
@@ -198,6 +200,31 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     - The server has `--allow-unrestricted-file-access`.
     - A system line says where a page's downloads are saved: the run's own folder of `/tmp/browserd-everyday-runs`,
       or for a live run browserd's folder for Testbed (`run.DOWNLOADS`), which the run first empties.
+  - `everyday-claudechrome`: Claude in Chrome on `everyday` (`measure.py --arm everyday-claudechrome`), Claude Code's
+    own `--chrome` tools as in `claudechrome` below: the device id in the system line, `allow.py`, claude.ai denied.
+    The commit's browserd sets a live task's Chrome up and is not the agent's. Set up once, by hand: the Claude
+    extension installed and signed in, in the Testbed profile's Chrome and in the Chromes of three folders beside
+    its folder, Chrome-BenchClaude1 to 3, and each extension's device id (`bridgeDeviceId` in its
+    `chrome.storage.local`) in the data folder's `claude-devices.json`, by profile name (`Testbed`, `BenchClaude1` to
+    `BenchClaude3`). The harness also makes these
+    differ from a browserd run:
+    - A replayed run's Chrome is one of three the batch starts on those folders and keeps running
+      (`run.keep_chromes`), each in a normal window of its own. An extension signs itself in again as its Chrome
+      starts, through a page of its service that a replay would answer in the service's place, so the batch waits for
+      each sign-in before its first run. These Chromes are cut off from the network like any replayed run's but for
+      the extension's own service (the arm's `reach`), have the recordings' user agent, and are started with
+      `--silent-debugger-extension-api`: the bar Chrome shows while an extension debugs a tab would make the
+      window's other tabs shorter. The folder keeps what earlier runs left, so a run first clears its task's site data (`Task.prepare`).
+    - The recording player lets every request of an extension's own pages and workers through, in no tally
+      (`replay.py`).
+    - A live run has Testbed's Chrome as an `everyday-playwright` run does. Browserd starts that Chrome, so the
+      debugging bar shows there, on every tab but the run's own, whose page stays `testbed.PAGE` (measured). The bar
+      leaves about 6 s after the run's tabs close, and `testbed.shown` waits for that before it sizes the window.
+    - The extension opens a tab of its own beside the blank one a run begins on; both are saved with the run's tabs.
+    - The agent has the Read tool: the extension's upload tool takes only a file Read may read (measured: refused
+      without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users` and in the
+      runs' own folders, where a download is saved.
+    - No turn limit, and the line that says where downloads are saved, as for `everyday-playwright`.
   - `devtools`: this checkout's chrome-devtools-mcp (`../node_modules`), stock, `--browserUrl`, on profile
     lt-parks's Chrome: browserd's engine without browserd's layer.
   - `claudechrome`: Claude in Chrome, Claude Code's own `--chrome` tools, through the Claude extension signed in on
@@ -281,7 +308,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   out, a used-up plan) or whose transcript says a browserd profile's Chrome stopped answering; such a run does not count
   as done and runs again. It stops too at a run whose sessions could not be closed, which does count as done. It stops
   too at a `chrome` arm's run whose Chrome could not be cleared (before it: not run; after it: done), and after a
-  claudechrome run that selected another arm's browser, which counts as done: set it aside. It stops too when a run's
+  Claude in Chrome run that selected another browser, which counts as done: set it aside. It stops too when a run's
   reset finds the test Google account signed out: that run is not run. It also stops after
   `run.DEAD_AFTER` (2) runs in a row that reached no browser (its server did not connect, or every call
   needing a Chrome failed): those count as done, so move their `<task>-r<n>.*` files to `_invalid/<folder>-<why>/`. A
@@ -297,7 +324,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   tabs an `everyday` run left open (on an arm whose `state.db` is not known, every tab opened since the run began; on
   a `chromes` arm, every tab), and closes each browserd session the run started on the browserd page (Close session),
   only those; before and after each run of a `chrome` arm, `run.clear_chrome` clears that Chrome, leaving a new window,
-  and a `chromes` arm's run stops the Chrome it started, or leaves Testbed's holding one blank tab, and removes its
+  and a `chromes` arm's run stops the Chrome it started, or leaves the batch's (`run.keep_chromes`) or Testbed's
+  holding one blank tab, and removes its
   folder of files. A run killed by hand leaves its
   sessions open: close them with `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`. Close only a
   run's own sessions: every other session on the page is the user's.

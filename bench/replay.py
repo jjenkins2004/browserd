@@ -18,7 +18,8 @@ also holds "gaps", the URL of each tab's page that got NOT_FOUND.
 
 A tab's page on LIVE (Google Docs, Gmail, Calendar, Drive, Outlook) is left alone: every request of it, its
 frames' and its workers' goes to the real site. A request that is not http(s) (file://, chrome-extension://) is never
-caught. The rest of a tab's requests are recorded or replayed, its ads and CDN files with them.
+caught. A replay lets every request of an extension's own pages and workers through, in no tally. The rest of a tab's
+requests are recorded or replayed, its ads and CDN files with them.
 
 Both catch requests with the Fetch domain of the browser itself, so each request of every tab, frame and worker reaches
 them before it starts, a tab's first included when it opens straight onto its URL. Recording asks for each response's
@@ -395,6 +396,7 @@ class _Tabs:
         self._made = {}  # id of an iframe or a tab's worker -> the URL of the tab's page that made it
         self._root = {}  # id of a tab a page opened -> that of the first tab of the chain that opened it
         self._page_tabs = set()
+        self._extension = set()  # ids of the workers and pages that are an extension's own
 
     def attached(self, session, info, parent):
         target, url = info["targetId"], info["url"]
@@ -403,6 +405,8 @@ class _Tabs:
             self.framed(target, self._target[parent])
             return
         self._tab[target] = target
+        if url.startswith("chrome-extension://"):
+            self._extension.add(target)
         if opener := info.get("openerId"):
             self._root[target] = self._root.get(opener, opener)
         if info["type"] in PAGES:
@@ -451,6 +455,10 @@ class _Tabs:
 
     def live(self, p):
         return _live(self.source(p))
+
+    def extension(self, frame):
+        """Whether frame is in one of an extension's own pages or workers."""
+        return self._tab.get(frame, frame) in self._extension
 
     def _sender(self, frame):
         return self._made.get(frame) or self._page.get(self._tab.get(frame))
@@ -897,6 +905,9 @@ class _Replayer:
     def _answer(self, chrome, p, run):
         tabs = self._tabs
         start, request, frame = time.monotonic(), _request(p), p.get("frameId")
+        if tabs.extension(frame):  # no page's: it reaches the extension's service, as in any Chrome, in no tally
+            chrome.post("Fetch.continueRequest", requestId=p["requestId"])
+            return
         if tabs.live(p):
             if run:
                 run.tally["live"] += 1

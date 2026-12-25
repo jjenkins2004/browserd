@@ -121,11 +121,11 @@ class Page:
         Path(path).write_bytes(base64.b64decode(self.call("Page.captureScreenshot")["data"]))
 
 
-def _hold(folder, *flags):
-    """Run a Chrome with its profile in folder until stdin closes, then stop it and remove folder. chrome() runs this in
-    a process of its own, whose stdin closes when the caller's process ends, even one killed before its with block could
-    clean up."""
-    process = subprocess.Popen([system.CHROME, "--user-data-dir=" + str(Path(folder, "profile")), *flags],
+def _hold(profile, folder, *flags):
+    """Run a Chrome on the profile folder given until stdin closes, then stop it and remove folder, if one is
+    given. chrome() runs this in a process of its own, whose stdin closes when the caller's process ends, even one
+    killed before its with block could clean up."""
+    process = subprocess.Popen([system.CHROME, "--user-data-dir=" + profile, *flags],
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                **procs.TREE)
     sys.stdin.read()
@@ -134,22 +134,30 @@ def _hold(folder, *flags):
         process.wait(10)
     procs.stop_tree(process.pid)  # what is left of it: helpers, or a hung Chrome
     process.wait(10)
-    shutil.rmtree(folder, ignore_errors=True)
+    if folder:
+        shutil.rmtree(folder, ignore_errors=True)
 
 
 @contextlib.contextmanager
-def chrome(port, headless=True):
+def chrome(port, headless=True, profile=None, reach=()):
     """A Chrome with no network and its DevTools on port, headless or in a window of its own. Yields its new folder, a
-    Path. However the block or the caller's process ends, the Chrome is stopped and the folder removed."""
+    Path. However the block or the caller's process ends, the Chrome is stopped and the folder removed. Given profile,
+    a Chrome folder that holds an extension signed in to its own service, the Chrome runs on that folder, which is
+    kept and yielded, and still reaches the hosts of reach (--host-resolver-rules patterns, like *.example.com)."""
     with socket.socket() as probe:
         if probe.connect_ex(("127.0.0.1", port)) == 0:
             raise RuntimeError("port %d is taken" % port)
-    folder = tempfile.mkdtemp(prefix="replaychrome-")
+    folder = "" if profile else tempfile.mkdtemp(prefix="replaychrome-")
+    # A kept folder's cookies are sealed with the real keychain's key, and the mock one would read none of them. Its
+    # extension drives the tabs as a debugger, whose bar under the address bar would make the window's other pages
+    # shorter.
+    own = ["--silent-debugger-extension-api", "--hide-crash-restore-bubble"] if profile else ["--use-mock-keychain"]
     holder = subprocess.Popen(
-        [sys.executable, "-c", "import sys, replaychrome; replaychrome._hold(*sys.argv[1:])", folder,
+        [sys.executable, "-c", "import sys, replaychrome; replaychrome._hold(*sys.argv[1:])",
+         str(profile or Path(folder, "profile")), folder,
          *(["--headless=new"] if headless else []), "--remote-debugging-port=%d" % port, "--user-agent=" + AGENT,
-         "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--mute-audio", *OFFLINE,
-         "about:blank"],
+         "--no-first-run", "--no-default-browser-check", "--mute-audio", *own,
+         OFFLINE[0] + "".join(" , EXCLUDE " + host for host in reach), *OFFLINE[1:], "about:blank"],
         cwd=Path(__file__).parent, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, **procs.TREE)
     try:
         for _ in range(200):
@@ -159,7 +167,7 @@ def chrome(port, headless=True):
             time.sleep(0.1)
         else:
             raise RuntimeError("Chrome never opened port %d" % port)
-        yield Path(folder)
+        yield Path(profile or folder)
     finally:
         holder.communicate()  # closes its stdin, and waits for it to clean up
 

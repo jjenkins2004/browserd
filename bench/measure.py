@@ -68,7 +68,7 @@ def refuse_if_taken(arm):
         pid = cdp.listener(port)
         if pid is not None:
             raise SystemExit("port %d is in use by pid %d: %s" % (port, pid, cdp.command(pid)))
-    for profile in PROFILES:
+    for profile in (*PROFILES, *run.ARMS[arm].get("folders", {}).values()):
         pid = cdp.owner(testbed.chrome_folder(profile))
         if pid is not None:
             raise SystemExit("the %s Chrome is open (pid %d), and a run needs it whole: quit it first" % (profile, pid))

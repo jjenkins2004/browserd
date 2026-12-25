@@ -37,6 +37,7 @@ OUTLOOK = {"mail": "https://outlook.live.com/mail/0/", "calendar": "https://outl
 # starts: it lists every page, and Puppeteer keeps the closed one without its frame.
 CLOSED_BESIDE = "Requesting main frame too early"
 OPENS = 5
+BAR_LEAVES = 15  # seconds shown() waits for an extension's debugging bar to leave
 _starting = threading.Lock()
 
 
@@ -133,10 +134,15 @@ def size(call):
     # A window browserd opened is minimized, and keeps its size until it is made normal.
     call("Browser.setWindowBounds", windowId=window, bounds={"windowState": "normal"})
     call("Browser.setContentsSize", windowId=window, width=PAGE[0], height=PAGE[1])
+    _await_page(call, target, 10)
+
+
+def _await_page(call, target, seconds):
+    """Wait until the page of the tab target is PAGE in size; RuntimeError after seconds."""
     attached = call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
     until(lambda expression: call("Runtime.evaluate", attached, expression=expression,
                                   returnByValue=True)["result"].get("value"),
-          "innerWidth === %d && innerHeight === %d" % tuple(PAGE), 10)
+          "innerWidth === %d && innerHeight === %d" % tuple(PAGE), seconds)
     call("Target.detachFromTarget", sessionId=attached)
 
 
@@ -182,6 +188,12 @@ def shown(port):
         yield owns
         # The next run's start refuses a page of another size, so a failure here must not cost this run its result.
         with contextlib.suppress(OSError, RuntimeError, WebSocketError), connected(port) as call:
+            if kept:
+                # The bar Chrome shows on the other tabs while an extension debugs one (Claude in Chrome's) stays for
+                # some seconds after the run's tabs close, 6 measured, and makes a page 56 px shorter: a window
+                # sized under it is too tall once it leaves.
+                with contextlib.suppress(RuntimeError):
+                    _await_page(call, kept[0], BAR_LEAVES)
             size(call)
 
 

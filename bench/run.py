@@ -9,11 +9,13 @@ Each run's stream-json transcript lands in the folder as <task>-r<n>.jsonl.
 Every run cleans up after itself: its whole process tree is stopped (its MCP servers, and through them any Chrome they
 started), an everyday run's open tabs are saved and closed (its task's collect), each browserd session it started is
 closed on the browserd page, which closes that session's tabs, a `chrome` arm's Chrome is left holding one blank
-tab, as each of its runs begins too, and a `chromes` arm's run stops the Chrome it started, or leaves Testbed's
-holding one blank tab, and removes its folder. schedule.py says which runs go at once. The batch stops at the first
-sign that the runs are broken; chain.py then starts it once more, for the runs that have no result yet.
+tab, as each of its runs begins too, and a `chromes` arm's run stops the Chrome it started, or leaves the batch's
+(keep_chromes) or Testbed's holding one blank tab, and removes its folder. schedule.py says which runs go at once.
+The batch stops at the first sign that the runs are broken; chain.py then starts it once more, for the runs that
+have no result yet.
 """
 import argparse
+import atexit
 import contextlib
 import functools
 import hashlib
@@ -80,9 +82,12 @@ DEVICES = Path(os.environ.get("BROWSERD_LONG_TASKS_DATA", paths.ROOT.parent / "b
 # A `chrome` arm's window, in DIP: Chrome draws no tab in a minimized or a fully covered window, and Playwright's and
 # Claude in Chrome's screenshots wait for a frame.
 WINDOW = (1280, 900)
-# claudechrome's system line; ready() fills in its profile's device id from DEVICES.
+# Both Claude in Chrome arms' system line; {device} is filled in by ready() from DEVICES, or by Run from
+# EVERYDAY_DEVICES.
 SELECT = ("Claude in Chrome's browser for this task is the one whose deviceId is {device}: select it with "
           "select_browser before any other browser action.")
+# everyday-claudechrome's own {profile: its Claude extension's device id}, in the data folder.
+EVERYDAY_DEVICES = paths.DATA / "claude-devices.json"
 # Where a `chromes` arm's run keeps its files, each run in a folder of its own that it removes: what its server writes
 # ({out}) and, in downloads/, what the pages of a Chrome of its own download ({downloads}; in Testbed's, DOWNLOADS).
 RUN_FILES = Path("/tmp/browserd-everyday-runs")
@@ -146,6 +151,28 @@ ARMS = {
         # cut its longer runs off. TIMEOUT still ends a run.
         max_turns=None,
     ),
+    # Claude in Chrome on everyday. The extension has to be signed in in the Chrome it drives, so a replayed task's
+    # run gets one of the Chromes keep_chromes starts for the batch, each on the kept folder of a profile that holds
+    # one ("folders", by port) and reaching no host but the extension's own service ("reach"), and a live task's run
+    # gets Testbed's, which holds one too. Run fills in {device}, from EVERYDAY_DEVICES, and {downloads}. The rest is
+    # claudechrome's, below, and everyday-playwright's: no turn limit, and the line that says where downloads go.
+    "everyday-claudechrome": dict(
+        _browserd(9250, "Testbed"),
+        mcp={"allow": {"command": sys.executable, "args": [str(paths.BENCH / "allow.py")]}},
+        # Its upload tool takes only a file the session's Read tool may read (measured: refused without the tool,
+        # whatever --add-dir or a Read rule allowed). So the agent has Read, denied under /Users and in the runs' own
+        # folders, where a download is saved.
+        tools="Read",
+        flags=["--chrome", "--permission-prompt-tool", "mcp__allow__approve", "--add-dir", str(everyday_task.UPLOADS),
+               "--disallowedTools", "mcp__allow__approve", "ClaudeInChromeDomain(claude.ai)", "Read(//Users/**)",
+               *("Read(/%s/**)" % folder for folder in (RUN_FILES, RUN_FILES.resolve()))],
+        system=SELECT + " A file a page downloads is saved in {downloads}.",
+        chromes=(9343, 9344, 9345),
+        folders={9343: "BenchClaude1", 9344: "BenchClaude2", 9345: "BenchClaude3"},
+        reach=("claude.ai", "*.claude.ai", "claude.com", "*.claude.com", "*.anthropic.com", "*.claudeusercontent.com"),
+        version="claude-in-chrome-1.0.124",
+        max_turns=None,
+    ),
     "claudechrome": {
         # Claude in Chrome: Claude Code's own --chrome tools, through the Claude extension signed in on the profile.
         # Every profile's extension connects to every claude --chrome, and a run acts in none until it selects one, so
@@ -167,12 +194,14 @@ TIMEOUT = 900  # seconds a run may take before it is killed and counted as timed
 # logged in · Please run /login"; "Not logged in" alone also turns up when an agent reports a site it is logged out of.
 BROKEN = {"Please run /login": "claude -p is not logged in",
           "DevTools did not answer": "a browserd profile's Chrome has stopped answering"}
-# Calls that can succeed with no page reached: browserd's, and Claude in Chrome's that list or pick the browsers its
-# extension connected, or find its tab group.
-IDLE = ("session_start", "tab_list", "list_connected_browsers", "select_browser", "tabs_context_mcp")
+# Calls that can succeed with no page reached: browserd's, Claude in Chrome's that list or pick the browsers its
+# extension connected, or find its tab group, and a read of a file.
+IDLE = ("session_start", "tab_list", "list_connected_browsers", "select_browser", "tabs_context_mcp", "Read")
 DEAD_AFTER = 2  # runs in a row that reached no browser, after which the batch stops
 dead = 0  # the latest runs in a row that reached no browser
 free_ports = queue.SimpleQueue()  # a `chromes` arm's ports that no run's Chrome is on, which ready() fills
+_kept = contextlib.ExitStack()  # the Chromes keep_chromes started
+atexit.register(_kept.close)
 dead_lock = threading.Lock()
 stop = threading.Event()
 
@@ -300,17 +329,49 @@ def installed(package, version):
 
 
 @contextlib.contextmanager
-def own_chrome():
-    """A Chrome started for one run in a window of its own, its pages testbed.PAGE in size, on a port of its arm's no
-    other run holds until the block ends. Yields the port."""
+def own_chrome(arm):
+    """A Chrome for one run alone, on a port of its arm's no other run holds until the block ends: started for it in a
+    window of its own, its pages testbed.PAGE in size, or, where the arm has "folders", the one keep_chromes started
+    on that port. Yields the port."""
     port = free_ports.get()
     try:
+        if "folders" in arm:
+            yield port
+            return
         with replaychrome.chrome(port, headless=False):
             with testbed.connected(port) as call:
                 testbed.size(call)
             yield port
     finally:
         free_ports.put(port)
+
+
+CLAUDE_EXTENSION = "fcoeoabgfenejglbffodgkkbkcdhcgfn"
+SIGN_IN = 40  # seconds a Chrome's Claude extension has to sign itself in after the Chrome starts (it took under 24)
+
+
+def await_sign_in(port, seconds):
+    """Wait until the Claude extension of the Chrome on port holds a sign-in, by the token it keeps for the session,
+    asked on its own options page, which opens in a tab beside those open; RuntimeError after seconds."""
+    with testbed.connected(port, timeout=20) as call:
+        with testbed.page(call, "chrome-extension://%s/options.html" % CLAUDE_EXTENSION) as evaluate:
+            testbed.until(evaluate, "chrome.storage.session.get('accessToken').then(kept => 'accessToken' in kept)",
+                          seconds)
+
+
+def keep_chromes(arm):
+    """Start the arm's Chromes on their kept folders ("folders"), each in a window of its own, for as long as this
+    process lives. Started once, not for each run: as it starts, a Chrome's Claude extension signs itself in again
+    through a page of its service, which a replay would answer in the service's place. SystemExit unless each
+    extension is signed in."""
+    for port, profile in arm["folders"].items():
+        _kept.enter_context(replaychrome.chrome(port, headless=False, profile=testbed.chrome_folder(profile),
+                                                reach=arm["reach"]))
+    for port, profile in arm["folders"].items():
+        try:
+            await_sign_in(port, SIGN_IN)
+        except RuntimeError:
+            raise SystemExit("the Claude extension of the %s Chrome is not signed in" % profile)
 
 
 def ready(name):
@@ -321,6 +382,8 @@ def ready(name):
                              for server, entry in arm["mcp"].items()})
     for port in arm.get("chromes", ()):
         free_ports.put(port)
+    if "folders" in arm:
+        keep_chromes(arm)
     if "chrome" not in arm:
         return arm
     # Opened only for a chrome arm: a fresh checkout has no records to open.
@@ -458,7 +521,7 @@ class Run:
             "--model", self._model,
             "--output-format", "stream-json", "--verbose",
             "--mcp-config", json.dumps({"mcpServers": self._arm["mcp"]}), "--strict-mcp-config",
-            "--tools", "",
+            "--tools", self._arm.get("tools", ""),
             "--permission-mode", "bypassPermissions",
             "--setting-sources", "project",
             "--no-session-persistence",
@@ -499,9 +562,9 @@ class Run:
         return self._files / "downloads" if "port" in self._arm else DOWNLOADS / self._arm["profile"]
 
     def _placed(self) -> dict[str, typing.Any]:
-        """The run's arm with {cdp}, {out} and {downloads} filled in: its Chrome, its own new folder of RUN_FILES,
-        which goes with the run, and _downloads, empty: its agent could take an earlier run's file there for its
-        own."""
+        """The run's arm with {cdp}, {out}, {downloads} and {device} filled in: its Chrome, its own new folder of
+        RUN_FILES, which goes with the run, _downloads, and its Chrome's extension. _downloads is emptied: its agent
+        could take an earlier run's file there for its own."""
         shutil.rmtree(self._files, ignore_errors=True)  # an earlier attempt's, cut off
         self._files.mkdir(parents=True)
         self._own.callback(shutil.rmtree, self._files, ignore_errors=True)
@@ -510,13 +573,17 @@ class Run:
             left.unlink()
         values = {"{cdp}": "http://127.0.0.1:%d" % everyday_task.port(self._arm), "{out}": str(self._files),
                   "{downloads}": str(self._downloads)}
+        device = {}
+        if "{device}" in self._arm["system"]:
+            profile = self._arm["folders"][self._arm["port"]] if "port" in self._arm else self._arm["profile"]
+            device["device"] = values["{device}"] = json.loads(EVERYDAY_DEVICES.read_text(encoding="utf-8"))[profile]
 
         def filled(text):
             for name, value in values.items():
                 text = text.replace(name, value)
             return text
 
-        return dict(self._arm, system=filled(self._arm["system"]),
+        return dict(self._arm, **device, system=filled(self._arm["system"]),
                     mcp={server: dict(entry, args=[filled(arg) for arg in entry["args"]])
                          for server, entry in self._arm["mcp"].items()})
 
@@ -532,11 +599,16 @@ class Run:
             # rather than count on browserd's setting still holding as its agent starts.
             with (testbed.downloading(port, self._downloads),
                   self.task.during(self._arm, self._token, self._path, every_tab)):
-                if "port" in self._arm:
+                if "port" in self._arm and "folders" not in self._arm:
                     with testbed.focused(port):
                         yield every_tab
                 else:
                     with testbed.shown(port) as owns:
+                        if "folders" in self._arm:
+                            # Here, beside shown's blank tab: the window of a tab that closes alone closes with it.
+                            # Checked before the agent starts: a run with its extension signed out would still end
+                            # in a result, and count as done.
+                            await_sign_in(port, 5)
                         yield owns
             return
         if self._arm["state"] is None:
@@ -584,20 +656,20 @@ class Run:
             file.unlink()
         if "chromes" in arm and isinstance(self.task, Recorded):
             try:
-                arm = self._arm = dict(arm, port=self._own.enter_context(own_chrome()))
+                arm = self._arm = dict(arm, port=self._own.enter_context(own_chrome(arm)))
             except (OSError, RuntimeError, WebSocketError) as exc:
                 return "not run: could not start its Chrome (%s)" % exc
         if self.task.prepare and "profile" in arm:
             problem = prepare(self.task, arm, self._token)
             if problem is not None:
-                return "not run: could not prepare its page (%s)" % problem
+                return "not run: could not prepare its page (%s)%s" % (problem, self._kept_stop())
         beside = contextlib.ExitStack()
         try:
             if "chromes" in arm:
                 arm = self._arm = self._placed()
             owns = beside.enter_context(self._beside())
         except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
-            return "not run: could not start what it runs beside (%s)" % exc
+            return "not run: could not start what it runs beside (%s)%s" % (exc, self._kept_stop())
         # The transcript's name until collect and cleanup are done, so a run cut off before them runs again.
         part = path.with_suffix(".part")
         notes = []
@@ -633,6 +705,15 @@ class Run:
         os.replace(part, path)
         ended = "TIMED OUT after %ds" % TIMEOUT if code is None else "exit %d in %.0fs" % (code, time.time() - started)
         return "; ".join([ended, *notes])
+
+    def _kept_stop(self):
+        """Stop the batch where a run could not start on a Chrome the batch keeps running (keep_chromes), and say so:
+        the Chrome, down or its extension signed out, would fail each run that takes its port next in seconds, most
+        of the batch. chain.py starts the batch once more, and with it the Chromes."""
+        if "folders" not in self._arm or "port" not in self._arm:
+            return ""
+        stop.set()
+        return ", so the batch stops"
 
     def _broken(self, said, transcript):
         global dead

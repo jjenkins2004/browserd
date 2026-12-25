@@ -41,7 +41,8 @@ def load():
 
 def check():
     """Refuse to start a counted batch while a recording is not the one in the repo's list (../../manifest.py). A task
-    held from recording (../needs/) that has none is let by: only its own runs fail."""
+    held from recording (../needs/) that has none is let by: only its own runs fail, but on an arm with "folders"
+    (run.ARMS) the first of them stops the batch."""
     wrong = manifest.problems([name for name, task in load().items() if task.on_recording and (
         task.recording.exists() or not task.needs["held"])])
     if wrong:
