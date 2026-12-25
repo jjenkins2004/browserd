@@ -188,7 +188,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     - A replayed run's Chrome is new, with one blank tab in a normal window of its own, cut off from the network
       and given the user agent of the Chrome that made the recordings (`tools/replaychrome.py`), where browserd's
       runs share the Replay profile's, in a minimized window.
-    - A live run begins on one blank tab in a normal window of Testbed's Chrome.
+    - A live run begins on one blank tab in a normal window of Testbed's Chrome. At its end the harness opens
+      another blank tab before it closes the run's, so the window stays open (`testbed.shown`).
     - The harness, not the server, emulates focus on every tab of a run's Chrome (`testbed.focused`), as Playwright
       does itself in a browser it starts and browserd's engine does in every tab it works in: Playwright's clicks
       otherwise time out in a covered window or on a locked screen.

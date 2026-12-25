@@ -431,7 +431,7 @@ def prepare(task, arm, run_token):
 
 def every_tab(target):
     """A `chromes` arm's owns: its server works in every tab of the Chrome it attaches to, the blank one its run begins
-    on among them."""
+    on among them. In a profile's Chrome only during takes it; collect takes testbed.shown's."""
     return True
 
 
@@ -527,13 +527,17 @@ class Run:
             return
         if "chromes" in self._arm:
             port = everyday_task.port(self._arm)
-            # A profile's Chrome is shown, and that ends before during does, so the blank tab it leaves is there when
-            # during's end opens a tab of its own (Live's read of the account). The run sets where it saves downloads
-            # there too, rather than count on browserd's setting still holding as its agent starts.
-            focused = testbed.focused(port) if "port" in self._arm else testbed.shown(port)
+            # testbed.shown ends before during does, so the blank tab it leaves is there when during's end opens a
+            # tab of its own (Live's read of the account). The run sets where a profile's Chrome saves downloads too,
+            # rather than count on browserd's setting still holding as its agent starts.
             with (testbed.downloading(port, self._downloads),
-                  self.task.during(self._arm, self._token, self._path, every_tab), focused):
-                yield every_tab
+                  self.task.during(self._arm, self._token, self._path, every_tab)):
+                if "port" in self._arm:
+                    with testbed.focused(port):
+                        yield every_tab
+                else:
+                    with testbed.shown(port) as owns:
+                        yield owns
             return
         if self._arm["state"] is None:
             with testbed.devtools(self._arm["profile"]) as call:
