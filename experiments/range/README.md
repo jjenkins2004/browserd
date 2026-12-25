@@ -36,7 +36,7 @@ say little about real sites; the everyday benchmark (`bench/` on the `everyday-b
   the message on two lines, which it sent half of in 1 run. browserd's own 16 also have `evaluate_script` and
   `navigate_page`, since agents on real sites use each in about two sessions of three. In their 12 runs, kept as
   `keep-script-navigate`, agents did 87 of 93 items, averaging 77 turns for one run of all four pages, and used no script
-  to click, fill or type.
+  to click, fill or type. What the 16 did on real sites is in `../findings/sixteen-steps.md`.
 - **A task** (`tasks.Task`, whose comment gives its fields) is one version of a page. The page and those it leads to
   post their parts of the state to `localsite.Site` as they change (`pages/save.js`), which merges them, and the task's
   `score` reads the merged state and the agent's last message.
