@@ -1,9 +1,10 @@
 """What an everyday task is: how a run of it starts and what it runs on, the same for every arm, and how it is graded.
 
 Every counted run must start from the state its task's other runs start from, or the arm run second starts from what the
-first left. A task whose every site is replayed (`Recorded`) runs on the Replay profile, signed in to nothing; the rest
-(`Live`), and every recording, on Testbed (`profile`). `prepare` clears the cookies and storage of the task's replayed
-sites (on Testbed, all but those it is signed in to, `ACCOUNT_SITES`), resets the test Google account before a task in
+first left. A task whose every site is replayed (`Recorded`) runs on the Replay profile, signed in to nothing, or in a
+Chrome started for that run alone where the arm gives it one (`port`); the rest (`Live`), and every recording, on
+Testbed (`profile`). On a profile, `prepare` clears the cookies and storage of the task's replayed sites (on Testbed,
+all but those it is signed in to, `ACCOUNT_SITES`), resets the test Google account before a task in
 it (leaving one spreadsheet in Drive, which account-chores-04 finds), and resets the test Microsoft account before a
 task on Outlook (`../testbed.py`). `during` replays the task's sites but `replay.LIVE`'s, or records them on run.py's
 `record` arm, which `../../record.py` runs; after a run in the test Google account it also writes what the account
@@ -71,6 +72,11 @@ WHY_CUT = 300  # characters kept of the right values in an unmet fact's why: som
 SIGNED_IN = "The profile is already signed in to the test {account} account; work only in it."
 
 
+def port(arm):
+    """The DevTools port of the Chrome the arm's run is in: its own where it has one, else its profile's."""
+    return arm["port"] if "port" in arm else testbed.port(arm["profile"])
+
+
 class Task:
     PROFILE: str
 
@@ -117,6 +123,8 @@ class Task:
 
     def prepare(self, arm, session, token):
         shutil.copytree(FILES, UPLOADS, dirs_exist_ok=True)
+        if "port" in arm:  # a Chrome started for this run, at the right page size and with nothing in it to clear
+            return
         recording = arm.get("record")
         origins = self._signed_out(tuple(self.needs["keep_cookies"])) if recording else self._stale()
         testbed.start(arm["url"], session, arm["profile"])
@@ -135,19 +143,18 @@ class Task:
         if not self.on_recording:
             yield
             return
-        port = testbed.port(arm["profile"])
         if arm.get("record"):
-            keep = replay.recording(port, landing.start(self.id, token))
+            keep = replay.recording(port(arm), landing.start(self.id, token))
         else:
             fake = self._fake(self.recording) if self._fake else None
-            keep = replay.replaying(port, self.recording, fake, owns)
+            keep = replay.replaying(port(arm), self.recording, fake, owns)
         with keep as tally:
             yield
         path.with_suffix(REPLAY_FILE).write_text(json.dumps(tally, indent=1), encoding="utf-8")
 
     def collect(self, arm, token, path, transcript, owns):
         # A page with an alert open answers no read.
-        with testbed.devtools(arm["profile"], timeout=20) as call:
+        with testbed.connected(port(arm), timeout=20) as call:
             tabs = testbed.tabs(call, owns)
             try:
                 left = [testbed.saved(call, tab) for tab in tabs]

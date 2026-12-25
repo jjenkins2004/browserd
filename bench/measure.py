@@ -2,6 +2,10 @@
 """Measure a browserd change: run the everyday suite on its commit, grade the runs and print report.py's table.
 
     python bench/measure.py <commit> [--k 1] [--tasks a,b] [--width 4]
+    python bench/measure.py <commit> --arm everyday-playwright [--k 1] [--tasks a,b] [--width 3]
+
+With --arm it measures another server, one of run.py's arms that names its `version`, on the replayed tasks: the
+commit's browserd is served as ever, and no run uses it.
 
 It runs one commit, into a new folder of the data folder's results/ (README.md, "Results"). The work is done by a
 process of its own, which goes on when this window closes: this one only follows its log, log.txt in that folder. On
@@ -58,9 +62,9 @@ def title(commit):
                           capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
 
 
-def refuse_if_taken():
-    """Exit when a port of the server's, or a Chrome of its profiles', is in use."""
-    for port in PORTS:
+def refuse_if_taken(arm):
+    """Exit when a port of the server's or of the arm's own Chromes, or a Chrome of its profiles', is in use."""
+    for port in PORTS + run.ARMS[arm].get("chromes", ()):
         pid = cdp.listener(port)
         if pid is not None:
             raise SystemExit("port %d is in use by pid %d: %s" % (port, pid, cdp.command(pid)))
@@ -117,14 +121,14 @@ def check_google(arm):
         run.close_sessions([session], arm["page"])
 
 
-def measure(folder, commit, k, tasks, width):
+def measure(folder, commit, k, tasks, width, arm):
     procs.keep_awake()
     lock = (paths.DATA / "measure.lock").open("w")  # held until this process ends: two at once would share TREE
     system.lock(lock)
     chosen = run.chosen(everyday, tasks)
     with serving(commit, folder / "server.log"):
         if any(task.flow.get("account") == "google" for task in chosen.values()):
-            check_google(run.ARMS[ARM])
+            check_google(run.ARMS[arm])
         finished = chain.suite(folder, "--k %d --model %s --width %d --tasks %s" % (
             k, MODEL, width, ",".join(chosen)))
     do([sys.executable, str(paths.BENCH / "tools" / "judge.py"), str(folder)])
@@ -151,22 +155,31 @@ def main():
     parser.add_argument("commit")
     parser.add_argument("--k", type=int, default=1, help="runs of each task")
     parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
-    parser.add_argument("--width", type=int, default=1, help="replayed tasks run at once, in one Chrome")
+    parser.add_argument("--width", type=int, default=1, help="replayed tasks run at once")
+    others = [name for name, arm in run.ARMS.items() if "version" in arm]
+    parser.add_argument("--arm", default=ARM, choices=[ARM, *others],
+                        help="another server to measure, on the replayed tasks, in place of the commit's browserd")
     args = parser.parse_args()
+    if problem := run.unfit(args.arm, run.chosen(everyday, args.tasks), args.width):
+        parser.error(problem)
     commit = resolve(args.commit)
     if folder := os.environ.get("MEASURE_FOLDER"):
-        measure(paths.RESULTS / folder, commit, args.k, args.tasks, args.width)
+        measure(paths.RESULTS / folder, commit, args.k, args.tasks, args.width, args.arm)
         return
     if not run.chosen(everyday, args.tasks):
         raise SystemExit("no everyday task's name holds any of: %s" % args.tasks)
     everyday.check()
-    refuse_if_taken()
-    folder = paths.new_folder("everyday", everyday.VERSION, commit[:7], arm=ARM, commit_title=title(commit))
+    refuse_if_taken(args.arm)
+    if args.arm == ARM:
+        folder = paths.new_folder("everyday", everyday.VERSION, commit[:7], arm=ARM, commit_title=title(commit))
+    else:
+        folder = paths.new_folder("everyday", everyday.VERSION, run.ARMS[args.arm]["version"], arm=args.arm,
+                                  set_up_by=commit[:7])
     log = folder / "log.txt"
     with log.open("a", encoding="utf-8") as out:  # "a", as chain.suite adds run.py's lines to it meanwhile
         process = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), commit, "--k", str(args.k), "--tasks", args.tasks,
-             "--width", str(args.width)],
+             "--width", str(args.width), "--arm", args.arm],
             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
             env=dict(os.environ, MEASURE_FOLDER=folder.name, PYTHONUTF8="1"), **procs.DETACHED)
     print("measuring as pid %d, which goes on if this window closes, in %s" % (process.pid, folder), flush=True)

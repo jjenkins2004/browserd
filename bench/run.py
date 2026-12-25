@@ -8,9 +8,10 @@ Each run's stream-json transcript lands in the folder as <task>-r<n>.jsonl.
 
 Every run cleans up after itself: its whole process tree is stopped (its MCP servers, and through them any Chrome they
 started), an everyday run's open tabs are saved and closed (its task's collect), each browserd session it started is
-closed on the browserd page, which closes that session's tabs, and a `chrome` arm's Chrome is left holding one blank
-tab, as each of its runs begins too. schedule.py says which runs go at once. The batch stops at the first sign that the
-runs are broken; chain.py then starts it once more, for the runs that have no result yet.
+closed on the browserd page, which closes that session's tabs, a `chrome` arm's Chrome is left holding one blank
+tab, as each of its runs begins too, and a `chromes` arm's run stops the Chrome it started and removes its folder.
+schedule.py says which runs go at once. The batch stops at the first sign that the runs are broken; chain.py then
+starts it once more, for the runs that have no result yet.
 """
 import argparse
 import contextlib
@@ -19,7 +20,9 @@ import hashlib
 import io
 import json
 import os
+import queue
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -45,6 +48,7 @@ from retired import (botwall, canvas, clicks, formfactory, haystack, mcpuniverse
                      traps, webgames)
 from suites import everyday, testbed  # noqa: E402
 from suites.everyday.task import Recorded  # noqa: E402
+from tools import replaychrome  # noqa: E402
 
 SUITES = {"mcpuniverse": mcpuniverse, "webgames": webgames, "formfactory": formfactory, "botwall": botwall,
           "miniwob": miniwob, "clicks": clicks, "haystack": haystack, "canvas": canvas, "popups": popups,
@@ -52,7 +56,9 @@ SUITES = {"mcpuniverse": mcpuniverse, "webgames": webgames, "formfactory": formf
 
 
 def on_profile(arm, profile):
-    """A browserd arm with its runs on profile."""
+    """arm with its runs on profile, which a browserd arm's system line names."""
+    if "browserd" not in arm["mcp"]:
+        return dict(arm, profile=profile)
     return dict(arm, profile=profile, system="Your browser is browserd; its profile is %s." % profile)
 
 
@@ -75,6 +81,9 @@ WINDOW = (1280, 900)
 # claudechrome's system line; ready() fills in its profile's device id from DEVICES.
 SELECT = ("Claude in Chrome's browser for this task is the one whose deviceId is {device}: select it with "
           "select_browser before any other browser action.")
+# Where a `chromes` arm's run keeps its files, each run in a folder of its own that it removes: what its server writes
+# ({out}) and, in downloads/, what its pages download ({downloads}).
+RUN_FILES = Path("/tmp/browserd-everyday-runs")
 
 ARMS = {
     # The main server, on the research profile: the lineup's browserd, and canvas and popups.
@@ -115,6 +124,22 @@ ARMS = {
         "system": "",
         "chrome": "lt-parks",
     },
+    # Playwright MCP on everyday's replayed tasks (unfit refuses its live ones), each run in a headless Chrome of its
+    # own on one of "chromes", as the server works in every tab of the Chrome it attaches to. Run fills in {cdp}, {out}
+    # and {downloads}; ready() turns "npx" into the command.
+    "everyday-playwright": {
+        # --allow-unrestricted-file-access: the task's files (task.UPLOADS) are outside the folder the server starts
+        # in, and without it it refuses to upload them or open one in a tab.
+        "mcp": {"playwright": {"args": ["--cdp-endpoint", "{cdp}", "--output-dir", "{out}",
+                                        "--allow-unrestricted-file-access"]}},
+        "npx": ("@playwright/mcp", "0.0.82"),
+        # Attached to a Chrome it did not start, the server neither says where a download went nor sets where it
+        # goes, so the run does (testbed.downloading), and this line says where.
+        "system": "A file a page downloads is saved in {downloads}.",
+        "profile": None,  # each task names its own; a run finds its Chrome by its port
+        "chromes": (9343, 9344, 9345),
+        "version": "playwright-mcp-0.0.82",
+    },
     "claudechrome": {
         # Claude in Chrome: Claude Code's own --chrome tools, through the Claude extension signed in on the profile.
         # Every profile's extension connects to every claude --chrome, and a run acts in none until it selects one, so
@@ -141,6 +166,7 @@ BROKEN = {"Please run /login": "claude -p is not logged in",
 IDLE = ("session_start", "tab_list", "list_connected_browsers", "select_browser", "tabs_context_mcp")
 DEAD_AFTER = 2  # runs in a row that reached no browser, after which the batch stops
 dead = 0  # the latest runs in a row that reached no browser
+free_ports = queue.SimpleQueue()  # a `chromes` arm's ports that no run's Chrome is on, which ready() fills
 dead_lock = threading.Lock()
 stop = threading.Event()
 
@@ -255,8 +281,40 @@ def chosen(suite, wanted):
             if not wanted or any(part in name for part in wanted.split(","))}
 
 
+def installed(package, version):
+    """The node command of package at version, from the copy npx keeps of it: started through npx, a server asks the
+    registry for the package at every start, which a run's time would count and a registry that is down would fail."""
+    cache = subprocess.run(procs.command(["npm", "config", "get", "cache"]), capture_output=True, text=True,
+                           check=True).stdout.strip()
+    for about in Path(cache, "_npx").glob("*/node_modules/%s/package.json" % package):
+        manifest = json.loads(about.read_text(encoding="utf-8"))
+        if manifest["version"] == version:
+            return procs.command(["node", str(about.with_name(next(iter(manifest["bin"].values()))))])
+    raise SystemExit("npx keeps no %s at %s: run `npx %s@%s --version` once" % (package, version, package, version))
+
+
+@contextlib.contextmanager
+def own_chrome():
+    """A headless Chrome started for one run, its pages testbed.PAGE in size, on a port of its arm's no other run holds
+    until the block ends. Yields the port."""
+    port = free_ports.get()
+    try:
+        with replaychrome.chrome(port):
+            with testbed.connected(port) as call:
+                testbed.size(call)
+            yield port
+    finally:
+        free_ports.put(port)
+
+
 def ready(name):
     arm = ARMS[name]
+    if "npx" in arm:
+        command = installed(*arm["npx"])
+        arm = dict(arm, mcp={server: {"command": command[0], "args": command[1:] + entry["args"]}
+                             for server, entry in arm["mcp"].items()})
+    for port in arm.get("chromes", ()):
+        free_ports.put(port)
     if "chrome" not in arm:
         return arm
     # Opened only for a chrome arm: a fresh checkout has no records to open.
@@ -346,11 +404,13 @@ class SuiteTask:
 
 
 def prepare(task, arm, run_token):
-    """Set the run's page up with the task's prepare, in a browserd session of the runner's own that it closes after;
-    why that failed, or None."""
-    endpoint = arm["url"]
+    """Set the run's page up with the task's prepare, in a browserd session of the runner's own that it closes after,
+    or in none where the run has a Chrome of its own, which browserd knows nothing of; why that failed, or None."""
     try:
-        session = browserd_call.start(endpoint, arm["profile"], "bench prepare")
+        if "port" in arm:
+            task.prepare(arm, None, run_token)
+            return None
+        session = browserd_call.start(arm["url"], arm["profile"], "bench prepare")
         try:
             task.prepare(arm, session, run_token)
         finally:
@@ -363,6 +423,12 @@ def prepare(task, arm, run_token):
     return None
 
 
+def every_tab(target):
+    """A `chromes` arm's owns: its server works in every tab of the Chrome it attaches to, the blank one a run's own
+    Chrome starts with among them."""
+    return True
+
+
 class Run:
     def __init__(self, suite, name, task, arm_name, arm, rep, model, max_turns, out):
         self._suite, self.task = suite, task
@@ -372,6 +438,8 @@ class Run:
         self._token = token(out.name, arm_name, name, rep)
         self._label = "%s r%d" % (name, rep)
         self._sessions = set()
+        self._own = contextlib.ExitStack()  # a `chromes` arm's run's own: its Chrome, and its folder of RUN_FILES
+        self._files = RUN_FILES / self._token
 
     @property
     def domains(self):
@@ -417,10 +485,33 @@ class Run:
                 proc.wait()
                 copier.join(timeout=30)  # a process outside the stopped tree may still hold claude's stdout
 
+    def _placed(self) -> dict[str, typing.Any]:
+        """The run's arm with {cdp}, {out} and {downloads} filled in for its Chrome and for its own new folder of
+        RUN_FILES, which goes with the run."""
+        shutil.rmtree(self._files, ignore_errors=True)  # an earlier attempt's, cut off
+        (self._files / "downloads").mkdir(parents=True)
+        self._own.callback(shutil.rmtree, self._files, ignore_errors=True)
+        values = {"{cdp}": "http://127.0.0.1:%d" % self._arm["port"], "{out}": str(self._files),
+                  "{downloads}": str(self._files / "downloads")}
+
+        def filled(text):
+            for name, value in values.items():
+                text = text.replace(name, value)
+            return text
+
+        return dict(self._arm, system=filled(self._arm["system"]),
+                    mcp={server: dict(entry, args=[filled(arg) for arg in entry["args"]])
+                         for server, entry in self._arm["mcp"].items()})
+
     @contextlib.contextmanager
     def _beside(self):
         if self.task.during is None or "profile" not in self._arm:
             yield None
+            return
+        if "chromes" in self._arm:
+            with (testbed.downloading(self._arm["port"], self._files / "downloads"),
+                  self.task.during(self._arm, self._token, self._path, every_tab)):
+                yield every_tab
             return
         if self._arm["state"] is None:
             with testbed.devtools(self._arm["profile"]) as call:
@@ -441,7 +532,8 @@ class Run:
                 yield owns
 
     def run(self):
-        return "%s: %s" % (self._label, self._outcome())
+        with self._own:
+            return "%s: %s" % (self._label, self._outcome())
 
     def _outcome(self):
         arm, path = self._arm, self._path
@@ -464,12 +556,19 @@ class Run:
             left += self._suite.RECORDS.glob(self._token + ".*")
         for file in left:
             file.unlink()
+        if "chromes" in arm:
+            try:
+                arm = self._arm = dict(arm, port=self._own.enter_context(own_chrome()))
+            except (OSError, RuntimeError, WebSocketError) as exc:
+                return "not run: could not start its Chrome (%s)" % exc
         if self.task.prepare and "profile" in arm:
             problem = prepare(self.task, arm, self._token)
             if problem is not None:
                 return "not run: could not prepare its page (%s)" % problem
         beside = contextlib.ExitStack()
         try:
+            if "chromes" in arm:
+                arm = self._arm = self._placed()
             owns = beside.enter_context(self._beside())
         except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
             return "not run: could not start what it runs beside (%s)" % exc
@@ -534,6 +633,20 @@ class Run:
         return notes
 
 
+def unfit(name, tasks, width):
+    """Why the arm named cannot run tasks, up to width at once, or None."""
+    arm = ARMS[name]
+    ports = arm.get("chromes", ())
+    if width > 1 and not arm.get("state") and width > len(ports):
+        return ("--width above 1 needs a browserd arm whose state.db is known, or an arm with as many `chromes` "
+                "(ARMS)")
+    # A live task runs in Testbed's Chrome, which browserd started: there browserd sets the download folder again
+    # every 30 s, and the first tab a server finds is browserd's placeholder, in a minimized window.
+    if ports and not all(isinstance(task, Recorded) for task in tasks.values()):
+        return "%s runs only replayed tasks so far: name them with --tasks" % name
+    return None
+
+
 def passes(runs, width):
     recorded = [run for run in runs if isinstance(run.task, Recorded)]
     # The rest go one at a time: live ones share the accounts, clear_chrome would close another run's tabs, and Claude
@@ -547,7 +660,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("folder", type=Path)
     parser.add_argument("--k", type=int, default=1)
-    parser.add_argument("--width", type=int, default=1, help="everyday's replayed tasks at once, in one Chrome")
+    parser.add_argument("--width", type=int, default=1, help="everyday's replayed tasks at once")
     parser.add_argument("--model", default="claude-sonnet-5")
     parser.add_argument("--max-turns", type=int, help="default: the suite's MAX_TURNS")
     parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
@@ -560,10 +673,10 @@ def main():
         suite.check()
     if args.width < 1:
         parser.error("--width is at least 1")
-    if args.width > 1 and not ARMS[about["arm"]].get("state"):
-        parser.error("--width above 1 needs a browserd arm whose state.db is known (ARMS)")
     max_turns = args.max_turns or suite.MAX_TURNS
     tasks = chosen(suite, args.tasks)
+    if problem := unfit(about["arm"], tasks, args.width):
+        parser.error(problem)
     arm = ready(about["arm"])
     config.write_text(encoding="utf-8", data=json.dumps({
         **about, "model": args.model, "system": suite.SYSTEM, "max_turns": max_turns, "k": args.k, "server": arm,

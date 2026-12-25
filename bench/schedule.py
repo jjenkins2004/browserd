@@ -9,7 +9,8 @@ class Domains(typing.NamedTuple):
     seen: set[str]
 
     def clash(self, other):
-        # Runs side by side share cookies and storage, which matters only for a site that one of them opens in a tab.
+        # Runs side by side in one Chrome share cookies and storage, which matters only for a site that one of them
+        # opens in a tab.
         return bool(self.pages & other.seen or other.pages & self.seen)
 
 

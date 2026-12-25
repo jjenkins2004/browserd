@@ -2,7 +2,8 @@
 during and collect: it clears sites' cookies and storage, and resets the test accounts before a run (Google through the
 web app of testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state. It also
 reads what a run left: its open tabs (tabs, saved) and the test Google account (snapshot_google). start opens that
-Chrome, through the browserd under test, at the page size the recordings were made at (PAGE).
+Chrome, through the browserd under test, at the page size the recordings were made at (PAGE); size gives it to a Chrome
+started another way, which connected reaches by its port.
 
     start(mcp_url, session, "Testbed")
     with devtools("Testbed") as call:
@@ -90,10 +91,15 @@ def start(mcp_url, session, profile):
                            "and the next run starts it at that size" % (profile, size, PAGE))
 
 
-@contextlib.contextmanager
 def devtools(profile, timeout=300):
-    """call(method, target_session=None, **params) on the running Chrome holding profile's folder."""
-    version = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port(profile), timeout=10).read())
+    """connected, to the running Chrome holding profile's folder."""
+    return connected(port(profile), timeout)
+
+
+@contextlib.contextmanager
+def connected(port, timeout=300):
+    """call(method, target_session=None, **params) on the Chrome whose DevTools are on port."""
+    version = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port, timeout=10).read())
     # A reset is one evaluate, answered only when it ends: the Outlook reset takes up to a few minutes.
     with WebSocket(version["webSocketDebuggerUrl"], timeout=timeout) as ws:
         sent = 0
@@ -110,6 +116,33 @@ def devtools(profile, timeout=300):
             return answer["result"]
 
         yield call
+
+
+def size(call):
+    """Leave the Chrome one blank tab, its page PAGE in size as those of its later tabs are then too; RuntimeError
+    unless it takes that size. The tab a Chrome starts with is closed: Chrome's warning about a flag it was started
+    with (replaychrome's --host-resolver-rules) is a bar on that tab alone, which makes its page 56 px shorter than
+    any other in the window (measured)."""
+    started = [info["targetId"] for info in call("Target.getTargets")["targetInfos"] if info["type"] == "page"]
+    target = call("Target.createTarget", url="about:blank")["targetId"]
+    for other in started:
+        call("Target.closeTarget", targetId=other)
+    window = call("Browser.getWindowForTarget", targetId=target)["windowId"]
+    call("Browser.setContentsSize", windowId=window, width=PAGE[0], height=PAGE[1])
+    attached = call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+    until(lambda expression: call("Runtime.evaluate", attached, expression=expression,
+                                  returnByValue=True)["result"].get("value"),
+          "innerWidth === %d && innerHeight === %d" % tuple(PAGE), 10)
+    call("Target.detachFromTarget", sessionId=attached)
+
+
+@contextlib.contextmanager
+def downloading(port, folder):
+    """Have the Chrome on port save what its pages download in folder, unasked, while the block runs: Chrome keeps the
+    setting only as long as the connection that made it."""
+    with connected(port) as call:
+        call("Browser.setDownloadBehavior", behavior="allow", downloadPath=str(folder))
+        yield
 
 
 def clear(call, origins):
