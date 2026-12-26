@@ -121,7 +121,7 @@ def check_google(arm):
         run.close_sessions([session], arm["page"])
 
 
-def measure(folder, commit, k, tasks, width, arm):
+def measure(folder, commit, k, tasks, width, arm, model):
     procs.keep_awake()
     lock = (paths.DATA / "measure.lock").open("w")  # held until this process ends: two at once would share TREE
     system.lock(lock)
@@ -130,7 +130,7 @@ def measure(folder, commit, k, tasks, width, arm):
         if any(task.flow.get("account") == "google" for task in chosen.values()):
             check_google(run.ARMS[arm])
         finished = chain.suite(folder, "--k %d --model %s --width %d --tasks %s" % (
-            k, MODEL, width, ",".join(chosen)))
+            k, model, width, ",".join(chosen)))
     do([sys.executable, str(paths.BENCH / "tools" / "judge.py"), str(folder)])
     do([sys.executable, str(paths.BENCH / "report.py"), str(folder)])
     names = ["%s-r%d" % (task, rep) for task in chosen for rep in range(1, k + 1)]
@@ -156,6 +156,7 @@ def main():
     parser.add_argument("--k", type=int, default=1, help="runs of each task")
     parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
     parser.add_argument("--width", type=int, default=1, help="replayed tasks run at once")
+    parser.add_argument("--model", default=MODEL, help="the model the agents run on")
     others = [name for name, arm in run.ARMS.items() if "version" in arm]
     parser.add_argument("--arm", default=ARM, choices=[ARM, *others],
                         help="another server to measure; the commit's browserd then only sets up live tasks' Chrome")
@@ -164,7 +165,7 @@ def main():
         parser.error(problem)
     commit = resolve(args.commit)
     if folder := os.environ.get("MEASURE_FOLDER"):
-        measure(paths.RESULTS / folder, commit, args.k, args.tasks, args.width, args.arm)
+        measure(paths.RESULTS / folder, commit, args.k, args.tasks, args.width, args.arm, args.model)
         return
     if not run.chosen(everyday, args.tasks):
         raise SystemExit("no everyday task's name holds any of: %s" % args.tasks)
@@ -179,7 +180,7 @@ def main():
     with log.open("a", encoding="utf-8") as out:  # "a", as chain.suite adds run.py's lines to it meanwhile
         process = subprocess.Popen(
             [sys.executable, os.path.abspath(__file__), commit, "--k", str(args.k), "--tasks", args.tasks,
-             "--width", str(args.width), "--arm", args.arm],
+             "--width", str(args.width), "--arm", args.arm, "--model", args.model],
             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
             env=dict(os.environ, MEASURE_FOLDER=folder.name, PYTHONUTF8="1"), **procs.DETACHED)
     print("measuring as pid %d, which goes on if this window closes, in %s" % (process.pid, folder), flush=True)

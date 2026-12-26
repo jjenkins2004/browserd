@@ -88,8 +88,9 @@ SELECT = ("Claude in Chrome's browser for this task is the one whose deviceId is
           "select_browser before any other browser action.")
 # everyday-claudechrome's own {profile: its Claude extension's device id}, in the data folder.
 EVERYDAY_DEVICES = paths.DATA / "claude-devices.json"
-# Where a `chromes` arm's run keeps its files, each run in a folder of its own that it removes: what its server writes
-# ({out}) and, in downloads/, what the pages of a Chrome of its own download ({downloads}; in Testbed's, DOWNLOADS).
+# Where a `chromes` arm's run keeps its files: what its server writes ({out}), in a folder of its own that the run
+# removes, and what the pages of a Chrome of its own download ({downloads}), in that Chrome's folder (in Testbed's,
+# DOWNLOADS).
 RUN_FILES = Path("/tmp/browserd-everyday-runs")
 
 ARMS = {
@@ -160,8 +161,8 @@ ARMS = {
         _browserd(9250, "Testbed"),
         mcp={"allow": {"command": sys.executable, "args": [str(paths.BENCH / "allow.py")]}},
         # Its upload tool takes only a file the session's Read tool may read (measured: refused without the tool,
-        # whatever --add-dir or a Read rule allowed). So the agent has Read, denied under /Users and in the runs' own
-        # folders, where a download is saved.
+        # whatever --add-dir or a Read rule allowed). So the agent has Read, denied under /Users and in RUN_FILES,
+        # where a replayed run's downloads are saved.
         tools="Read",
         flags=["--chrome", "--permission-prompt-tool", "mcp__allow__approve", "--add-dir", str(everyday_task.UPLOADS),
                "--disallowedTools", "mcp__allow__approve", "ClaudeInChromeDomain(claude.ai)", "Read(//Users/**)",
@@ -507,7 +508,8 @@ class Run:
         self._token = token(out.name, arm_name, name, rep)
         self._label = "%s r%d" % (name, rep)
         self._sessions = set()
-        # A `chromes` arm's run's own: the Chrome it started, if any, and its folder of RUN_FILES.
+        # What a `chromes` arm's run removes or stops at its end: the Chrome it started, if any, and its folders of
+        # RUN_FILES.
         self._own = contextlib.ExitStack()
         self._files = RUN_FILES / self._token
 
@@ -557,9 +559,13 @@ class Run:
 
     @property
     def _downloads(self):
-        """Where a `chromes` arm's run has its Chrome save what its pages download: in the run's own folder, or in a
-        profile's Chrome browserd's folder for the profile, which browserd sets again every 30 s over any other."""
-        return self._files / "downloads" if "port" in self._arm else DOWNLOADS / self._arm["profile"]
+        """Where a `chromes` arm's run has its Chrome save what its pages download: its Chrome's folder of RUN_FILES,
+        or in a profile's Chrome browserd's folder for the profile, which browserd sets again every 30 s over any other.
+        The same for every run on a Chrome, as the system line names it: a line that changed with each run would keep
+        the prompt out of the cache."""
+        if "port" in self._arm:
+            return RUN_FILES / ("downloads-%d" % self._arm["port"])
+        return DOWNLOADS / self._arm["profile"]
 
     def _placed(self) -> dict[str, typing.Any]:
         """The run's arm with {cdp}, {out}, {downloads} and {device} filled in: its Chrome, its own new folder of
@@ -571,6 +577,8 @@ class Run:
         self._downloads.mkdir(parents=True, exist_ok=True)
         for left in self._downloads.iterdir():
             left.unlink()
+        if "port" in self._arm:
+            self._own.callback(shutil.rmtree, self._downloads, ignore_errors=True)
         values = {"{cdp}": "http://127.0.0.1:%d" % everyday_task.port(self._arm), "{out}": str(self._files),
                   "{downloads}": str(self._downloads)}
         device = {}

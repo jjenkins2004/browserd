@@ -21,7 +21,7 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
     python bench/measure.py <commit>           measure one browserd commit: everyday on it, graded; --k 2 runs each task
                                                twice, --width 4 up to 4 replayed tasks at once; --arm
                                                everyday-playwright measures Playwright MCP instead (--width up
-                                               to 3)
+                                               to 3); --model names the agents' model (claude-sonnet-5-5 if left out)
     python bench/report.py <folder> [...]      show a result again, or several side by side; <folder> is its name in
                                                results/
     python bench/nextserver.py --tree <tree>   browserd from a worktree of its own, on 9250, for the next arm
@@ -202,8 +202,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     - There is no turn limit: the server does one action a call, and `everyday`'s limit, which no browserd run has
       met, cut 4 of its first 99 runs off. `run.TIMEOUT` still ends a run.
     - The server has `--allow-unrestricted-file-access`.
-    - A system line says where a page's downloads are saved: the run's own folder of `/tmp/browserd-everyday-runs`,
-      or for a live run browserd's folder for Testbed (`run.DOWNLOADS`), which the run first empties.
+    - A system line says where a page's downloads are saved: its Chrome's folder of `/tmp/browserd-everyday-runs`,
+      or for a live run browserd's folder for Testbed (`run.DOWNLOADS`). The run first empties either. The folder is
+      the same for every run on a Chrome: a path that changed with each run would keep the prompt out of the cache.
   - `everyday-claudechrome`: Claude in Chrome on `everyday` (`measure.py --arm everyday-claudechrome`), Claude Code's
     own `--chrome` tools as in `claudechrome` below: the device id in the system line, `allow.py`, claude.ai denied.
     The commit's browserd sets a live task's Chrome up and is not the agent's. Set up once, by hand: the Claude
@@ -226,8 +227,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       leaves about 6 s after the run's tabs close, and `testbed.shown` waits for that before it sizes the window.
     - The extension opens a tab of its own beside the blank one a run begins on; both are saved with the run's tabs.
     - The agent has the Read tool: the extension's upload tool takes only a file Read may read (measured: refused
-      without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users` and in the
-      runs' own folders, where a download is saved.
+      without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users` and in
+      `/tmp/browserd-everyday-runs`, where a replayed run's downloads are saved.
     - No turn limit, and the line that says where downloads are saved, as for `everyday-playwright`.
   - `devtools`: this checkout's chrome-devtools-mcp (`../node_modules`), stock, `--browserUrl`, on profile
     lt-parks's Chrome: browserd's engine without browserd's layer.
