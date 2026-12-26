@@ -148,15 +148,12 @@ ARMS = {
         system="A file a page downloads is saved in {downloads}.",
         chromes=(9343, 9344, 9345),
         version="playwright-mcp-0.0.82",
-        # No turn limit: the server does one action a call, and the suite's limit, which no browserd run has met,
-        # cut its longer runs off. TIMEOUT still ends a run.
-        max_turns=None,
     ),
     # Claude in Chrome on everyday. The extension has to be signed in in the Chrome it drives, so a replayed task's
     # run gets one of the Chromes keep_chromes starts for the batch, each on the kept folder of a profile that holds
     # one ("folders", by port) and reaching no host but the extension's own service ("reach"), and a live task's run
     # gets Testbed's, which holds one too. Run fills in {device}, from EVERYDAY_DEVICES, and {downloads}. The rest is
-    # claudechrome's, below, and everyday-playwright's: no turn limit, and the line that says where downloads go.
+    # claudechrome's, below, but for the line that says where downloads go, which is everyday-playwright's.
     "everyday-claudechrome": dict(
         _browserd(9250, "Testbed"),
         mcp={"allow": {"command": sys.executable, "args": [str(paths.BENCH / "allow.py")]}},
@@ -172,7 +169,6 @@ ARMS = {
         folders={9343: "BenchClaude1", 9344: "BenchClaude2", 9345: "BenchClaude3"},
         reach=("claude.ai", "*.claude.ai", "claude.com", "*.claude.com", "*.anthropic.com", "*.claudeusercontent.com"),
         version="claude-in-chrome-1.0.124",
-        max_turns=None,
     ),
     "claudechrome": {
         # Claude in Chrome: Claude Code's own --chrome tools, through the Claude extension signed in on the profile.
@@ -773,7 +769,7 @@ def main():
     parser.add_argument("--k", type=int, default=1)
     parser.add_argument("--width", type=int, default=1, help="everyday's replayed tasks at once")
     parser.add_argument("--model", default="claude-sonnet-5")
-    parser.add_argument("--max-turns", type=int, help="default: the arm's own, else the suite's MAX_TURNS")
+    parser.add_argument("--max-turns", type=int, help="default: the suite's MAX_TURNS")
     parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
     args = parser.parse_args()
 
@@ -784,7 +780,7 @@ def main():
         suite.check()
     if args.width < 1:
         parser.error("--width is at least 1")
-    max_turns = args.max_turns or ARMS[about["arm"]].get("max_turns", suite.MAX_TURNS)
+    max_turns = args.max_turns or suite.MAX_TURNS
     tasks = chosen(suite, args.tasks)
     if problem := unfit(about["arm"], tasks, args.width):
         parser.error(problem)

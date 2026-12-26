@@ -23,7 +23,7 @@ from suites.everyday.task import REPLAY_FILE
 
 VERSION = "V4"  # goes up with each change to the set (../../tasks/selection.md): runs of two versions do not compare
 SYSTEM = "You are an agent for browser automation, doing a task for a person who asked for it."
-MAX_TURNS = 40
+MAX_TURNS = None  # no limit: a limit of 40 cut some runs off part way. run.TIMEOUT still ends a run
 
 TASKS = ["account-chores-02", "account-chores-04", "app-qa-01", "calendar-02", "catalog-to-draft-05", "collect-rows-03",
          "coursework-03", "coursework-07", "dashboards-02", "docs-sheets-05", "docs-sheets-06", "email-03", "email-08",

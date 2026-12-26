@@ -135,7 +135,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     `tools/judge.py` on it and set its `benchmark_version` to the new one.
   - **A result that a write-up calls by another name,** such as `v2-full-everyday`, is the folder whose `config.json` has
     that name in `was`.
-- **A suite** is a module of `suites/` (or `retired/`) giving `SYSTEM`, `MAX_TURNS`, `load()` ({task name: task}),
+- **A suite** is a module of `suites/` (or `retired/`) giving `SYSTEM`, `MAX_TURNS` (`None` for no limit, as in
+  `everyday`), `load()` ({task name: task}),
   `score(task, answer, token)` and `prompt(task, token)`, and optionally `check()`, which refuses to start while its
   site is down (or, for `everyday`, a recording is not the one in the repo's list; an arm that records skips it), and
   `RECORDS`, the folder of `<token>.*` files its score reads, left by each run. `everyday` has no `prompt` or `RECORDS`:
@@ -177,9 +178,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   attaches to, so each replayed run gets a Chrome of its own on one of them (`run.own_chrome`: started for the run,
   or kept running for the batch where the arm has `folders`), every tab of which is the run's, and `--width` goes up
   to their number; a live task's run has Testbed's Chrome to itself
-  (`testbed.shown`). Such an arm may name its own `max_turns` in place of the suite's, `None` for no limit. A batch
-  runs one arm. The lineup is `browserd`,
-  `playwright`, `devtools` and `claudechrome`. The current arms:
+  (`testbed.shown`). A batch runs one arm. The lineup is `browserd`, `playwright`, `devtools` and `claudechrome`. The
+  current arms:
   - `new`: the commit `measure.py` measures, for `everyday`, served by `nextserver.py` on 9250 from
     `../../browserd-measure` (its docstring says why one worktree).
   - `next`: browserd from a worktree you make and serve yourself (`nextserver.py`, on 9250 with profile Bench). The
@@ -199,8 +199,6 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     - The harness, not the server, emulates focus on every tab of a run's Chrome (`testbed.focused`), as Playwright
       does itself in a browser it starts and browserd's engine does in every tab it works in: Playwright's clicks
       otherwise time out in a covered window or on a locked screen.
-    - There is no turn limit: the server does one action a call, and `everyday`'s limit, which no browserd run has
-      met, cut 4 of its first 99 runs off. `run.TIMEOUT` still ends a run.
     - The server has `--allow-unrestricted-file-access`.
     - A system line says where a page's downloads are saved: its Chrome's folder of `/tmp/browserd-everyday-runs`,
       or for a live run browserd's folder for Testbed (`run.DOWNLOADS`). The run first empties either. The folder is
@@ -229,7 +227,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     - The agent has the Read tool: the extension's upload tool takes only a file Read may read (measured: refused
       without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users` and in
       `/tmp/browserd-everyday-runs`, where a replayed run's downloads are saved.
-    - No turn limit, and the line that says where downloads are saved, as for `everyday-playwright`.
+    - A system line says where downloads are saved, as for `everyday-playwright`.
   - `devtools`: this checkout's chrome-devtools-mcp (`../node_modules`), stock, `--browserUrl`, on profile
     lt-parks's Chrome: browserd's engine without browserd's layer.
   - `claudechrome`: Claude in Chrome, Claude Code's own `--chrome` tools, through the Claude extension signed in on
@@ -250,8 +248,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     server's Chromes on those folders have quit.
   - `record`: `wait-new`'s server with `record=True`, by which `everyday` records the live sites; `record.py` runs it.
 - **A run** is a `run.Run`: `claude -p` (PATH's, or `$BROWSERD_BENCH_CLAUDE`) with the arm's servers only
-  (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), the max turns of the arm, or else of the
-  suite, and its transcript streamed to `<task>-r<n>.part` in its batch's folder, each line stamped `_t` (when it
+  (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), the suite's max turns, where it
+  has a limit, and its transcript streamed to `<task>-r<n>.part` in its batch's folder, each line stamped `_t` (when it
   arrived), renamed `.jsonl` once its collect and cleanup are done. `everyday`'s replayed tasks go first, up to
   `--width` at once (1 unless given), and its live ones after them, one at a time, as another suite's all do. A run
   whose `.jsonl` ends in a result is done, so when `chain.py` starts a stopped batch once more, only what is missing
