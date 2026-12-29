@@ -25,7 +25,8 @@ FREE = 15  # percent of memory; under it a run waits to start, since other work 
 MAX_TURNS = 60
 # The same as env in ../../bench/claude.py, which says why.
 ENV = dict({key: value for key, value in os.environ.items() if not key.startswith(("CLAUDE", "MCP_CONNECTION"))},
-           MCP_CONNECTION_NONBLOCKING="false", DISABLE_AUTOUPDATER="1")
+           MCP_CONNECTION_NONBLOCKING="false", DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1",
+           CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")
 
 
 def agent_result(prompt, endpoint, transcript):

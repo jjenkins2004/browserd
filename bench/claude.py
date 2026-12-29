@@ -15,6 +15,10 @@ def env():
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "MCP_CONNECTION"))}
     env["MCP_CONNECTION_NONBLOCKING"] = "false"
     env["DISABLE_AUTOUPDATER"] = "1"  # one Claude Code version for a whole batch
+    # The data folder lies under the home folder, so a run would load ~/.claude/CLAUDE.md and its rules as a parent
+    # folder's, and a section on the memory folder Claude Code keeps for the data folder.
+    env["CLAUDE_CODE_DISABLE_CLAUDE_MDS"] = "1"
+    env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
     return env
 
 

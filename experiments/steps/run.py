@@ -26,7 +26,8 @@ SYSTEM = ("You are an agent for browser automation, doing a task for a person wh
 # As the bench's env (../../bench/claude.py): a parent Claude Code session's own variables (its effort among them) would
 # carry over to each session, and one that does not wait for its MCP server begins with no browserd tools.
 ENV = dict({key: value for key, value in os.environ.items() if not key.startswith(("CLAUDE", "MCP_CONNECTION"))},
-           MCP_CONNECTION_NONBLOCKING="false", DISABLE_AUTOUPDATER="1")
+           MCP_CONNECTION_NONBLOCKING="false", DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1",
+           CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")
 
 
 def plan(folder, scenario, rep):

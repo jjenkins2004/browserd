@@ -294,7 +294,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 - **Start long batches detached** (`measure.py` and `chain.py` do it themselves): a batch started as a background task
   of a Claude Code session dies with that session's window, as one did on 2026-09-28.
 - **Runs start in the data folder** (`cwd=paths.DATA`): `claude -p --setting-sources project` loads the settings of
-  the folder it runs in, so a run started in the repo would load the repo's.
+  the folder it runs in, so a run started in the repo would load the repo's. From the data folder too it would load
+  the instruction files of every folder above, the home folder's `~/.claude/CLAUDE.md` and rules among them, and add a
+  section on the memory folder Claude Code keeps for the data folder. `claude.env` turns both off
+  (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY`). A prompt still names the data folder's path
+  and the email address of the Claude account.
 - **The Google reset and snapshot run only once their web app is deployed in the test Google account:**
   `suites/testbed_reset.gs`, deployed from script.google.com as a web app that runs as that account and only it can
   open, its `/exec` URL in the data folder's `testbed-google-reset.txt`. The snapshot of a run that leaves a Form needs

@@ -102,7 +102,14 @@ flow step 3 would pick next from its category.
   two faults in its grading put right, and V3's runs graded again: the model that reads a reply goes by the value the
   reply gives (a right one given as a guess is reported; a rounder number matches only as the right one rounded to two
   or more leading digits, and a more exact one only if it rounds to the right one as written), and shop-filter-04's
-  cart line keeps the cart by offer, as its fake does. The tags follow V1's goals, so `pick.py` makes the v2 draw again
-  only from the `tags.json` of commit 475e130.
+  cart line keeps the cart by offer, as its fake does. V5, of 2026-12-29, is V4 with what a check of its runs on three
+  models found put right. A run's prompt no longer holds the machine owner's own Claude Code instruction files, which
+  were in V4's prompts, but for Claude in Chrome's runs of 2026-12-26 (`../README.md`, "Runs start in the data
+  folder"). A radio button, tick box or switch that a page draws as a box round a hidden input is read from the box
+  when a run's tabs are saved. Pages the recordings could not answer are answered at Glassdoor, Mastodon, Booking,
+  GitHub, Walmart, Best Buy and Newegg, Target's page says when the chosen store is out of the product, and
+  price-compare-07 fails a reply that says a wrong store has it. V4's runs keep their version: their agents saw other
+  pages and another prompt. The tags follow V1's goals, so `pick.py` makes the v2 draw again only from the `tags.json`
+  of commit 475e130.
 - The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the
   commit being measured, to check that a change tuned on v2 holds on flows outside it.
