@@ -158,15 +158,13 @@ ARMS = {
         _browserd(9250, "Testbed"),
         mcp={"allow": {"command": sys.executable, "args": [str(paths.BENCH / "allow.py")]}},
         # Its upload tool takes only a file the session's Read tool may read (measured: refused without the tool,
-        # whatever --add-dir or a Read rule allowed). So the agent has Read, denied under /Users and in RUN_FILES,
-        # where a replayed run's downloads are saved.
+        # whatever --add-dir or a Read rule allowed). So the agent has Read, denied under /Users.
         tools="Read",
         # The extension refuses, without asking, a site that a batch of steps reaches after its first step, unless a
         # rule approves the site. So a run's rules approve its task's own sites (Run._command).
         approves_sites=True,
         flags=["--chrome", "--permission-prompt-tool", "mcp__allow__approve", "--add-dir", str(everyday_task.UPLOADS),
-               "--disallowedTools", "mcp__allow__approve", "ClaudeInChromeDomain(claude.ai)", "Read(//Users/**)",
-               *("Read(/%s/**)" % folder for folder in (RUN_FILES, RUN_FILES.resolve()))],
+               "--disallowedTools", "mcp__allow__approve", "ClaudeInChromeDomain(claude.ai)", "Read(//Users/**)"],
         system=SELECT + " A file a page downloads is saved in {downloads}.",
         chromes=(9343, 9344, 9345),
         folders={9343: "BenchClaude1", 9344: "BenchClaude2", 9345: "BenchClaude3"},

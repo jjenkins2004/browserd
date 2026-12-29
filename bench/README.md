@@ -229,8 +229,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       both tabs then froze, in all 9 runs stored under 2026-12-26 (178 to 323 s). Without it 3 of 3 runs were clean, in
       62 to 71 s (measured 2026-12-29 on a locked screen, its display on; no replayed task is measured without it).
     - The agent has the Read tool: the extension's upload tool takes only a file Read may read (measured: refused
-      without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users` and in
-      `/tmp/browserd-everyday-runs`, where a replayed run's downloads are saved.
+      without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users`, where a live
+      run's downloads folder is. A replayed run may read what it downloaded, in `/tmp/browserd-everyday-runs`, as
+      Playwright's server may read any file; Read itself refuses a ZIP, such as `account-chores-02`'s.
     - A system line says where downloads are saved, as for `everyday-playwright`.
     - A run's settings approve its task's own sites, one `ClaudeInChromeDomain(<host>)` rule for each of
       `Task.page_hosts` and for its `www.` form (`Run._command`), as a person who uses a site has approved it. Without
