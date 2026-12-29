@@ -838,11 +838,11 @@ def pointer_live(served, open_tab):
     check("a click_at with count 2 is a double click", not is_error and "dbl" in returned(text), text)
 
     content = served.content(pad, {"tool": "evaluate_script", "function": "() => { scrollTo(0, 500); return [Math.round(visualViewport.width), Math.round(visualViewport.height)] }"},
-                             {"tool": "take_screenshot", "format": "png"})
+                             {"tool": "take_screenshot", "scale": 1, "format": "png"})
     size = returned(text_of(content))
     images = [item for item in content if item.get("type") == "image"]
     box, shape = red_box(base64.b64decode(images[0]["data"]), 300) if images else (None, None)
-    check("a viewport screenshot comes back as an image of the visible viewport (no scrollbar), one pixel per CSS pixel, the scroll offset included",
+    check("a viewport screenshot at scale 1 comes back as an image of the visible viewport (no scrollbar), one pixel per CSS pixel, the scroll offset included",
           images and images[0]["mimeType"] == "image/png" and shape == tuple(size or ()) and box == [300, 200, 339, 239],
           "%r %r %r" % (size, shape, box))
     text, is_error = queue(pad, {"tool": "click_at", "x": 310, "y": 225, "on": ""},

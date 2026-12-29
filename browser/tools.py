@@ -377,15 +377,16 @@ in one queue: a menu, then its item; a dialog, then its fields. A name that is t
 begins with them; when none fits, or several fit equally well (a combobox gives way to the text box inside it), the
 step fails, listing what it found with their uids. Its line gives the uid it acted on.
 
-Pixels: a take_screenshot of the viewport comes back as an image, one pixel per CSS pixel unless its line gives a
-factor to multiply by. click_at clicks a point in it: with count 2, a double click; with hold, a press kept down that
-many seconds; with to_x and to_y, a drag from the point to that one. move_at only moves the pointer to a point (a
-hover). click_at needs on, a few words of what it presses as the screenshot shows them (on: "Insert", on: "Bold"): it
-is not pressed, and the queue stops, when what is there does not carry them, as when a popup opened over it; on: ""
-presses what has no words, like a canvas, a map or a drag's handle. Its line names what it pressed on. Use them for
-what has no uid, like a slide, a map or a canvas, and end the queue with take_screenshot to see what they did.
-take_screenshot with scale 0.5 costs a quarter of the tokens: use it to see what is where, and no scale to read small
-text or aim at anything under about 16 CSS pixels.
+Pixels: a take_screenshot of the viewport comes back as an image, half size unless scale says otherwise, and its line
+gives the factor to multiply a point in it by. click_at clicks a point: with count 2, a double click; with hold, a press
+kept down that many seconds; with to_x and to_y, a drag from the point to that one. move_at only moves the pointer to a
+point (a hover). click_at needs on, a few words of what it presses as the screenshot shows them (on: "Insert", on:
+"Bold"): it is not pressed, and the queue stops, when what is there does not carry them, as when a popup opened over it;
+on: "" presses what has no words, like a canvas, a map or a drag's handle. Its line names what it pressed on. Use them
+for what has no uid, like a slide, a map or a canvas, and end the queue with take_screenshot to see what they did.
+Ordinary text, prices and buttons read well at half size. scale 1 is full size, for almost four times the tokens: only
+for tiny or faint print that no page text gives, or an aim where a pixel or two matters (a slider, a sheet's column
+edge).
 
 Dialogs (alert, confirm and prompt; never a modal or banner the page draws itself): put a handle_dialog step right after
 the step that opens one (a click, a key press), and it answers the dialog the moment it opens, or up to 5s after that

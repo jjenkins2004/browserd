@@ -17,7 +17,7 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
       pointer.py     click_at, move_at: mouse input over browserd's own connection
       hit.py         what a press lands on, and whether it carries the words the step's on names; fit, which a step's
                      name is matched by too
-      screenshot.py  a viewport take_screenshot in CSS pixels; keeps a queue's tab drawn
+      screenshot.py  a viewport take_screenshot; keeps a queue's tab drawn
       dialogs.py     answers a dialog the moment it opens, for a handle_dialog step
 
 ## Core Abstractions & Shared Pieces
@@ -59,10 +59,10 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
   step that opens one with nothing to answer it counts as done once chrome-devtools-mcp's 5s wait on it runs out, and a
   pointer step after `pointer.DIALOG_WAIT`. A pointer step or viewport screenshot with a dialog open already fails after
   5s, saying to answer it first.
-- **A viewport `take_screenshot` is browserd's own**, one image pixel per CSS pixel (fewer past `screenshot.LONGEST`
-  or with `scale`), the coordinates the pointer steps take; chrome-devtools-mcp's is in device pixels, twice CSS pixels
-  on a Retina Mac. Chrome does not draw a tab in a minimized window, nor reliably a background one, so `run` keeps its
-  tab drawn while it runs (`screenshot.drawing`).
+- **A viewport `take_screenshot` is browserd's own**, `screenshot.SCALE` image pixels per CSS pixel unless `scale`
+  says otherwise (fewer past `screenshot.LONGEST`), its line giving the factor to the CSS pixels the pointer steps take;
+  chrome-devtools-mcp's is in device pixels, twice CSS pixels on a Retina Mac. Chrome does not draw a tab in a
+  minimized window, nor reliably a background one, so `run` keeps its tab drawn while it runs (`screenshot.drawing`).
 - **A `click_at` names what it presses, in `on`** (checked at the first press of a double or triple click). Just before
   the press goes out, `hit.read` reads what is at the point; a press there that does not carry those words
   (`hit.carries`), or that `hit.read` could not read, is not sent, and the queue stops. So a popup, a reload, or a layer
@@ -82,7 +82,7 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 - **chrome-devtools-mcp's words are replaced where they mislead.** `run` gives `LOST_PAGE` for its "No page found",
   and adds why to a click or fill whose element "did not become interactive" (`_not_interactive`).
 - **Text agents read repeats some of these numbers and lines.** `../tools.py`'s `QUEUE_HELP` and `STEPS_HELP` say
-  300 characters (`short.URL_MOST`), 5s (`dialogs.LATE`, `NAME_WAIT`, `settle.CAP`), 1s
+  300 characters (`short.URL_MOST`), half size (`screenshot.SCALE`), 5s (`dialogs.LATE`, `NAME_WAIT`, `settle.CAP`), 1s
   (`NAME_STILL`) and 100 characters (where chrome-devtools-mcp's `fill` sets a value by script), name the steps that
   only read (`READS`), and describe the report's lines and a view's marks;
   `../../tests/checks/steps.py` matches those lines word for word, and `queue_steps` acts on `LOST_PAGE`. Change them
