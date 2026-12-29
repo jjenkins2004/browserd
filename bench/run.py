@@ -121,7 +121,7 @@ ARMS = {
         chromes=(9343, 9344, 9345),
         folders={9343: "BenchClaude1", 9344: "BenchClaude2", 9345: "BenchClaude3"},
         reach=("claude.ai", "*.claude.ai", "claude.com", "*.claude.com", "*.anthropic.com", "*.claudeusercontent.com"),
-        version="claude-in-chrome-1.0.124",
+        version="claude-in-chrome",  # version() adds the extension's
     ),
 }
 
@@ -293,6 +293,21 @@ def await_sign_in(port, seconds):
                           seconds)
 
 
+def version(name):
+    arm = ARMS[name]
+    if "folders" not in arm:
+        return arm["version"]
+    held = {profile: sorted({json.loads(manifest.read_text(encoding="utf-8"))["version"] for manifest in Path(
+        testbed.chrome_folder(profile), "Default", "Extensions", CLAUDE_EXTENSION).glob("*/manifest.json")})
+        for profile in (arm["profile"], *arm["folders"].values())}
+    if len({tuple(versions) for versions in held.values()}) != 1 or len(held[arm["profile"]]) != 1:
+        found = ", ".join("%s %s" % (profile, " and ".join(versions) or "none") for profile, versions in held.items())
+        raise SystemExit("the Claude extension is not at one version in the %s arm's Chromes (%s): open each Chrome on "
+                         "the network until its extension has updated, and once more for a minute, which removes the "
+                         "old version's folder" % (name, found))
+    return "%s-%s" % (arm["version"], held[arm["profile"]][0])
+
+
 def keep_chromes(arm):
     """Start the arm's Chromes on their kept folders ("folders"), each in a window of its own, for as long as this
     process lives. Started once, not for each run: as it starts, a Chrome's Claude extension signs itself in again
@@ -393,8 +408,7 @@ class Run:
         with (part.open("w", encoding="utf-8", errors="backslashreplace", newline="\n") as stdout,
               part.with_suffix(".err").open("wb") as stderr):
             proc = subprocess.Popen(self._command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
-                                    # The data folder, as a run loads the Claude Code settings of the folder it runs in.
-                                    cwd=paths.DATA, env=claude.env(), **procs.TREE)
+                                    cwd=claude.folder(), env=claude.env(), **procs.TREE)
             lines = io.TextIOWrapper(typing.cast(typing.IO[bytes], proc.stdout), encoding="utf-8", errors="replace")
             copier = threading.Thread(target=_stamped, args=(lines, stdout, self._sessions), daemon=True)
             copier.start()

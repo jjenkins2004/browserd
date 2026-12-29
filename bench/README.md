@@ -49,7 +49,7 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
       record.py       records everyday's sites from start to end: agent passes, routes, checks, manifest.py's list
       landing.py      where a run's recording is kept until record.py has checked it: added to the task's, or set aside
       pagetexts.py    saves the visible text of a recording's pages, for the checks no stored answer serves
-      claude.py       which Claude Code the bench calls, and the environment it gets
+      claude.py       which Claude Code the bench calls, and the environment and start folder it gets
       procs.py        a process tree started and stopped the same way on every OS; Windows' .cmd shims
       browserd_call.py  browserd tool calls from the bench's own code: a run's prepare, and record.py's routes
       transcripts.py  what a run did, read off its transcript: its events and content blocks
@@ -127,7 +127,8 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
       `shop-filter-04`'s cart line keeps the cart by offer.
     - V5 (2026-12-29): the agents see other pages and another prompt, so V4's runs keep their version.
       - V4's prompts held the machine owner's own Claude Code instruction files, except in Claude in Chrome's runs of
-        2026-12-26; V5's do not.
+        2026-12-26; V5's do not. V4's runs also started under the home folder, so their prompts held that person's user
+        name. So did those of V5's four batches started on 2026-12-29 from 12:26 to 12:50.
       - Pages that the recordings of seven sites lacked are answered, every replayed page is told that the visitor
         refuses to share a location, and Target's page says when the chosen store is out of the product.
       - `social-read-draft-05` asks for the count of flaws that each post gives.
@@ -192,8 +193,12 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
     extension installed and signed in, in the Testbed profile's Chrome and in the Chromes of three folders beside
     its folder, Chrome-BenchClaude1 to 3, and each extension's device id (`bridgeDeviceId` in its
     `chrome.storage.local`) in the data folder's `claude-devices.json`, by profile name (`Testbed`, `BenchClaude1` to
-    `BenchClaude3`). The harness also makes these
-    differ from a browserd run:
+    `BenchClaude3`). Its results are filed under the extension's version (`run.version`), but the 21
+    live runs of `2026-12-26_09-23-49_claude-in-chrome-1.0.124` very likely ran on 1.0.125. A `measure.py` batch
+    refuses to start unless those four folders hold one version, and ends with an error, its runs graded, if they no
+    longer hold the version it was filed under: Chrome updates an extension by itself where it reaches the network, as
+    Testbed's does and the three kept Chromes, cut off, do not. The harness also makes these differ from a browserd
+    run:
     - A replayed run's Chrome is one of three the batch starts on those folders and keeps running
       (`run.keep_chromes`), each in a normal window of its own. An extension signs itself in again as its Chrome
       starts, through a page of its service that a replay would answer in the service's place, so the batch waits for
@@ -268,12 +273,16 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
   refuses a run at any other.
 - **Start long batches detached** (`measure.py` does it itself): a batch started as a background task of a Claude Code
   session dies with that session's window, as one did on 2026-09-28.
-- **Runs start in the data folder** (`cwd=paths.DATA`): `claude -p --setting-sources project` loads the settings of
-  the folder it runs in, so a run started in the repo would load the repo's. From the data folder too it would load
-  the instruction files of every folder above, the home folder's `~/.claude/CLAUDE.md` and rules among them, and add a
-  section on the memory folder Claude Code keeps for the data folder. `claude.env` turns both off
-  (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY`). A prompt still names the data folder's path
-  and the email address of the Claude account.
+- **Runs start in a folder outside the home folder** (`claude.folder`), and so do their grades. Claude Code names the
+  start folder in the prompt, loads its settings (`--setting-sources project`) and reads the instruction files of every
+  folder above it. A run started in the repo would load the repo's settings. One started under the home folder, as runs
+  in the data folder were until 2026-12-29, would load its owner's `~/.claude/CLAUDE.md` and rules, and its prompt would
+  hold that person's user name. `claude.env` also turns off the instruction files, and the section
+  on the memory folder Claude Code keeps for the start folder (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`,
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY`). A prompt still holds the email address of the signed-in Claude account and, in a
+  live run of an arm that is told its downloads folder, that folder's path under the home folder (`run.DOWNLOADS`).
+  The start folder is shared, and the bench never empties it: it can hold what agents saved there, as Playwright MCP saves a file named
+  without a folder.
 - **The Google reset and snapshot run only once their web app is deployed in the test Google account:**
   `suites/testbed_reset.gs`, deployed from script.google.com as a web app that runs as that account and only it can
   open, its `/exec` URL in the data folder's `testbed-google-reset.txt`. The snapshot of a run that leaves a Form needs
