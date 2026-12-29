@@ -228,6 +228,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users` and in
       `/tmp/browserd-everyday-runs`, where a replayed run's downloads are saved.
     - A system line says where downloads are saved, as for `everyday-playwright`.
+    - A run's settings approve its task's own sites, one `ClaudeInChromeDomain(<host>)` rule for each of
+      `Task.page_hosts` and for its `www.` form (`Run._command`), as a person who uses a site has approved it. Without
+      a rule the extension refuses, without asking, a site that a batch of steps reaches after its first step
+      ("Navigation to this domain is not allowed"), and about half the runs that met this on 2026-12-26 never asked
+      again and failed. A site no rule names is still refused there (measured 2026-12-29).
   - `devtools`: this checkout's chrome-devtools-mcp (`../node_modules`), stock, `--browserUrl`, on profile
     lt-parks's Chrome: browserd's engine without browserd's layer.
   - `claudechrome`: Claude in Chrome, Claude Code's own `--chrome` tools, through the Claude extension signed in on

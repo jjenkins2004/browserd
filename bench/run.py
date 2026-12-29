@@ -161,6 +161,9 @@ ARMS = {
         # whatever --add-dir or a Read rule allowed). So the agent has Read, denied under /Users and in RUN_FILES,
         # where a replayed run's downloads are saved.
         tools="Read",
+        # The extension refuses, without asking, a site that a batch of steps reaches after its first step, unless a
+        # rule approves the site. So a run's rules approve its task's own sites (Run._command).
+        approves_sites=True,
         flags=["--chrome", "--permission-prompt-tool", "mcp__allow__approve", "--add-dir", str(everyday_task.UPLOADS),
                "--disallowedTools", "mcp__allow__approve", "ClaudeInChromeDomain(claude.ai)", "Read(//Users/**)",
                *("Read(/%s/**)" % folder for folder in (RUN_FILES, RUN_FILES.resolve()))],
@@ -525,6 +528,10 @@ class Run:
             "--no-session-persistence",
             *(["--max-turns", str(self._max_turns)] if self._max_turns else []),
             *self._arm.get("flags", []),
+            # A rule covers one exact host, so each host's www. form needs its own.
+            *(["--settings", json.dumps({"permissions": {"allow": [
+                "ClaudeInChromeDomain(%s%s)" % (www, host) for host in self.task.page_hosts for www in ("", "www.")]}})]
+              if self._arm.get("approves_sites") else []),
             "--append-system-prompt", " ".join(filter(None, [self._suite.SYSTEM, self._arm["system"]]))])
 
     def _claude(self, part, done):
