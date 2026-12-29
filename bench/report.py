@@ -15,7 +15,6 @@ import statistics
 import sys
 
 import paths
-import run  # noqa: F401: it puts the repo on the import path, which the suite needs
 import transcripts
 from suites import everyday
 

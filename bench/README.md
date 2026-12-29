@@ -35,12 +35,13 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
 
     bench/
       measure.py      one change measured, start to finish: serves its commit, runs everyday, grades, shows the result
-      run.py          ARMS, a Run (the claude -p call, its cleanup, the stops), the order runs go in
+      run.py          a Run (the claude -p call, its cleanup, the stops), the order runs go in
+      arms.py         ARMS, the browser tools a batch runs on, and what gets one ready: its command and its Chromes
       schedule.py     which runs go side by side, by the sites each uses
       chain.py        starts a batch (run.py) for measure.py and record.py, and resumes it once if it stops
       report.py       a folder's scores.json, a summary and a table of its tasks, or several folders' side by side
       nextserver.py   browserd from a worktree on 9250/9251, beside the main server
-      paths.py        where the code (BENCH, ROOT) and the data (DATA, RESULTS) are
+      paths.py        where the code (BENCH, ROOT) and the data (DATA, RESULTS) are; puts the repo on the import path
       manifest.py     keeps suites/recordings.json: write(tasks) puts recordings in it, problems(tasks) checks them
       replay.py       records the sites a run visits, inside its Chrome, and replays them on later runs
       matching.py     which recorded answer, or the fake's, a replayed request gets: SITES, what a site changes per load
@@ -157,12 +158,12 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
   reports one, in one call per run for all its facts, and goes by the value the reply gives, not by how sure the reply
   is of it. A state's or a never's returns `(met, why)`. A `PAGE` line of a run that left no tab open at `page` is
   unmet. A check that raises leaves the run ungraded.
-- **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) its MCP
+- **An arm** is one entry of `arms.ARMS`: its MCP config, a system line, and for a browserd arm (`arms._browserd`) its MCP
   URL, the page URL whose Close session the run's cleanup uses, its runs' default profile and, where it is known, its
   server's `state.db`, which says whose each tab is and without which `run.py` refuses a `--width` above 1. An arm that
   measures another server names its `version`, for the batch's folder, and the ports of its `chromes`: its server works
   in every tab of the Chrome it attaches to, so each replayed run gets a Chrome of its own on one of them
-  (`run.own_chrome`: started for the run, or kept running for the batch where the arm has `folders`), every tab of which
+  (`arms.own_chrome`: started for the run, or kept running for the batch where the arm has `folders`), every tab of which
   is the run's, and `--width` goes up to their number; a live task's run has Testbed's Chrome to itself
   (`testbed.shown`). A batch runs one arm. The arms:
   - `new`: the commit `measure.py` measures, for `everyday`, served by `nextserver.py` on 9250 from
@@ -193,14 +194,14 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
     extension installed and signed in, in the Testbed profile's Chrome and in the Chromes of three folders beside
     its folder, Chrome-BenchClaude1 to 3, and each extension's device id (`bridgeDeviceId` in its
     `chrome.storage.local`) in the data folder's `claude-devices.json`, by profile name (`Testbed`, `BenchClaude1` to
-    `BenchClaude3`). Its results are filed under the extension's version (`run.version`), but the 21
+    `BenchClaude3`). Its results are filed under the extension's version (`arms.version`), but the 21
     live runs of `2026-12-26_09-23-49_claude-in-chrome-1.0.124` very likely ran on 1.0.125. A `measure.py` batch
     refuses to start unless those four folders hold one version, and ends with an error, its runs graded, if they no
     longer hold the version it was filed under: Chrome updates an extension by itself where it reaches the network, as
     Testbed's does and the three kept Chromes, cut off, do not. The harness also makes these differ from a browserd
     run:
     - A replayed run's Chrome is one of three the batch starts on those folders and keeps running
-      (`run.keep_chromes`), each in a normal window of its own. An extension signs itself in again as its Chrome
+      (`arms.keep_chromes`), each in a normal window of its own. An extension signs itself in again as its Chrome
       starts, through a page of its service that a replay would answer in the service's place, so the batch waits for
       each sign-in before its first run. These Chromes are cut off from the network like any replayed run's but for
       the extension's own service (the arm's `reach`), have the recordings' user agent, and are started with
@@ -289,8 +290,7 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
   the Forms permission, granted once by running a function in the script editor. After a change to the script, deploy a
   new version of the same deployment (Manage deployments), which keeps the URL.
 - **A module of `suites/` runs only with `bench/` and the repo on the import path,** the repo for browserd's DevTools
-  connection: run.py and `tools/replaychrome.py` put both there, the other tools `bench/`, so never run a module
-  of `suites/` as a script.
+  connection: `paths.py` puts the repo there and each tool `bench/`, so never run a module of `suites/` as a script.
 - **The stops.** A batch stops at the first run that `claude -p` ended in an error before its first tool call (logged
   out, a used-up plan) or whose transcript says a browserd profile's Chrome stopped answering; such a run does not count
   as done and runs again. It stops too at a run whose sessions could not be closed, which does count as done, and after
@@ -309,7 +309,7 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
 - **Cleanup is the runner's.** After each run it stops the run's process tree (`procs.stop_tree`), saves and closes the
   tabs an `everyday` run left open (on an arm whose `state.db` is not known, every tab opened since the run began; on
   a `chromes` arm, every tab), and closes each browserd session the run started on the browserd page (Close session),
-  only those; a `chromes` arm's run stops the Chrome it started, or leaves the batch's (`run.keep_chromes`) or Testbed's
+  only those; a `chromes` arm's run stops the Chrome it started, or leaves the batch's (`arms.keep_chromes`) or Testbed's
   holding one blank tab, and removes its folder of files. A run killed by hand leaves its sessions open:
   close them with `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`. Close only a run's own
   sessions: every other session on the page is the user's.

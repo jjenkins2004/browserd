@@ -39,7 +39,7 @@ import urllib.request
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(BENCH), str(BENCH.parent)]  # for the imports below, and the repo for replay.py's own
+sys.path.insert(0, str(BENCH))  # bench/, for the imports below
 import manifest  # noqa: E402
 import procs  # noqa: E402
 import replay  # noqa: E402

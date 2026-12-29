@@ -4,8 +4,8 @@
     python bench/measure.py <commit> [--k 1] [--tasks a,b] [--width 4]
     python bench/measure.py <commit> --arm everyday-playwright [--k 1] [--tasks a,b] [--width 3]
 
-With --arm it measures another server, one of run.py's arms that names its `version`, on the same tasks: the commit's
-browserd then only sets up the Chrome of the live tasks, and no run's agent is given it.
+With --arm it measures another server, one of the arms in arms.py that names its `version`, on the same tasks: the
+commit's browserd then only sets up the Chrome of the live tasks, and no run's agent is given it.
 
 It runs one commit, into a new folder of the data folder's results/ (README.md, "Results"). The work is done by a
 process of its own, which goes on when this window closes: this one only follows its log, log.txt in that folder. On
@@ -24,18 +24,19 @@ import subprocess
 import sys
 import time
 
+import arms
 import browserd_call
 import chain
 import paths
 import procs
-import run  # before browser's imports, as it puts the repo on the import path
+import run
 from browser import system
 from browser.chrome import cdp
 from suites import everyday, testbed
 from suites.everyday.task import REPLAY, TESTBED
 
 TREE = paths.MEASURE
-ARM = "new"  # run.py's arm on the browserd served here
+ARM = "new"  # arms.py's arm on the browserd served here
 PORTS = (9250, 9251)  # nextserver.py's, which that arm names
 MODEL = "claude-sonnet-5-5"
 PROFILES = (TESTBED, REPLAY)
@@ -64,11 +65,11 @@ def title(commit):
 
 def refuse_if_taken(arm):
     """Exit when a port of the server's or of the arm's own Chromes, or a Chrome of its profiles', is in use."""
-    for port in PORTS + run.ARMS[arm].get("chromes", ()):
+    for port in PORTS + arms.ARMS[arm].get("chromes", ()):
         pid = cdp.listener(port)
         if pid is not None:
             raise SystemExit("port %d is in use by pid %d: %s" % (port, pid, cdp.command(pid)))
-    for profile in (*PROFILES, *run.ARMS[arm].get("folders", {}).values()):
+    for profile in (*PROFILES, *arms.ARMS[arm].get("folders", {}).values()):
         pid = cdp.owner(testbed.chrome_folder(profile))
         if pid is not None:
             raise SystemExit("the %s Chrome is open (pid %d), and a run needs it whole: quit it first" % (profile, pid))
@@ -125,7 +126,7 @@ def moved(arm, filed):
     if arm == ARM:
         return None
     try:
-        now = run.version(arm)
+        now = arms.version(arm)
     except SystemExit as exc:
         return "%s is filed under %s, but %s" % (arm, filed, exc)
     return None if now == filed else "%s is filed under %s, but is at %s" % (arm, filed, now)
@@ -141,7 +142,7 @@ def measure(folder, commit, k, tasks, width, arm, model):
         raise SystemExit(problem)
     with serving(commit, folder / "server.log"):
         if any(task.account == "google" for task in chosen.values()):
-            check_google(run.ARMS[arm])
+            check_google(arms.ARMS[arm])
             # Chrome looks for an extension's update as it starts, as Testbed's just has.
             if problem := moved(arm, filed):
                 raise SystemExit(problem)
@@ -178,11 +179,11 @@ def main():
     parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
     parser.add_argument("--width", type=int, default=1, help="replayed tasks run at once")
     parser.add_argument("--model", default=MODEL, help="the model the agents run on")
-    others = [name for name, arm in run.ARMS.items() if "version" in arm]
+    others = [name for name, arm in arms.ARMS.items() if "version" in arm]
     parser.add_argument("--arm", default=ARM, choices=[ARM, *others],
                         help="another server to measure; the commit's browserd then only sets up live tasks' Chrome")
     args = parser.parse_args()
-    if problem := run.unfit(args.arm, args.width):
+    if problem := arms.unfit(args.arm, args.width):
         parser.error(problem)
     commit = resolve(args.commit)
     if folder := os.environ.get("MEASURE_FOLDER"):
@@ -195,7 +196,7 @@ def main():
     if args.arm == ARM:
         folder = paths.new_folder("everyday", everyday.VERSION, commit[:7], arm=ARM, commit_title=title(commit))
     else:
-        folder = paths.new_folder("everyday", everyday.VERSION, run.version(args.arm), arm=args.arm,
+        folder = paths.new_folder("everyday", everyday.VERSION, arms.version(args.arm), arm=args.arm,
                                   set_up_by=commit[:7])
     log = folder / "log.txt"
     with log.open("a", encoding="utf-8") as out:  # "a", as chain.suite adds run.py's lines to it meanwhile

@@ -6,12 +6,12 @@ Chrome that run has to itself where the arm gives it one (`port`); the rest (`Li
 (`profile`). On a profile, `prepare` clears the cookies and storage of the task's replayed sites (on Testbed, all but
 those it is signed in to, `ACCOUNT_SITES`) and resets the test Google account before a task in it, leaving one
 spreadsheet in Drive, which account-chores-04 finds (`../testbed.py`). `during` replays the task's sites but
-`watching.LIVE`'s, or records them on run.py's `record` arm, which `../../record.py` runs; after a run in the test Google
-account it also writes what the account holds. `collect` writes what every tab the run left open holds, then closes
-them. A counted run's writes to a replayed site never reach it; a recording run's do: a cart on a site TESTBED is signed
-out of (Target, Walmart) goes with the cookies `prepare` clears, and `../needs/` says what undoes the rest before the
-next. On a counted run the part of a site that depends on what the run did or asks for, such as a cart or a search, is a
-fake where the task names one, and runs on the recording where it names none.
+`watching.LIVE`'s, or records them on arms.py's `record` arm, which `../../record.py` runs; after a run in the test
+Google account it also writes what the account holds. `collect` writes what every tab the run left open holds, then
+closes them. A counted run's writes to a replayed site never reach it; a recording run's do: a cart on a site TESTBED is
+signed out of (Target, Walmart) goes with the cookies `prepare` clears, and `../needs/` says what undoes the rest before
+the next. On a counted run the part of a site that depends on what the run did or asks for, such as a cart or a search,
+is a fake where the task names one, and runs on the recording where it names none.
 """
 import contextlib
 import datetime

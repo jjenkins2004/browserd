@@ -14,7 +14,6 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
-import run  # noqa: E402, F401: it puts the repo on the import path, which the suite needs
 from suites.everyday import reading  # noqa: E402
 
 REPLY = "RESULT: %s\nDONE: yes\nBLOCKED: none"

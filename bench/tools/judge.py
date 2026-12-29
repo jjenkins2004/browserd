@@ -24,7 +24,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
 import paths  # noqa: E402
-import run  # noqa: E402, F401: it puts the repo on the import path, which the suite needs
 from suites import everyday  # noqa: E402
 
 

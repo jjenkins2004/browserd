@@ -3,7 +3,7 @@
 
     python bench/record.py [--tasks a,b] [--passes 3] [--again]
 
-Each pass has an agent do each task once on the live sites, one at a time (run.py's `record` arm, through chain.py): a
+Each pass has an agent do each task once on the live sites, one at a time (arms.py's `record` arm, through chain.py): a
 task is recorded a few times, as a replay times each answer by the median over its recordings. The routes no agent run
 is sure to take are visited and recorded too (suites/needs/, which holds all a task takes besides its runs), most after
 the passes. Each run and each page of a route (a URL it opens, with the route's steps run on it) is checked before it
@@ -32,7 +32,7 @@ import threading
 import time
 import urllib.parse
 
-import run  # first, as it puts the repo on the import path, for replay.py
+import arms
 import browserd_call
 import chain
 import landing
@@ -41,6 +41,7 @@ import measure
 import pagetexts
 import paths
 import procs
+import run
 from browser.chrome import cdp
 from suites import everyday, testbed
 from suites.everyday import evidence
@@ -85,7 +86,7 @@ def end_if_stopped():
 
 
 def visit(entry, label, reasons_to_stop=lambda: []):
-    arm = run.ARMS[ARM]
+    arm = arms.ARMS[ARM]
     endpoint = arm["url"]
     try:
         session = browserd_call.start(endpoint, arm["profile"], label)
@@ -223,7 +224,7 @@ def record_route(task, route, checked):
         return "not recorded, as the task has no agent run yet"
     if met := opened_hosts([route, *task.needs["before"]]) & checked:
         return "%s left for the next start, as a route met a bot check on %s" % (route["open"][0], ", ".join(met))
-    arm = run.ARMS[ARM]
+    arm = arms.ARMS[ARM]
     if why := make_ready(task) or run.prepare(task, arm):
         return why
     for token, page in due.items():
