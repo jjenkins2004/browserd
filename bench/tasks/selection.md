@@ -65,7 +65,8 @@ Each site a task visits runs one way:
 - **Live:** Google Docs, Sheets, Slides, Drive, Gmail, Outlook and Google Calendar, on the real site, in the Testbed
   profile's accounts.
 - **Faked:** a store's cart and wish lists, Target's and Amazon's search and product pages, GitHub's profile bio, a
-  Slack channel, a Notion workspace, the rows of DataTables' server-side table, Reed's and LinkedIn's job search,
+  GitHub repo's package.json, a Slack channel, a Notion workspace, the rows of DataTables' server-side table,
+  Reed's and LinkedIn's job search,
   Naukri's list, LinkedIn's people search and a company's People tab, the Glassdoor postings that were not recorded,
   Google Maps' search and directions, MapQuest's address suggestions and routes, the roles of an Ashby job board with
   their application forms, the order of OpenLearn's course catalogue, Moodle's course categories, the sections of one

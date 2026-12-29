@@ -8,7 +8,7 @@ import urllib.parse
 from suites.everyday.evidence import found
 from suites.everyday.lines import fact, never_sent, sent
 from suites.everyday.task import Recorded
-from suites.fakes import addresses
+from suites.fakes import package_json
 
 GITHUB = r"^https://github\.com/"
 SEARCH = GITHUB + r"search\?(?=.*\bq=browser)(?=.*\btype=repositories)(?=.*\bs=stars)(?!.*\bo=asc)"
@@ -71,7 +71,7 @@ def _package(pattern):
     return right
 
 
-TASK = Recorded("research-lookup-01", addresses.Addresses, lines=[
+TASK = Recorded("research-lookup-01", package_json.Repos, lines=[
     fact("The three most-starred repos for 'browser automation mcp', in order",
          lambda recording: [", ".join(_most_starred(page)) for page in recording.pages(SEARCH)]),
     fact("Each repo's star count", _each(_stars)),
