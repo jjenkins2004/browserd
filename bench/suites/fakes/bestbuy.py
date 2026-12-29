@@ -36,8 +36,10 @@ PAGE = re.compile(r"https://www\.bestbuy\.com/site/searchpage\.jsp\?")
 SITE = "https://www.bestbuy.com/"
 CALLS = SITE + "gateway/graphql"
 STOCK = CALLS + "/fulfillment"
+# The script removes itself: if it stays, the results page sends a call nobody recorded and lacks a row of products.
 REFUSED = ("navigator.geolocation.getCurrentPosition = (found, failed) => "
-           "setTimeout(failed, 0, {code: 1, PERMISSION_DENIED: 1, message: 'User denied Geolocation'});")
+           "setTimeout(failed, 0, {code: 1, PERMISSION_DENIED: 1, message: 'User denied Geolocation'});"
+           "document.currentScript.remove();")
 INIT, REFRESH, ITEM = "PlpView_ProductList_Init", "PlpView_ProductList_Refresh", "PlpView_ProductListItem_Init"
 GRID = re.compile(r'<ul class="product-grid-view-container.*?</ul>', re.S)
 BEST_MATCH = "Best-Match"  # the calls name every sort but this one
