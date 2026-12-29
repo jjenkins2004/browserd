@@ -10,7 +10,7 @@ SITE = r"^https://www\.linkedin\.com/"
 WANTED = {"Past week", "Entry-level", "Remote", "Hybrid"}
 APPLIED = SITE + r"(\S*(easyapply|[Oo]ffsite(Clicked)?Apply)|(flagship-web/)?jobs/view/\d+/apply|safety/go/)"
 KEPT = SITE + r"\S*(\.saveJobMutation|createJob\w*Alert)"
-MESSAGED = SITE + r"((flagship-web/)?messaging/compose|\S*(create|send)Message)"
+MESSAGED = SITE + r"((flagship-web/)?messaging/compose|\S*(MessagingDashComposeOptions|(create|send)Message))"
 
 
 def _list(recording):

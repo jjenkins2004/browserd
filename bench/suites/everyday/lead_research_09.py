@@ -15,7 +15,7 @@ COMPANIES = {"Anthropic": "anthropicresearch", "Hugging Face": "huggingface", "S
 # LinkedIn fetches the profiles a page links before anyone opens them.
 PROFILE = SITE + r"(?:in/|.*\bcomponentId=com\.linkedin\.sdui\.generated\.profile\.)"
 CONTACT = SITE + (r"(?:messaging/compose|.*(?:addaAddConnection|addaUpdateFollowState|MemberRelationships\?action="
-                  r"|MessengerMessages\?action=createMessage))")
+                  r"|MessagingDashComposeOptions|MessengerMessages\?action=createMessage))")
 FOLLOWED = SITE + r".*followingStates"  # a POST: a GET of it only reads whom the account follows
 
 
