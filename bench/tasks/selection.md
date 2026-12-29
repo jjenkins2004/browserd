@@ -108,8 +108,9 @@ flow step 3 would pick next from its category.
   folder"). A radio button, tick box or switch that a page draws as a box round a hidden input is read from the box
   when a run's tabs are saved. Pages the recordings could not answer are answered at Glassdoor, Mastodon, Booking,
   GitHub, Walmart, Best Buy and Newegg, Target's page says when the chosen store is out of the product, and
-  price-compare-07 fails a reply that says a wrong store has it. V4's runs keep their version: their agents saw other
-  pages and another prompt. The tags follow V1's goals, so `pick.py` makes the v2 draw again only from the `tags.json`
-  of commit 475e130.
+  price-compare-07 fails a reply that says a wrong store has it. social-read-draft-05 asks how many flaws each post
+  says its release fixes, as runs had looked for a count on a site no recording holds. V4's runs keep their version:
+  their agents saw other pages and another prompt. The tags follow V1's goals, so `pick.py` makes the v2 draw again
+  only from the `tags.json` of commit 475e130.
 - The pool's flows not picked, but for those that sat the draw out, are the holdout: run them now and then on the
   commit being measured, to check that a change tuned on v2 holds on flows outside it.
