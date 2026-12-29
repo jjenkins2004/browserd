@@ -144,7 +144,8 @@ def tab_tools(state, tabs, workers, queue=None, home=paths.RUN):
                 continue  # that id was taken; ids are never reused
         mcp.log("session %s started on %s: %s" % (session.id, profile.name, session.label))
         said = ("session %s, on the %s profile. Pass session %s to every other browserd tool; tab_open opens this "
-                "session's first tab." % (session.id, profile.name, session.id))
+                "session's first tab. Its outputs folder is %s."
+                % (session.id, profile.name, session.id, record.paths(home, session)[1]))
         # The session's first line; a refused session_start has no session, so only the server's log has it.
         record.called(record.paths(home, session)[0], "session_start", arguments, time.time() - now, answer=said)
         return said
@@ -326,18 +327,17 @@ name, with its arguments, and when to use which: chrome-devtools-mcp's tools and
 steps, here or in tab_open's steps, and are never tools to call by themselves.
 
 Element uids, like 1_13, come from a snapshot and stay valid on this tab until the page navigates, the element goes
-away or the session is paused. Every snapshot in a report is a view: one line per element that carries words or is a
-control, in page order with its uid, indented under what holds it, so a table's cells come row by row; a native select
-is one line, like combobox "Country" = "United States" (249 options). A view's header names the file the whole snapshot
-is saved in. take_snapshot also takes under, a uid, for only that element and what sits under it (a native select's
-options); find, a regex, for only the lines it matches; and full: true, for its lines as chrome-devtools-mcp wrote
-them.
+away or the session is paused. Every snapshot in a report is a view: one line per element that has its own words or is
+a control, in page order with its uid, indented under what holds it, so a table's cells come row by row; a native select
+is one line, like combobox "Country" = "United States" (249 options). A view's header names the whole page's file.
+take_snapshot also takes under, a uid, for only that element and what sits under it (a native select's options); find, a
+regex, for only the lines it matches; and full: true, for its lines as chrome-devtools-mcp wrote them.
 
 The report has one section per step, "--- <n> <tool> ok|FAILED|stopped by queue_cancel <seconds>s". A failure stops
 the queue: the report says so first, names the steps not run, and ends with the page now. A step's reply over %d
-characters is cut and saved whole in your session's outputs folder, %s, with every screenshot. A viewport
-screenshot also comes back to you as an image. A step's file paths (filePath, filePaths) must be absolute and inside
-%s. A queue still running after %gs answers with a run id for queue_wait.
+characters is cut and saved whole in your session's outputs folder, %s, with every screenshot and whole-page file. A
+viewport screenshot also comes back to you as an image. A step's file paths (filePath, filePaths) must be absolute and
+inside %s. A queue still running after %gs answers with a run id for queue_wait.
 """
 
 STEPS_HELP = """The steps, in order: each {"tool": <name>, ...its arguments}, all checked before any runs. ? marks an optional
@@ -394,15 +394,20 @@ put no handle_dialog step after it; one that opens later is left open for a hand
 step opens a dialog and no handle_dialog step follows it, that step takes about 5s, counts as done, and leaves the
 dialog open, blocking the page: answer it with a handle_dialog step in the next queue.
 
-Views: names and values show as the page has them, quotes and all, but a url over 300 characters, the page's own
-aside, is cut to its scheme, host and path (full: true and the saved snapshot keep it whole); a spinbutton's value= is
-its aria-valuenow, which some pages never update, while expect reads the field's real value. A native select may show
-its first option though no one chose it; fill it anyway. Three or more one-word text lines whose uids count up, as a
-canvas app like Slides draws its words or a table its one-word cells, are one line, uid=5_1..25 StaticText "<words>"
-for uids 5_1 to 5_25: the words keep their uids in order, and a step given 5_1..25 acts on 5_1. A view over 10,000
-characters, one taken with full: true included, is cut at a line, and its note gives the take_snapshot call that reads
-on and the headings below the cut: take_snapshot's after, a uid, gives the lines after that element: give it a
-heading's uid to read on from that heading.
+Views: 1_92 "words" is plain text; a link, button, heading or box always says what it is. Text, headings and pictures
+that only repeat the link or button they sit in are left out, as are a heading and a picture that repeat a long name
+right beside them. url="/jobs" is on the page's own site: put the site before it to open it. url="#main" is a place or
+view on this page, url=1_49 the same address as line 1_49, and a link with no url has none; a picture's url shows only
+with full: true. find reads each line's longer form, uid=1_92 StaticText "words" with its whole url; "…12" is 12 lines
+it did not match. expandable without expanded: a click opens a menu or section. Names and values show as the page has
+them, quotes and all, but a url over 300 characters, the page's own aside, is cut after its path, to end in ?… or #…
+(full: true and the whole page's file keep it whole); a spinbutton's value= is its aria-valuenow, which some pages never
+update, while expect reads the field's real value. A native select may show its first option though no one chose it;
+fill it anyway. Three or more one-word text lines whose uids count up, as a canvas app like Slides draws its words or a
+table its one-word cells, are one line, 5_1..25 "<words>" for uids 5_1 to 5_25: the words keep their uids in order, and
+a step given 5_1..25 acts on 5_1. A long view, one taken with full: true included, is cut at a line, and its note gives
+the take_snapshot call that reads on and the headings below the cut: take_snapshot's after, a uid, gives the lines after
+that element: give it a heading's uid to read on from that heading.
 
 """
 

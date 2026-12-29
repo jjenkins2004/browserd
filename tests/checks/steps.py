@@ -6,6 +6,7 @@ import base64
 import json
 import os
 import re
+import runpy
 import shutil
 import tempfile
 import threading
@@ -14,6 +15,7 @@ from unittest import mock
 
 from browser import system
 from browser.chrome import cdp
+from browser.config import paths
 from browser.dashboard import page
 from browser.records import record, recording, settle
 from browser.steps import checked, dialogs, hit, pointer, runs, screenshot, steps
@@ -91,7 +93,7 @@ def queue_offline():
         check("a step that gives pageId is refused", "pageId" in load(steps=[{"tool": "click", "pageId": 3}]))
         bare = steps.load({"steps": [{"tool": "click", "uid": "uid=1_2"}, {"tool": "take_snapshot", "under": "uid=1_3"},
                                      {"tool": "evaluate_script", "function": "(el) => 1", "args": ["uid=1_4"]}]}, workdir)
-        check("a uid copied with its uid= from a view line is taken without it, wherever a step names one",
+        check("a uid copied with its uid= from a report is taken without it, wherever a step names one",
               [bare[0]["uid"], bare[1]["under"], bare[2]["args"]] == ["1_2", "1_3", ["1_4"]], repr(bare))
         keyed = steps.load({"steps": [{"tool": "press_key", "key": key} for key in (
             "Shift+Down", "Esc", "Ctrl+a", "Cmd+Shift+Left", "Control++", "Home", "Up")]
@@ -501,32 +503,33 @@ def views(workdir):
     text, missing = steps.view(reply, keep)
     lines = text.split("\n")
     check("a view keeps what came before and after the snapshot", lines[0] == "Clicked." and lines[-2:] == ["## Console messages", "none"], text)
-    check("a view's header names where the whole snapshot is saved", lines[1] == "## Latest page snapshot (view; saved whole to %s)" % path, lines[1])
+    check("a view's header names the file the whole snapshot is saved in", lines[1] == "## Page view (whole page: 001-step1-snapshot.txt)", lines[1])
     check("the whole snapshot is saved there", open(path, encoding="utf-8").read() == SNAPSHOT + "\n")
     check("a view keeps lines with words and controls, drops the rest, and indents by the kept lines it sits under",
-          lines[2:-3] == ['uid=1_0 RootWebArea "Apply" url="https://example.com/apply"',
-                          '  uid=1_2 heading "Your details" level="2"',
-                          '  uid=1_4 StaticText "Country"',
-                          '  uid=1_5 combobox "Country" = "United States" invalid="true" (2 options)',
-                          '  uid=1_8 textbox "Why us?" multiline value="Line one',
+          lines[2:-3] == ['1_0 RootWebArea "Apply" url="https://example.com/apply"',
+                          '  1_2 heading "Your details"',
+                          '  1_4 "Country"',
+                          '  1_5 combobox "Country" = "United States" invalid="true" (2 options)',
+                          '  1_8 textbox "Why us?" multiline value="Line one',
                           'Line two"',
-                          '  uid=1_9 textbox',
-                          '  uid=2_0 combobox "Clearance" expandable haspopup="listbox"',
-                          '  uid=2_1 listbox',
-                          '    uid=2_2 option "Say "yes" here" selectable value="Say "yes" here"',
-                          '  uid=3_0 combobox "Skills"',
-                          '    uid=3_1 option "Python" selectable',
-                          '      uid=3_2 button "Remove Python"',
-                          '    uid=3_3 searchbox "Search skills"',
-                          '  uid=3_4 textbox "Cover letter" multiline value="Dear team,',
+                          '  1_9 textbox',
+                          '  2_0 combobox "Clearance" expandable haspopup="listbox"',
+                          '  2_1 listbox',
+                          '    2_2 option "Say "yes" here" value="Say "yes" here"',
+                          '  3_0 combobox "Skills"',
+                          '    3_1 option "Python"',
+                          '      3_2 button "Remove Python"',
+                          '    3_3 searchbox "Search skills"',
+                          '  3_4 textbox "Cover letter" multiline value="Dear team,',
                           '#LI-Remote',
                           'I build things."'] and not missing,
           "\n".join(lines))
     text, missing = steps.view(reply, keep, under="1_5")
     check("a view under a native select lists its options",
-          text.split("\n")[2:5] == ['uid=1_5 combobox "Country" expandable haspopup="menu" invalid="true" value="United States"',
-                                     '  uid=1_6 option "Canada" selectable value="Canada"',
-                                     '  uid=1_7 option "United States" selectable selected value="United States"'], text)
+          text.split("\n")[1:5] == ["## Page view under 1_5 (whole page: 001-step1-snapshot.txt)",
+                                     '1_5 combobox "Country" expandable haspopup="menu" invalid="true" value="United States"',
+                                     '  1_6 option "Canada" value="Canada"',
+                                     '  1_7 option "United States" selected value="United States"'], text)
     text, missing = steps.view(reply, keep, under="2_1", full=True)
     check("full under a uid gives that element's lines as they were written",
           text.split("\n")[1:4] == ["## Latest page snapshot (full under 2_1; saved whole to %s)" % path, "  uid=2_1 listbox",
@@ -541,9 +544,9 @@ def views(workdir):
                      '  uid=1_5 StaticText "Last"', '    uid=1_6 InlineTextBox "Last"'])
     text, _ = steps.view("## Latest page snapshot\n" + odd, keep)
     check("a collapsed select keeps a name and value holding quotes followed by words",
-          'uid=1_1 combobox "Pick "one" required" = "foo" bar baz" required (2 options)' in text, text)
+          '1_1 combobox "Pick "one" required" = "foo" bar baz" required (2 options)' in text, text)
     check("a value's own blank line and ## line do not end the snapshot, in the view or the saved file",
-          'uid=1_5 StaticText "Last"' in text and open(path, encoding="utf-8").read() == odd + "\n", text)
+          '1_5 "Last"' in text and open(path, encoding="utf-8").read() == odd + "\n", text)
     check("a verbose snapshot's InlineTextBox copies of the text above them are left out", "InlineTextBox" not in text, text)
     steps.view('## Latest page snapshot\nuid=1_0 RootWebArea "Cut \ud83d"', keep)
     check("a snapshot holding a lone surrogate, as a page's text cut inside an emoji holds, is saved with it escaped",
@@ -561,16 +564,16 @@ def views(workdir):
                        '  uid=1_8 DateTime "Month"', '    uid=1_9 spinbutton "Year Year" value="0"'])
     text, _ = steps.view("## Latest page snapshot\n" + dated, keep)
     check("a date, time or month field is one line in a view, its parts and picker button left out",
-          text.split("\n")[1:] == ['uid=1_0 RootWebArea "D"', '  uid=1_1 StaticText "Birthday"',
-                                   '  uid=1_2 Date "Birthday" value="1957-08-01"', '  uid=1_6 InputTime "Start"',
-                                   '  uid=1_8 DateTime "Month"'], text)
+          text.split("\n")[1:] == ['1_0 RootWebArea "D"', '  1_1 "Birthday"',
+                                   '  1_2 Date "Birthday" value="1957-08-01"', '  1_6 InputTime "Start"',
+                                   '  1_8 DateTime "Month"'], text)
     text, _ = steps.view("## Latest page snapshot\n" + dated, keep, under="1_2")
-    check("and a view under its uid shows its parts", 'uid=1_3 spinbutton "Month Month"' in text, text)
+    check("and a view under its uid shows its parts", '1_3 spinbutton "Month Month"' in text, text)
     fake = FakeDevtools([([{"type": "text", "text": "## Latest page snapshot\n" + 'uid=1_0 RootWebArea "P"\n  uid=1_1 textbox "Notes" multiline value="a\n## Pages\nb"'}], False)])
     report = text_of(steps.run(fake, 3, [{"tool": "take_snapshot"}], recorded(workdir))["content"])
     check("a value's own ## Pages line inside a snapshot is kept", "## Pages" in report, report)
     text, missing = steps.view(reply, keep, under="9_9")
-    check("a view under a uid the snapshot lacks says so", missing and "(view under 9_9;" in text
+    check("a view under a uid the snapshot lacks says so", missing and "## Page view under 9_9 (" in text
           and "no element has uid=9_9" in text, text)
     os.remove(path)
     check("a reply with no snapshot is left alone and saves nothing",
@@ -581,10 +584,10 @@ def views(workdir):
                                recorded(workdir))["content"])
     check("take_snapshot's under and full are not sent on to chrome-devtools-mcp", fake.calls == [("take_snapshot", {"verbose": True, "pageId": 3})],
           repr(fake.calls))
-    found = re.search(r"\(view under 2_1; saved whole to (\S+)\)", report)
+    found = re.search(r"## Page view under 2_1 \(whole page: (\S+\.txt)\)", report)
     check("and its reply comes back as a view, the whole snapshot saved in a new file in the outputs folder",
-          found is not None and os.path.dirname(found.group(1)) == workdir and found.group(1).endswith(".txt")
-          and "uid=2_0" in open(found.group(1), encoding="utf-8").read() and "uid=2_0" not in report, report)
+          found is not None and "uid=2_0" in open(os.path.join(workdir, found.group(1)), encoding="utf-8").read()
+          and "2_0" not in report, report)
     fake = FakeDevtools([([{"type": "text", "text": "## Latest page snapshot\n" + SNAPSHOT}], False)])
     report = text_of(steps.run(fake, 3, [{"tool": "take_snapshot", "under": "9_9"}, {"tool": "click", "uid": "1_9"}],
                                recorded(workdir))["content"])
@@ -615,10 +618,10 @@ def views(workdir):
 
     text, _ = steps.view(reply, keep, find="country|WHY")
     check("find keeps only the view lines its regex matches, ignoring case, and says how many",
-          text.split("\n")[1:6] == ['## Latest page snapshot (view, lines matching "country|WHY": 3 of 14; saved whole to %s)' % path,
-                                     '  uid=1_4 StaticText "Country"',
-                                     '  uid=1_5 combobox "Country" = "United States" invalid="true" (2 options)',
-                                     '  uid=1_8 textbox "Why us?" multiline value="Line one', 'Line two"'], text)
+          text.split("\n")[1:6] == ['## Page view: 3 of 14 lines match find (whole page: 001-step1-snapshot.txt)',
+                                     '  1_4 "Country"',
+                                     '  1_5 combobox "Country" = "United States" invalid="true" (2 options)',
+                                     '  1_8 textbox "Why us?" multiline value="Line one', 'Line two"'], text)
     words = "\n".join(['uid=5_0 RootWebArea "Deck"', '  uid=5_1 StaticText "Project"', '  uid=5_2 StaticText "objective"',
                        '  uid=5_3 StaticText "Lorem"', '  uid=5_4 StaticText " "', '  uid=5_5 StaticText "ipsum"',
                        '  uid=5_9 StaticText "Size"', '  uid=5_10 StaticText "Width"', '  uid=5_11 StaticText "bold" description="b"',
@@ -626,13 +629,14 @@ def views(workdir):
                        '  uid=5_15 StaticText "b"', '  uid=5_16 StaticText "c"'])
     text, _ = steps.view("## Latest page snapshot\n" + words, keep)
     check("three or more one-word lines whose uids count up are one line; a blank, a gap, two words, an attribute end one",
-          text.split("\n")[2:] == ['  uid=5_1..3 StaticText "Project objective Lorem"', '  uid=5_5 StaticText "ipsum"',
-                                    '  uid=5_9 StaticText "Size"', '  uid=5_10 StaticText "Width"',
-                                    '  uid=5_11 StaticText "bold" description="b"', '  uid=5_12 button "Next"',
-                                    '  uid=5_13 StaticText "Two words"', '  uid=5_14..16 StaticText "a b c"'], text)
-    step = {"tool": "click", "uid": "uid=5_1..3"}
-    steps._bare_uids(step)
-    check("a uid copied from a run's line acts on the run's first word", step["uid"] == "5_1", step["uid"])
+          text.split("\n")[2:] == ['  5_1..3 "Project objective Lorem"', '  5_5 "ipsum"', '  5_9 "Size"', '  5_10 "Width"',
+                                    '  5_11 "bold" description="b"', '  5_12 button "Next"', '  5_13 "Two words"',
+                                    '  5_14..16 "a b c"'], text)
+    for given in ("5_1..3", "uid=5_1..3", "5_1", "uid=5_1"):
+        step = {"tool": "click", "uid": given}
+        steps._bare_uids(step)
+        check("a step takes a uid as a view prints it, or with uid=, a run's as its first word's: %s" % given,
+              step["uid"] == "5_1", step["uid"])
 
     class LongPage(FakeDevtools):
         def text(self, tool, arguments, wait=None):
@@ -657,26 +661,26 @@ def views(workdir):
     text, missing = steps.view(big, keep)
     shown = text.split("\n--- cut: ")[0]
     note = text.split("\n--- cut: ")[1] if "\n--- cut: " in text else ""
-    last = re.findall(r"uid=(1_\d+)", shown)[-1]
-    check("a view over VIEW_MOST is cut at a line, its first line not counted",
-          not missing and len("\n".join(shown.split("\n")[2:])) <= steps.VIEW_MOST and shown.endswith('"'), len(shown))
+    last = re.findall(r"^ *(1_\d+)", shown, re.M)[-1]
+    kept = len(shown.split("\n")) - 2
+    check("a view whose lines before their short form are over VIEW_MOST is cut at a line, its first line not counted",
+          not missing and len("\n".join(rows[:kept])) <= steps.VIEW_MOST < len("\n".join(rows[:kept + 1])), str(kept))
     check("and its note says how many lines are left, the call to read on, and names the first HEADINGS_MOST headings "
           "below the cut, counting the rest",
           note.startswith("%d more lines below. Read on with take_snapshot {\"after\": \"%s\"}, or from a heading" % (
               len(rows) + 1 - len(shown.split("\n")) + 1, last))
-          and [line for line in note.split("\n") if ' heading "Part ' in line][0] == 'uid=1_144 heading "Part 12" level="2"'
-          and len([line for line in note.split("\n") if ' heading "Part ' in line]) == steps.HEADINGS_MOST
-          and note.endswith("(and 9 more headings)"), note[:300])
+          and note.split("\n")[1] == '1_144 "Part 12"' and len(note.split("\n")) == 1 + steps.HEADINGS_MOST + 1
+          and note.endswith("(and 29 more headings)"), note[:300])
     text, missing = steps.view(big, keep, after=last)
     check("after reads on from the line after that uid, with its own cut",
-          not missing and "after %s" % last in text.split("\n")[0]
-          and text.split("\n")[1].startswith("  uid=1_%d " % (int(last.split("_")[1]) + 1)) and "--- cut: " in text,
+          not missing and text.split("\n")[0] == "## Page view, after %s (whole page: 010-step1-snapshot.txt)" % last
+          and text.split("\n")[1].startswith("  1_%d " % (int(last.split("_")[1]) + 1)) and "--- cut: " in text,
           text[:300])
     runs = "## Latest page snapshot\n" + "\n".join(['uid=1_0 RootWebArea "Words"', '  uid=1_1 heading "Top" level="1"'] + [
         '  uid=1_%d StaticText "w%d"' % (k, k) for k in range(2, 7)] + ['  uid=1_7 StaticText "End of the words"'])
     text, missing = steps.view(runs, keep, after="1_4")
     check("after takes any uid of the snapshot, one folded into a run of words included",
-          not missing and text.split("\n")[1:] == ['  uid=1_7 StaticText "End of the words"'], text)
+          not missing and text.split("\n")[1:] == ['  1_7 "End of the words"'], text)
     text, missing = steps.view(runs, keep, after="3_4")
     check("an after uid the snapshot lacks fails the step, saying so",
           missing and text.endswith("no element has uid=3_4 in this snapshot"), text)
@@ -684,13 +688,13 @@ def views(workdir):
                                                      '  uid=2_7 StaticText "New post"', '  uid=1_2 StaticText "Footer"'])
     text, missing = steps.view(mixed, keep, after="1_1")
     check("after goes by place, as a snapshot taken after the page changed mixes 1_x and 2_x uids",
-          not missing and text.split("\n")[1:] == ['  uid=2_7 StaticText "New post"', '  uid=1_2 StaticText "Footer"'], text)
+          not missing and text.split("\n")[1:] == ['  2_7 "New post"', '  1_2 "Footer"'], text)
     text, _ = steps.view(big, keep, find="Row")
     check("the call to read on keeps the view's own options", '{"find": "Row", "after": "1_' in text, text[-400:])
     rooted = big.replace('url="https://example.com/"', 'url="data:text/html,%s"' % ("x" * 12000))
     text, _ = steps.view(rooted, keep)
     check("a long first line, like a data: page's url, does not eat the view",
-          text.split("\n")[1].startswith('uid=1_0 RootWebArea') and len(text.split("\n--- cut: ")[0]) > 12000 + 9000, len(text))
+          text.split("\n")[1].startswith('1_0 RootWebArea') and len(text.split("\n--- cut: ")[0].split("\n")) - 2 == kept, len(text))
     hotels = "https://www.google.com/travel/search?q=" + "h" * 300
     linked = "\n".join(['uid=1_0 RootWebArea "Hotels" url="%s"' % hotels,
                         '  uid=1_1 link "Hotel Lux" description="4 stars" url="%s"' % hotels,
@@ -700,21 +704,21 @@ def views(workdir):
                         '  uid=1_5 Iframe', '    uid=1_6 RootWebArea url="%s"' % hotels])
     text, _ = steps.view("## Latest page snapshot\n" + linked, keep)
     check("a view cuts a url over URL_MOST characters after its scheme, host and path, at its ? or #; a shorter one, one "
-          "with no query or fragment, and the page's own stay whole, while a frame's is cut",
+          "with no query or fragment, and the page's own stay whole",
           text.split("\n")[2:] == [
-              '  uid=1_1 link "Hotel Lux" description="4 stars" url="https://www.google.com/travel/search?…"',
-              '  uid=1_2 link "Ad" url="https://www.google.com/aclk#…"',
-              '  uid=1_3 link "10-K" url="https://www.sec.gov/Archives/edgar/data/1341439/orcl-20250531.htm?x=1"',
-              '  uid=1_4 link "Deck" url="https://docs.google.com/presentation/d/%s/edit"' % ("d" * 300),
-              '  uid=1_6 RootWebArea url="https://www.google.com/travel/search?…"']
-          and text.split("\n")[1] == 'uid=1_0 RootWebArea "Hotels" url="%s"' % hotels
+              '  1_1 link "Hotel Lux" description="4 stars" url="/travel/search?…"',
+              '  1_2 link "Ad" url="/aclk#…"',
+              '  1_3 link "10-K" url="https://www.sec.gov/Archives/edgar/data/1341439/orcl-20250531.htm?x=1"',
+              '  1_4 link "Deck" url="https://docs.google.com/presentation/d/%s/edit"' % ("d" * 300),
+              '  1_6 RootWebArea url=1_1']
+          and text.split("\n")[1] == '1_0 RootWebArea "Hotels" url="%s"' % hotels
           and open(path, encoding="utf-8").read() == linked + "\n", text)
     text, _ = steps.view("## Latest page snapshot\n" + linked, keep, find="q=hhh")
     check("find matches a url whole, the part a view cuts included, and shows the line cut",
-          text.split("\n")[1:] == ['uid=1_0 RootWebArea "Hotels" url="%s"' % hotels,
-                                   '  uid=1_1 link "Hotel Lux" description="4 stars" url="https://www.google.com/travel/search?…"',
-                                   '  (3 lines left out by find)',
-                                   '  uid=1_6 RootWebArea url="https://www.google.com/travel/search?…"'], text)
+          text.split("\n")[1:] == ['1_0 RootWebArea "Hotels" url="%s"' % hotels,
+                                   '  1_1 link "Hotel Lux" description="4 stars" url="/travel/search?…"',
+                                   '  …3',
+                                   '  1_6 RootWebArea url=1_1'], text)
     text, _ = steps.view("## Latest page snapshot\n" + linked, keep, full=True)
     check("and full: true keeps every url whole", text.count(hotels) == 3 and "…" not in text, text)
     text, _ = steps.view(big, keep, find=r"^\s*uid=\S+ heading")
@@ -726,17 +730,133 @@ def views(workdir):
         '  uid=1_6 StaticText "Take care."'])
     text, _ = steps.view(role, keep, find="ROLE")
     check("between two lines find matches, a line says how many it left out there; none before the first or after "
-          "the last", text.split("\n")[1:] == ['  uid=1_2 StaticText "<ROLE>"',
-                                               '  uid=1_3 StaticText "Your primary role is to assist users."',
-                                               '  (1 line left out by find)', '  uid=1_5 StaticText "</ROLE>"'], text)
+          "the last", text.split("\n")[1:] == ['  1_2 "<ROLE>"', '  1_3 "Your primary role is to assist users."',
+                                               '  …1', '  1_5 "</ROLE>"'], text)
     text, _ = steps.view(big, keep, find=r"^\s*uid=\S+ heading", after="1_14")
     check("and after keeps those lines, still none before the first match", text.split("\n")[1:4] == [
-        '  uid=1_27 heading "Part 3" level="2"', '  (12 lines left out by find)', '  uid=1_40 heading "Part 4" level="2"'],
+        '  1_27 heading "Part 3"', '  …12', '  1_40 heading "Part 4"'],
           text[:300])
     text, _ = steps.view(big, keep, find="heading|Row [123] of")
     shown, note = text.split("\n--- cut: ")
     check("a cut find view's note counts the lines it left below, not the lines saying what find left out", int(
-        note.split(" ")[0]) + sum(1 for line in shown.split("\n")[1:] if " uid=" in line) == 240, note[:80])
+        note.split(" ")[0]) + sum(1 for line in shown.split("\n")[1:] if "…" not in line) == 240, note[:80])
+    short_views(keep)
+
+
+def short_views(keep):
+    """What the short form of a view leaves out and what it says in its place, on a shop's page."""
+    root = 'uid=1_0 RootWebArea "Shop" url="https://shop.com/s?q=v"'
+
+    def shown(*lines, **options):
+        text, _ = steps.view("\n".join(("## Latest page snapshot", root) + lines), keep, **options)
+        return text.split("\n")
+
+    def prints(label, got, wanted):
+        check(label, got == wanted, "\n".join(got))
+
+    said = ('  uid=1_1 link "More info about Brea" url="https://shop.com/brea"', '    uid=1_2 StaticText "More info"',
+            '    uid=1_3 heading "Brea" level="3"', '      uid=1_4 StaticText "Brea"', '    uid=1_5 StaticText "Closed"',
+            '    uid=1_6 image "Brea" description="A map"', '  uid=1_7 StaticText "Brea"', '  uid=1_8 textbox "Name"',
+            '    uid=1_9 StaticText "Name"', '  uid=1_10 link "Shop"', '    uid=1_11 heading "Shop" level="1"')
+    prints("text, a picture or a heading inside a link that says its words is left out; not one that says more, sits "
+           "beside it or is typed in a box, nor a level 1 heading", shown(*said)[2:], [
+               '  1_1 link "More info about Brea" url="/brea"', '    1_5 "Closed"', '    1_6 image "Brea" description="A map"',
+               '  1_7 "Brea"', '  1_8 textbox "Name"', '    1_9 "Name"', '  1_10 link "Shop"', '    1_11 heading "Shop"'])
+    prints("and it is printed when find leaves its link out", shown(*said, find="^ *uid=1_[2-5] ")[1:], [
+        '    1_2 "More info"', '    1_3 heading "Brea"', '    1_5 "Closed"'])
+    prints("or when the view starts after its link", shown(*said, after="1_1")[1:3],
+           ['    1_2 "More info"', '    1_3 heading "Brea"'])
+    prints("a line find leaves out ends the link before it, so text under that line is no text of the link", shown(
+        '  uid=1_1 link "Brea"', '  uid=1_2 row "Store"', '    uid=1_3 StaticText "Brea"', find="Brea")[1:],
+           ['  1_1 link "Brea"', '    …1', '    1_3 "Brea"'])
+    prints("a link says whole words and numbers only", shown(
+        '  uid=1_1 link "Order 10423 details, $1,250.50"', *(
+            '    uid=1_%d StaticText "%s"' % (2 * n, said) for n, said in enumerate(
+                ("2", "50", "1,250", "tail", "10423", "$1,250.50", "details"), 1)))[2:], [
+            '  1_1 link "Order 10423 details, $1,250.50"', '    1_2 "2"', '    1_4 "50"', '    1_6 "1,250"', '    1_8 "tail"'])
+    prints("find runs on a line's longer form, its role, uid= and states included",
+           shown(*said, find='uid=1_3 heading "Brea" level="3"')[1:], ['    1_3 heading "Brea"'])
+
+    name = "Dyson V10 Cordless Vacuum"
+    link, heading = '  uid=1_1 link "%s"' % name, '  uid=1_%%d heading "%s" level="%%d"' % name
+    card = ('  uid=1_1 link "%s $349.95 Was $499.99" url="https://shop.com/ip/1"' % name,
+            '  uid=1_2 image "%s" url="https://img.com/1.png"' % name, '  uid=1_3 button "Add - %s"' % name,
+            '  uid=1_4 StaticText "current price $349.95"', heading % (5, 3))
+    prints("a card's long name is not said again beside the link that says it, alone or with a price", shown(*card)[2:], [
+        '  1_1 link "%s $349.95 Was $499.99" url="/ip/1"' % name, '  1_3 button "Add - %s"' % name,
+        '  1_4 "current price $349.95"'])
+    for why, lines in (("a name under LONG_NAME characters", ('  uid=1_1 link "Dyson V10"', '  uid=1_2 heading "Dyson V10"')),
+                       ("one the link says more of than a price", ('  uid=1_1 link "%s Animal"' % name, heading % (2, 3))),
+                       ("one cut short of the link's last word", ('  uid=1_1 link "%s2"' % name, heading % (2, 3))),
+                       ("a box's label", (link, '  uid=1_2 checkbox "%s"' % name, heading % (3, 3))),
+                       ("one the link says more of than a price, a number", ('  uid=1_1 link "%s 2"' % name, heading % (2, 3))),
+                       ("a second product's of the same name", (heading % (1, 3), '  uid=1_2 StaticText "$349.95"',
+                                                                heading % (3, 3), '  uid=1_4 StaticText "$299.95"')),
+                       ("one after a contents link to it", (link + ' url="https://shop.com/s?q=v#dyson"', heading % (2, 3))),
+                       ("a second product's, a link of the first between them", (
+                           heading % (1, 3), '  uid=1_2 StaticText "$349.95"', '  uid=1_3 link "%s"' % name,
+                           heading % (4, 3), '  uid=1_5 StaticText "$299.95"', '  uid=1_6 link "%s"' % name)),
+                       ("a text", ('  uid=1_1 StaticText "Deliver to"', '  uid=1_2 button "123 Main Street, Springfield, IL"',
+                                   '  uid=1_3 StaticText "Billing address"',
+                                   '  uid=1_4 StaticText "123 Main Street, Springfield, IL"')),
+                       ("a text beside a link", (link, '  uid=1_2 StaticText "%s"' % name)),
+                       ("a level 1 heading", (link, heading % (2, 1))),
+                       ("one further than NEAR lines on", (link,) + tuple(
+                           '  uid=1_%d StaticText "Row %d"' % (n, n) for n in range(2, 16)) + (heading % (16, 3),)),
+                       ("a link or button", (link, '  uid=1_2 button "%s"' % name))):
+        check("but %s is" % why, len(shown(*lines)) == len(lines) + 2, "\n".join(shown(*lines)))
+
+    prints("a url on the page's own site is its path, a place on the page its #, one printed above that line's uid, and a "
+           "picture's left out", shown(
+               '  uid=1_1 link "Skip" url="https://shop.com/s?q=v#main"', '  uid=1_2 link "Search" url="https://shop.com/s?q=v"',
+               '  uid=1_3 image "Logo" url="https://shop.com/logo.png"', '  uid=1_4 link "Dyson" url="https://shop.com/ip/1"',
+               '  uid=1_5 link "Reviews" url="https://shop.com/ip/1"', '  uid=1_6 link "Help" url="https://help.shop.com/"',
+               '  uid=1_7 link "Menu"', '  uid=1_8 link "Top" url="https://shop.com/s?q=v#"')[2:], [
+               '  1_1 link "Skip" url="#main"', '  1_2 link "Search" url="/s?q=v"', '  1_3 image "Logo"',
+               '  1_4 link "Dyson" url="/ip/1"', '  1_5 link "Reviews" url=1_4', '  1_6 link "Help" url="https://help.shop.com/"',
+               '  1_7 link "Menu"', '  1_8 link "Top" url="#"'])
+    prints("a native select's value keeps its words, with a name or none", shown(*(
+        line for n, named in ((1, ""), (3, ' "Level"')) for line in (
+            '  uid=1_%d combobox%s expandable haspopup="menu" value="High level required here"' % (n, named),
+            '    uid=1_%d option "High level required here" selectable selected value="High level required here"' % (n + 1))))[2:], [
+                '  1_1 combobox = "High level required here" (1 options)', '  1_3 combobox "Level" = "High level required here" (1 options)'])
+    prints("states an agent does nothing with are left out, and none is taken from a value", shown(
+        '  uid=1_1 button "Sort" focusable expandable haspopup="menu" pressed="true"',
+        '  uid=1_2 slider "Price" focusable orientation="horizontal" value="5" valuemax="9" valuemin="0"',
+        '  uid=1_3 textbox "Note" autocomplete="list" busy focused invalid="true" multiline required value="live level="2" x"')[2:], [
+            '  1_1 button "Sort" expandable haspopup="menu" pressed="true"', '  1_2 slider "Price" value="5" valuemax="9" valuemin="0"',
+            '  1_3 textbox "Note" busy focused invalid="true" multiline required value="live level="2" x"'])
+
+    jobs = tuple(line for n in range(1, 11, 2) for line in (
+        '  uid=1_%d link "Job %d" url="https://shop.com/jobs?department=%d"' % (n, n, n), '  uid=1_%d StaticText "Hybrid"' % (n + 1)))
+    jobs += ('  uid=1_11 link "All departments"', '    uid=1_12 StaticText "All departments"')
+    prints("of the lines find matches only in their url the first three are kept, the rest counted in the header alone, "
+           "and lines left out for their words are in neither count", shown(*jobs, find="department"), [
+               '## Page view: 4 of 13 lines match find, 2 more only in their address (whole page: 010-step1-snapshot.txt)',
+               '  1_1 link "Job 1" url="/jobs?department=1"', '  …1', '  1_3 link "Job 3" url="/jobs?department=3"', '  …1',
+               '  1_5 link "Job 5" url="/jobs?department=5"', '  …3', '  1_11 link "All departments"'])
+    check("a find that looks for a url keeps them all", len([line for line in shown(*jobs, find="/jobs") if " link " in line]) == 5)
+    prints("and full: true keeps the header and lines it had", shown(*jobs, find="department", full=True)[:3], [
+        '## Latest page snapshot (full, lines matching "department": 7 of 13; saved whole to %s)' % keep(".txt"),
+        jobs[0], '  (1 line left out by find)'])
+
+    results = tuple(line for n in range(1, 160, 3) for line in (
+        '  uid=1_%d link "Product %d, a cordless vacuum" url="https://shop.com/%s"' % (n, n, "p" * 150),
+        '    uid=1_%d heading "Product %d, a cordless vacuum" level="3"' % (n + 1, n), '  uid=1_%d button "Add %d"' % (n + 2, n)))
+    note = "\n".join(shown(*results)).split("\n--- cut: ")[1]
+    check("a cut's note lists the headings below it that a link says too", re.search(
+        r'; headings below:\n1_\d+ "Product \d+, a cordless vacuum"\n', note) is not None, note)
+    note = shown(*(line for line in results if " heading " not in line))[-1]
+    check("and with none below, it ends on find", note.startswith("--- cut: ") and note.endswith(
+        '}, or search with find: a regex.'), note)
+
+    named = runpy.run_path(os.path.join(paths.ROOT, "experiments", "bench", "transcripts.py"))["_named"]
+    lines = ('  uid=1_1 button "Buy"', '  uid=1_11 StaticText "Sold out"', '  uid=1_12 checkbox')
+    for form, page in (("a view", shown(*lines)), ("a full snapshot", shown(*lines, full=True))):
+        replies = [("a", "k3f9", "\n".join(page)), ("b", "k3f9", "")]
+        clicked = [named(each, "b", replies) for each in ("1_1", "1_11", "1_12", "1_2")]
+        check("the benchmark's transcripts.py names what a click was on from %s" % form,
+              clicked == ['button "Buy"', 'StaticText "Sold out"', 'checkbox ""', "uid 1_2"], repr(clicked))
 
 
 class Page:
