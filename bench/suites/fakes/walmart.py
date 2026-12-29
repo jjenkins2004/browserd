@@ -3,7 +3,7 @@
 Store is the fake: a guest's cart (Cart), and the searches and product pages that the recording lacks
 (walmart_search.py). A category's page (/browse) goes to the search for its name, and an ad's link (/sp/track) to where
 it leads. Assumed of the site: /search/ goes to /search, and the cart's address with a query to the one without.
-StoreAndTarget is the fake for a task that also looks at Target.
+StoreAndTarget is the fake for a task that also looks at Target and at the stores near a ZIP code (walmart_stores.py).
 
 Cart answers the cart requests from what the run put in its cart, by editing the carts the recordings hold; its every
 item goes by shipping, as Walmart sent the recorded one. It knows a product from the recorded results pages and from the
@@ -21,6 +21,7 @@ import zoneinfo
 from suites import fakes
 from suites.fakes import target
 from suites.fakes.walmart_search import DATA, MINIMUM, Items, Product, Results, product_id, product_of
+from suites.fakes.walmart_stores import Picker
 
 # The cart operations of Walmart's API, and the key each one's answer holds the cart under.
 OPERATIONS = {"MergeAndGetCart": "mergeAndGetCart", "getCart": "cart", "updateItems": "updateItems"}
@@ -222,9 +223,11 @@ class Store:
 class StoreAndTarget:
     def __init__(self, folder):
         self._store, self._target = Store(folder), target.Visitor(folder)
+        self._picker = Picker(folder, self._store)
 
     def answer(self, request, recorded):
-        return self._store.answer(request, recorded) or self._target.answer(request, recorded)
+        return (self._picker.answer(request, recorded) or self._store.answer(request, recorded)
+                or self._target.answer(request, recorded))
 
 
 def _onward(request):
