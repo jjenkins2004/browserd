@@ -850,7 +850,7 @@ def short_views(keep):
     check("and with none below, it ends on find", note.startswith("--- cut: ") and note.endswith(
         '}, or search with find: a regex.'), note)
 
-    named = runpy.run_path(os.path.join(paths.ROOT, "experiments", "bench", "transcripts.py"))["_named"]
+    named = runpy.run_path(os.path.join(paths.ROOT, "bench", "transcripts.py"))["_named"]
     lines = ('  uid=1_1 button "Buy"', '  uid=1_11 StaticText "Sold out"', '  uid=1_12 checkbox')
     for form, page in (("a view", shown(*lines)), ("a full snapshot", shown(*lines, full=True))):
         replies = [("a", "k3f9", "\n".join(page)), ("b", "k3f9", "")]

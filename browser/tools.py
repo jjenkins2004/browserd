@@ -354,6 +354,9 @@ only for work you have seen still going: the step's line says browserd stopped w
 page at work, like a "Parsing..." message; then expect gone with that text, or the value or text the work will give,
 with a timeout. Never wait with a setTimeout in evaluate_script.
 
+take_snapshot is the default way to look, with find for only what you need. take_screenshot only for what text can't
+show (a map, a canvas, layout, colour) or missed. Never both in one call.
+
 Which to use. fill for a text box, for a native select (an option's exact text, which take_snapshot under the select's
 uid lists), and for a date or time field, on its own line, in its own form: a Date line as 1957-08-01, an InputTime line
 as 14:30, a DateTime line as 1957-08-01T14:30 (a month's as 1957-08, a week's as 1957-W31). press_key acts where the
