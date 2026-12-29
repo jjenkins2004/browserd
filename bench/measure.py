@@ -134,12 +134,13 @@ def moved(arm, filed):
     return None if now == filed else "%s is filed under %s, but is at %s" % (arm, filed, now)
 
 
-def measure(folder, commit, k, tasks, width, arm, model):
+def measure(folder, commit, k, tasks, width, model):
     procs.keep_awake()
     lock = (paths.DATA / "measure.lock").open("w")  # held until this process ends: two at once would share TREE
     system.lock(lock)
     chosen = run.chosen(everyday, tasks)
-    filed = json.loads((folder / "config.json").read_text(encoding="utf-8"))["browser_version"]
+    about = json.loads((folder / "config.json").read_text(encoding="utf-8"))
+    arm, filed = about["arm"], about["browser_version"]
     if problem := moved(arm, filed):
         raise SystemExit(problem)
     with serving(commit, folder / "server.log"):
@@ -189,7 +190,7 @@ def main():
         parser.error(problem)
     commit = resolve(args.commit)
     if folder := os.environ.get("MEASURE_FOLDER"):
-        measure(paths.RESULTS / folder, commit, args.k, args.tasks, args.width, args.arm, args.model)
+        measure(paths.RESULTS / folder, commit, args.k, args.tasks, args.width, args.model)
         return
     if not run.chosen(everyday, args.tasks):
         raise SystemExit("no everyday task's name holds any of: %s" % args.tasks)
