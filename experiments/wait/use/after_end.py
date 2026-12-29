@@ -9,8 +9,8 @@ out: each makes several calls, so its action spreads over its step. With no grou
 the action's or the page's own, so the counts are rough.
 
 It also prints when that work's effect landed, leaving out the page's own background work (TRACKERS), and the share of
-steps whose effect landed within each of DEFAULTS after the end: how long the wait branch's expect must wait by default
-to see an action's late effect.
+steps whose effect landed within each of DEFAULTS after the end: how long expect's default wait must be to see an
+action's late effect.
 """
 import re
 import sys

@@ -76,7 +76,7 @@ class Worker:
         # Bot checks refused form submits and stopped logins at a reCAPTCHA page while the processes sent pages
         # Runtime.enable.
         devtools = Devtools(os.path.join(self._log_dir, "%s.log" % self.tab), self.profile.endpoint,
-                            no_runtime_enable=True)
+                            no_runtime_enable=True, no_wait=True)
         try:
             self.page_id = self._pair(devtools)
             # Selected, so chrome-devtools-mcp gives the page its own timeouts: a click or fill fails after 5s, not

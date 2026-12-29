@@ -24,10 +24,10 @@ from ctypes import wintypes
 
 from . import Unanswered
 
-__all__ = ["NAME", "CHROME", "CHROME_FLAGS", "BACKGROUND_WINDOWS", "CHROME_DATA", "DATA", "DESKTOP", "EXTRA_ROOTS", "COMMAND_KEY", "COMMAND_BIT",
-           "COMMAND_PROPERTY", "REUSE_ADDRESS", "command", "switches", "listeners", "chrome_owner", "launch_chrome",
+__all__ = ["NAME", "CHROME", "CHROME_FLAGS", "BACKGROUND_WINDOWS", "CHROME_DATA", "DATA", "DESKTOP", "EXTRA_ROOTS", "COMMAND_KEY",
+           "REUSE_ADDRESS", "command", "switches", "listeners", "chrome_owner", "launch_chrome",
            "kill_chrome", "front", "bring", "happened", "minimize", "lock", "spawn_detached", "hidden", "remove_own_folder", "drop_from_user_path", "ansi", "listen_for_stop", "request_stop",
-           "quit_hint", "remote_path", "python_problem", "clipboard_changes", "bind_exclusive"]
+           "quit_hint", "remote_path", "python_problem", "bind_exclusive"]
 
 _kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 _user32 = ctypes.WinDLL("user32", use_last_error=True)
@@ -87,7 +87,6 @@ _GetMessageW = _declare(_user32.GetMessageW, wintypes.BOOL, ctypes.POINTER(winty
 _DispatchMessageW = _declare(_user32.DispatchMessageW, ctypes.c_ssize_t, ctypes.POINTER(wintypes.MSG))
 _GetAncestor = _declare(_user32.GetAncestor, wintypes.HWND, wintypes.HWND, wintypes.UINT)
 _EnumWindows = _declare(_user32.EnumWindows, wintypes.BOOL, _WNDENUMPROC, wintypes.LPARAM)
-_GetClipboardSequenceNumber = _declare(_user32.GetClipboardSequenceNumber, wintypes.DWORD)
 _CreateEventW = _declare(_kernel32.CreateEventW, wintypes.HANDLE, ctypes.c_void_p, wintypes.BOOL, wintypes.BOOL,
                          wintypes.LPCWSTR)
 _OpenEventW = _declare(_kernel32.OpenEventW, wintypes.HANDLE, wintypes.DWORD, wintypes.BOOL, wintypes.LPCWSTR)
@@ -164,7 +163,7 @@ CHROME_DATA = os.path.realpath(os.path.join(os.environ.get("LOCALAPPDATA") or os
 DATA = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"), "browserd")
 DESKTOP = _known_folder("B4BFCC3A-DB2C-424C-B029-7FE99A87C641", os.path.expanduser(r"~\Desktop"))
 EXTRA_ROOTS = []
-COMMAND_KEY, COMMAND_BIT, COMMAND_PROPERTY = "Control", 2, "ctrlKey"
+COMMAND_KEY = "Control"
 REUSE_ADDRESS = False
 
 
@@ -600,10 +599,6 @@ def python_problem():
         return ("this Python (%s) is MSYS2's, whose paths are not Windows'; run browserd with the Python from "
                 "python.org or the Microsoft Store (py -3)" % sys.executable)
     return None
-
-
-def clipboard_changes():
-    return _GetClipboardSequenceNumber()
 
 
 def bind_exclusive(sock):

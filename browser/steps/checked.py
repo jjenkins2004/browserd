@@ -1,7 +1,6 @@
-"""The queue's checked steps, pick, expect, type, paste and wait: they read the page, not a tool's "Successfully"
-(all but a paste without a uid); fill_refused, which judges each element by a read of it before a fill; read_fills,
-which reads a run of fills' elements in one call; and snapshots, one after another, which wait reads and a step given
-name searches.
+"""The queue's checked steps, pick and expect, which read the page, not a tool's "Successfully"; fill_refused, which
+judges an element by a read of it before a fill; read_fills, which reads a run of fills' elements in one call; and
+snapshots, one after another, which expect reads for text and a step given name searches.
 
 tools.STEPS_HELP says when to use which.
 """
@@ -10,17 +9,19 @@ import json
 import re
 import time
 
-from .. import system
 from ..chrome import cdp
 from ..tabs.worker import returned
-from ..protocol.ws import WebSocketError
 
 PICK_WAIT = 8.0
 POLL = 0.4
-SETTLE = 2.0
-APPEAR_WAIT = 3.0  # seconds a wait's gone gives its text to show, since a page can start its work after the step before
-WAIT_TIMEOUT = 30000  # ms a wait step gives its condition by default
-WAIT_MOST = 45000  # ms, the longest a step may wait (a wait's or chrome-devtools-mcp tool's timeout, pick's wait)
+# Seconds expect waits for its condition unless given a timeout, its gone for its text to show, and a pick for its
+# field's new value: on real sites, 99.6% of click, typing and key steps had no late effect after the step's own wait
+# ended, or one that landed within 5 s of that end (../../experiments/findings/wait-design1.md).
+SETTLE = 5.0
+WAIT_MOST = 45000  # ms, the longest a step may wait (expect's or a chrome-devtools-mcp tool's timeout, pick's wait)
+# Why text the page shows can fail to match: expect reads it from snapshots, line by line.
+SPLIT = ("text that runs across elements (a word in bold, or a view's uid=5_1..25 run of words) sits on separate "
+         "snapshot lines and never matches")
 # How take_snapshot fails when a node or frame it is reading leaves the page midway, as when the page swaps its content.
 SWAPPED = re.compile(r"Node with given id does not belong to the document|Cannot find context with specified id")
 SHOWN_OPTIONS = 12
@@ -35,8 +36,19 @@ DATE_ROLE = {"date": "Date", "time": "InputTime", "datetime-local": "DateTime", 
 # holds quotes; a line without one falls back to the first quote followed by an attribute-like word.
 OPTION = re.compile(r'uid=(\S+) option "(.*)" .*value="\2"(?: \[selected in the DevTools Elements panel\])?$')
 OPTION_LOOSE = re.compile(r'uid=(\S+) option "(.*?)"(?= [a-zA-Z-]+(?:=| |$)|$)')
-# Parts of a snapshot reply that are not page text: its header, each line's uid and role, and urls.
-NOT_TEXT = re.compile(r'^## Latest page snapshot$|^ *uid=\S+ \S+| url="[^"]*"', re.M)
+# Every attribute a snapshot line can carry: puppeteer's accessibility properties, and chrome-devtools-mcp's
+# -able forms of four of them.
+ATTRIBUTES = ("atomic|autocomplete|busy|checked|description|details|disableable|disabled|errormessage|expandable|"
+              "expanded|focusable|focused|haspopup|invalid|keyshortcuts|level|live|modal|multiline|multiselectable|"
+              "orientation|pressed|readonly|relevant|required|roledescription|selectable|selected|url|value|valuemax|"
+              "valuemin|valuetext")
+# Parts of a snapshot reply that are not page text: its header, each line's uid and role, urls, and every attribute
+# but description, value and valuetext (level="1", haspopup="menu", required), each only in the run of attributes
+# that ends a node's line, so a name or value holding "required details" keeps its words.
+NOT_TEXT = re.compile(r'^## Latest page snapshot$|^ *uid=\S+ \S+| url="[^"]*"| (?!description=|value=|valuetext=)'
+                      r'(?:%s)(?:="[^"\n]*")?(?=(?: (?:%s)(?:="[^"\n]*")?)*'
+                      r'(?: \[selected in the DevTools Elements panel\])?(?:\n(?= *uid=|\n|## )|\n?\Z))'
+                      % (ATTRIBUTES, ATTRIBUTES), re.M)
 
 # The field's own value, or for a widget that shows its choice beside its text box (react-select), the text
 # of the outermost wrapper, up to four levels up, that holds no other field, less any option list and label.
@@ -80,105 +92,6 @@ CLEAR_JS = r"""(el) => {
   return input.value.length;
 }"""
 
-
-# type's and paste's focus and select-all, on the text box at or inside the uid, or the uid's own element when it is
-# contenteditable. It returns {focused: the box's type, or "editable"} or {refused: why}. getRootNode() reaches a box
-# inside a shadow root.
-SELECT_JS = r"""(el) => {
-  const box = el.matches('input, textarea') ? el : el.isContentEditable ? null : el.querySelector('input, textarea');
-  if (box) {
-    if (box.matches('[role=combobox]')) return {refused: 'combobox'};
-    if (!['text', 'search', 'email', 'url', 'tel', 'password', 'number', 'textarea'].includes(box.type)) {
-      return {refused: box.type};
-    }
-    if (box.disabled) return {refused: 'disabled'};
-    if (box.readOnly) return {refused: 'readonly'};
-    box.focus();
-    box.select();
-    return box.getRootNode().activeElement === box ? {focused: box.type} : {refused: 'focus'};
-  }
-  if (!el.isContentEditable) return {refused: 'none'};
-  el.focus();
-  const range = el.ownerDocument.createRange();
-  range.selectNodeContents(el);
-  const selection = el.ownerDocument.getSelection();
-  selection.removeAllRanges();
-  selection.addRange(range);
-  return el.contains(el.getRootNode().activeElement) ? {focused: 'editable'} : {refused: 'focus'};
-}"""
-# Where a paste without a uid lands: the element with focus, followed into same-origin frames (Google Docs and Slides
-# type into one) and shadow roots. It returns {focused: what it is} or {refused: the tag that has focus instead}.
-FOCUS_JS = r"""() => {
-  let el = document.activeElement;
-  for (;;) {
-    if (el && el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
-    let inner = null;
-    try { inner = el && el.tagName === 'IFRAME' ? el.contentDocument : null; } catch (e) {}
-    if (inner && inner.activeElement) { el = inner.activeElement; continue; }
-    break;
-  }
-  if (!el) return {refused: 'nothing'};
-  if (el.tagName === 'IFRAME') return {focused: 'a frame from another site'};
-  if (el.isContentEditable) return {focused: 'editable'};
-  const text = el.matches('textarea')
-    || (el.matches('input') && ['text', 'search', 'email', 'url', 'tel', 'password', 'number'].includes(el.type));
-  return text && !el.disabled && !el.readOnly ? {focused: el.type} : {refused: el.tagName.toLowerCase()};
-}"""
-# The paste key's modifier: Meta (Command) on a Mac, Control on Windows.
-PASTE_KEY, PASTE_BIT, PASTE_PROPERTY = system.COMMAND_KEY, system.COMMAND_BIT, system.COMMAND_PROPERTY
-# paste's text, handed to the page in place of the clipboard by listeners in every same-origin frame. They give the
-# paste event the text as its clipboardData; insert the text themselves when no page script cancelled or stopped the
-# paste; cancel Chrome's own insert of the real clipboard, which follows a paste an editor stopped without cancelling
-# (Slides does); and block any paste after the first. A page script that reads the paste before them can still read
-# the real clipboard. It returns why the text cannot reach the focus, or null after setting window.__browserdPaste:
-#     seen, pressed  the pastes and paste key presses that arrived
-#     ready()        whether the focus is still where the listeners are
-#     undo()         takes the listeners off
-HAND_JS = r"""(text, modifier) => {
-  const frames = ['IFRAME', 'FRAME', 'OBJECT', 'EMBED', 'FENCEDFRAME'];
-  const focused = () => {  // the window the focus is in, or null when that is a frame from another site
-    let w = window, el = document.activeElement;
-    for (;;) {
-      if (el && el.shadowRoot && el.shadowRoot.activeElement) { el = el.shadowRoot.activeElement; continue; }
-      if (!el || !frames.includes(el.tagName)) return w;
-      try { w = el.contentWindow; el = w.document.activeElement; } catch (e) { return null; }
-    }
-  };
-  if (!focused()) return 'the focus is in a frame from another site';
-  if (window.__browserdPaste) window.__browserdPaste.undo();
-  const state = {seen: 0, pressed: 0, undos: []}, handed = new Set();
-  const hand = (w) => {
-    handed.add(w);
-    const swap = (e) => {
-      if (state.seen++) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-      const data = new w.DataTransfer();
-      data.setData('text/plain', text);
-      Object.defineProperty(e, 'clipboardData', {value: data});
-    };
-    const unhandled = (e) => {
-      if (!e.defaultPrevented) { e.preventDefault(); w.document.execCommand('insertText', false, text); }
-    };
-    const real = (e) => {
-      if (e.inputType === 'insertFromPaste') { e.preventDefault(); e.stopImmediatePropagation(); }
-    };
-    const key = (e) => { if (e[modifier] && e.code === 'KeyV') state.pressed++; };
-    const listeners = [['paste', swap, true], ['paste', unhandled, false], ['beforeinput', real, true],
-                       ['keydown', key, true]];
-    listeners.forEach(([type, listener, capture]) => w.addEventListener(type, listener, capture));
-    state.undos.push(() => listeners.forEach(([type, listener, capture]) =>
-      w.removeEventListener(type, listener, capture)));
-    for (let i = 0; i < w.frames.length; i++) {
-      let same = false;
-      try { same = !!w.frames[i].document; } catch (e) {}
-      if (same) hand(w.frames[i]);
-    }
-  };
-  hand(window);
-  state.ready = () => handed.has(focused());
-  state.undo = () => { state.undos.forEach((undo) => undo()); delete window.__browserdPaste; };
-  window.__browserdPaste = state;
-  return null;
-}"""
 # What fill_refused reads first (its docstring says why). A dropdown's option labels are its options' accessible
 # names, which chrome-devtools-mcp matches exactly; a <select multiple> matches by value.
 FILL_JS = r"""(el, value) => {
@@ -204,14 +117,6 @@ FILL_JS = r"""(el, value) => {
     && (el.tagName === 'TEXTAREA' || el.isContentEditable || (el.tagName === 'INPUT' && typed.includes(el.type)));
   return {kind: toggle ? 'toggle' : box ? 'box' : 'other', disabled: !!el.disabled, readonly: !toggle && !!el.readOnly};
 }"""
-# Why type or paste put nothing in, by what SELECT_JS refused; any other input type is not text-like.
-TYPE_REFUSED = {
-    "combobox": "is a dropdown you type into, which takes pick",
-    "disabled": "is a disabled text box",
-    "readonly": "is a read-only text box",
-    "focus": "did not take focus (it may be hidden)",
-    "none": "holds no text box and is not contenteditable",
-}
 
 
 class CheckFailed(Exception):
@@ -263,44 +168,34 @@ def problem(step):
     extra = set(step) - KEYS[tool]
     if extra:
         return "%s does not take %s" % (tool, ", ".join(sorted(extra)))
-    if tool == "wait":
-        return _wait_problem(step)
-    for key in {"expect": ("uid", "value"), "paste": ("text",)}.get(tool, ("uid", "text")):
+    if tool == "expect":
+        return _expect_problem(step)
+    for key in ("uid", "text"):
         if not isinstance(step.get(key), str) or not step[key]:
-            return "%s needs %s, as a non-empty string" % (tool, key)
-    if tool == "paste" and "uid" in step and (not isinstance(step["uid"], str) or not step["uid"]):
-        return "paste's uid must be a non-empty string, or left out to paste where the focus is"
-    if tool == "pick":
-        if "search" in step and (not isinstance(step["search"], str) or not step["search"]):
-            return "pick's search must be a non-empty string"
-        wait = step.get("wait", PICK_WAIT)
-        if isinstance(wait, bool) or not isinstance(wait, (int, float)) or not 0 < wait <= WAIT_MOST / 1000:
-            return "pick's wait must be a number of seconds above 0, up to %g" % (WAIT_MOST / 1000)
+            return "pick needs %s, as a non-empty string" % key
+    if "search" in step and (not isinstance(step["search"], str) or not step["search"]):
+        return "pick's search must be a non-empty string"
+    wait = step.get("wait", PICK_WAIT)
+    if isinstance(wait, bool) or not isinstance(wait, (int, float)) or not 0 < wait <= WAIT_MOST / 1000:
+        return "pick's wait must be a number of seconds above 0, up to %g" % (WAIT_MOST / 1000)
     return None
 
 
-def _milliseconds(value):
-    return not isinstance(value, bool) and isinstance(value, (int, float)) and 0 < value <= WAIT_MOST
-
-
-def _wait_problem(step):
-    """Why a wait step cannot run as written, or None: it needs exactly one condition, each part well formed."""
-    if len([key for key in ("gone", "value", "still") if key in step]) != 1:
-        return "wait takes exactly one of gone, value (with uid) or still"
+def _expect_problem(step):
+    """Why an expect step cannot run as written, or None: it needs exactly one condition, each part well formed."""
+    if sum(key in step for key in ("value", "text", "gone")) != 1:
+        return "expect takes exactly one of value (with uid), text or gone"
     if ("uid" in step) != ("value" in step):
-        return "wait's uid and value go together: the field's uid, and what it should hold"
-    for key in ("gone", "uid", "value"):
+        return "expect's uid and value go together: the element's uid, and what it should hold"
+    for key in ("uid", "value", "text", "gone"):
         if key in step and (not isinstance(step[key], str) or not step[key]):
-            return "wait's %s must be a non-empty string" % key
-    timeout = step.get("timeout", WAIT_TIMEOUT)
-    if not _milliseconds(timeout):
-        return "wait's timeout must be milliseconds above 0, up to %d" % WAIT_MOST
-    if "still" in step and not (_milliseconds(step["still"]) and step["still"] < timeout):
-        return "wait's still must be milliseconds above 0, and under its timeout (%g)" % timeout
-    for key in ("timeout", "still"):
-        if key in step and step[key] < 100:
-            return "wait's %s is ms, and %g ms is too short to be meant; for %g seconds give %g (most %d)" % (
-                key, step[key], step[key], step[key] * 1000, WAIT_MOST)
+            return "expect's %s must be a non-empty string" % key
+    timeout, most = step.get("timeout", SETTLE), WAIT_MOST / 1000
+    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not timeout > 0:
+        return "expect's timeout must be a number of seconds above 0, up to %g" % most
+    if timeout > most:
+        as_ms = "; for %g ms give %g" % (timeout, timeout / 1000) if 1000 <= timeout <= WAIT_MOST else ""
+        return "expect's timeout is seconds, most %g%s" % (most, as_ms)
     return None
 
 
@@ -358,7 +253,7 @@ def _option(devtools, page_id, text, search, elsewhere, wait):
             raise CheckFailed("no option is exactly %s after %gs; typing %s showed %s%s"
                               % (json.dumps(text), wait, json.dumps(search), shown,
                                  "" if options else "; if a shorter search lists nothing either, the field is not "
-                                                    "a dropdown to pick in, so fill or type it"))
+                                                    "a dropdown to pick in, so fill it"))
         time.sleep(POLL)
 
 
@@ -407,22 +302,31 @@ def _clear(devtools, page_id, uid):
 
 
 def expect(devtools, page_id, step):
-    """Confirm a field holds a value, reading it the way the field shows it, for up to SETTLE seconds.
+    """Confirm one thing holds, looking again for up to its timeout (SETTLE seconds by default): an element holds a
+    value, read the way it shows it; text is on the page; or gone, once seen, is off it.
 
     A checkbox or radio reads "true" or "false"; aria-pressed and aria-checked read as written; a select reads its
     chosen option's text; a text box its value; a dropdown that shows its choice beside its text box, the text of
-    one element there.
+    one element there; any other element, the value of the first input or textarea inside it, or else its whole text.
+    text and gone are read from snapshots, one after another, not a script, so they see every frame and no hidden
+    text.
 
     Args:
         devtools (Devtools): the tab's process.
         page_id (int): the tab's page id in it.
-        step (dict): {"tool": "expect", "uid": field uid, "value": what it should hold}.
+        step (dict): {"tool": "expect", "uid": element uid, "value": what it should hold | "text": text | "gone": text,
+            "timeout"?: seconds}.
     """
-    return _until_holds(devtools, page_id, step["uid"], step["value"], SETTLE)
+    seconds = step.get("timeout", SETTLE)
+    if "value" in step:
+        return _until_holds(devtools, page_id, step["uid"], step["value"], seconds)
+    if "text" in step:
+        return _shown(devtools, page_id, step["text"], seconds)
+    return _gone(devtools, page_id, step["gone"], seconds)
 
 
 def _until_holds(devtools, page_id, uid, value, seconds):
-    """What the field holds once it holds value, read again for up to `seconds`; expect's and wait's check."""
+    """What the element holds once it holds value, read again for up to `seconds`; expect's check of a value."""
     deadline = time.monotonic() + seconds
     while True:
         read = _read(devtools, page_id, uid)
@@ -434,149 +338,8 @@ def _until_holds(devtools, page_id, uid, value, seconds):
         time.sleep(POLL)
 
 
-def type_(devtools, page_id, step):
-    """Type text over a field's text with real keys, and confirm the field holds text, exactly or with only its
-    spacing and punctuation changed. It exists because type_text takes no uid, typing wherever the focus is, and fill
-    sets a value of 100 characters or more by script, which React ignores.
-
-    Args:
-        devtools (Devtools): the tab's process.
-        page_id (int): the tab's page id in it.
-        step (dict): {"tool": "type", "uid": field uid, "text": what the field should hold}.
-    """
-    focused = _selected(devtools, page_id, step["uid"], "typed")
-    if focused not in ("textarea", "editable") and re.search(r"[\r\n]", step["text"]):
-        # type_text presses Enter for a line break, which in a one-line box submits its form.
-        raise CheckFailed("element %s is a one-line text box, where a line break would press Enter, so nothing was "
-                          "typed" % step["uid"])
-    try:
-        devtools.text("type_text", {"pageId": page_id, "text": step["text"]})
-    except cdp.CdpError as exc:
-        raise CheckFailed("%s; the field may hold part of the text" % exc)
-    held = _holds_text(devtools, page_id, step["uid"], step["text"], focused)
-    return "typed %d characters; %s" % (len(step["text"]), held)
-
-
-def _selected(devtools, page_id, uid, done):
-    """Focus the text box at or inside uid and select its text, or refuse; what it focused, as SELECT_JS names it.
-
-    done (str): what would have been done to the box, for the refusal: "typed" or "pasted".
-    """
-    selected = returned(_script(devtools, page_id, SELECT_JS, uid))
-    if not isinstance(selected, dict) or "focused" not in selected:
-        refused = str(selected.get("refused")) if isinstance(selected, dict) else "none"
-        why = TYPE_REFUSED.get(refused, "is a %s input, not a text box (click, fill or upload_file it)" % refused)
-        raise CheckFailed("element %s %s, so nothing was %s" % (uid, why, done))
-    return selected["focused"]
-
-
-def _holds_text(devtools, page_id, uid, text, focused):
-    """What a text box holds once text went in, read as expect reads: exactly text, or with only its spacing and
-    punctuation changed; otherwise CheckFailed, saying when the box kept only the start of it."""
-    # A contenteditable element reads back as its text with each run of spaces and line breaks made one space.
-    value = " ".join(text.split()) if focused == "editable" else text
-    try:
-        return expect(devtools, page_id, {"uid": uid, "value": value})
-    except CheckFailed as exc:
-        shown = _read(devtools, page_id, uid).get("value") or ""
-        if shown and re.sub(r"[^\w.]", "", shown) == re.sub(r"[^\w.]", "", value):  # a dropped decimal point fails
-            # A masked field, like a phone number, adds its own spacing and punctuation; every letter and digit is in.
-            return "the field shows them as %s, only its spacing and punctuation changed" % json.dumps(shown)
-        if shown and value.startswith(shown):
-            raise CheckFailed("%s; the field keeps only its first %d characters" % (exc, len(shown)))
-        raise
-
-
-def paste(devtools, page_id, step, target, connect):
-    """Put text in with a real paste, the command key and V, which an editor takes as it is: no quotes curled, brackets
-    closed or lines indented, as typing gets. Three other ways were measured to fail: Input.insertText gets closed
-    brackets and curled quotes as typing does, a synthetic paste event puts nothing in a box with no paste handler, and
-    dropping the text puts nothing in CodeMirror or Quill. With a uid, it reads the field back as type does; without
-    one, nothing reads it back.
-
-    Args:
-        devtools (Devtools): the tab's process.
-        page_id (int): the tab's page id in it.
-        step (dict): {"tool": "paste", "text": what to paste, "uid"?: a text box's uid}.
-        target (str | None): the tab's target id, which the key press is sent to.
-        connect (callable): opens a proven connection to the tab's Chrome, a cdp.Browser.
-    """
-    if target is None:
-        raise CheckFailed("paste needs the tab's target id to press its key, and this queue was not given one")
-    focused = _selected(devtools, page_id, step["uid"], "pasted") if "uid" in step else None
-    if "uid" not in step:
-        where = returned(devtools.text("evaluate_script", {"pageId": page_id, "function": FOCUS_JS, "dialogAction": "",
-                                                           "waitForStableDom": False}))
-        if not isinstance(where, dict) or "focused" not in where:
-            raise CheckFailed("nothing that takes text has the focus (%s has it), so nothing was pasted; click the "
-                              "field or editor first, or give paste its uid"
-                              % (where.get("refused") if isinstance(where, dict) else "no element"))
-    try:
-        _press_paste(target, step["text"], connect)
-    except (WebSocketError, OSError) as exc:
-        raise CheckFailed("could not press the paste key: %s" % exc)
-    if "uid" not in step:
-        return ("pasted %d characters where the focus is; nothing reads them back, so check them in a snapshot or "
-                "screenshot" % len(step["text"]))
-    held = _holds_text(devtools, page_id, step["uid"], step["text"], focused)
-    return "pasted %d characters; %s" % (len(step["text"]), held)
-
-
-def _press_paste(target, text, connect):
-    """Hand the tab's page the text in place of the clipboard (HAND_JS), press the paste key once, check the page saw
-    the paste, and take the text back. The key press carries Chrome's own paste command, since on a Mac a key press
-    alone pastes nothing. It is pressed once, never again: cdp.INPUT_FLAG keeps Chrome from dropping it, so a press the
-    page did not take fails the step."""
-    browser = connect()
-    try:
-        session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
-
-        def evaluate(expression, failed):
-            answer = browser.call("Runtime.evaluate", session, expression=expression, returnByValue=True)
-            if "exceptionDetails" in answer:
-                details = answer["exceptionDetails"]
-                raise CheckFailed("%s: %s" % (failed, details.get("exception", {}).get("description")
-                                              or details.get("text", "a script error")))
-            return answer.get("result", {}).get("value")
-
-        pasted = False
-        try:
-            # Inside the try, so listeners a late or failed install left on the page still come off.
-            refused = evaluate("(%s)(%s, %s)" % (HAND_JS, json.dumps(text), json.dumps(PASTE_PROPERTY)),
-                               "the page could not be handed the text, so nothing was pasted")
-            if refused:
-                raise CheckFailed("%s, which paste cannot hand the text to, so nothing was pasted; click a field "
-                                  "outside that frame, or type there instead" % refused)
-            if not evaluate("window.__browserdPaste.ready()", "the page changed before the paste key was pressed, so "
-                            "nothing was pasted"):
-                raise CheckFailed("the focus moved where the text was not handed, so the paste key was not pressed")
-            key = {"key": "v", "code": "KeyV", "windowsVirtualKeyCode": 86, "modifiers": PASTE_BIT}
-            browser.call("Input.dispatchKeyEvent", session, type="rawKeyDown", commands=["paste"], **key)
-            browser.call("Input.dispatchKeyEvent", session, type="keyUp", **key)
-            # A press the page takes has run its listeners by now.
-            seen, pressed = evaluate("[window.__browserdPaste.seen, window.__browserdPaste.pressed]",
-                                     "the paste key was pressed, but whether the page took it could not be read; "
-                                     "check the field before pasting again")
-            if seen:
-                pasted = True
-                return
-            if pressed:
-                raise CheckFailed("the page took the paste key, but a script of its own had the paste before the text "
-                                  "handed to it, so the field may hold the clipboard; check it")
-            raise CheckFailed("the page took no paste key press, so nothing was pasted")
-        finally:
-            try:
-                evaluate("window.__browserdPaste && window.__browserdPaste.undo()", "the script failed")
-            except (cdp.CdpError, CheckFailed, WebSocketError, OSError) as exc:
-                raise CheckFailed("%s, but paste's listeners could not be taken off the page (%s); reload the tab "
-                                  "before pasting there by hand"
-                                  % ("the text was pasted" if pasted else "the paste failed", exc))
-    finally:
-        browser.close()
-
-
 def fill_refused(devtools, page_id, step, read=None):
-    """Why a fill or fill_form step must not run, from a read of each of its elements first; None when it may.
+    """Why a fill step must not run, from a read of its element first; None when it may.
 
     chrome-devtools-mcp's own fill empties a read-only box and reports success, fails a disabled box or a date's part
     after 5s, fails a toggle or a select given a wrong value at once with a message that does not say why, and leaves a
@@ -585,21 +348,18 @@ def fill_refused(devtools, page_id, step, read=None):
     Args:
         devtools (Devtools): the tab's process.
         page_id (int): the tab's page id in it.
-        step (dict): a fill or fill_form step that the queue's check has passed.
+        step (dict): a fill step that the queue's check has passed.
         read (dict | None): the fill's element as read_fills read it earlier; a read that refuses is taken again, now.
     """
     if read is not None and not _unfillable(read, step["uid"], step["value"]):
         return None
-    for element in step["elements"] if step["tool"] == "fill_form" else [step]:
-        try:
-            found = returned(_script(devtools, page_id, "(el) => (%s)(el, %s)" % (FILL_JS, json.dumps(element["value"])),
-                                     element["uid"]))
-        except cdp.CdpError:
-            return None  # fill itself says what is wrong, like an unknown uid or an open dialog
-        why = _unfillable(found, element["uid"], element["value"])
-        if why:
-            return "%s, so nothing was filled" % why
-    return None
+    try:
+        found = returned(_script(devtools, page_id, "(el) => (%s)(el, %s)" % (FILL_JS, json.dumps(step["value"])),
+                                 step["uid"]))
+    except cdp.CdpError:
+        return None  # fill itself says what is wrong, like an unknown uid or an open dialog
+    why = _unfillable(found, step["uid"], step["value"])
+    return "%s, so nothing was filled" % why if why else None
 
 
 def read_fills(devtools, page_id, steps):
@@ -641,27 +401,6 @@ def _unfillable(found, uid, value):
     return None
 
 
-def wait(devtools, page_id, step):
-    """Wait until text is off the page, a field holds a value, or the page has stopped changing.
-
-    gone and still read snapshots, one after another, not a script, so they see every frame and every field's value,
-    which a MutationObserver misses when a script sets .value. A page whose text changes more often than every still
-    ms (a clock, a carousel) never counts as still, and a change no snapshot carries (a CSS spinner) is no change.
-
-    Args:
-        devtools (Devtools): the tab's process.
-        page_id (int): the tab's page id in it.
-        step (dict): {"tool": "wait", "gone": text | "uid": field uid, "value": what it should hold |
-            "still": ms the page must not change for, "timeout"?: ms}.
-    """
-    timeout = step.get("timeout", WAIT_TIMEOUT)
-    if "value" in step:
-        return _until_holds(devtools, page_id, step["uid"], step["value"], timeout / 1000)
-    if "gone" in step:
-        return _gone(devtools, page_id, step["gone"], timeout)
-    return _still(devtools, page_id, step["still"], timeout)
-
-
 def snapshots(devtools, page_id, seconds):
     """(seconds since the start, snapshot text), one snapshot after another, until `seconds` have passed. A snapshot
     the page changed under midway (SWAPPED) is skipped: the next one reads the page after the change."""
@@ -681,34 +420,29 @@ def snapshots(devtools, page_id, seconds):
         time.sleep(POLL)
 
 
-def _gone(devtools, page_id, text, timeout):
+def _shown(devtools, page_id, text, seconds):
+    for took, snapshot in snapshots(devtools, page_id, seconds):
+        if text in NOT_TEXT.sub("", snapshot):
+            return "%s is on the page, after %.1fs" % (json.dumps(text), took)
+    raise CheckFailed("%s is not on the page after %gs; %s" % (json.dumps(text), seconds, SPLIT))
+
+
+def _gone(devtools, page_id, text, seconds):
     seen = False
-    for took, snapshot in snapshots(devtools, page_id, timeout / 1000):
+    for took, snapshot in snapshots(devtools, page_id, seconds):
         if text in NOT_TEXT.sub("", snapshot):
             seen = True
         elif seen:
             return "%s is off the page, after %.1fs" % (json.dumps(text), took)
-        elif took >= min(APPEAR_WAIT, timeout / 1000):
-            raise CheckFailed("%s did not show on the page in the wait's first %gs, so its going proves nothing; text "
-                              "that runs across elements (a word in bold, or a view's uid=5_1..25 run of words) sits on "
-                              "separate snapshot lines and never matches" % (json.dumps(text), min(APPEAR_WAIT, timeout / 1000)))
-    raise CheckFailed("%s is still on the page after %gms" % (json.dumps(text), timeout))
+        elif took >= min(SETTLE, seconds):
+            raise CheckFailed("%s did not show on the page in expect's first %gs, so its going proves nothing; %s"
+                              % (json.dumps(text), min(SETTLE, seconds), SPLIT))
+    raise CheckFailed("%s is still on the page after %gs" % (json.dumps(text), seconds))
 
 
-def _still(devtools, page_id, still, timeout):
-    last, changed = None, 0.0
-    for took, snapshot in snapshots(devtools, page_id, timeout / 1000):
-        if snapshot != last:
-            last, changed = snapshot, took
-        elif took - changed >= still / 1000:
-            return "the page has not changed for %gms, after %.1fs" % (still, took)
-    raise CheckFailed("the page did not stay unchanged for %gms within %gms" % (still, timeout))
-
-
-STEPS = {"pick": pick, "expect": expect, "type": type_, "paste": paste, "wait": wait}
-KEYS = {"pick": {"tool", "uid", "text", "search", "wait"}, "expect": {"tool", "uid", "value"},
-        "type": {"tool", "uid", "text"}, "paste": {"tool", "text", "uid"},
-        "wait": {"tool", "gone", "uid", "value", "still", "timeout"}}
+STEPS = {"pick": pick, "expect": expect}
+KEYS = {"pick": {"tool", "uid", "text", "search", "wait"},
+        "expect": {"tool", "uid", "value", "text", "gone", "timeout"}}
 
 
 def describe():
@@ -718,33 +452,25 @@ def describe():
         "exactly text in a dropdown you type into (react-select, an autocomplete) and confirm the field took it; "
         "search is typed instead when the full text lists nothing (like just the city), wait is seconds (default %g)"
         % PICK_WAIT,
-        "  expect(uid: string, value: string) - Fail unless the field holds value: \"true\"/\"false\" for a "
-        "checkbox, radio, or aria-pressed/aria-checked element; option text for a select; the choice a dropdown shows",
-        "  type(uid: string, text: string) - Select the text box's text and type text over it with real keys, then fail "
-        "unless the field holds text, exactly or with only its spacing and punctuation changed (a masked phone)",
-        "  paste(text: string, uid?: string) - Paste text with " + PASTE_KEY + "+V, so an editor takes it as it is, with no quotes "
-        "curled or brackets closed as typing gets (the page is handed the text; the clipboard is never written); "
-        "with uid, over a text box's text, read back as type reads; without, where the focus is, read back by nothing",
-        "  wait(gone?: string, uid?: string, value?: string, still?: number, timeout?: number) - Wait for one "
-        "condition: until the text in gone, seen on the page within %gs, is off it, or the page has not changed for "
-        "still ms (both read from snapshots), or the field at uid holds value, read as expect reads; still and timeout "
-        "are ms, not seconds like pick's wait, and still must be under timeout (default %d, most %d)"
-        % (APPEAR_WAIT, WAIT_TIMEOUT, WAIT_MOST),
+        "  expect(uid?: string, value?: string, text?: string, gone?: string, timeout?: number) - Wait for one thing "
+        "to hold and return as soon as it does, or fail if it takes too long: the element at uid holds value (a text "
+        "box's text; \"true\"/\"false\" for a checkbox, radio, or aria-pressed/aria-checked element; option text for a "
+        "select; the choice a dropdown shows; any other element's whole text, or if it holds an input, that input's "
+        "value), text is on the page, or gone, once on "
+        "the page, is off it (text read from snapshots). timeout, in seconds, waits longer: only for work you have "
+        "seen still going",
     ])
 
 
-def run(devtools, page_id, step, target=None, connect=None):
+def run(devtools, page_id, step):
     """(report text, failed) for one checked step. A tool error inside it fails the step with that error.
 
     Args:
         devtools (Devtools): the tab's process.
         page_id (int): the tab's page id in it.
         step (dict): a checked step that problem has passed.
-        target (str | None): the tab's target id, which a paste sends its key press to.
-        connect (callable | None): opens a proven connection to the tab's Chrome, for a paste's key press.
     """
     try:
-        extra = (target, connect) if step["tool"] == "paste" else ()  # only paste reaches the tab past chrome-devtools-mcp
-        return STEPS[step["tool"]](devtools, page_id, step, *extra), False
+        return STEPS[step["tool"]](devtools, page_id, step), False
     except (CheckFailed, cdp.CdpError) as exc:
         return str(exc), True

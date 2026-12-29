@@ -48,10 +48,8 @@ it first.
   lists no tabs rather than refusing, and `opens.tab` loads it again. A Chrome with pages open but no default context is
   still refused, since its tabs cannot be told apart.
 - **Every window and tab is opened in `opens.py`, and only the browserd page's Open Chrome and Show bring one forward.**
-  The checks (`../../tests/`), the experiments (`../../experiments/`) and the bench (`../../bench/`) keep this too, but
-  for `../../experiments/extension/`, whose extension opens its own tabs, and the bench's `chrome` and `chromes` arms,
-  whose windows the bench puts on screen itself (`run.clear_chrome`, `run.own_chrome`, `run.keep_chromes`,
-  `testbed.shown`; `../../bench/README.md`).
+  The checks keep this too, as does the experiments' own code in a profile's Chrome. The bench opens background tabs
+  of its own, and normal windows on screen (`../../bench/README.md`).
   `opens.window` asks Chrome for a minimized window, in the background where the OS needs it
   (`system.BACKGROUND_WINDOWS`). `launch` starts Chrome with no window (`system.CHROME_FLAGS`: `--silent-launch` on a
   Mac, `--no-startup-window` on Windows), so the tabs it had open when it last quit do not come back. On Windows it

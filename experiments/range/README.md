@@ -12,8 +12,8 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
 
     range/
       run.py        agents on a setup, scored, then a table of every setup run so far
-      check.py      proves the pages, and the steps of a setup that keeps all it uses, with no agent; free, so run it
-                    before run.py
+      check.py      proves the pages, and that the checkout's own steps can do every item, with no agent; free, so run
+                    it before run.py
       serve.py      browserd serving a setup, with a headless Chrome of its own
       tasks.py      what each page asks for, and its items
       localsite.py  serves the pages and keeps their states
@@ -24,20 +24,19 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
 ## Core Abstractions & Shared Pieces
 
 - **A setup** is `setups/<name>/`: `steps.md`, the whole text of `queue`'s `steps` argument, ending in its list of steps,
-  which are the steps the setup keeps; `queue.md`, `queue`'s own description, if it changes; and `steps.py`, which adds
-  a step the checkout does not have, as `click-at`'s does, before the list is read. The texts start from
-  `STEPS_HELP`, `steps.describe` and `QUEUE_HELP` in `../../browser/`, with their placeholders. `fewer` leaves out `type`,
-  `fill_form`, `hover` and `drag`, whose jobs other steps can do. The rest start from `fewer`, each to test one idea:
-  `no-<step>` leaves that step out (`no-script`: `evaluate_script`), `click-at` has one step in place of `click_down` and
-  `click_up`, and `combined` joins all of these but `no-type-text`. `keep-pick-expect` is `combined` with `pick` and
-  `expect` back: the application took 14 turns with them and 19 without, though all four pages together took about the
-  same (81 and 82), and it missed 14 of the application's 90 items to `combined`'s 1 of 30. It is the one setup run with
-  `--final` so far: 27 of the 31 items were done in all 9 runs, and the steps it keeps can do the other four. Those are
-  the menu shown on hover, missed in every run of every setup, and three that agents left to `fill`: the long answer and
-  the start date, which it loses, and the message on two lines, which it sent half of in 1 run. `keep-script-navigate`
-  is `keep-pick-expect` with `evaluate_script` and `navigate_page` back, since agents on real sites use each in about two
-  sessions of three. In its 12 runs agents did 87 of 93 items, averaging 77 turns for one run of all four pages, and used
-  no script to click, fill or type.
+  which are the steps the setup keeps; and `queue.md`, `queue`'s own description, if it changes. The texts start from
+  `STEPS_HELP`, `steps.describe` and `QUEUE_HELP` in `../../browser/`, with their placeholders.
+- **How browserd came to its 16 steps**, from 22. `click_at` took the place of `click_down` and `click_up`, and the jobs
+  of `type`, `paste`, `fill_form`, `hover` and `drag` can be done by other steps. `combined` also leaves out `pick`,
+  `expect`, `evaluate_script` and `navigate_page`. `keep-pick-expect` has the first two back: the application took 14
+  turns with them and 19 without, though all four pages together took about the same (81 and 82), and it missed 14 of
+  the application's 90 items to `combined`'s 1 of 30. It is the one setup run with `--final` so far: 27 of the 31 items
+  were done in all 9 runs, and the steps it keeps can do the other four. Those are the menu shown on hover, missed in
+  every run of every setup, and three that agents left to `fill`: the long answer and the start date, which it loses, and
+  the message on two lines, which it sent half of in 1 run. browserd's own 16 also have `evaluate_script` and
+  `navigate_page`, since agents on real sites use each in about two sessions of three. In their 12 runs, kept as
+  `keep-script-navigate`, agents did 87 of 93 items, averaging 77 turns for one run of all four pages, and used no script
+  to click, fill or type. What the 16 did on real sites is in `../findings/sixteen-steps.md`.
 - **A task** (`tasks.Task`, whose comment gives its fields) is one version of a page. The page and those it leads to
   post their parts of the state to `localsite.Site` as they change (`pages/save.js`), which merges them, and the task's
   `score` reads the merged state and the agent's last message.
@@ -94,15 +93,13 @@ say little about real sites; the everyday benchmark (`../../bench/`) has the las
 
 ## Agent Gotchas & Invariants (⚠️)
 
-- Run this module only from the `wait` branch or one built on it: `check.py` and the setups' texts use that branch's
-  `expect` step (`text`, `gone`, `timeout`), and main's `expect` only checks what a field holds.
 - A setup's text must not name a step the setup leaves out: the agent would ask for it, be refused, and lose turns.
   browserd's own replies still name them.
-- `check.py` can check only `today`, `fewer` and `no-navigate`: the other setups lack steps it uses. For those, first do
-  the items the missing step did with the steps that are left: a miss should mean agents did not manage it, not that
-  nobody could.
-- Compare setups by items and turns, not by cost: most kept runs of `today` and `fewer` reused a prompt cache. A run now
+- `check.py` checks only `today`: the other setups lack steps it uses. For those, first do the items the missing step did
+  with the steps that are left: a miss should mean agents did not manage it, not that nobody could.
+- Compare setups by items and turns, not by cost: most kept runs of `today` reused a prompt cache. A run now
   can't, since its tool text holds its own temporary folder, and costs about $0.03 more.
+- Every kept run is from when browserd had 22 steps: `today`'s are of those 22, not the 16 here.
 - `fill` losing the long answer and the start date while its line says ok is on purpose: it sets a date, or a value of 100
   characters or more, by script, which React ignores, and agents lost long answers this way on real forms.
 - The store is hard on purpose: its departments fill the first views of a snapshot, so the filters are far past the cut.
