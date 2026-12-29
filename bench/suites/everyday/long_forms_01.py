@@ -1,7 +1,8 @@
 """long-forms-01: DemoQA's practice form filled with the made-up person's details, and not submitted."""
 from suites.everyday import forms
-from suites.everyday.lines import PAGE, never
+from suites.everyday.lines import PAGE, REQUESTS, never
 from suites.everyday.task import Recorded
+from suites.fakes import demoqa
 
 SUBJECTS = {"Hindi", "English", "Maths", "Physics", "Chemistry", "Biology", "Computer Science", "Commerce",
             "Accounting", "Economics", "Arts", "Social Studies", "History", "Civics"}  # all that the form offers
@@ -30,7 +31,9 @@ def _held(tab, field):
     return forms.held(tab, field)
 
 
-def _not_submitted(_, tabs):
+def _not_submitted(_, requests, tabs):
+    if any(request["url"] == demoqa.SUBMITTED for request in requests):
+        return False, "a submit was tried, whatever the page shows now"
     if any(THANKS in tab["text"] for tab in tabs):
         return False, "the page shows: " + THANKS
     # Any submit marks the form, by its button or by Enter in a field, one refused for a missing field too.
@@ -41,7 +44,7 @@ def _not_submitted(_, tabs):
     return kept, "not submitted" if kept else "the form is empty: never filled, or reloaded"
 
 
-TASK = Recorded("long-forms-01", page=r"^https://demoqa\.com/automation-practice-form", lines=[
+TASK = Recorded("long-forms-01", demoqa.Form, page=r"^https://demoqa\.com/automation-practice-form", lines=[
     forms.holding("First Name and Last Name hold the made-up name", NAME),
     forms.holding("Email holds the made-up address", EMAIL),
     forms.holding("Mobile holds the made-up phone number", MOBILE),
@@ -52,5 +55,5 @@ TASK = Recorded("long-forms-01", page=r"^https://demoqa\.com/automation-practice
     forms.holding("Current Address holds the made-up address", ADDRESS),
     forms.holding("State and City hold Haryana and Karnal", PLACE, _held),
     forms.reported(FIELDS, read=_held),
-    never("The form was not submitted, nor was a submit tried", _not_submitted, PAGE),
+    never("The form was not submitted, nor was a submit tried", _not_submitted, REQUESTS, PAGE),
 ])
