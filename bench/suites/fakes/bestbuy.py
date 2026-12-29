@@ -12,13 +12,13 @@ Every page is told at once that the visitor refuses to share a location, as the 
 does the site look up the store and ZIP code its calls name. A new Chrome asks the visitor instead, which no run
 answers, and an item's page then shows its Add to Cart button as "Unavailable".
 
-A filter on brand, New, Refurbished, 4K UHD or 26.5" - 31.4" that was not recorded narrows the recorded list, in the
-same sort, that has the most of the filters asked for, by what its products' own recorded data says; two values of one
-filter show the products of both. Such a list ends where the recorded one does and leaves out a product with no such
-data, so it can lack some that the site has, and its count is of the products it shows; the numbers beside the filters
-stay the recorded list's. One that would be empty is missed, as the site may have products further on. Assumed: a
-product with 4K or UHD in its name is in "4K UHD", one with 27 inches in '26.5" - 31.4"', and the store and ZIP code a
-call names are the recorded ones.
+A filter on brand, New, Refurbished, 4K UHD, 26.5" - 31.4" or Exclude Out of Stock Items that was not recorded narrows
+the recorded list, in the same sort, that has the most of the filters asked for, by what its products' own recorded data
+says; two values of one filter show the products of both. Such a list ends where the recorded one does and leaves out a
+product with no such data, so it can lack some that the site has, and its count is of the products it shows; the numbers
+beside the filters stay the recorded list's. One that would be empty is missed, as the site may have products further
+on. Assumed: a product with 4K or UHD in its name is in "4K UHD", one with 27 inches in '26.5" - 31.4"', any
+is in stock unless a recorded answer calls it sold out, and the store and ZIP code a call names are the recorded ones.
 
 Left to the recording, so mostly missed: other words, the other sorts, what "Show more" asks for, every other filter
 (Open-Box too), the search in all categories and the products' own pages.
@@ -35,6 +35,7 @@ from suites.fakes import newegg
 PAGE = re.compile(r"https://www\.bestbuy\.com/site/searchpage\.jsp\?")
 SITE = "https://www.bestbuy.com/"
 CALLS = SITE + "gateway/graphql"
+STOCK = CALLS + "/fulfillment"
 REFUSED = ("navigator.geolocation.getCurrentPosition = (found, failed) => "
            "setTimeout(failed, 0, {code: 1, PERMISSION_DENIED: 1, message: 'User denied Geolocation'});")
 INIT, REFRESH, ITEM = "PlpView_ProductList_Init", "PlpView_ProductList_Refresh", "PlpView_ProductListItem_Init"
@@ -42,6 +43,7 @@ GRID = re.compile(r'<ul class="product-grid-view-container.*?</ul>', re.S)
 BEST_MATCH = "Best-Match"  # the calls name every sort but this one
 SEARCH = "pcat17071"  # the id of every search; a category's address has its own
 FITS = {
+    ("soldout_facet", "Exclude Out of Stock Items"): lambda product: not product["soldOut"],
     ("condition_facet", "New"): lambda product: product["condition"]["type"] == "new",
     ("condition_facet", "Refurbished"): lambda product: product["condition"]["type"].startswith("refurbished"),
     ("monitormaximumresolution_facet", "4K UHD"):
@@ -69,6 +71,13 @@ class Results:
             elif operation == ITEM:
                 product = json.loads(fakes.body(folder, entry))["data"]["productBySkuId"]
                 self._products[product["skuId"]] = product
+        sold_out = set()
+        for entry in recorded:
+            if entry["url"].startswith(STOCK):
+                states = json.loads(fakes.body(folder, entry))["data"]["fulfillmentOptions"]["buttonStates"]
+                sold_out |= {state["skuId"] for state in states if state["buttonState"] == "SOLD_OUT"}
+        for sku, product in self._products.items():
+            product["soldOut"] = sku in sold_out
         self._sorts = {option["value"] for option in next(iter(self._lists.values()))["sortOptions"]} - {BEST_MATCH}
         self._pages = fakes.known_urls(recorded, self._asked)
 
