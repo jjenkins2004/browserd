@@ -11,12 +11,14 @@ recorded search's later pages, whose products no recording lists.
 
 At a store other than that of the recorded searches, an answer recorded there for the product is served as it is. Any
 other is the one for the recorded store without what that store has: its pickup and stock lines, its count of pieces
-left and the recommendations. A product's page says that it can be picked up nearby where a recorded list of stores
-has it, and otherwise nothing of pickup; the filters on pickup and stores find only what such a list says the store
-has. Assumed: prices, delivery and shipping are the same at every store; the sorts by best seller and newest, for which
-the recording marks only some products, keep the order of relevance; a filter by stars means that many and up, and Get
-it today means what same-day delivery brings. A made page, at any store, leaves off a way to get the product that is
-offered if no recorded page offers it, and one not offered if none shows shipping not offered.
+left and the recommendations. A product's page says that it can be picked up nearby where a recorded list of stores has
+it, and otherwise nothing of pickup. Where a product has such a list, a store near a recorded ZIP code that is on none
+of its lists is assumed to be out of it, and the page says so if the recorded store was out of it too. The filters on
+pickup and stores find only what such a list says the store has. Assumed too: prices, delivery and shipping are the same
+at every store; the sorts by best seller and newest, for which the recording marks only some products, keep the order of
+relevance; a filter by stars means that many and up, and Get it today means what same-day delivery brings. A made page,
+at any store, leaves off a way to get the product that is offered if no recorded page offers it, and one not offered if
+none shows shipping not offered.
 """
 
 import collections
@@ -232,7 +234,7 @@ class Shelf:
         # A page asks for its modules in other groups each time it loads.
         known = self.late.get(asked["page_context"], {})
         if store != self.store:
-            known = {place: self._elsewhere(module, tcin) for place, module in known.items()
+            known = {place: self._elsewhere(module, tcin, store) for place, module in known.items()
                      if module["module_type"] not in STORE_ONLY}
             if there := self.sold_at.get((tcin, store)):
                 known.update({module["module_placement_id"]: module for module in _modules(there[1])})
@@ -254,26 +256,32 @@ class Shelf:
             return None
         if store != self.store:
             for modules in _groups(answer):
-                modules[:] = [self._elsewhere(module, sold_id) for module in modules
+                modules[:] = [self._elsewhere(module, sold_id, store) for module in modules
                               if module["module_type"] not in STORE_ONLY]
-            answer["data_source_modules"] = [self._elsewhere(module, sold_id)
+            answer["data_source_modules"] = [self._elsewhere(module, sold_id, store)
                                              for module in answer["data_source_modules"]]
         return 200, self.product_answer[0], json.dumps(answer).encode()
 
-    def _elsewhere(self, module, tcin):
+    def _elsewhere(self, module, tcin, store):
         module, kind = copy.deepcopy(module), module["module_type"]
         if not module.get("module_data"):
             return module
         if kind.endswith("FulfillmentAndVariations"):
             _leave_store(module["module_data"]["data"]["product"])
+        stocked = self.stocked.get(tcin)
+        known_out = stocked and store in self.stores and store not in stocked
         for box in module["module_data"]["data_by_tcin"] if kind in BUY_BOX else ():
             parts = box[BUY_BOX[kind]] = [part for part in box[BUY_BOX[kind]]
-                                          if part["fulfillment_type"] != "PICKUP" or self.stocked.get(tcin)]
+                                          if part["fulfillment_type"] != "PICKUP" or stocked]
             for part in parts:
                 if "cta_lines" in part:
+                    for line in part["cta_lines"]:
+                        if known_out and _line(line) == "Out of stock at " + self.store_name:
+                            line["contents"][0]["insert"]["text"] = (
+                                "Out of stock at " + self.stores[store][1]["location_name"])
                     part["cta_lines"] = [line for line in part["cta_lines"] if self.store_name not in _line(line)
                                          and not re.fullmatch(r"Only \d+ left", _line(line))]
-            if box.get("default_fulfillment_type") == "PICKUP" and not self.stocked.get(tcin):
+            if box.get("default_fulfillment_type") == "PICKUP" and not stocked:
                 box["default_fulfillment_type"] = "SHIPPING"
         return module
 
