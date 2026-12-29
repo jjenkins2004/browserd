@@ -7,7 +7,7 @@ from pathlib import Path
 import procs
 
 CLAUDE = os.environ.get("BROWSERD_BENCH_CLAUDE", "claude")  # the Claude Code to run: a pinned binary, or PATH's
-# Outside the home folder and the repo: README.md, "Runs start in", says why.
+# Outside the home folder and the repo: README.md, "Runs and grades start in", says why.
 START = Path("/tmp/browserd-everyday-start")
 
 

@@ -26,7 +26,7 @@ Rules that hold in every step:
 ## 1. Write the task and say what is graded
 
 - The task is one object, `TASK`, a `Recorded` or a `Live`, in `bench/suites/everyday/<task_with_underscores>.py`: what
-  the agent is asked, then `lines=[]` until step 7. `bench/README.md`, "An `everyday` task", says what each field is.
+  the agent is asked, then `lines=[]` until step 7. `bench/README.md`, "A task", says what each field is.
   Name in `sites` every site a run may open in a tab: which runs go side by side depends on it. Add the task's id to
   `TASKS` in `__init__.py` there.
 - Say in words what a run is graded on: 3 to 12 lines, from the task's `gets`, `done_when` and `never`. Each is a fact
