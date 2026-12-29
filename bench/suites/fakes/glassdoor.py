@@ -10,6 +10,9 @@ place and pay. An own page that was not recorded is the first recorded one with 
 the employer's profile, reviews and benefits where the posting's details were not recorded, and the jobs like this one
 beside an own page that was not. Left to the recording, so mostly missed: applying, saving, "Show more jobs" and other
 searches.
+
+The results page loads the script of the ad below its list once a run scrolls down to it, which no recording did.
+Without that script it shows an error in place of all its results, so the fake gives one that draws nothing.
 """
 import collections
 import html
@@ -31,6 +34,11 @@ SHOWN = re.compile(r'class="JobDetails_jobDescription__[^>]*jlid=(\d+)[^>]*>(.*?
 # In the JSON "$<name>" stands for that row, and "$$" for a dollar sign that begins a string.
 STREAMED = re.compile(r'<script>self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)</script>')
 ROW = re.compile(rb"(\w*):(?:T(\w+),|([^\n]*)\n?)")
+# How a page's script loads the ad: the number of the script file that holds it, then of the ad's module in that file.
+AD = re.compile(r"\.e\((\d+)\)\.then\(\w+\.bind\(\w+,(\d+)\)\)\.then\(\w+=>\w+\.AdSlot\)")
+CHUNK = re.compile(r"^https://www\.glassdoor\.com/job-search-next/\S*/chunks/(\d+)\.\w+\.js$")
+NO_AD = ("(self.webpackChunk_N_E=self.webpackChunk_N_E||[]).push("
+         "[[%s],{%s:(module,exports)=>{exports.AdSlot=()=>null}}]);")
 HEAD = re.compile(r'<title>.*<meta name="twitter:image"[^>]*>', re.S)
 LINKED = re.compile(r'(?<=<script type="application/ld\+json">).*?(?=</script>)', re.S)
 COLUMN = re.compile(r'(?<=<div class="JobViewPage_sectionContainer__IMktI">)<div class="JobDetails_jobDetailsContainer'
@@ -41,7 +49,7 @@ RESHAPED = {"indeedJobAttribute", "savedJobId"}
 
 class Postings:
     def __init__(self, folder):
-        self._recorded, self._cards = {}, {}
+        self._recorded, self._cards, self._ads = {}, {}, {}
         self.shown = {}
         own_pages, entries = [], fakes.entries(folder)
         self._json = [{"name": "content-type", "value": "application/json"}]
@@ -56,6 +64,8 @@ class Postings:
                 self.shown.update(SHOWN.findall(page))
             elif entry["type"] == "Document" and OWN_PAGE.match(entry["url"]):
                 own_pages.append(entry)
+            elif entry["type"] == "Script":
+                self._ads.update(AD.findall(fakes.body(folder, entry).decode("utf-8", "replace")))
         described = collections.defaultdict(set)
         for each in self._recorded.values():
             header = each["jobListingDetails"]
@@ -72,6 +82,9 @@ class Postings:
         details, own = DETAILS.match(url), request["type"] == "Document" and OWN_PAGE.match(url)
         if (link := LINK.match(url)) and link[1] in self._cards:
             return 302, [{"name": "location", "value": self._cards[link[1]]["header"]["seoJobLink"]}], b""
+        if (chunk := CHUNK.match(url)) and chunk[1] in self._ads and recorded(**request) is None:
+            return (200, [{"name": "content-type", "value": "application/javascript"}],
+                    (NO_AD % (chunk[1], self._ads[chunk[1]])).encode("utf-8"))
         asked = details or own
         if not asked or asked[1] not in self._cards or recorded(**request) is not None:
             return None
