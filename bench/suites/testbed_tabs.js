@@ -40,9 +40,13 @@
         if (aloneBefore(before, control) && words([before])) return words([before]);
     return '';
   };
+  // A page may keep the choice in its own code, draw it as a box round a hidden input, and undo the browser's tick of
+  // that input: the page then sends what the box says, and the input's `checked` can be an earlier choice.
   const ticked = control => {
-    if (['checkbox', 'radio'].includes(control.type)) return control.checked;
-    const said = control.getAttribute('aria-checked') ?? control.getAttribute('aria-pressed');
+    const holder = !['checkbox', 'radio'].includes(control.type) ? control
+      : control.parentElement?.closest(':is([role=checkbox], [role=radio], [role=switch])[aria-checked]');
+    if (!holder) return control.checked;
+    const said = holder.getAttribute('aria-checked') ?? holder.getAttribute('aria-pressed');
     return said === null ? null : said === 'true';
   };
   const state = control => ({
