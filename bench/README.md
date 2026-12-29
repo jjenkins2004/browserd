@@ -209,8 +209,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     extension installed and signed in, in the Testbed profile's Chrome and in the Chromes of three folders beside
     its folder, Chrome-BenchClaude1 to 3, and each extension's device id (`bridgeDeviceId` in its
     `chrome.storage.local`) in the data folder's `claude-devices.json`, by profile name (`Testbed`, `BenchClaude1` to
-    `BenchClaude3`). The harness also makes these
-    differ from a browserd run:
+    `BenchClaude3`). Its results are filed under the extension's version (`run.version`). A `measure.py` batch
+    refuses to start unless those four folders hold one version, and ends with an error, its runs graded, if they no
+    longer hold the version it was filed under: Chrome updates an extension by itself where it reaches the network, as
+    Testbed's does and the three kept Chromes, cut off, do not. The harness also makes these differ from a browserd
+    run:
     - A replayed run's Chrome is one of three the batch starts on those folders and keeps running
       (`run.keep_chromes`), each in a normal window of its own. An extension signs itself in again as its Chrome
       starts, through a page of its service that a replay would answer in the service's place, so the batch waits for

@@ -169,7 +169,7 @@ ARMS = {
         chromes=(9343, 9344, 9345),
         folders={9343: "BenchClaude1", 9344: "BenchClaude2", 9345: "BenchClaude3"},
         reach=("claude.ai", "*.claude.ai", "claude.com", "*.claude.com", "*.anthropic.com", "*.claudeusercontent.com"),
-        version="claude-in-chrome-1.0.124",
+        version="claude-in-chrome",  # version() adds the extension's
     ),
     "claudechrome": {
         # Claude in Chrome: Claude Code's own --chrome tools, through the Claude extension signed in on the profile.
@@ -355,6 +355,24 @@ def await_sign_in(port, seconds):
         with testbed.page(call, "chrome-extension://%s/options.html" % CLAUDE_EXTENSION) as evaluate:
             testbed.until(evaluate, "chrome.storage.session.get('accessToken').then(kept => 'accessToken' in kept)",
                           seconds)
+
+
+def version(name):
+    """The version an arm's results are filed under: the arm's own, and for Claude in Chrome the extension's, read from
+    the folders of its Chromes. SystemExit unless each holds the same one version."""
+    arm = ARMS[name]
+    if "folders" not in arm:
+        return arm["version"]
+    held = {profile: sorted({json.loads(manifest.read_text(encoding="utf-8"))["version"] for manifest in Path(
+        testbed.chrome_folder(profile), "Default", "Extensions", CLAUDE_EXTENSION).glob("*/manifest.json")})
+        for profile in (arm["profile"], *arm["folders"].values())}
+    if len({tuple(versions) for versions in held.values()}) != 1 or len(held[arm["profile"]]) != 1:
+        # Chrome removes an updated extension's old folder half a minute after its next start (seen once, 2026-12-29).
+        found = ", ".join("%s %s" % (profile, " and ".join(versions) or "none") for profile, versions in held.items())
+        raise SystemExit("the Claude extension is not at one version in the %s arm's Chromes (%s): open each Chrome on "
+                         "the network until its extension has updated, and once more for a minute, which removes the "
+                         "old version's folder" % (name, found))
+    return "%s-%s" % (arm["version"], held[arm["profile"]][0])
 
 
 def keep_chromes(arm):

@@ -18,6 +18,7 @@ reads, are the same in each.
 """
 import argparse
 import contextlib
+import json
 import os
 import subprocess
 import sys
@@ -121,24 +122,47 @@ def check_google(arm):
         run.close_sessions([session], arm["page"])
 
 
+def moved(arm, filed):
+    """What to say when an arm that names its version (run.version) is not at the one its folder is filed under, or
+    None."""
+    if arm == ARM:
+        return None
+    try:
+        now = run.version(arm)
+    except SystemExit as exc:
+        return "%s is filed under %s, but %s" % (arm, filed, exc)
+    return None if now == filed else "%s is filed under %s, but is at %s" % (arm, filed, now)
+
+
 def measure(folder, commit, k, tasks, width, arm, model):
     procs.keep_awake()
     lock = (paths.DATA / "measure.lock").open("w")  # held until this process ends: two at once would share TREE
     system.lock(lock)
     chosen = run.chosen(everyday, tasks)
+    filed = json.loads((folder / "config.json").read_text(encoding="utf-8"))["browser_version"]
+    if problem := moved(arm, filed):
+        raise SystemExit(problem)
     with serving(commit, folder / "server.log"):
         if any(task.flow.get("account") == "google" for task in chosen.values()):
             check_google(run.ARMS[arm])
+            # Chrome looks for an extension's update as it starts, as Testbed's just has.
+            if problem := moved(arm, filed):
+                raise SystemExit(problem)
         finished = chain.suite(folder, "--k %d --model %s --width %d --tasks %s" % (
             k, model, width, ",".join(chosen)))
     do([sys.executable, str(paths.BENCH / "tools" / "judge.py"), str(folder)])
     do([sys.executable, str(paths.BENCH / "report.py"), str(folder)])
     names = ["%s-r%d" % (task, rep) for task in chosen for rep in range(1, k + 1)]
     missing = [name for name in names if not run.finished(folder / (name + ".jsonl"))]
+    problems = []
     if missing:
-        raise SystemExit("%d runs have no result (not started, or timed out): %s" % (len(missing), ", ".join(missing)))
-    if not finished:
-        raise SystemExit("the batch stopped, and again when resumed: its lines above say why")
+        problems.append("%d runs have no result (not started, or timed out): %s" % (len(missing), ", ".join(missing)))
+    elif not finished:
+        problems.append("the batch stopped, and again when resumed: its lines above say why")
+    if problem := moved(arm, filed):
+        problems.append("some runs may have run on another version than the folder names: " + problem)
+    if problems:
+        raise SystemExit("\n".join(problems))
 
 
 def follow(process, log):
@@ -174,7 +198,7 @@ def main():
     if args.arm == ARM:
         folder = paths.new_folder("everyday", everyday.VERSION, commit[:7], arm=ARM, commit_title=title(commit))
     else:
-        folder = paths.new_folder("everyday", everyday.VERSION, run.ARMS[args.arm]["version"], arm=args.arm,
+        folder = paths.new_folder("everyday", everyday.VERSION, run.version(args.arm), arm=args.arm,
                                   set_up_by=commit[:7])
     log = folder / "log.txt"
     with log.open("a", encoding="utf-8") as out:  # "a", as chain.suite adds run.py's lines to it meanwhile
