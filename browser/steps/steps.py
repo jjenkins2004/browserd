@@ -27,10 +27,9 @@ LEFT_OUT = {**dict.fromkeys(("new_page", "close_page", "select_page", "list_page
             "lighthouse_audit": PROFILES, "take_heapsnapshot": PROFILES,
             "wait_for": "expect with text checks that text is on the page, and with a timeout waits for work you have "
                         "seen still going"}
-# Arguments no step gives: pageId, since the tab chooses the page; evaluate_script's waitForStableDom, which does
-# nothing with chrome-devtools-mcp's own wait turned off (../tabs/patch_devtools.mjs); and includeSnapshot, since a
-# take_snapshot step does the same.
-NOT_TAKEN = {"pageId", "waitForStableDom", "includeSnapshot"}
+# Arguments no step gives: pageId, since the tab chooses the page; and evaluate_script's waitForStableDom, which does
+# nothing with chrome-devtools-mcp's own wait turned off (../tabs/patch_devtools.mjs).
+NOT_TAKEN = {"pageId", "waitForStableDom"}
 RESTARTED = ("note: this tab's chrome-devtools-mcp had stopped and was started again, so element uids from before "
              "are gone; take a new snapshot")
 # What a step queue_cancel stopped reports in place of its own text, which says chrome-devtools-mcp exited and names
@@ -768,7 +767,8 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
             agent only the text past it. None when no run holds them, as in the checks.
         recorder (Recorder | None): the tab's records.recorder.Recorder, which records what the page does after each
             step but those that only read it (READS), for its line, and waits after each such step until the page has
-            settled from it (Recorder.settle). None writes each line with no record of the page, and no step waits.
+            settled from it (Recorder.settle); includeSnapshot's snapshot is taken after that wait. None writes each
+            line with no record of the page, and no step waits.
     """
     report, images = [], []
     if restarted:
@@ -795,12 +795,19 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
                 if target and following and following["tool"] == "handle_dialog" and step["tool"] not in OWN_DIALOGS:
                     answerer = dialogs.Answerer(target, following, connect)
                     answerer.start_listening()
-                content, failed = _step(devtools, page_id, step, answerer, target, connect,
+                # The snapshot includeSnapshot asks for is taken after the wait, below.
+                sent = step if recording is None else {key: value for key, value in step.items()
+                                                       if key != "includeSnapshot"}
+                content, failed = _step(devtools, page_id, sent, answerer, target, connect,
                                         fills.read(number) if step["tool"] == "fill" else None)
                 waited, navigated_to = None, None
                 if recorder is not None and recording is not None:
                     waited, navigated_to = recorder.settle(recording, time.time(),
                                                            progress.cancelled if progress is not None else None)
+                    # chrome-devtools-mcp refuses a snapshot while a dialog is open.
+                    if step.get("includeSnapshot") and not failed and waited.by != "dialog":
+                        shot, failed = _step(devtools, page_id, {"tool": "take_snapshot"}, None, None, None)
+                        content = content + shot
                 if progress is not None:
                     progress.returned(number)
                 got = watcher.take(DOWNLOAD_WAIT) if watcher else []
@@ -808,10 +815,12 @@ def run(devtools, page_id, steps, call, restarted=False, target=None, connect=No
                     answerer = None
                 took = time.monotonic() - clock
                 text = SELECTION_NOTE.sub("", _without_pages(_text(content)))
-                if navigated_to and not NAVIGATED.search(text):
+                head, snapshot, rest = text.partition(SNAPSHOT)
+                if navigated_to and not NAVIGATED.search(head):
                     # chrome-devtools-mcp names a navigation only when the url had changed by the time its step
                     # returned.
-                    text = "\n".join(part for part in (text.rstrip("\n"), "Page navigated to %s." % navigated_to) if part)
+                    parts = [head.rstrip("\n"), "Page navigated to %s." % navigated_to, snapshot + rest]
+                    text = "\n".join(part for part in parts if part)
                 text, navigated = _short_navigations(text, None if step["tool"] == "navigate_page" else navigated)
                 dialog = OPEN_DIALOG in text and DIALOG_BEFORE not in text
                 if failed and dialog and step["tool"] not in checked.STEPS and step["tool"] not in UNBLOCKED:

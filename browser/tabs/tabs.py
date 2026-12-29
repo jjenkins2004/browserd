@@ -1,4 +1,4 @@
-"""Tab ids, and opening, listing, showing and closing tabs in a profile's Chrome."""
+"""Tab ids, and opening, listing, showing, closing and handing over tabs in a profile's Chrome."""
 
 import random
 import sqlite3
@@ -184,6 +184,23 @@ class Tabs:
                 self._state.close_tab(row.id, time.time())  # gone already, its Chrome is not running, or it dropped the connection
             closed.append(row.id)
         return closed
+
+    def hand_over(self, tab, session):
+        """Give a tab no session owns, one opened by hand, to an open session of the same profile.
+
+        Args:
+            tab (str): the tab's id.
+            session (Session): who takes it.
+        """
+        with self._lock:
+            row = self._row(None, tab)
+            owner = self._state.session(row.session) if row.session is not None else None
+            if owner is not None and owner.closed is None:
+                raise cdp.CdpError("tab %s is session %s's already; only a tab no open session owns is handed over"
+                                   % (tab, row.session))
+            if session.closed is not None or session.profile.lower() != row.profile.lower():
+                raise cdp.CdpError("session %s is not an open session of the %s profile" % (session.id, row.profile))
+            self._state.give_tab(tab, session.id)
 
     def open(self, session, url):
         """Open url in a new background tab of the session's, starting its profile's Chrome first if it is down; wait

@@ -122,8 +122,6 @@ def queue_offline():
               repr((hosts, shot)))
         for label, step, words in (
                 ("an argument its tool does not take", {"tool": "click", "uid": "1_1", "bogus": 1}, "does not take bogus"),
-                ("an includeSnapshot, which a take_snapshot step does", {"tool": "click", "uid": "1_1", "includeSnapshot": True},
-                 "does not take includeSnapshot"),
                 ("an argument of the wrong type", {"tool": "click", "uid": 5}, "click's uid must be string"),
                 ("a missing argument", {"tool": "click"}, "click needs uid or name"),
                 ("a value its tool does not allow", {"tool": "take_screenshot", "format": "gif"}, "png|jpeg|webp"),
@@ -141,7 +139,7 @@ def queue_offline():
         steps.check([lone], SCHEMAS)
         check("one string where a tool asks for a list of strings is made that list", lone["filePaths"] == [inside], repr(lone))
         check("steps that fit their tools' schemas pass, file paths inside the folders file tools may use included",
-              not refusal(lambda: steps.check([{"tool": "click", "uid": "1_1"},
+              not refusal(lambda: steps.check([{"tool": "click", "uid": "1_1", "includeSnapshot": True},
                                                {"tool": "take_screenshot", "format": "jpeg", "filePath": inside},
                                                {"tool": "upload_file", "uid": "1_1", "filePaths": [inside]},
                                                {"tool": "take_snapshot", "under": "1_1", "full": True, "verbose": True},
@@ -152,9 +150,9 @@ def queue_offline():
         described = steps.describe({"fill": {"description": "Type text into an input. More detail.", "inputSchema": {
             "properties": {"pageId": {"type": "number"}, "uid": {"type": "string"}, "includeSnapshot": {"type": "boolean"}},
             "required": ["pageId", "uid"]}}})
-        check("a tool is described by its arguments without pageId and includeSnapshot, optional ones marked, a uid it needs as uid or name, "
+        check("a tool is described by its arguments without pageId, optional ones marked, a uid it needs as uid or name, "
               "and its first sentence",
-              described.endswith("\n  fill(uid or name: string) - Type text into an input"),
+              described.endswith("\n  fill(uid or name: string, includeSnapshot?: boolean) - Type text into an input"),
               described)
         check("the queue's own pick, expect, click_at and move_at are described first",
               re.findall(r"^  (\w+)\(", described, re.M) == ["pick", "expect", "click_at", "move_at", "fill"], described)
@@ -1602,7 +1600,7 @@ def names_offline():
             ("an empty name", {"tool": "click", "name": " "}, "click's name must be words"),
             ("a name on a tool that needs no uid", {"tool": "take_screenshot", "name": "Logo"}, "does not take name"),
             ("an unknown key on a tool that takes name", {"tool": "click", "uid": "1_1", "bogus": 1},
-             "it takes uid, name")):
+             "it takes uid, includeSnapshot, name")):
         said = refusal(lambda: steps.check([step], schemas), steps.StepError)
         check("a step with %s is refused before any step runs" % label, words in said, said)
     loaded = steps.load({"steps": [{"tool": "click", "uid": "", "name": "Font size"}]}, "")
@@ -1825,19 +1823,21 @@ class Waits:
 
 def wait_offline():
     """The wait after each action step, against a stand-in recorder: which steps wait, the report's line for what the
-    wait saw, and the navigation it saw."""
+    wait saw, the navigation it saw, and an includeSnapshot's snapshot taken after it."""
     workdir = tempfile.mkdtemp(prefix="browser-wait-")
     try:
         called = recorded(workdir)
         clicked = ([{"type": "text", "text": "Successfully clicked on the element"}], False)
         shot = ([{"type": "text", "text": '## Latest page snapshot\nuid=2_0 RootWebArea "Next"'}], False)
         busy = settle.Settled("quiet", 1.0, "new tab", tab=True)
-        waits, fake = Waits((busy, "https://shop.example/next")), FakeDevtools([clicked, shot])
-        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "take_snapshot"}], called,
-                                   recorder=waits)["content"])
+        waits, fake = Waits((busy, "https://shop.example/next")), FakeDevtools([clicked, shot, shot])
+        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True},
+                                             {"tool": "take_snapshot"}], called, recorder=waits)["content"])
         check("an action step waits once it has acted, and a step that only reads does not",
               len(waits.settled) == 1 and fake.calls[0] == ("click", {"uid": "1_1", "pageId": 7}), repr(fake.calls))
-        check("a navigation the wait saw is named as chrome-devtools-mcp names one",
+        check("its includeSnapshot's snapshot is taken after the wait",
+              fake.calls[1] == ("take_snapshot", {"pageId": 7}) and 'RootWebArea "Next"' in report, report)
+        check("a navigation the wait saw is named as chrome-devtools-mcp names one, before the snapshot",
               "Successfully clicked on the element\nPage navigated to https://shop.example/next.\n" in report, report)
         check("and the report says the page opened a tab", "\n--- after this step: the page opened a new tab" in report,
               report)
@@ -1854,6 +1854,12 @@ def wait_offline():
                   "\n--- browserd could not wait for the page to settle after this step (the recorder lost the tab: "
                   "gone)"), report)
 
+        fake = FakeDevtools([clicked])
+        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True}], called,
+                                   recorder=Waits((settle.Settled("dialog", 1.0, "dialog"), None)))["content"])
+        check("no snapshot is taken after a wait a dialog ended, as chrome-devtools-mcp would refuse it",
+              [tool for tool, _ in fake.calls] == ["click"] and "--- 1 click ok" in report
+              and "a dialog opened" in report, report)
         unclicked = ([{"type": "text", "text": "Error: Element uid 1_1 not found"}], True)
         report = text_of(steps.run(FakeDevtools([unclicked]), 7, [{"tool": "click", "uid": "1_1"}], called,
                                    recorder=Waits((settle.Settled("cap", 1.0, "2 requests open"), None)))["content"])

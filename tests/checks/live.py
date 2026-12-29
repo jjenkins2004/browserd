@@ -1099,8 +1099,8 @@ def recorder_live(profile, state):
     """The page field of an action step's line: a click that fetches and renders, a navigation with a cross-site frame,
     a ticker whose recording a read-only step does not end, a new tab, a dialog, a scroll-driven animation; the lines in
     order; and a page that sees no Runtime.enable with the recorder on its tab. And the wait after each action step:
-    until the page has settled, a request with no response, one whose response is still coming, a link's navigation,
-    a tab a click opens, changes that show nothing on the page, web workers'
+    until the page has settled, a request with no response, one whose response is still coming, a link's navigation
+    and an includeSnapshot taken after it, a tab a click opens, changes that show nothing on the page, web workers'
     scripts, and a request a page leaves behind, with settle.CAP cut to a second or so."""
     if _cannot_run("recorder"):
         return
@@ -1142,7 +1142,7 @@ def recorder_live(profile, state):
         streamed = queue({"tool": "navigate_page", "url": base + "/streaming"}, {"tool": "click", "name": "Stream"})
         linked = queue({"tool": "navigate_page", "url": base + "/link"}, {"tool": "click", "name": "Go"})
         loaded = queue({"tool": "navigate_page", "url": base + "/fetch"},
-                       {"tool": "click", "name": "Load"}, {"tool": "take_snapshot"})
+                       {"tool": "click", "name": "Load", "includeSnapshot": True})
         grown = queue({"tool": "navigate_page", "url": base + "/scrolled"}, {"tool": "click", "name": "Grow"})
         blank = queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Link"})
         empty = queue({"tool": "navigate_page", "url": base + "/opener"}, {"tool": "click", "name": "Blank"})
@@ -1220,7 +1220,7 @@ def recorder_live(profile, state):
         check("a link's click waits for the next page, which the report names",
               "Page navigated to %s/frame." % base in linked[0]
               and step[9, 2]["page"].get("wait", {}).get("by") == "quiet", repr((step[9, 2], linked[0])))
-        check("a snapshot after a click shows the items its wait let the page add",
+        check("an includeSnapshot's snapshot is taken once the page has settled: it shows the items the click added",
               re.search(r'StaticText "a"|"a b c d e"|StaticText "e"', loaded[0].partition(steps.SNAPSHOT)[2]) is not None,
               loaded[0])
         scrolled = step[11, 2]["page"]
@@ -1269,7 +1269,7 @@ def recorder_live(profile, state):
                         4: ["asked", 1, 2, "answered"], 5: ["asked", 1, 2, 3, "answered"],
                         6: ["asked", 1, 2, 3, "answered"], 7: ["asked", 1, 2, "answered"],
                         8: ["asked", 1, 2, "answered"], 9: ["asked", 1, 2, "answered"],
-                        10: ["asked", 1, 2, 3, "answered"], 11: ["asked", 1, 2, "answered"],
+                        10: ["asked", 1, 2, "answered"], 11: ["asked", 1, 2, "answered"],
                         12: ["asked", 1, 2, "answered"], 13: ["asked", 1, 2, "answered"],
                         14: ["asked", 1, 2, "answered"], 15: ["asked", 1, 2, "answered"],
                         16: ["asked", 1, 2, "answered"], 17: ["asked", 1, 2, "answered"],

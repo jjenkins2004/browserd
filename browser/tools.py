@@ -99,9 +99,9 @@ SESSION_HELP = """Start a browserd session: call it once, before any other brows
 instructions name (if they name none, ask the user which) and a label of a few words saying what you are doing,
 like "apply acme backend". It returns the session id every other browserd tool takes as session.
 
-A profile is one Chrome with its own logins. A session drives only its own tabs: those it opened, and those their pages
-opened (a popup, a target=_blank link). Every agent starts its own session, a subagent included; pass yours on only to
-an agent that carries on your task in your tabs.
+A profile is one Chrome with its own logins. A session drives only its own tabs: those it opened, those their pages
+opened (a popup, a target=_blank link), and any tab the user hands it. Every agent starts its own session, a subagent
+included; pass yours on only to an agent that carries on your task in your tabs.
 
 A session closes only when the user closes it on the browserd page or browserd stops, its tabs with it; no tool closes
 one or the browser. If your task says to close the browser, close every tab of your session in one tab_close

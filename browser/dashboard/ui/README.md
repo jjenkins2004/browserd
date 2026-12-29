@@ -2,10 +2,12 @@
 
 ## Module TL;DR
 
-The browserd page, one file per part. `../page.py` serves `page.html` with `page.css` and
+The browserd page, one file per part, and each part's states. `../page.py` serves `page.html` with `page.css` and
 the scripts of `page.PARTS` put in, as one inline script, read again on every load, so an edit shows on reload
 with no restart. A part is plain JavaScript functions that build its elements and change them in place; `page.js`
-joins the parts into the page and polls `GET /state` every 2s.
+joins the parts into the page and polls `GET /state` every 2s. Each `<part>.stories.js` lists that part's states,
+drawn from `samples.js` by the preview (`../preview/`); the server never sends either, and `.gitattributes` and the
+formula keep both out of every install.
 
 ## Directory Layout
 
@@ -22,6 +24,8 @@ joins the parts into the page and polls `GET /state` every 2s.
       by_hand.js       tabs no session owns, each with Show and Close
       new_profile.js   the New profile form, and the folders it may take over
       page.js          start(): the header, the needs list, the strip, one panel at a time, refresh and poll
+      samples.js       made-up tabs, sessions and profiles, for stories only
+      *.stories.js     each part's states, for the preview only
 
 ## Core Abstractions & Shared Pieces
 
@@ -39,11 +43,17 @@ needs list, the strip and the panel and starts the poll; `refresh()` gets `/stat
 (`{panel, tab}`) per profile, made once and changed in place, and `showChosen` shows the profile the hash names
 (`#Jobs`; `#+new` is the New profile form, which the header's button opens), else the first.
 
+**A stories file** calls `stories(part, about, {name: story})` once. A story is `{about, render}`, where `render()`
+returns the element or elements to draw, or, in `page.stories.js` only, `{about, state}`, where `state()` returns
+what `/state` answers (`null`: the server is not answering) and the whole page is started on it. `about` says
+what the state is and how the page handles it.
+
 ## Agent Gotchas & Invariants (⚠️)
 
 - **A new part goes in `page.PARTS`** (`../page.py`), or the page never gets it; the shell calls `start` after
   every part has loaded, so the order there is only the order of reading.
-- **No check runs the page's script.** After a change to it, open the page and look at every state the change touches.
+- **Every state of a part is a story in that part's own file**, added in the same change that makes the state.
+  `page.stories.js` keeps to a few whole-page cases and leaves each part's edge cases to that part.
 - **Every part runs in one inline script** (the page's CSP allows no script file), so a top-level name in one part
   is seen by all; none may take a `window` property's name (`name`, `status`, `open`, `close`, `closed`, `top`).
 - **Elements are changed in place, not rebuilt, at each poll**: a panel's body is rebuilt only when what it shows
@@ -59,3 +69,4 @@ needs list, the strip and the panel and starts the poll; `refresh()` gets `/stat
   the tab is waiting on you. Its agent sets and clears it with `tab_needs_input`, and closing the tab clears it. The
   page draws it in the needs list over the strip, on the profile's tab and on the tab's row.
 - **Amber means a tab needs you, and nothing else**; an idle session's chip is grey.
+- **Stories draw from `samples.js`, never real data**, and may use the preview's `stories()` and `onPanel()`.
