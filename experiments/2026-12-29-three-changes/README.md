@@ -16,7 +16,8 @@ accurate? Until now every saving was a replay of stored runs.
   ways, as text and as a picture, fell from 2.70 to 0.43 a run with the paragraph, page text on the same reads by 34.7%,
   picture tokens by 62%. In cents the 95% ranges are -3.67 to -0.16, -3.06 to +0.03 and -1.30 to +0.60.
 - **None is merged.** The one risk found is in the tool text: a call that typed something ended in a picture alone 20
-  times of 39, before 2 of 37, and a picture misses the fields off screen. The ten tasks hold one long form.
+  times of 39, before 2 of 37, and a picture misses the fields off screen. All 20 had filled a single box, and the one
+  long form was checked as text 5 times of 5 (round 2).
 - **Chosen, not measured:** 0.5 as the picture scale; in the print, a repeated name goes only if it has 20 characters or
   more and was said within 14 lines, 3 address-only matches are shown, and 20 headings under a cut.
 
@@ -46,7 +47,9 @@ Raw data, in the data folder (`$BROWSERD_BENCH_DATA`, or `browserd-bench` beside
 - `analysis-2026-12-29/three-tests/`: `setup.py` makes four checkouts of the benchmark, each with its own ports, served
   worktree and signed-out profile, so batches run side by side. `start.py` runs them two at a time and stops one when
   memory runs low. `grader.py` lets the grader read both prints of a page. `compare.py` prints the first table below,
-  `draw.py` drew the tasks. `print/`, `half/` and `rule/` hold each change's `findings.md` and scripts.
+  `draw.py` drew the tasks. `rule/why.py` woke the agents of round 2, with `ask.py` and `stub.py` from
+  `../ask-the-agents/` (`../new-models/`'s); their answers are in `rule/why/`. `print/`, `half/` and `rule/` hold each
+  change's `findings.md` and scripts.
 
 To rerun: `python3 setup.py`, then `python3 start.py claude-sonnet-5-6 3 <tasks> A=ec9178d B=<commit> ...`, then
 `python3 compare.py <folders>`. Batches compare only at the same benchmark commit (here `8898746`, V5): from `6cc1cda`
@@ -102,3 +105,34 @@ What the change in cents is made of (rows are rounded):
   that only a half picture showed were read right.
 - **Today's one failure** is `job-apply-08` r1, which pressed Submit by mistake.
 - **Cost:** 15.41 dollars at list prices.
+
+**Round 2, 2026-12-29: why did agents check what they typed with a picture?** The owner asked, and asked for the agents
+themselves to be asked. The 18 agents of the "one look" batch that had typed or filled something were woken from their
+transcripts and asked about each of their 39 checks.
+
+| Check after typing | Today | One look |
+|---|---|---|
+| Text and a picture | 25 | 0 |
+| Text alone | 9 | 19 |
+| A picture alone | 2 | 20 |
+| None | 1 | 0 |
+
+All 20 calls that ended in a picture alone had filled one box. The 5 checks in `job-apply-08`, the one long form, were
+all text.
+
+- **They had both before and kept one.** The rule did not bring the picture in, it took the other look away.
+- **They were already working from pictures.** In 15 of the 20 the last look before was a picture too, and in 10 the
+  same call pressed by pixels. Most say they carried on that way, often to get a point for the next press. For 13 of the
+  20 they add that they do not know for certain.
+- **In 8 of the 20, page text had let them down first,** which the transcripts confirm: on LinkedIn it came back almost
+  empty (25 lines) or a click by uid had failed on a hidden element, and on MapQuest it lacked the list of suggestions.
+- **Would text have been better?** They say the same for 10, worse for 7, better for 3. The 3 are address boxes with a
+  list of suggestions, where the picture was taken before the new list came.
+- **All 18 would read a long form back as text,** since it holds every field, those off screen too. 12 of the 18 see no
+  need for another sentence in the tool text; 4 of the other 6 wrote one that sends them to page text after typing.
+- **What it means.** The wording stays. Before 8 of the 20 pictures came one of two other faults, which the agents name
+  as the likely reason: page text read before a page or a list had finished drawing, and clicks by uid on hidden
+  elements. An agent also named `pick`, which chooses a suggestion and confirms it in one step, for the address boxes
+  where it had typed and looked.
+- **Judged by** the agents' answers, given after the fact, and by their transcripts where these can show it. **Cost:**
+  1.67 dollars at list prices.
