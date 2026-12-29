@@ -176,6 +176,8 @@ def session_tools_offline():
               not is_error and found is not None and sessions.is_id(found.group(1)), text)
         session = found.group(1) if found else ""
         check("and keeps the label, trimmed", state.session(session).label == "Apply to Acme")
+        check("and names its outputs folder, whose files a view's header names",
+              text.endswith(" Its outputs folder is %s." % record.paths(workdir, state.session(session))[1]), text)
         text, is_error = call(httpd, "session_start", profile="Research", label="look around")
         check("an unknown profile is refused, naming the profiles there are", is_error and "Jobs, School" in text, text)
         for label, said in ((None, "label is required"), ("   ", "label is required"), ("x" * 61, "at most 60")):

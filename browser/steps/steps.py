@@ -12,7 +12,8 @@ import urllib.parse
 
 from .. import system
 from ..chrome import cdp
-from . import checked, dialogs, hit, pointer, screenshot
+from . import checked, dialogs, hit, pointer, screenshot, short
+from .checked import ATTRIBUTE, NAME, NODE
 from ..records import settle
 from ..tabs.devtools import ROOTS_SPELLED, may_touch
 from ..tabs.worker import returned
@@ -126,25 +127,18 @@ TYPES = {"string": str, "number": (int, float), "integer": int, "boolean": bool,
 
 SNAPSHOT = "## Latest page snapshot"  # the header chrome-devtools-mcp puts over a snapshot in its reply
 VIEW_OPTIONS = ("under", "full", "find", "after")  # take_snapshot's own options, never sent on to chrome-devtools-mcp
-# Characters a view shows before it is cut: 145 of 537 views were longer in two benchmark runs, and each later request
-# of a conversation carries every view again (../../experiments/findings/benchmark.md, "The view cap (`hay1`)").
+# Characters of a view's longer lines before it is cut: 145 of 537 views were longer in two benchmark runs, and each
+# later request of a conversation carries every view again (../../experiments/findings/benchmark.md, "The view cap
+# (`hay1`)").
 VIEW_MOST = 10000
-# Characters of a url a view shows whole. In 8 runs, 178 of 250 urls in views were longer (Google Hotels' result links,
-# Google ads' /aclk links), 8.6% of the tool text agents read, yet no agent used a url over 300 characters: the urls
-# agents took from a view were 83 to 100 characters.
-URL_MOST = 300
-HEADINGS_MOST = 40  # headings below a cut that its note names
+HEADINGS_MOST = 20  # headings below a cut that its note names
 LINE_UID = re.compile(r"^\s*uid=([^\s.]+)")  # a view line's uid, a word run's first
-HEADING = re.compile(r"^\s*uid=\S+ heading ")
-FIND_LEFT_OUT = re.compile(r"^\s*\(\d+ lines? left out by find\)$")  # a line _matching puts between two matches
+URL = re.compile(r' url="[^"]*"')
+LIKE_A_URL = re.compile(r"url|http|href|/|\\\.com|\.html", re.I)
+URL_MATCHES = 3
 OWN_OPTIONS = {"take_snapshot": VIEW_OPTIONS, "take_screenshot": ("scale",)}  # each tool's options the queue takes itself
 UID_NUMBER = re.compile(r"(\d+)_(\d+)")  # a uid: its snapshot's number, then its own
-UID_RANGE = re.compile(r"(\d+_\d+)\.\.\d+")  # a view's run of words, uid=5_1..25; a step given it acts on the first
-# A snapshot line: two spaces of indent a level, uid, role, then an optional quoted name and the attributes.
-NODE = re.compile(r"( *)uid=(\S+) (\S+)(.*)")
-# A name or value can hold quotes and line breaks, so it ends at the first quote followed by an attribute's name.
-NAME = re.compile(r' "(.*?)"(?= (?:%s)(?:=| |$)|$)' % checked.ATTRIBUTES, re.S)
-ATTRIBUTE = re.compile(r' (%s)(?:="(.*?)")?(?= (?:%s)(?:=| |$)|$)' % (checked.ATTRIBUTES, checked.ATTRIBUTES), re.S)
+UID_RANGE = re.compile(r"(\d+_\d+)\.\.\d+")  # a view's run of words, 5_1..25; a step given it acts on the first
 # A native select's value, its last attribute, read to the line's end.
 VALUE = re.compile(r' value="(.*)"(?: \[selected in the DevTools Elements panel\])?$', re.S)
 # The sections chrome-devtools-mcp can put after a snapshot; a value's own "## " line is none of them.
@@ -256,7 +250,7 @@ def _bare(value):
 
 
 def _bare_uids(step):
-    """Strip "uid=", and a run's "..<last>", from a uid copied whole from a view line, wherever a step names one."""
+    """Strip "uid=", and a run's "..<last>", from a uid copied whole from a report, wherever a step names one."""
     for key in ("uid", "under", "after"):
         if key in step:
             step[key] = _bare(step[key])
@@ -535,8 +529,8 @@ def _full(nodes, out):
 
 def view(text, save, under=None, full=False, find=None, after=None):
     """A tool's reply with its snapshot, when it has one, cut to a view or kept full, and the whole snapshot saved.
-    The lines kept, a view's or full's, go through _cut; a view's go through _short_url first, after find has matched
-    them whole, but for the page's own root, whose url stays whole.
+    The lines kept, a view's or full's, go through _cut; a view's are printed in short's form, once find has matched
+    them whole.
 
     Args:
         text (str): the reply's text.
@@ -557,35 +551,47 @@ def view(text, save, under=None, full=False, find=None, after=None):
     before, whole, tail = lines[:start - 1], lines[start:end], lines[end:]
     path = _saved("\n".join(whole), save)
     nodes, loose = _tree(whole)
-    root = nodes[0]["uid"] if nodes else None
+    page = (_attribute(nodes[0], "url") or "") if nodes else ""
     scope = ""
     if under is not None:
+        scope = " under %s" % under
         found = _find(nodes, under)
         if found is None:
-            shown = ["%s (view under %s; saved whole to %s)" % (SNAPSHOT, under, path),
-                     "no element has uid=%s in this snapshot" % under]
+            shown = [_header(path, full, scope), "no element has uid=%s in this snapshot" % under]
             return "\n".join(before + shown + tail), True
-        nodes, loose, scope = [found], [], " under %s" % under
+        nodes, loose = [found], []
     kept = loose + (_full(nodes, []) if full else _view(nodes, 0, under, []))
-    if find is not None:
+    if full and find is not None:
         matched = sum(1 for line in kept if re.search(find, line, re.I))
         scope += ", lines matching %s: %d of %d" % (json.dumps(find), matched, len(kept))
-    kind = "full" if full else "view"
     if after is not None:
+        scope += ", after %s" % after
         later = _after(kept, after, whole)
         if later is None:
-            shown = ["%s (%s%s, after %s; saved whole to %s)" % (SNAPSHOT, kind, scope, after, path),
-                     "no element has uid=%s in this snapshot" % after]
+            shown = [_header(path, full, scope), "no element has uid=%s in this snapshot" % after]
             return "\n".join(before + shown + tail), True
-        kept, scope = later, scope + ", after %s" % after
+        kept = later
+    places, by_url = dict.fromkeys(range(len(kept)), 0), 0
     if find is not None:
-        # Here, not before after: _after keeps only lines with a uid, and would drop the lines _matching adds.
-        kept = _matching(kept, find)
-    if not full:
-        kept = [line if _line_uid(line) == root else _short_url(line) for line in kept]
+        places, by_url = _matching(kept, find, full)
+    # The cut is counted on this longer form: counted on the short one, a long page's view would show more of the page,
+    # and a third of what the short form saves would be lost.
+    long = {at: _left_out(kept[at], gap) + (kept[at] if full else short.short_url(kept[at]))
+            for at, gap in places.items()}
+    forms = long if full else short.shortened(kept, places, page)
+    if find is not None and not full:
+        scope += ": %d of %d lines match find" % (len(forms), len(kept))
+        scope += ", %d more only in their address" % by_url if by_url else ""
     asked = {key: value for key, value in (("under", under), ("full", full), ("find", find)) if value}
-    shown = ["%s (%s%s; saved whole to %s)" % (SNAPSHOT, kind, scope, path)] + _cut(kept, asked)
+    shown = [_header(path, full, scope)] + _cut(kept, long, forms, asked)
     return "\n".join(before + shown + tail), False
+
+
+def _header(path, full, scope):
+    """The line over a view or a full snapshot: what of the page it shows, and the file the whole page is saved in."""
+    if full:
+        return "%s (full%s; saved whole to %s)" % (SNAPSHOT, scope, path)
+    return "## Page view%s (whole page: %s)" % (scope, os.path.basename(path))
 
 
 def _snapshot_span(lines):
@@ -600,36 +606,32 @@ def _snapshot_span(lines):
     return start, end
 
 
-def _matching(lines, find):
-    """The lines find matches, ignoring case, with a line between two of them saying how many it left out there: two
-    lines shown one after the other read as neighbours (on an MCP-Universe task a find for "ROLE" showed <ROLE>, a
-    block's first line and </ROLE>, its second line left out, and the agent answered with the first alone)."""
-    out, left_out = [], 0
-    for line in lines:
+def _matching(lines, find, full):
+    """({place: how many lines find left out just before it, 0 for the first} for each of lines find matches, ignoring
+    case; how many more it matches only in their url). A view shows URL_MATCHES of those, unless find looks for a url:
+    a word like "department" matches every link on a page whose urls hold it.
+
+    How many are left out is said because two lines shown one after the other read as neighbours (on an MCP-Universe
+    task a find for "ROLE" showed <ROLE>, a block's first line and </ROLE>, its second line left out, and the agent
+    answered with the first alone)."""
+    places, left_out, by_url = {}, 0, 0
+    for place, line in enumerate(lines):
         if not re.search(find, line, re.I):
             left_out += 1
             continue
-        if out and left_out:
-            indent = line[:len(line) - len(line.lstrip())]
-            out.append("%s(%d line%s left out by find)" % (indent, left_out, "" if left_out == 1 else "s"))
-        out.append(line)
+        if not full and not LIKE_A_URL.search(find) and not re.search(find, URL.sub("", line), re.I):
+            by_url += 1
+            if by_url > URL_MATCHES:
+                continue
+        places[place] = left_out if places else 0
         left_out = 0
-    return out
+    return places, max(0, by_url - URL_MATCHES)
 
 
-def _short_url(line):
-    """A view line with its url, when over URL_MOST characters, cut after its scheme, host and path (which hold a
-    document's id) and the ? or # that begins its query or fragment, then "…". A url with neither stays whole."""
-    node = NODE.match(line)
-    if node is None:
-        return line
-    name = NAME.match(line, node.start(4))
-    url = next((found for found in ATTRIBUTE.finditer(line, name.end() if name else node.start(4))
-                if found.group(1) == "url"), None)
-    if url is None or len(url.group(2) or "") <= URL_MOST:
-        return line
-    cut = re.search(r"[?#]", url.group(2))
-    return line if cut is None else line[:url.start(2) + cut.end()] + "…" + line[url.end(2):]
+def _left_out(line, count):
+    """The line above a line find matched that says how many it left out there, "" for none."""
+    indent = line[:len(line) - len(line.lstrip())]
+    return "%s(%d line%s left out by find)\n" % (indent, count, "" if count == 1 else "s") if count else ""
 
 
 def _line_uid(line):
@@ -651,29 +653,40 @@ def _after(lines, uid, whole):
     return [line for line in lines if order.get(_line_uid(line), -1) > order[uid]]
 
 
-def _cut(lines, asked):
-    """lines, or those within VIEW_MOST characters and a note giving the take_snapshot call that reads on, asked's
-    options kept, and the headings below the cut, whose uids read on as after (under a heading gives the heading alone).
-    The first line, a page's RootWebArea with its url, always shows and is not counted."""
-    if sum(len(line) + 1 for line in lines[1:]) <= VIEW_MOST:
-        return lines
-    size, shown = 0, 1
-    while shown < len(lines) and size + len(lines[shown]) + 1 <= VIEW_MOST:
-        size += len(lines[shown]) + 1
-        shown += 1
-    rest = lines[shown:]
-    last = next((uid for uid in map(_line_uid, reversed(lines[:shown])) if uid), None)
-    headings = [line.strip() for line in rest if HEADING.match(line)]
-    ways = "from a heading below with its uid as after, or search with find: a regex"
-    ways = "Read on with take_snapshot %s, or %s" % (json.dumps(dict(asked, after=last)), ways) if last else "Read " + ways
-    below = sum(1 for line in rest if not FIND_LEFT_OUT.match(line))  # the page's lines, not _matching's
-    note = ["--- cut: %d more lines below. %s%s" % (below, ways, "; headings below:" if headings else ".")]
+def _cut(lines, long, forms, asked):
+    """The forms printed, or those of the lines within VIEW_MOST characters and a note giving the take_snapshot call
+    that reads on, asked's options kept, and the headings below the cut, whose uids read on as after (under a heading
+    gives the heading alone). The first line, a page's RootWebArea with its url, always shows and is not counted.
+
+    Args:
+        lines (list[str]): the lines before find.
+        long (dict[int, str]): those find matched, by place, each as the cut counts it.
+        forms (dict[int, str]): those printed, by place, each as it is printed.
+        asked (dict): the options the view was asked for.
+    """
+    size, end = 0, len(lines)
+    for place in list(long)[1:]:
+        size += len(long[place]) + 1
+        if size > VIEW_MOST:
+            end = place
+            break
+    shown = [form for place, form in forms.items() if place < end]
+    rest = [form for place, form in forms.items() if place >= end]
+    if not rest:
+        return shown
+    above, below = [lines[at] for at in long if at < end], [lines[at] for at in long if at >= end]
+    last = next((uid for uid in map(_line_uid, reversed(above)) if uid), None)
+    headings = [named for named in map(short.heading, below) if named]
+    ways = ["with take_snapshot %s" % json.dumps(dict(asked, after=last))] if last else []
+    ways += ["from a heading below with its uid as after"] if headings else []
+    note = ["--- cut: %d more lines below. Read on %s%s" % (
+        len(rest), ", or ".join(ways + ["search with find: a regex"]), "; headings below:" if headings else ".")]
     note += headings[:HEADINGS_MOST]
     if len(headings) > HEADINGS_MOST:
         note.append("(and %d more headings)" % (len(headings) - HEADINGS_MOST))
-    if sum(len(line) + 1 for line in rest) <= sum(len(line) + 1 for line in note):
-        return lines  # the note would be as long as what it leaves out
-    return lines[:shown] + note
+    if sum(len(form) + 1 for form in rest) <= sum(len(line) + 1 for line in note):
+        return shown + rest  # the note would be as long as what it leaves out
+    return shown + note
 
 
 def _without_pages(text):
@@ -1099,7 +1112,7 @@ def _first_seen(node):
 
 
 def _named_line(node, said, key=None):
-    """An element as a view line names it, with the attribute key names when its line carries it; its name and that
+    """An element as a snapshot line names it, with the attribute key names when its line carries it; its name and that
     attribute's value cut to hit.SHOWN characters."""
     parts = ["uid=%s %s" % (node["uid"], node["role"])] + (['"%s"' % _shown(said)] if said else [])
     value = _attribute(node, key) if key else None

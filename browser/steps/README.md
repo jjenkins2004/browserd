@@ -11,6 +11,7 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 
     steps/
       steps.py       a queue: load, check, run; view, a snapshot cut to what an agent reads
+      short.py       how a view's lines are printed: in a short form, and none that repeats a line above it
       runs.py        Run, a queue's steps on a thread of their own, and Runs, by id, for queue_wait and queue_cancel
       checked.py     the checked steps; fill_refused and read_fills, which judge a fill before it runs
       pointer.py     click_at, move_at: mouse input over browserd's own connection
@@ -71,17 +72,18 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
   `upload_file`; `_named_tool`): `_step` finds the control in snapshots taken up to `NAME_WAIT`, preferring one inside
   a popup open over the page (`POPUPS`; `_names` says which are open), and runs the step on its uid (`_named` says which
   control fits and when the snapshots stop).
-- **Every snapshot a report holds is a view** (`_view`'s docstring; `view`'s says which urls it cuts), or with
+- **Every snapshot a report holds is a view** (`_view`'s docstring), printed in `short.py`'s form, or with
   `full: true` its lines as written; either is cut at `VIEW_MOST`. The whole snapshot is saved in the session's
-  outputs folder, and the header names the file.
+  outputs folder, and the header names the file. `find` and the cut go by a view's longer lines, before `short.py`:
+  agents search for roles and `uid=`, and a cut counted on the short form would let more of a long page in.
 - **A step that begins a download says where it went**, since chrome-devtools-mcp's reply never does (an agent told
   nothing failed WebGames' combination lock hunting for the file): `run` waits up to `DOWNLOAD_WAIT` after each step
   while a download the tab's `downloads.Watcher` heard is still in progress (`../chrome/`).
 - **chrome-devtools-mcp's words are replaced where they mislead.** `run` gives `LOST_PAGE` for its "No page found",
   and adds why to a click or fill whose element "did not become interactive" (`_not_interactive`).
 - **Text agents read repeats some of these numbers and lines.** `../tools.py`'s `QUEUE_HELP` and `STEPS_HELP` say
-  10,000 characters (`VIEW_MOST`), 300 characters (`URL_MOST`), 5s (`dialogs.LATE`, `NAME_WAIT`, `settle.CAP`), 1s
+  300 characters (`short.URL_MOST`), 5s (`dialogs.LATE`, `NAME_WAIT`, `settle.CAP`), 1s
   (`NAME_STILL`) and 100 characters (where chrome-devtools-mcp's `fill` sets a value by script), name the steps that
-  only read (`READS`), and describe the report's lines;
+  only read (`READS`), and describe the report's lines and a view's marks;
   `../../tests/checks/steps.py` matches those lines word for word, and `queue_steps` acts on `LOST_PAGE`. Change them
   together.

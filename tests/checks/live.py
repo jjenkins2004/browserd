@@ -679,10 +679,10 @@ def forms_live(served, open_tab):
     (snap_a, error_a), filled_a = reports["A"]
     (snap_b, _), filled_b = reports["B"]
     check("a queue's first step reaches its tab through a new chrome-devtools-mcp", not error_a and "textbox \"Name\"" in snap_a, snap_a)
-    saved = re.search(r"\(view; saved whole to (\S+)\)$", snap_a, re.M)
+    saved = re.search(r"^## Page view \(whole page: (\S+)\)$", snap_a, re.M)
     check("its snapshot is a view, the whole one saved in the session's outputs folder",
-          saved is not None and os.path.dirname(saved.group(1)) == outputs
-          and "RootWebArea" in open(saved.group(1), encoding="utf-8").read(), snap_a)
+          saved is not None
+          and "RootWebArea" in open(os.path.join(outputs, saved.group(1)), encoding="utf-8").read(), snap_a)
     check("two queues on two tabs at once both succeed", not filled_a[1] and not filled_b[1], repr((filled_a, filled_b)))
     read = "JSON.stringify([document.getElementById('n').value, document.getElementById('e').value])"
     for tab, who in ((a, "A"), (b, "B")):
@@ -1221,7 +1221,7 @@ def recorder_live(profile, state):
               "Page navigated to %s/frame." % base in linked[0]
               and step[9, 2]["page"].get("wait", {}).get("by") == "quiet", repr((step[9, 2], linked[0])))
         check("an includeSnapshot's snapshot is taken once the page has settled: it shows the items the click added",
-              re.search(r'StaticText "a"|"a b c d e"|StaticText "e"', loaded[0].partition(steps.SNAPSHOT)[2]) is not None,
+              re.search(r'^ *\S+ "(?:a|e|a b c d e)"$', loaded[0].partition("## Page view")[2], re.M) is not None,
               loaded[0])
         scrolled = step[11, 2]["page"]
         check("a scroll-driven animation, whose duration is a percentage, has no duration, and the wait still settles",

@@ -329,5 +329,6 @@ def chrome_folder(parent, name, names=("Default",)):
 
 
 def uid(snapshot, role, label):
-    found = re.search(r'uid=(\S+) %s "%s' % (role, re.escape(label)), snapshot)
+    kind = "(?:StaticText )?" if role == "StaticText" else role + " "
+    found = re.search(r'^ *(?:uid=)?(\S+) %s"%s' % (kind, re.escape(label)), snapshot, re.M)
     return found.group(1) if found else ""

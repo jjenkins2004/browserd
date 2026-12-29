@@ -90,7 +90,11 @@ def _named(uid, call, replies):
     at = next(i for i, (each, _, _) in enumerate(replies) if each == call)
     tab = replies[at][1]
     for _, each_tab, reply in reversed(replies[:at]):
-        found = re.search(r"uid=%s (\S+)(?: \"([^\"]*)\")?" % re.escape(str(uid)), reply) if each_tab == tab else None
+        # A view prints a line as 1_13 button "Go", and a text's with no role; a cut's note lists a heading with no role
+        # and no indent; a full snapshot has uid= before it.
+        found = re.search(r'(?:uid=|^( *))%s(?=\s|$)(?: ([^\s"]+))?(?: "([^"]*)")?' % re.escape(str(uid)), reply,
+                          re.M) if each_tab == tab else None
         if found:
-            return '%s "%s"' % (found.group(1), found.group(2) or "")
+            role = found.group(2) or ("StaticText" if found.group(1) else "heading")
+            return '%s "%s"' % (role, found.group(3) or "")
     return "uid %s" % uid

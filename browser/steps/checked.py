@@ -20,7 +20,7 @@ POLL = 0.4
 SETTLE = 5.0
 WAIT_MOST = 45000  # ms, the longest a step may wait (expect's or a chrome-devtools-mcp tool's timeout, pick's wait)
 # Why text the page shows can fail to match: expect reads it from snapshots, line by line.
-SPLIT = ("text that runs across elements (a word in bold, or a view's uid=5_1..25 run of words) sits on separate "
+SPLIT = ("text that runs across elements (a word in bold, or a view's 5_1..25 run of words) sits on separate "
          "snapshot lines and never matches")
 # How take_snapshot fails when a node or frame it is reading leaves the page midway, as when the page swaps its content.
 SWAPPED = re.compile(r"Node with given id does not belong to the document|Cannot find context with specified id")
@@ -42,6 +42,11 @@ ATTRIBUTES = ("atomic|autocomplete|busy|checked|description|details|disableable|
               "expanded|focusable|focused|haspopup|invalid|keyshortcuts|level|live|modal|multiline|multiselectable|"
               "orientation|pressed|readonly|relevant|required|roledescription|selectable|selected|url|value|valuemax|"
               "valuemin|valuetext")
+# A snapshot line: two spaces of indent a level, uid, role, then an optional quoted name and the attributes.
+NODE = re.compile(r"( *)uid=(\S+) (\S+)(.*)", re.S)
+# A name or value can hold quotes and line breaks, so it ends at the first quote followed by an attribute's name.
+NAME = re.compile(r' "(.*?)"(?= (?:%s)(?:=| |$)|$)' % ATTRIBUTES, re.S)
+ATTRIBUTE = re.compile(r' (%s)(?:="(.*?)")?(?= (?:%s)(?:=| |$)|$)' % (ATTRIBUTES, ATTRIBUTES), re.S)
 # Parts of a snapshot reply that are not page text: its header, each line's uid and role, urls, and every attribute
 # but description, value and valuetext (level="1", haspopup="menu", required), each only in the run of attributes
 # that ends a node's line, so a name or value holding "required details" keeps its words.
