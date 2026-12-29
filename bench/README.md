@@ -10,7 +10,7 @@ Microsoft apps (Docs, Gmail, Calendar, Drive, Outlook) is replayed from a record
 server is the only way to the web. The
 model, prompt and scoring stay the same across arms; only the server changes. The data (every run's transcript, the
 scores, the retired suites' benchmark repos) lives in a data folder outside the repo (`paths.DATA`, below); what
-experiments found with it is written up in `../experiments/findings/`. Nothing here ships: `.gitattributes` leaves
+experiments found with it is in `../experiments/README.md`. Nothing here ships: `.gitattributes` leaves
 `/bench` out of release archives.
 
 `retired/` holds the suites measured before `everyday` (the public benchmarks against other browser MCP servers, and
@@ -55,7 +55,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       procs.py        a process tree started and stopped the same way on every OS; Windows' .cmd shims
       browserd_call.py  browserd tool calls from the bench's own code: a suite's prepare and collect
       transcripts.py  what a run did, read off its transcript: its events and content blocks, and what its presses did
-      allow.py        the claudechrome arms' --permission-prompt-tool, here and in ../experiments/long-tasks/compare.py:
+      allow.py        the claudechrome arms' --permission-prompt-tool, here and in ../experiments/2026-10-01-long-tasks/compare.py:
                       allows every permission prompt
       suites/
         everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py, what is asked
@@ -99,7 +99,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                                                 added to it) and, for some tasks, texts/ (pagetexts.py)
       recordings/v2rec-everyday/                the agents' runs that record.py recorded, laid out like a batch's
       recordings/landing/<token>/               what a run or a page of a route recorded, until record.py has checked it
-      wait/2026-12-14-use-run/                  logs/ and notes.md of ../experiments/findings/wait-flow-run.md
+      wait/2026-12-14-use-run/                  logs/ and notes.md of ../experiments/README.md's flow-run
       bench/2026-12-17-trials/                  logs/ and outputs/ of trial runs from before the 40 tasks were picked
 
     ../../browserd-measure/    measure.py's worktree, moved to each commit it serves, so never edit in it
@@ -108,12 +108,12 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 
 - **Results.** Every batch gets a new folder, `results/<date>_<time>_<browser version>/` in the data folder, such as
   `2026-12-23_20-10-11_54712ec`. It is one benchmark on one browser version, and no run is ever added to it later. Its
-  `config.json` says what ran: `benchmark` (`everyday`, `range`, ...), `benchmark_version`, `browser_version` and
+  `config.json` says what ran: `benchmark` (`everyday`, ...), `benchmark_version`, `browser_version` and
   `started`, then the settings.
   - ⚠️ **Never run again what already has a result.** Before a run, look in `results/` for a folder with the same
     benchmark, benchmark version, browser version and `model`, and the tasks you need. If there is one, use it, however
     few runs of each task it has, and say how many. Run it again only when the user asks.
-  - **To compare two versions,** give their folders to `report.py` (`range`'s own `run.py` prints its table). Compare
+  - **To compare two versions,** give their folders to `report.py`. Compare
     only folders of the same `benchmark_version` and `model`.
   - **The benchmark's version** is `VERSION` in `suites/everyday/__init__.py`, which goes up with each change to a task,
     a recording, a fake, a line or the prompt in `suites/everyday/reading.py`. After a change to that prompt, first run
@@ -246,7 +246,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   - `claudechrome`: Claude in Chrome, Claude Code's own `--chrome` tools, through the Claude extension signed in on
     profile lt-trip. Every profile's extension connects to every `claude --chrome`, and a run acts in none until it
     selects one, so its system line names lt-trip's device id, from the long-tasks batch's `claude-devices.json`
-    (`../experiments/long-tasks/README.md`); a run that selects another stops the batch. It works in a tab of its own,
+    (`../experiments/2026-10-01-long-tasks/README.md`); a run that selects another stops the batch. It works in a tab of its own,
     opened behind the blank one `run.clear_chrome` leaves, so the runner closes that blank tab once the run's own
     appears (`own_tab`): Chrome draws only a window's front tab. Claude Code asks before each action on a site no
     `ClaudeInChromeDomain` rule names, whatever the permission mode, so `allow.py`, its `--permission-prompt-tool`,
@@ -350,7 +350,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   sessions open: close them with `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`. Close only a
   run's own sessions: every other session on the page is the user's.
 - **The lineup's profiles are the long-tasks batch's too** (lt-capex, lt-parks, lt-trip;
-  `../experiments/long-tasks/README.md`): never run the two at once, since each clears those Chromes' tabs and drives
+  `../experiments/2026-10-01-long-tasks/README.md`): never run the two at once, since each clears those Chromes' tabs and drives
   lt-trip's extension. They stay signed in to Google, and the runner resets no site's cookies or storage. Their windows
   are normal (`run.WINDOW`), since Chrome draws no tab in a minimized or fully covered one: they come to
   the front as runs open them, and an app covering them all stops their screenshots, so run the lineup while no one uses

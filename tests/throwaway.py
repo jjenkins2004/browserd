@@ -29,8 +29,7 @@ def asking(folder):
 
 
 @contextlib.contextmanager
-def chrome(headed=False, flags=()):
-    """flags are more switches to start Chrome with."""
+def chrome(headed=False):
     if not os.path.exists(cdp.CHROME):
         yield None
         return
@@ -42,7 +41,7 @@ def chrome(headed=False, flags=()):
     profile = Profile("Check", folder, port)
     try:
         asking(folder)
-        launch.launch(profile, flags=flags + (() if headed else ("--headless=new",)))
+        launch.launch(profile, flags=() if headed else ("--headless=new",))
         yield profile
     finally:
         pid = cdp.owner(folder)

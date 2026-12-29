@@ -127,7 +127,7 @@ TYPES = {"string": str, "number": (int, float), "integer": int, "boolean": bool,
 SNAPSHOT = "## Latest page snapshot"  # the header chrome-devtools-mcp puts over a snapshot in its reply
 VIEW_OPTIONS = ("under", "full", "find", "after")  # take_snapshot's own options, never sent on to chrome-devtools-mcp
 # Characters a view shows before it is cut: 145 of 537 views were longer in two benchmark runs, and each later request
-# of a conversation carries every view again (../../experiments/findings/benchmark.md, "The view cap (`hay1`)").
+# of a conversation carries every view again. With the cut, agents still found a fact hidden mid-page in 12 of 12 tasks.
 VIEW_MOST = 10000
 # Characters of a url a view shows whole. In 8 runs, 178 of 250 urls in views were longer (Google Hotels' result links,
 # Google ads' /aclk links), 8.6% of the tool text agents read, yet no agent used a url over 300 characters: the urls
@@ -1114,8 +1114,7 @@ def _shown(text):
 
 class _Fills:
     """The reads a queue's runs of fill steps are judged by, each run's elements read in one call as its first step runs
-    (four text boxes in a row took 0.9s, against 1.8s with a read and a 0.1s pause per fill;
-    ../../experiments/findings/benchmark.md, "Fills read in one call (8b8695b, `fillrun-ff`)").
+    (four text boxes in a row took 0.9s, against 1.8s with a read and a 0.1s pause per fill).
 
     The first step, and each after it that checked.FILL_JS reads as a box (a text-like input, a textarea or a
     contenteditable, with no combobox or listbox role) up to the first that is not one, is judged by that read; a
@@ -1202,7 +1201,7 @@ def _after_stop(devtools, page_id, save):
     """The report's line once a queue stops: where the page now is saved whole, in a new file from save, not a view of
     it; run adds a screenshot at SHOT_SCALE after a refused press. Against a view of up to 9,000 characters, the line
     saved $0.03 to $0.06 a stop, and after a refused press the screenshot $0.05, sparing the agent a look (modelled at
-    189k tokens of context and 60 turns left; ../../experiments/findings/page-now.md)."""
+    189k tokens of context and 60 turns left)."""
     try:
         text = devtools.text("take_snapshot", {"pageId": page_id})
     except cdp.CdpError as exc:

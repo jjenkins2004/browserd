@@ -173,8 +173,7 @@ def tab_tools(state, tabs, workers, queue=None, home=paths.RUN):
         return "\n".join(lines)
 
     def tab_close(session, arguments):
-        # A list, closed in one call: one call per tab was 21 to 27% of agents' calls in two benchmark runs
-        # (../experiments/findings/benchmark.md, "What was fixed").
+        # A list, closed in one call: one call per tab was 21 to 27% of agents' calls in two benchmark runs.
         wanted = arguments.get("tabs")
         if not isinstance(wanted, list) or not wanted or not all(isinstance(tab, str) and tab for tab in wanted):
             raise mcp.ToolError("tabs must be a list of one or more tab ids, like [\"k3f9\", \"m2x7\"]")
@@ -219,8 +218,8 @@ def tab_tools(state, tabs, workers, queue=None, home=paths.RUN):
 
     session_argument = {"type": "string", "description": "your session id, from session_start"}
     opening: dict = {"session": session_argument, "url": {"type": "string"}}
-    # Agents read a new tab right after opening it: 7 of 11 calls of a step's name as a tool came right after a tab_open
-    # (../experiments/findings/benchmark.md, "What was fixed").
+    # Agents read a new tab right after opening it: 7 of 11 calls of a step's name as a tool came right after
+    # a tab_open.
     if queue is not None:
         opening["steps"] = {"type": "array", "items": {"type": "object"},
                             "description": "steps to run on the new tab as tab_open returns it, loaded or still "

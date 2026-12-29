@@ -16,7 +16,7 @@ PICK_WAIT = 8.0
 POLL = 0.4
 # Seconds expect waits for its condition unless given a timeout, its gone for its text to show, and a pick for its
 # field's new value: on real sites, 99.6% of click, typing and key steps had no late effect after the step's own wait
-# ended, or one that landed within 5 s of that end (../../experiments/findings/wait-design1.md).
+# ended, or one that landed within 5 s of that end.
 SETTLE = 5.0
 WAIT_MOST = 45000  # ms, the longest a step may wait (expect's or a chrome-devtools-mcp tool's timeout, pick's wait)
 # Why text the page shows can fail to match: expect reads it from snapshots, line by line.

@@ -76,9 +76,9 @@ it first.
   presses on fresh background tabs dropped). `require` refuses a Chrome started without it, naming its pid to quit.
 - **`tab_open` never opens its tab in a window of its own.** Chrome prerenders a Google search page in each new window,
   and when Puppeteer attaches that page first, a new chrome-devtools-mcp lists no page for the tab and its queues cannot
-  pair it (`../../experiments/findings/benchmark.md`, "The pairing bug: a tab chrome-devtools-mcp never lists"). So
-  `opens.tab`, in a Chrome with no page of its Chrome profile open, first opens `opens.PLACEHOLDER` in a window and puts
-  the tab beside it.
+  pair it (measured: 6 and 8 of 25 tabs opened in new windows, 0 of 25 opened beside the placeholder). So `opens.tab`,
+  in a Chrome with no page of its Chrome profile open, first opens `opens.PLACEHOLDER` in a window and puts the tab
+  beside it.
 - **Nothing but a profile's `downloads.Folder` calls `Browser.setDownloadBehavior`.** Chrome keeps one download
   behaviour per browser, the last setter's, so any other setter undoes the Folder's (its docstring says how it keeps
   it).

@@ -79,8 +79,8 @@ passed is within noise.
 
 Both comparisons ran on an earlier commit; setup and caveats are in [long-tasks-full1.md](experiments/findings/long-tasks-full1.md)
 and [own-profiles.md](experiments/findings/own-profiles.md). The transcripts stay private because they hold my accounts.
-Vercel's agent-browser was only in [an earlier run](experiments/findings/benchmark.md), and the Playwright CLI and local
-models haven't been tested.
+Vercel's agent-browser was only in [an earlier run](experiments/findings/own-profiles.md#agent-browser), and the
+Playwright CLI and local models haven't been tested.
 
 ## Limits and safety
 
