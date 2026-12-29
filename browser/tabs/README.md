@@ -12,7 +12,7 @@ time. `../README.md`'s Gotchas bind this folder too: read it first.
 
     tabs/
       sessions.py  session ids, labels, when a session is paused
-      tabs.py      Tabs: tab ids in state.db; open, list, show, close, hand over
+      tabs.py      Tabs: tab ids in state.db; open, list, show, close
       worker.py    Worker: one tab's process, paired with its page; Workers, one per tab id
       devtools.py  Devtools: an MCP client for one chrome-devtools-mcp over stdio; FILE_ROOTS
       patch_devtools.mjs  npm ci's postinstall: chrome-devtools-mcp, patched to send pages no Runtime.enable, and to
@@ -38,8 +38,8 @@ time. `../README.md`'s Gotchas bind this folder too: read it first.
 - **Element uids live in the tab's process.** They stay valid across queues until the page navigates or the element
   goes. When the process died, was paused, or belonged to an earlier server, they are gone, and the next report opens
   saying so (`steps.RESTARTED`).
-- **A tab opened by hand belongs to no session** until `Tabs.hand_over` gives it to one; no tool does. A tab closed
-  outside browserd is marked closed at the next listing or use.
+- **A tab opened by hand belongs to no session.** A tab closed outside browserd is marked closed at the next listing or
+  use.
 - **A page sees that a chrome-devtools-mcp has sent Runtime.enable**: Chrome then serializes every console call's
   arguments, and bot checks log an Error to see it. `Devtools(..., no_runtime_enable=True)` starts one that never
   sends it to a page or its workers (an extension's service worker, which no page sees, still gets it), through

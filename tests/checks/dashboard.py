@@ -19,8 +19,8 @@ from harness import FakeChrome, SERVE_POLL, check, chrome_folder, open_session, 
 
 
 def page_offline():
-    """The page's requests: what each must carry, the profile its button makes, and its tabs shown, closed and handed
-    over, its sessions closed, its Chrome quit, and the profile deleted, in a stand-in Chrome."""
+    """The page's requests: what each must carry, the profile its button makes, its tabs shown and closed, its
+    sessions closed, its Chrome quit, and the profile deleted, in a stand-in Chrome."""
     saved = (profiles.GOOGLE, profiles.FIRST_PORT)
     workdir = tempfile.mkdtemp(prefix="browser-page-")
     state = unsynced(State(os.path.join(workdir, "state.db")))
@@ -115,15 +115,8 @@ def page_offline():
         check("state lists each open session with its state and tabs, and the tabs no session owns",
               [(s["label"], s["state"], [t["id"] for t in s["tabs"]]) for s in shown["sessions"]]
               == [("apply acme", "active", [mine]), ("old run", "paused", [stale])]
-              and [t["title"] for t in shown["by_hand"]] == ["By hand"] and shown["closed"] == [], repr(shown))
+              and [t["title"] for t in shown["by_hand"]] == ["By hand"], repr(shown))
         loose = shown["by_hand"][0]["id"]
-        status, raw, _ = ask("POST", "/handover", {"tab": loose, "session": working.id}, **own)
-        check("Hand over gives a tab no session owns to a session", status == 200
-              and loose in [t for t, _ in tabs.list(working)[0]], raw.decode())
-        status, raw, _ = ask("POST", "/handover", {"tab": loose, "session": idle.id}, **own)
-        check("but not a tab a session owns", status == 400 and "already" in raw.decode(), raw.decode())
-        status, raw, _ = ask("POST", "/handover", {"tab": stale, "session": "zzzzzz"}, **own)
-        check("nor to a session there is not", status == 400 and "no open session" in raw.decode(), raw.decode())
         saved_bring, system.bring = system.bring, lambda pid: True
         try:
             status, raw, _ = ask("POST", "/show", {"tab": stale}, **own)
@@ -131,22 +124,18 @@ def page_offline():
             system.bring = saved_bring
         check("Show brings any session's tab to the front", status == 200 and chrome.activated[-1] == state.tab(stale).target,
               raw.decode())
-        status, raw, _ = ask("POST", "/close-paused", {}, **own)
-        check("Close all paused closes each paused session and its tabs, and no other",
-              status == 200 and json.loads(raw)["closed"] == [idle.id] and state.session(idle.id).closed is not None
-              and state.session(working.id).closed is None and state.tab(stale).closed is not None
-              and dropped.tabs == [stale], raw.decode())
-        status, raw, _ = ask("POST", "/close-tab", {"tab": stale}, **own)
-        check("a closed tab is refused as closed", status == 400 and "is closed" in raw.decode(), raw.decode())
+        status, raw, _ = ask("POST", "/close-session", {"session": "zzzzzz"}, **own)
+        check("Close session refuses a session there is not", status == 400 and "no open session" in raw.decode(), raw.decode())
         status, raw, _ = ask("POST", "/close-session", {"session": working.id}, **own)
         targets = {target["targetId"] for target in chrome.targets}
-        check("Close session closes the session and every tab of it, the one handed over included",
-              status == 200 and state.session(working.id).closed is not None
-              and state.tab(mine).target not in targets and state.tab(loose).target not in targets
-              and sorted(dropped.tabs[1:]) == sorted([mine, loose]), raw.decode())
+        check("Close session closes the session and every tab of it, and no other",
+              status == 200 and state.session(working.id).closed is not None and state.session(idle.id).closed is None
+              and state.tab(mine).target not in targets and state.tab(stale).closed is None
+              and state.tab(loose).target in targets and dropped.tabs == [mine], raw.decode())
+        status, raw, _ = ask("POST", "/close-tab", {"tab": mine}, **own)
+        check("a closed tab is refused as closed", status == 400 and "is closed" in raw.decode(), raw.decode())
         shown = json.loads(ask("GET", "/state", **{page.TOKEN: board.token})[1])["profiles"][0]
-        check("and state lists both sessions as closed, the last closed first",
-              shown["sessions"] == [] and [s["id"] for s in shown["closed"]] == [working.id, idle.id], repr(shown))
+        check("and state no longer lists the closed session", [s["id"] for s in shown["sessions"]] == [idle.id], repr(shown))
 
         last = open_session(state, "last run", jobs)
         kept, _ = tabs.open(last, "https://example.com/c")
@@ -170,7 +159,7 @@ def page_offline():
         status, raw, _ = ask("POST", "/delete-profile", {"profile": "jobs"}, **own)
         check("Delete profile removes it, whatever the name's case, quits its Chrome, and closes its sessions and every tab of it",
               status == 200 and state.profile("Jobs") is None and state.session(last.id).closed is not None
-              and state.open_tabs("Jobs") == [] and len(hand) == 1 and {later, *hand} <= set(dropped.tabs)
+              and state.open_tabs("Jobs") == [] and len(hand) == 2 and {later, *hand} <= set(dropped.tabs)
               and windows.quits == ["Jobs", "Jobs"], raw.decode())
         shown = json.loads(ask("GET", "/state", **{page.TOKEN: board.token})[1])
         check("and keeps its folder, for a new profile to take over",
