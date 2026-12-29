@@ -12,7 +12,7 @@ from suites import clickserver
 BASE = "http://127.0.0.1:%d" % clickserver.PORT
 SEEDS = (1, 2, 3)
 HOW = {
-    "full": "Take every screenshot at full size (no scale argument).",
+    "full": "Take every screenshot with scale 1.",
     "half": "Take every screenshot with scale 0.5.",
     "choice": "",
 }

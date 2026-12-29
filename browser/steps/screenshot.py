@@ -1,5 +1,5 @@
-"""A queue's take_screenshot of the viewport, which browserd takes itself over its own connection to the tab: one
-image pixel per CSS pixel, the page's own coordinates, saved in the session's outputs folder and sent back as an image.
+"""A queue's take_screenshot of the viewport, which browserd takes itself over its own connection to the tab, saved in
+the session's outputs folder and sent back as an image.
 Also keeps a tab drawn: drawn for one capture, drawing for a queue's run.
 
 README.md, "Agent Gotchas & Invariants", says why chrome-devtools-mcp's own take_screenshot does not do for this.
@@ -12,6 +12,7 @@ from ..chrome import cdp
 from ..protocol.ws import WebSocketError
 
 FORMAT, QUALITY = "jpeg", 80  # a quarter of a PNG's bytes, which every later request of a conversation carries again
+SCALE = 0.5  # for a step that gives none: 362 tokens for a 1200x836 viewport, where scale 1 is 1,322
 ANSWER_WAIT = 5.0  # seconds the page has to answer before a screenshot fails, as it never does while a dialog is open
 # Seconds a capture waits before asking again: Chrome on Windows can hold a background tab's capture for a frame that
 # only another capture brings (measured: every capture answered within 3s nudged, where one in two hung for 60s).
@@ -63,8 +64,8 @@ def taken(step):
 
 
 def viewport(step, target, connect):
-    """(content, failed): the viewport at one pixel per CSS pixel (fewer past LONGEST, times the step's scale), saved to
-    the step's filePath, and returned as a line saying so and the image.
+    """(content, failed): the viewport at one pixel per CSS pixel (fewer past LONGEST), times the step's scale or
+    SCALE, saved to the step's filePath, and returned as a line saying so and the image.
 
     Args:
         step (dict): a take_screenshot that taken passes, its filePath placed by steps._placed.
@@ -78,14 +79,15 @@ def viewport(step, target, connect):
         browser = connect()
         try:
             session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
-            data, css, fit = capture(browser, session, kind, step.get("quality", QUALITY), step.get("scale", 1))
+            data, css, fit = capture(browser, session, kind, step.get("quality", QUALITY), step.get("scale", SCALE))
         finally:
             browser.close()
         with open(step["filePath"], "wb") as handle:
             handle.write(base64.b64decode(data))
     except (cdp.CdpError, WebSocketError, OSError) as exc:
         return _said("could not take the screenshot: %s" % exc), True
-    width, height = round(css["clientWidth"] * fit), round(css["clientHeight"] * fit)
+    # Chrome rounds a half up; round() takes it to the even side.
+    width, height = (int(css[side] * fit + 0.5) for side in ("clientWidth", "clientHeight"))
     if fit == 1:
         scale = "one pixel per CSS pixel, so a point's pixel coordinates are its CSS coordinates as they are"
     else:

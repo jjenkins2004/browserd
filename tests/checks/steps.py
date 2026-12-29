@@ -1156,9 +1156,10 @@ def screenshot_offline():
     try:
         path = os.path.join(workdir, "001-step1-screenshot.jpeg")
         shots = Shots()
-        content, failed_ = screenshot.viewport({"tool": "take_screenshot", "filePath": path}, "T1", lambda: shots)
+        content, failed_ = screenshot.viewport({"tool": "take_screenshot", "scale": 1, "filePath": path}, "T1",
+                                               lambda: shots)
         captured = [params for method, params in shots.calls if method == "Page.captureScreenshot"]
-        check("a viewport screenshot is clipped to the scrolled viewport at one pixel per CSS pixel, as a JPEG, asked "
+        check("a scale of 1 clips the screenshot to the scrolled viewport at one pixel per CSS pixel, as a JPEG, asked "
               "once, of a tab Chrome draws", not failed_ and captured == [{
                   "nudge": None, "format": "jpeg", "quality": screenshot.QUALITY, "clip": {
                       "x": 0, "y": 300, "width": 1200, "height": 792, "scale": 0.5}}], repr(shots.calls))
@@ -1171,7 +1172,7 @@ def screenshot_offline():
         nudged = []
         for ratio in (1, 2):
             shots = Shots(ratio=ratio, undrawn=True)
-            screenshot.viewport({"tool": "take_screenshot", "filePath": path}, "T1", lambda: shots)
+            screenshot.viewport({"tool": "take_screenshot", "scale": 1, "filePath": path}, "T1", lambda: shots)
             nudged += [params["nudge"] for method, params in shots.calls if method == "Page.captureScreenshot"]
         check("where Chrome will not draw the tab, a capture at one image pixel per device pixel is asked again while "
               "Chrome holds it, but a scaled one only once, since one asked again can leave the tab laid out at its scale",
@@ -1181,8 +1182,8 @@ def screenshot_offline():
               and "1200x792 px, one pixel per CSS pixel" in content[0]["text"]
               and content[0]["text"].endswith("Saved screenshot to %s." % path), repr(content))
         shots = Shots(css=(2560, 1440), ratio=1)
-        content, failed_ = screenshot.viewport({"tool": "take_screenshot", "format": "png", "filePath": path}, "T1",
-                                               lambda: shots)
+        content, failed_ = screenshot.viewport({"tool": "take_screenshot", "scale": 1, "format": "png",
+                                                "filePath": path}, "T1", lambda: shots)
         captured = [params for method, params in shots.calls if method == "Page.captureScreenshot"]
         check("a viewport wider than LONGEST is shrunk to it, and the line gives the factor to multiply a point by",
               not failed_ and captured[0]["clip"]["scale"] == screenshot.LONGEST / 2560
@@ -1196,6 +1197,12 @@ def screenshot_offline():
         check("a scale of 0.5 takes the viewport at half an image pixel per CSS pixel, and the line gives the factor of 2",
               not failed_ and captured[0]["clip"]["scale"] == 0.25 and "600x396 px, each pixel 2 CSS pixels" in content[0]["text"]
               and "multiply a point's pixel coordinates by 2 " in content[0]["text"], content[0]["text"])
+        shots = Shots(css=(1185, 1279))
+        content, failed_ = screenshot.viewport({"tool": "take_screenshot", "filePath": path}, "T1", lambda: shots)
+        captured = [params for method, params in shots.calls if method == "Page.captureScreenshot"]
+        check("and so does a take_screenshot with no scale, an odd side's half pixel rounded up as Chrome does",
+              not failed_ and captured[0]["clip"]["scale"] == 0.25 and "593x640 px, each pixel 2 CSS pixels" in content[0]["text"],
+              content[0]["text"])
         screenshot_tool = {"take_screenshot": {"inputSchema": {"properties": {
             "pageId": {"type": "number"}, "uid": {"type": "string"}, "fullPage": {"type": "boolean"},
             "format": {"type": "string"}, "filePath": {"type": "string"}}}}}

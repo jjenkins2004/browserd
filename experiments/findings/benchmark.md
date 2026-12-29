@@ -198,8 +198,6 @@ own choice.
 - **At 16 px and up, scale 0.5 cost nothing:** every square was hit in every arm.
 - Under 16 px the misses show at every scale, full size included; 9 runs are too few to rank them.
 - Given the choice, agents took full-size screenshots themselves.
-- The step help says so: scale 0.5 to see what is where, no scale to read small text or aim at anything under about
-  16 CSS pixels.
 
 ## The view cap (`hay1`)
 
