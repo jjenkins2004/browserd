@@ -107,7 +107,7 @@ ARMS = {
     "trap-none": _browserd(9260, "BenchB"),
     "trap-guard": _browserd(9270, "BenchC"),
     # Design 1's arms (../experiments/findings/wait-design1.md), run one after the other on the same Chrome folders: the
-    # main server, whose installed code is main before Design 1, and a worktree with it served by nextserver.py, whose
+    # main server, which ran main as it was before Design 1, and a worktree with it served by nextserver.py, whose
     # own profiles take over those folders once the main server's Chromes on them have quit. Each everyday task
     # picks its runs' profile, Testbed or Replay.
     "wait-old": _browserd(9230, "Testbed"),

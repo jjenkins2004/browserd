@@ -1,5 +1,5 @@
 """Loads a recorded page in a headless Chrome of its own, its answers as late as MODEL says, and saves what the page
-did. Usage: BROWSERD_EVERYDAY=<checkout of everyday-bench> python3 slowload.py PAGE MODEL [--port 9430]"""
+did. Usage: BROWSERD_EVERYDAY=<checkout of browserd> python3 slowload.py PAGE MODEL [--port 9430]"""
 import argparse
 import collections
 import contextlib

@@ -257,9 +257,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     worktrees of their own served by `nextserver.py` on 9250, 9260 and 9270.
   - `browserd`: the main server (9230) on profile research: the lineup's, and `canvas` and `popups`.
   - `wait-old`, `wait-new`: Design 1's arms (`../experiments/findings/wait-design1.md`) for `everyday`, run one after
-    the other on the same Chrome folders, its Testbed and Replay profiles': the main server, then a worktree with
-    Design 1, given both profiles by `nextserver.py --profile` and served by `nextserver.py` on 9250 once the main
-    server's Chromes on those folders have quit.
+    the other on the same Chrome folders, its Testbed and Replay profiles': the main server, which ran main as it was
+    before Design 1, then a worktree with Design 1, given both profiles by `nextserver.py --profile` and served by
+    `nextserver.py` on 9250 once the main server's Chromes on those folders have quit.
   - `record`: `wait-new`'s server with `record=True`, by which `everyday` records the live sites; `record.py` runs it.
 - **A run** is a `run.Run`: `claude -p` (PATH's, or `$BROWSERD_BENCH_CLAUDE`) with the arm's servers only
   (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), the suite's max turns, where it

@@ -1,5 +1,5 @@
 """Clicks or types in a recorded page gone quiet, the step's first data request held back HOLD ms, and saves and prints
-what followed. Usage: BROWSERD_EVERYDAY=<checkout of everyday-bench> python3 step.py STEP HOLD [--port 9430]"""
+what followed. Usage: BROWSERD_EVERYDAY=<checkout of browserd> python3 step.py STEP HOLD [--port 9430]"""
 import argparse
 import json
 import time

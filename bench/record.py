@@ -13,11 +13,11 @@ opens that site until the next start. Then the texts of pages some tasks' lines 
 (pagetexts.py), and last the recordings' rows in the list counted runs are held to (manifest.py) are written, for a
 commit.
 
-Run it in a terminal, with the Testbed profile served by nextserver.py on 9250 from a worktree of the wait branch, whose
-expect step suites/needs/ uses, and no one else using its Chrome. Before each pass it waits there for a person to undo
-what a script may not; with no terminal, the tasks that need one are left out. Stopped at any point and started again,
-it does what is missing: a task's runs up to --passes, those set aside, and each page of a route not in its recording,
-one whose URL or steps changed included. It fails when something is still missing at the end, and says what.
+Run it in a terminal, with the Testbed profile served by nextserver.py on 9250 from a worktree of main, and no one else
+using its Chrome. Before each pass it waits there for a person to undo what a script may not; with no terminal, the
+tasks that need one are left out. Stopped at any point and started again, it does what is missing: a task's runs up to
+--passes, those set aside, and each page of a route not in its recording, one whose URL or steps changed included. It
+fails when something is still missing at the end, and says what.
 
 A task's recording is of one day, since its pages take the day of its first run for today: once that day is over,
 nothing more is added to it, and --again sets it aside with its runs, to record the tasks named from the start.
