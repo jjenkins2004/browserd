@@ -1,7 +1,6 @@
-"""Design 1, the wait after each action step, live: when the page has settled from the step, judged from what the tab's
-recorder heard since the step began. The rule is ../../experiments/wait/rules/design1.ts's, numbers and conditions as
-written there, but where README.md says the live rule and its hearing differ from that file's replay of a recording.
-Nothing here talks to Chrome: recorder.Recorder feeds a Settling and asks it to judge.
+"""The wait after each action step: when the page has settled from the step, judged from what the tab's recorder heard
+since the step began. README.md gives the rule ("The wait's rule"). Nothing here talks to Chrome: recorder.Recorder
+feeds a Settling and asks it to judge.
 
 Times are ms since the epoch, as world.js's are.
 """
@@ -13,25 +12,24 @@ from .recording import ADDED, REMOVED, UNSHOWN
 
 COUNTED = {"Fetch", "XHR", "Document", "Script", "Stylesheet"}  # the request types waited on, as Chrome names them
 QUIET = 50  # ms the page must then go without a counted change
-CHURN_COUNT = 3  # an element changed this many times, each under CHURN_GAP ms apart, while no counted request was open,
-CHURN_GAP = 50  # is churn: its changes count no more
-# A CSS animation that runs more times than this is not waited for, as a loop is. In the bench's 2026-12-16 everyday run
-# on its wait-new arm (bench/README.md, branch everyday-bench), 478 animations looped forever, 597 ran once, none 2 or 3
-# times and 3 more than 3: two in a shimmer on IKEA's cart, which held its wait to the cap, and a pulse on a Finviz
-# page, which held none.
+# The same kinds of change to one element, this many times, each under CHURN_GAP ms apart, while no counted request was
+CHURN_COUNT = 3  # open, are churn: they count no more
+CHURN_GAP = 50
+# A CSS animation that runs more times than this is not waited for, as a loop is not. In the bench's everyday run of
+# 2026-12-16, 478 animations looped forever, 597 ran once, none 2 or 3 times and 3 more than 3: two in a shimmer on
+# IKEA's cart, which held its wait to the cap, and a pulse on a Finviz page, which held none.
 LOOPS = 3
-# ms after the action the wait gives up. Replayed under this file's rule, 14 of the 360 waits of the bench's 2026-12-16
-# everyday run on its wait-new arm went past 5 s: most were held only by trackers and requests with no response, and
-# two pages were still drawing (a flight search's results, a video player), where the step's line says the wait stopped
-# with the page still busy.
+# ms after the action the wait gives up. Replayed under this file's rule, 14 of the 360 waits of that run went past 5 s:
+# most were held only by trackers and requests with no response, and two pages were still drawing (a flight search's
+# results, a video player), where the step's line says the wait stopped with the page still busy.
 CAP = 5000
-BATCH_MOST = 20  # the most elements design1.ts's recording names in one batch of changes; a batch of as many counts
+BATCH_MOST = 20  # a batch of changes to this many elements or more counts even if each is churn
 
 
 class Settled:
     """The wait's verdict on one step. by is what ended it: quiet (the rule's own end), dialog, cap, cancel
     (queue_cancel) or end (the recorder stopped). acted is when the step's action ended and end when the rule ended the
-    wait, both None when it never ran; saw says what it saw then, in design1.ts's words, or with by end why the recorder
+    wait, both None when it never ran; saw says what it saw then (Settling._report), or with by end why the recorder
     stopped; tab says whether the page opened a tab; framed whether the step was taken to act in a frame."""
 
     def __init__(self, by, end, saw, acted=None, framed=False, tab=False):
@@ -39,7 +37,7 @@ class Settled:
 
 
 class _Hop:
-    """One request, or one hop of a redirected one, as design1.ts's recording has each."""
+    """One request, or one hop of a redirected one."""
 
     __slots__ = ("start", "kind", "main", "nav", "key", "response", "done")
 
@@ -52,13 +50,10 @@ class _Hop:
 def _open_until(hop):
     """When a request stops holding the wait: at its response, or, with none, once it ends. One with neither yet gives
     a time past now, so judge sees it hold."""
-    # design1.ts holds a request until it finishes. In the step records of the bench's 2026-12-16 everyday run on its
-    # wait-new arm (in that arm's worktree's .run/logs, not the repo; bench/README.md on branch everyday-bench has it),
-    # 99% of the 13,170 requests with a response that then finished did so within 50 ms of it, before the QUIET after it
-    # ran out, and the 539 that never finished (ad trackers and their frames, sync streams) held the wait to its cap.
-    # design1.ts also gives up on a request with no response 5 s after it was sent, and on a navigation whose document
-    # request is one. As CAP runs from the action, that can end a wait first only for a request sent before the action
-    # ended: replayed on the same run's waits, it ended 2 of them sooner, by 1.5 s in all.
+    # Not until it finishes: in the step records of the bench's everyday run of 2026-12-16, 99% of the 13,170 requests
+    # with a response that then finished did so within 50 ms of it, before the QUIET after it ran out, and the 539 that
+    # never finished (ad trackers and their frames, sync streams) held the wait to its cap. A request with no response
+    # is not given up after 5 s either: replayed on that run's waits, giving up ended 2 of them sooner, by 1.5 s in all.
     if hop.response is not None:
         return hop.response
     return math.inf if hop.done is None else hop.done
@@ -232,9 +227,8 @@ class Settling:
 
     def _take_batches(self, requests):
         """Take in the batches read since the last judge: mark churn, and keep each batch's time that counts as a
-        change. A batch of BATCH_MOST elements or more counts whatever they are, as design1.ts's recording names no more
-        of one. Churn comes first, so a batch made the same ms as the one that makes an element churn does not count
-        it, as in design1.ts."""
+        change. Churn comes first, so a batch made the same ms as the one that makes an element churn does not count
+        it."""
         taken = [(at, batch) for at, cross, batch in self._batches if at >= self.began and (self.framed or not cross)]
         self._batches = []
         for at, batch in taken:
@@ -273,8 +267,8 @@ class Settling:
         return spans
 
     def _report(self, t, requests, navigations):
-        """(saw, tab) at t: what the wait names, in design1.ts's words (what it still waited on and what it only
-        reports), and whether the page opened a tab, which an agent is told."""
+        """(saw, tab) at t: what the wait still waited on and what it only reports, in words, and whether the page
+        opened a tab, which an agent is told."""
         still = sum(1 for hop in requests if hop.start <= t and _open_until(hop) > t)
         pending = any(start <= t < end for start, end in navigations)
         churning = sum(1 for at in self._churn.values() if at <= t)

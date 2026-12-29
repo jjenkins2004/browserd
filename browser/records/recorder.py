@@ -682,7 +682,7 @@ class Recorder(threading.Thread):
             self._open.navigations.append(navigation)
 
     def _starting(self, params, session):  # Page.frameStartedNavigating
-        self._stepped(params["frameId"], "started")  # a move within the document too, as design1.ts has it
+        self._stepped(params["frameId"], "started")  # a move within the document too
         if params.get("navigationType") == "sameDocument":
             return
         navigation = self._navigation(params.get("loaderId") or params["frameId"], params["frameId"])
@@ -725,7 +725,7 @@ class Recorder(threading.Thread):
         if self._open is not None:
             self._open.downloads.append({"at": time.time(), "frame": params.get("frameId"),
                                          "url": cut(params.get("url"))})
-        if self._settling is not None and params.get("frameId") == self._target:  # as design1.ts's recorder hears one
+        if self._settling is not None and params.get("frameId") == self._target:
             self._settling.download(time.time() * 1000)
 
     def _target_attached(self, params, session):  # Target.attachedToTarget

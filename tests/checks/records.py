@@ -423,7 +423,7 @@ def requests_offline():
 
 
 def settle_offline():
-    """settle.Settling, design1.ts's rule, judged on stand-in events, and the page field's wait."""
+    """settle.Settling, the wait's rule, judged on stand-in events, and the page field's wait."""
     acted = 1000.0  # seconds since the epoch; A is the same in ms
     A = acted * 1000
 
