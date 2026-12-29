@@ -4,8 +4,9 @@
 
 Why a browserd run got a third dearer from Sonnet 5.5 to Sonnet 5.6, what it costs on Opus 5.6 and Haiku 5.5, what the
 other two browser tools did in the same runs, and what to change in browserd. Everything here comes from stored runs of
-the everyday benchmark: no Chrome, no agent. The findings are in `findings/`, one page a question, each led by its
-answer. No change to browserd has been built or tested yet.
+the everyday benchmark, and in `agents-say.md` from asking their agents: no Chrome. The findings are in `findings/`, one
+page a question, each led by its answer. Three of the changes were then built and run on 2026-12-29:
+`../2026-12-29-three-changes/`.
 
 ## Directory Layout
 
@@ -26,7 +27,8 @@ answer. No change to browserd has been built or tested yet.
         time-and-waits.md           where the seconds go
         loose-ends.md               causes that were left open, traced
         passes.md                   passes, why runs fail, and the benchmark's own faults
-        fixes.md                    every change worth trying, in order, with the first test
+        agents-say.md               what 351 woken agents said about three of the changes
+        fixes.md                    every change worth trying, in order
 
     <data folder>/results/              $BROWSERD_BENCH_DATA/results, or ../../../browserd-bench/results beside the
                                         repo: a folder a batch

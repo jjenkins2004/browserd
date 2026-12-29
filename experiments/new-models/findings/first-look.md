@@ -6,6 +6,10 @@ page reads (45% on Opus). They are worth about 3.1 cents a run on Sonnet 5.6 (15
 adds nothing on top once the extra looks are paid for. The one design that hides lines and still comes out ahead is a
 budget for broad searches: 0.4 and 0.65 more, and it needs its own test.
 
+**Built and run since** ([`../../2026-12-29-three-changes/`](../../2026-12-29-three-changes/README.md)), without step 5,
+which confused the agents shown it, and with the menu marks and the headings under a cut given back
+([`agents-say.md`](agents-say.md)). The rest of this page is the design as it stood before that.
+
 All of this is replay: 114 stored runs a model (38 tasks, 3 runs each) were printed again under each design. No agent
 has seen any of it. A second, rougher count from the raw replies, without the shorter list of headings under a cut and
 the rule on address-only matches, takes off 39% and 37%. Characters are **shown**; every cent is **likely** at best.

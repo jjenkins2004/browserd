@@ -1,17 +1,19 @@
 # What to change in browserd
 
-Every idea the findings point to, with what it could save at most and how to test it. Nothing here is built or tested.
-Savings come from replaying stored runs with the agents' actions held fixed, so treat them as ceilings. Cents and
-seconds are a run, on Sonnet 5.6 / Opus 5.6.
+Every idea the findings point to, with what it could save at most and how to test it. Changes 1, 2 and 3 were built and
+run alone on 2026-12-29, on Sonnet 5.6: [`../../2026-12-29-three-changes/`](../../2026-12-29-three-changes/README.md)
+has the results, and they replace the estimates here. The rest is neither built nor tested. Savings come from replaying
+stored runs with the agents' actions held fixed, so treat them as ceilings (change 2 came out above its own: agents
+dropped the text, not the picture). Cents and seconds are a run, on Sonnet 5.6 / Opus 5.6.
 
 ## Cheaper runs
 
 | | Change | At most, cents | How sure | Page |
 |---|---|---|---|---|
-| 1 | **Print page reads shorter:** five steps that say everything once, in a short form, and hide nothing. They take in the eleven rules found first | 3.1 / 5.0 | The size was counted three times. Whether agents then read more is unknown | the design is in [`first-look.md`](first-look.md), the rules one by one in [`page-reads.md`](page-reads.md) |
-| 2 | **One look for one page state,** as a rule in the tool text (below) | 1.1 / 3.4 | Whether a 5.6 model follows it is unknown | [`the-habit.md`](the-habit.md) |
-| 3 | **Half size when a picture's `scale` is left out,** and `scale: 1` for full | 0.7 to 1.0 / 1.4 to 1.9 | 40 full pictures looked at again at half size: half held everything the agent took. Presses off half and full pictures are refused equally often | [`pictures-and-thinking.md`](pictures-and-thinking.md) |
-| 4 | **A words-only page read** for pages the agent reads and does not press: the main part as plain lines, no uids, roles or addresses | 0.7 / 1.3 on top of 1 | Two studies came to it separately. On 85 pages it shows 93% of the graded facts in 398,000 characters, today's read 76% in 723,000 (checked). Whether agents pick it is unknown | [`claude-in-chrome.md`](claude-in-chrome.md), [`playwright.md`](playwright.md) |
+| 1 | **Print page reads shorter:** say everything once, in a short form, and hide nothing. Four of the five steps in the design were built, with what woken agents missed given back ([`agents-say.md`](agents-say.md)). **Run: 1.6 cents less on Sonnet, on ten tasks where replay said 2.3, not proven (p 0.09)** | 3.1 / 5.0; as built about 2.6 / 4.2 | Agents read 7% more, which may be chance | the design is in [`first-look.md`](first-look.md), the rules one by one in [`page-reads.md`](page-reads.md) |
+| 2 | **One look for one page state,** as a rule in the tool text (below). **Run: 1.9 cents less on Sonnet, not proven (p 0.09)** | 1.1 / 3.4 | Sonnet 5.6 follows it. Opus 5.6 is not tried | [`the-habit.md`](the-habit.md) |
+| 3 | **Half size when a picture's `scale` is left out,** and `scale: 1` for full. **Run: 0.4 cents less on Sonnet, not proven** | 0.7 to 1.0 / 1.4 to 1.9 | 40 full pictures looked at again at half size: half held everything the agent took. Presses off half and full pictures are refused equally often | [`pictures-and-thinking.md`](pictures-and-thinking.md) |
+| 4 | **A words-only page read** for pages the agent reads and does not press. **Dropped:** on top of change 1 it is worth 0.1 / 0.3 ([`agents-say.md`](agents-say.md)) | 0.7 / 1.3 on top of 1 | Two studies came to it separately. On 85 pages it shows 93% of the graded facts in 398,000 characters, today's read 76% in 723,000 (checked). Whether agents pick it is unknown | [`claude-in-chrome.md`](claude-in-chrome.md), [`playwright.md`](playwright.md) |
 | 5 | **A budget for broad searches:** 3,000 characters, five lines of a kind, rarest matches first. A plain stop at 20 lines is the simpler form | 0.4 / 0.65 on top of 1 | It hides something used in 20 and 14 of 114 runs | [`first-look.md`](first-look.md), [`claude-in-chrome.md`](claude-in-chrome.md) |
 | 6 | **`tab_open` starts the session,** so `session_start` is no request of its own | 0.24 / 0.47 | Likely | [`fixed-costs.md`](fixed-costs.md) |
 | 7 | **A shorter line beside each picture,** and the folder of saved files named once | 0.25 / 0.65 | High: no agent named a saved picture in 342 runs | [`pictures-and-thinking.md`](pictures-and-thinking.md) |
@@ -54,41 +56,39 @@ The causes are in [`loose-ends.md`](loose-ends.md) and [`time-and-waits.md`](tim
 | 19 | **A search with no match names the dialog over the page** or its heading | 1, likely |
 | 20 | **`pick` must not press Escape** when no list is open: it opened "Discard unsaved changes?" in Google Calendar without saying so | 0, but it can lose what was typed |
 
+## Found since, neither built nor tested
+
+| | Change | Why |
+|---|---|---|
+| 21 | **`under` a heading gives its section,** up to the next heading of its level | the one stumble in 30 runs of the shorter print: 5 times, and once in each older batch |
+| 22 | **`after` prints the lines it skips today** | a page can give many pieces of text one uid; 40 of 150 reads lost some ([`agents-say.md`](agents-say.md)) |
+| 23 | **`fill` reads the box back** and says when it did not take the text | two agents were told it had |
+| 24 | **A search prints the two lines after a short label** | it finds "Nov 2026:" and not the 4.0 beside it, in 6 of 7 searches on one page |
+
 ## The order
 
-1 first: it helps all three models and nobody has to obey anything. 3, 7, 17, 18 and 20 are small and safe. 2 costs one
-paragraph and one test. 4 is the largest idea that is new, and needs a test of whether agents choose it. 11 and 13 to 15
-are the speed fixes with a known cause. Each goes on its own branch and is tested alone.
+1, 2 and 3 are built and run, each on a branch of its own, and wait for a run of the three together. 7, 17, 18, 20 and
+21 to 23 are small and safe. 4 is dropped. 11 and 13 to 15 are the speed fixes with a known cause. Each goes on its own
+branch and is tested alone.
 
-## The rule to test first
+## The rule, as it was run
 
-One paragraph for `STEPS_HELP` in `browser/tools.py`, after "Waiting is built in", about 190 tokens. It costs at most
-0.09 / 0.18 cents a run.
+One paragraph for `STEPS_HELP` in `browser/tools.py`, after "Waiting is built in", 193 tokens (commit `c3c427d` on the
+branch `test-one-look`):
 
-> One look is enough for one state of the page. End a queue, or tab_open's steps, with take_snapshot or with
-> take_screenshot, not with both: they show the same page, so you pay for it twice, and the second seldom adds anything.
-> take_snapshot for words, values, what is ticked and the uids to act on: it covers the whole page, where a picture
-> holds only the part on screen. take_screenshot for what only a picture shows: a canvas, a map, a slide, a sheet's
-> cells, layout, colour. If the look you took leaves a question open, take the other in the next queue.
+> One look is enough for one state of the page. End a queue, or tab_open's steps, with at most one of take_snapshot,
+> take_screenshot or an evaluate_script that reads the page: two show the same page, so you pay for it twice, and the
+> second seldom adds anything. take_snapshot for words, values, what is ticked and the uids to act on: it goes past the
+> part on screen, which is all a picture holds. take_screenshot for what only a picture shows: a canvas, a map, layout,
+> colour. If the look you took leaves a question open, take another in the next queue.
 
-Before testing, add scripts to it. It names only two of the three looks, and 13 to 14% of the pictures that come with
-text come with a script's text, not a snapshot's ([`habit-switch.md`](habit-switch.md)).
-
-**The test:** 8 tasks, 3 runs each, Sonnet 5.6, on this text only, against the stored runs of 2026-12-26. About 4.30
-dollars at list price and 18 minutes one run at a time. Tasks: `shop-filter-04`, `maps-places-02`, `web-app-records-05`,
-`travel-search-07`, `long-forms-01`, `job-apply-08`, `job-apply-07`, `research-lookup-01`. In three of them a look
-caught a mistake.
-
-| "Both ways" in `../looks.py`, a run on these tasks, now 4.17 | Means |
-|---|---|
-| 2.1 or fewer, all 24 passed, less than 1.1 more requests | Words fix it. Then the same on Opus 5.6 |
-| 3.1 or more | Words do not fix it. Go to half-size pictures |
-| Between | Compare the first and second half of the runs: advice fades within a run on the 5.6 models |
-
-Count looks first. Cents cannot settle it: 24 runs against 24 show only a gap of 1.7 cents or more.
+Before it is merged: `long-forms-01` and `job-apply-07`, where a look has caught a mistake, 3 runs each. If a wrong date
+or an empty box gets through, add after "colour.": "After filling a form, take_snapshot: a picture misses the fields off
+screen."
 
 ## Do words in a tool description work?
 
+- **The rule above moved Sonnet 5.6 a great deal:** double looks fell by 84%.
 - **Ours have moved agents before** (Sonnet 5.5). Eight words, "with find for only the lines that matter", raised
   searches from 22% to 40% of page reads. The characters read did not fall.
 - **Ours have also been ignored.** "expect after a step whose result matters" was followed after 0 to 5% of ordinary
@@ -130,7 +130,8 @@ Page history kept as changes did as well as whole pages for a third of the token
 ## Rules for testing any of them
 
 - One change at a time, on its own branch, on Sonnet 5.6 first.
-- Stored runs are the "before". Do not run them again. Keep Claude Code's version the same as theirs, 2.1.352.
+- Stored runs are the "before", but only those made at the same benchmark commit. Do not run them again. Keep Claude
+  Code's version the same as theirs, 2.1.352.
 - `../looks.py <before> <after> --skip account-chores-04 listings-filter-07` prints looks, double looks and where the
   cents went.
 - A saving counts only if the passes hold. The benchmark is at its ceiling on passes for Sonnet and Opus, so read any
