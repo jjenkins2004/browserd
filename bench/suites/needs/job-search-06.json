@@ -1,0 +1,72 @@
+{
+ "keep_cookies": [
+  "glassdoor.com"
+ ],
+ "routes": [
+  {
+   "why": "The details of the first dozen postings, each fetched when its card is clicked; Glassdoor refused nearly all of the next dozen. The sign-in window that comes up is closed.",
+   "open": [
+    "https://www.glassdoor.com/Job/remote-data-analyst-jobs-SRCH_IL.0,6_IS11047_KO7,19.htm"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { for (const card of [...document.querySelectorAll('[data-test=jobListing] a[class*=trackingLink]')].slice(0, 8)) { card.click(); await new Promise(done => setTimeout(done, 4000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); } }"},
+    {"tool": "evaluate_script", "function": "async () => { for (const card of [...document.querySelectorAll('[data-test=jobListing] a[class*=trackingLink]')].slice(8, 16)) { card.click(); await new Promise(done => setTimeout(done, 4000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); } }"},
+    {"tool": "evaluate_script", "function": "async () => { for (const card of [...document.querySelectorAll('[data-test=jobListing] a[class*=trackingLink]')].slice(16, 24)) { card.click(); await new Promise(done => setTimeout(done, 4000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); } }"}
+   ]
+  },
+  {
+   "why": "The details of postings further down the list. One each half minute, as Glassdoor refuses details for five minutes after about a dozen in a minute.",
+   "open": [
+    "https://www.glassdoor.com/Job/remote-data-analyst-jobs-SRCH_IL.0,6_IS11047_KO7,19.htm"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010334333916\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010288758949\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010352072692\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010295610883\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010325782404\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010252034244\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010355177234\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010358636223\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"}
+   ]
+  },
+  {
+   "why": "The details of the rest of the postings further down the list.",
+   "open": [
+    "https://www.glassdoor.com/Job/remote-data-analyst-jobs-SRCH_IL.0,6_IS11047_KO7,19.htm"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010316937091\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010187005773\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010133917889\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010321370863\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010355741544\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010301825789\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010346109660\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"}
+   ]
+  },
+  {
+   "why": "The details of postings that only some loads of the list show; one this load lacks is skipped.",
+   "open": [
+    "https://www.glassdoor.com/Job/remote-data-analyst-jobs-SRCH_IL.0,6_IS11047_KO7,19.htm"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010165571094\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010165571119\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010165571160\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010165571095\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010165571128\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { document.querySelector('[data-jobid=\"1010165571149\"] a[class*=trackingLink]')?.click(); await new Promise(done => setTimeout(done, 28000)); document.querySelector('button[aria-label=\"Close authentication modal\"]')?.click(); }"}
+   ]
+  },
+  {
+   "why": "The own pages of three postings, which a run may open by the address on their card.",
+   "open": [
+    "https://www.glassdoor.com/job-listing/sr-data-analyst-cbre-JV_KO0,15_KE16,20.htm?jl=1010290049861",
+    "https://www.glassdoor.com/job-listing/data-analyst-ai-trainer-dataannotation-JV_IC1126959_KO0,23_KE24,38.htm?jl=1010165571094",
+    "https://www.glassdoor.com/job-listing/servicenow-business-data-analyst-caci-international-JV_KO0,32_KE33,51.htm?jl=1010301346419"
+   ],
+   "steps": []
+  }
+ ]
+}

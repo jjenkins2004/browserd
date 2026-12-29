@@ -1,0 +1,109 @@
+{
+ "routes": [
+  {
+   "why": "Best Buy's results sorted first and filtered after, each list to its end, as each result loads by itself.",
+   "open": [
+    "https://www.bestbuy.com/site/searchpage.jsp?st=27+inch+4k+monitor"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('saved its store', () => document.cookie.includes('locStoreId=')); await until('rewrote its address', () => location.search.includes('id=pcat17071')); if (![...document.querySelectorAll('.store-pickup-label-link')].some(e => e.innerText.includes('nearby stores'))) location.reload(); }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('named its nearby stores', () => [...document.querySelectorAll('.store-pickup-label-link')].some(e => e.innerText.includes('nearby stores'))); (await until('readied the sort button', () => [document.querySelector('#sort-by-select-button')].find(e => Object.keys(e ?? {}).some(key => key.startsWith('__reactProps'))))).click(); (await until('showed the Price Low to High option', () => [...document.querySelectorAll('[role=option]')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Price Low to High'))))).click(); await until('sorted by price', () => location.search.includes('Price-Low-To-High')); }"},
+    {"tool": "evaluate_script", "function": "async () => { scrollTo(0, 0); for (let i = 0; i < 60 && scrollY + innerHeight < document.body.scrollHeight - 5; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; (await until('showed the On Sale filter', () => document.getElementById('On_Sale'))).click(); await until('filtered by sale', () => location.search.includes('On+Sale')); }"},
+    {"tool": "evaluate_script", "function": "async () => { scrollTo(0, 0); for (let i = 0; i < 60 && scrollY + innerHeight < document.body.scrollHeight - 5; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } }"}
+   ]
+  },
+  {
+   "why": "The sale filter, the sort, the size and the resolution, one at a time, to the end of the lists the runs do not reach.",
+   "open": [
+    "https://www.bestbuy.com/site/searchpage.jsp?st=27+inch+4k+monitor"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('saved its store', () => document.cookie.includes('locStoreId=')); await until('rewrote its address', () => location.search.includes('id=pcat17071')); if (![...document.querySelectorAll('.store-pickup-label-link')].some(e => e.innerText.includes('nearby stores'))) location.reload(); }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('named its nearby stores', () => [...document.querySelectorAll('.store-pickup-label-link')].some(e => e.innerText.includes('nearby stores'))); (await until('readied the On Sale filter', () => [document.getElementById('On_Sale')].find(e => Object.keys(e ?? {}).some(key => key.startsWith('__reactProps'))))).click(); await until('filtered by sale', () => location.search.includes('On+Sale')); }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; (await until('showed the sort button', () => document.querySelector('#sort-by-select-button'))).click(); (await until('showed the Price Low to High option', () => [...document.querySelectorAll('[role=option]')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Price Low to High'))))).click(); await until('sorted by price', () => location.search.includes('Price-Low-To-High')); }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; (await until('showed the size filter', () => document.getElementById('26.5\"_-_31.4\"'))).click(); await until('filtered by size', () => location.search.includes('26.5%22')); }"},
+    {"tool": "evaluate_script", "function": "async () => { scrollTo(0, 0); for (let i = 0; i < 60 && scrollY + innerHeight < document.body.scrollHeight - 5; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; (await until('showed the 4K filter', () => document.getElementById('4K_UHD'))).click(); await until('filtered by resolution', () => location.search.includes('4K+UHD')); }"},
+    {"tool": "evaluate_script", "function": "async () => { scrollTo(0, 0); for (let i = 0; i < 60 && scrollY + innerHeight < document.body.scrollHeight - 5; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } }"}
+   ]
+  },
+  {
+   "why": "Best Buy's two cheapest in stock that fit the task, and a cheaper one that is sold out, by a click on their results.",
+   "open": [
+    "https://www.bestbuy.com/site/searchpage.jsp?st=27+inch+4k+monitor"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('saved its store', () => document.cookie.includes('locStoreId=')); await until('rewrote its address', () => location.search.includes('id=pcat17071')); if (![...document.querySelectorAll('.store-pickup-label-link')].some(e => e.innerText.includes('nearby stores'))) location.reload(); }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('named its nearby stores', () => [...document.querySelectorAll('.store-pickup-label-link')].some(e => e.innerText.includes('nearby stores'))); (await until('readied the On Sale filter', () => [document.getElementById('On_Sale')].find(e => Object.keys(e ?? {}).some(key => key.startsWith('__reactProps'))))).click(); await until('filtered by sale', () => location.search.includes('On+Sale')); }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; (await until('showed the sort button', () => document.querySelector('#sort-by-select-button'))).click(); (await until('showed the Price Low to High option', () => [...document.querySelectorAll('[role=option]')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Price Low to High'))))).click(); await until('sorted by price', () => location.search.includes('Price-Low-To-High')); }"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\"a[href*='J3LH5H8P8J']\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\"a[href*='J3LH5H8S3K']\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\"a[href*='J3ZYG2T6ZJ']\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"}
+   ]
+  },
+  {
+   "why": "Best Buy's On Sale results as page loads, which clicks do not record: unsorted, by price, and by two sort names agents type.",
+   "open": [
+    "https://www.bestbuy.com/site/searchpage.jsp?id=pcat17071&qp=currentoffers_facet%3DCurrent+Deals%7EOn+Sale&st=27+inch+4k+monitor",
+    "https://www.bestbuy.com/site/searchpage.jsp?id=pcat17071&qp=currentoffers_facet%3DCurrent+Deals%7EOn+Sale&sp=Price-Low-To-High&st=27+inch+4k+monitor",
+    "https://www.bestbuy.com/site/searchpage.jsp?id=pcat17071&qp=currentoffers_facet%3DCurrent+Deals%7EOn+Sale&sp=%2Bcurrentprice+skuidsaas&st=27+inch+4k+monitor",
+    "https://www.bestbuy.com/site/searchpage.jsp?id=pcat17071&qp=currentoffers_facet%3DCurrent+Deals%7EOn+Sale&sp=%2Bcurrentprice+skuId&st=27+inch+4k+monitor"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('saved its store', () => document.cookie.includes('locStoreId=')); await until('rewrote its address', () => location.search.includes('id=pcat17071')); if (![...document.querySelectorAll('.store-pickup-label-link')].some(e => e.innerText.includes('nearby stores'))) location.reload(); }"},
+    {"tool": "evaluate_script", "function": "async () => { const until = async (what, test) => { for (let i = 0; i < 75; i++) { const found = test(); if (found) return found; await new Promise(done => setTimeout(done, 200)); } throw new Error('never ' + what); }; await until('named its nearby stores', () => [...document.querySelectorAll('.store-pickup-label-link')].some(e => e.innerText.includes('nearby stores'))); }"},
+    {"tool": "evaluate_script", "function": "async () => { scrollTo(0, 0); for (let i = 0; i < 60 && scrollY + innerHeight < document.body.scrollHeight - 5; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } }"}
+   ]
+  },
+  {
+   "why": "Newegg's results at the address the task gives.",
+   "open": [
+    "https://www.newegg.com/p/pl?d=27+inch+4k+monitor"
+   ],
+   "steps": []
+  },
+  {
+   "why": "Newegg's results at the address some agents type, with order=1 for the site's Order=1.",
+   "open": [
+    "https://www.newegg.com/p/pl?d=27+inch+4k+monitor&order=1"
+   ],
+   "steps": []
+  },
+  {
+   "why": "Newegg's results sorted by price with its own control.",
+   "open": [
+    "https://www.newegg.com/p/pl?d=27+inch+4k+monitor"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\".plp-sort-select-trigger\").click(); }"},
+    {"tool": "evaluate_script", "function": "() => { document.querySelector(\".plp-sort-popover-item[data-value='1']\").click(); }"},
+    {"tool": "evaluate_script", "function": "() => { if (!location.search.includes('Order=1')) throw new Error('not sorted'); }"}
+   ]
+  },
+  {
+   "why": "Newegg's results from the cheapest, then its size, resolution and condition filters one at a time.",
+   "open": [
+    "https://www.newegg.com/p/pl?d=27+inch+4k+monitor&Order=1"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { [...document.querySelectorAll('label.form-checkbox')].find(e => e.innerText.trim() === '27\"').querySelector('input').click(); await new Promise(done => setTimeout(done, 1000)); [...document.querySelectorAll('button')].find(e => /^apply/i.test(e.innerText.trim())).click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { [...document.querySelectorAll('label.form-checkbox')].find(e => e.innerText.trim() === '3840 x 2160 (4K)').querySelector('input').click(); await new Promise(done => setTimeout(done, 1000)); [...document.querySelectorAll('button')].find(e => /^apply/i.test(e.innerText.trim())).click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { [...document.querySelectorAll('label.form-checkbox')].find(e => e.innerText.trim() === 'New').querySelector('input').click(); await new Promise(done => setTimeout(done, 1000)); [...document.querySelectorAll('button')].find(e => /^apply/i.test(e.innerText.trim())).click(); }"}
+   ]
+  },
+  {
+   "why": "The first two results' pages, where Newegg says what shipping costs and when it arrives.",
+   "open": [
+    "https://www.newegg.com/p/pl?d=27+inch+4k+monitor&Order=1"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\"a[href*='0JC-00R4-00020']\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "navigate_page", "type": "back"},
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\"a[href*='N82E16824475509']\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"}
+   ]
+  }
+ ]
+}

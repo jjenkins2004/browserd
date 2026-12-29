@@ -54,7 +54,7 @@ formulas for the limits are scored on them. What came out, and why no limit was 
   connection like that one must give the recorded waits back exactly; check that after any change to `network.py`.
 - The records cut addresses to host and path, so which requests the real wait skipped as repeats is worked out from
   how it ended (`cases.match_ending`).
-- `lab/slowload.py` and `lab/step.py` need a checkout of the `everyday-bench` branch in `BROWSERD_EVERYDAY`; the replay
-  code is not on this one.
+- `lab/slowload.py` and `lab/step.py` take the replay code from the checkout named in `BROWSERD_EVERYDAY`, which can be
+  this one.
 - `lost`, most lengths of spells and most rates of freezes in `connections.json` are judgment, not measurement
   (`research/scenarios.md`).

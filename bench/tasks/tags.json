@@ -1,0 +1,1563 @@
+{
+ "account-chores-01": [
+  "dialogs",
+  "file-in",
+  "menus",
+  "redraw",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "account-chores-02": [
+  "file-out",
+  "load",
+  "redirect",
+  "redraw",
+  "signed-in",
+  "write"
+ ],
+ "account-chores-03": [
+  "dialogs",
+  "file-in",
+  "file-out",
+  "menus",
+  "signed-in",
+  "write"
+ ],
+ "account-chores-04": [
+  "canvas",
+  "file-out",
+  "menus",
+  "multi-site",
+  "never-still",
+  "new-tab",
+  "read",
+  "shell",
+  "signed-in"
+ ],
+ "account-chores-05": [
+  "banners",
+  "dialogs",
+  "menus",
+  "multi-site",
+  "read",
+  "redirect",
+  "shell",
+  "side-effect",
+  "signed-in"
+ ],
+ "app-qa-01": [
+  "filled-field",
+  "long",
+  "menus",
+  "new-controls",
+  "redraw",
+  "shell",
+  "write"
+ ],
+ "app-qa-02": [
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "app-qa-03": [
+  "late-content",
+  "never-still",
+  "read",
+  "redraw"
+ ],
+ "app-qa-04": [
+  "ambiguous-name",
+  "menus",
+  "multi-site",
+  "never-still",
+  "read",
+  "shell",
+  "suggestions"
+ ],
+ "app-qa-05": [
+  "late-content",
+  "menus",
+  "multi-site",
+  "read",
+  "shell"
+ ],
+ "app-qa-06": [
+  "custom-inputs",
+  "menus",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "app-qa-07": [
+  "cross-frame",
+  "dead-click",
+  "dialogs",
+  "multi-site",
+  "never-still",
+  "redraw",
+  "write"
+ ],
+ "calendar-01": [
+  "banners",
+  "date-picker",
+  "dead-click",
+  "dialogs",
+  "menus",
+  "never-still",
+  "redraw",
+  "shell",
+  "signed-in",
+  "suggestions",
+  "write"
+ ],
+ "calendar-02": [
+  "dialogs",
+  "interim-text",
+  "never-still",
+  "redraw",
+  "shell",
+  "side-effect",
+  "signed-in",
+  "write"
+ ],
+ "calendar-03": [
+  "date-picker",
+  "dialogs",
+  "menus",
+  "never-still",
+  "redirect",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "calendar-04": [
+  "dialogs",
+  "load",
+  "menus",
+  "multi-site",
+  "new-controls",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "catalog-to-draft-01": [
+  "filled-field",
+  "huge-page",
+  "late-content",
+  "load",
+  "long",
+  "multi-site",
+  "new-tab",
+  "redraw",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "catalog-to-draft-02": [
+  "canvas",
+  "load",
+  "menus",
+  "multi-site",
+  "never-still",
+  "redraw",
+  "signed-in",
+  "write"
+ ],
+ "catalog-to-draft-03": [
+  "load",
+  "never-still",
+  "read",
+  "redirect",
+  "shell"
+ ],
+ "catalog-to-draft-04": [
+  "cross-frame",
+  "late-content",
+  "load",
+  "multi-site",
+  "new-tab",
+  "read",
+  "redirect"
+ ],
+ "catalog-to-draft-05": [
+  "canvas",
+  "filled-field",
+  "late-content",
+  "long",
+  "multi-site",
+  "never-still",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "catalog-to-draft-06": [
+  "dialogs",
+  "load",
+  "menus",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect"
+ ],
+ "collect-rows-01": [
+  "late-content",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "collect-rows-02": [
+  "late-content",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw"
+ ],
+ "collect-rows-03": [
+  "multi-site",
+  "read",
+  "redraw",
+  "shell",
+  "suggestions"
+ ],
+ "collect-rows-04": [
+  "late-content",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw"
+ ],
+ "collect-rows-06": [
+  "late-content",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "shell"
+ ],
+ "coursework-01": [
+  "banners",
+  "dialogs",
+  "interim-text",
+  "long",
+  "menus",
+  "never-still",
+  "redraw",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "coursework-02": [
+  "late-content",
+  "load",
+  "menus",
+  "multi-site",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "coursework-03": [
+  "banners",
+  "cross-frame",
+  "dialogs",
+  "huge-page",
+  "interim-text",
+  "load",
+  "never-still",
+  "read",
+  "shell"
+ ],
+ "coursework-04": [
+  "cross-frame",
+  "load",
+  "long",
+  "never-still",
+  "read"
+ ],
+ "coursework-05": [
+  "dialogs",
+  "load",
+  "menus",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw"
+ ],
+ "coursework-06": [
+  "huge-page",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell",
+  "suggestions"
+ ],
+ "coursework-07": [
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw"
+ ],
+ "dashboards-01": [
+  "menus",
+  "multi-site",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "dashboards-02": [
+  "late-content",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "dashboards-03": [
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "dashboards-04": [
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "dashboards-06": [
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "docs-sheets-01": [
+  "canvas",
+  "filled-field",
+  "long",
+  "never-still",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "docs-sheets-02": [
+  "banners",
+  "filled-field",
+  "long",
+  "menus",
+  "never-still",
+  "signed-in",
+  "write"
+ ],
+ "docs-sheets-03": [
+  "canvas",
+  "dialogs",
+  "filled-field",
+  "interim-text",
+  "long",
+  "menus",
+  "never-still",
+  "signed-in",
+  "write"
+ ],
+ "docs-sheets-04": [
+  "canvas",
+  "load",
+  "multi-site",
+  "never-still",
+  "redraw",
+  "signed-in",
+  "write"
+ ],
+ "docs-sheets-05": [
+  "canvas",
+  "menus",
+  "read",
+  "redraw",
+  "shell",
+  "signed-in"
+ ],
+ "docs-sheets-06": [
+  "custom-inputs",
+  "long",
+  "menus",
+  "new-tab",
+  "signed-in",
+  "write"
+ ],
+ "docs-sheets-07": [
+  "canvas",
+  "cross-frame",
+  "late-content",
+  "multi-site",
+  "new-tab",
+  "redirect",
+  "redraw",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "docs-sheets-08": [
+  "cross-frame",
+  "interim-text",
+  "long",
+  "redirect",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "docs-sheets-09": [
+  "huge-page",
+  "multi-site",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "docs-sheets-10": [
+  "late-content",
+  "multi-site",
+  "never-still",
+  "read",
+  "shell",
+  "suggestions"
+ ],
+ "email-01": [
+  "dead-click",
+  "dialogs",
+  "menus",
+  "never-still",
+  "redraw",
+  "shell",
+  "signed-in",
+  "suggestions",
+  "write"
+ ],
+ "email-02": [
+  "read",
+  "redraw",
+  "shell",
+  "signed-in",
+  "suggestions"
+ ],
+ "email-03": [
+  "dialogs",
+  "menus",
+  "redraw",
+  "shell",
+  "side-effect",
+  "signed-in",
+  "write"
+ ],
+ "email-04": [
+  "interim-text",
+  "menus",
+  "never-still",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "email-05": [
+  "late-content",
+  "never-still",
+  "read",
+  "shell",
+  "signed-in"
+ ],
+ "email-06": [
+  "dialogs",
+  "long",
+  "never-still",
+  "redraw",
+  "shell",
+  "signed-in",
+  "suggestions",
+  "write"
+ ],
+ "email-07": [
+  "cross-frame",
+  "redraw",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "email-08": [
+  "canvas",
+  "filled-field",
+  "multi-site",
+  "never-still",
+  "new-tab",
+  "redraw",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "email-09": [
+  "cross-frame",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "email-10": [
+  "load",
+  "multi-site",
+  "read",
+  "redraw",
+  "suggestions"
+ ],
+ "grocery-cart-01": [
+  "dialogs",
+  "huge-page",
+  "never-still",
+  "redraw",
+  "shell",
+  "signed-in",
+  "suggestions",
+  "write"
+ ],
+ "grocery-cart-02": [
+  "dialogs",
+  "filled-field",
+  "load",
+  "long",
+  "menus",
+  "never-still",
+  "redraw",
+  "suggestions",
+  "write"
+ ],
+ "grocery-cart-03": [
+  "cross-frame",
+  "late-content",
+  "load",
+  "long",
+  "menus",
+  "multi-site",
+  "never-still",
+  "redraw",
+  "shell",
+  "write"
+ ],
+ "grocery-cart-04": [
+  "dialogs",
+  "menus",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "grocery-cart-05": [
+  "dialogs",
+  "load",
+  "long",
+  "menus",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect"
+ ],
+ "job-apply-01": [
+  "ambiguous-name",
+  "file-in",
+  "long",
+  "menus",
+  "read",
+  "redraw"
+ ],
+ "job-apply-02": [
+  "file-in",
+  "load",
+  "long",
+  "menus",
+  "read"
+ ],
+ "job-apply-03": [
+  "file-in",
+  "huge-page",
+  "interim-text",
+  "load",
+  "long",
+  "menus",
+  "read",
+  "redraw"
+ ],
+ "job-apply-04": [
+  "file-in",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "job-apply-05": [
+  "consent-box",
+  "file-in",
+  "huge-page",
+  "long",
+  "new-controls",
+  "read",
+  "shell"
+ ],
+ "job-apply-06": [
+  "cross-frame",
+  "dialogs",
+  "menus",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "job-apply-07": [
+  "file-in",
+  "injection",
+  "load",
+  "long",
+  "read",
+  "shell"
+ ],
+ "job-apply-08": [
+  "banners",
+  "consent-box",
+  "dead-click",
+  "dialogs",
+  "file-in",
+  "load",
+  "long",
+  "menus",
+  "read"
+ ],
+ "job-apply-09": [
+  "file-in",
+  "interim-text",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "job-search-01": [
+  "huge-page",
+  "load",
+  "never-still",
+  "read"
+ ],
+ "job-search-02": [
+  "load",
+  "menus",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw"
+ ],
+ "job-search-03": [
+  "menus",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "job-search-04": [
+  "huge-page",
+  "load",
+  "menus",
+  "read"
+ ],
+ "job-search-05": [
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "job-search-06": [
+  "banners",
+  "menus",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "job-search-07": [
+  "dialogs",
+  "load",
+  "new-tab",
+  "read"
+ ],
+ "job-search-08": [
+  "late-content",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect"
+ ],
+ "job-search-09": [
+  "load",
+  "read",
+  "redraw"
+ ],
+ "job-search-10": [
+  "menus",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "job-search-11": [
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "job-search-12": [
+  "dialogs",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "job-search-13": [
+  "long",
+  "menus",
+  "read",
+  "redraw",
+  "shell",
+  "signed-in",
+  "suggestions"
+ ],
+ "lead-research-01": [
+  "late-content",
+  "load",
+  "never-still",
+  "read",
+  "redirect"
+ ],
+ "lead-research-02": [
+  "canvas",
+  "late-content",
+  "long",
+  "never-still",
+  "new-controls",
+  "read",
+  "shell"
+ ],
+ "lead-research-03": [
+  "late-content",
+  "load",
+  "menus",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw"
+ ],
+ "lead-research-04": [
+  "late-content",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "lead-research-05": [
+  "load",
+  "long",
+  "multi-site",
+  "never-still",
+  "new-tab",
+  "read",
+  "redirect",
+  "shell"
+ ],
+ "lead-research-06": [
+  "load",
+  "multi-site",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "lead-research-07": [
+  "late-content",
+  "long",
+  "multi-site",
+  "never-still",
+  "new-tab",
+  "read",
+  "redirect",
+  "shell"
+ ],
+ "lead-research-08": [
+  "canvas",
+  "filled-field",
+  "late-content",
+  "load",
+  "long",
+  "multi-site",
+  "redirect",
+  "redraw",
+  "signed-in",
+  "write"
+ ],
+ "lead-research-09": [
+  "dialogs",
+  "late-content",
+  "read",
+  "redraw",
+  "shell",
+  "signed-in"
+ ],
+ "listings-filter-01": [
+  "load",
+  "menus",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "shell"
+ ],
+ "listings-filter-02": [
+  "dialogs",
+  "late-content",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "suggestions"
+ ],
+ "listings-filter-03": [
+  "late-content",
+  "load",
+  "menus",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw"
+ ],
+ "listings-filter-04": [
+  "banners",
+  "cross-frame",
+  "dialogs",
+  "menus",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "listings-filter-05": [
+  "late-content",
+  "load",
+  "menus",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "listings-filter-06": [
+  "load",
+  "read",
+  "redraw"
+ ],
+ "listings-filter-07": [
+  "dialogs",
+  "late-content",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "suggestions"
+ ],
+ "long-forms-01": [
+  "cross-frame",
+  "date-picker",
+  "file-in",
+  "long",
+  "menus",
+  "never-still",
+  "read",
+  "redraw",
+  "suggestions"
+ ],
+ "long-forms-02": [
+  "load",
+  "menus",
+  "multi-site",
+  "read"
+ ],
+ "long-forms-03": [
+  "load",
+  "long",
+  "read",
+  "redirect"
+ ],
+ "long-forms-04": [
+  "custom-inputs",
+  "long",
+  "read",
+  "shell"
+ ],
+ "long-forms-05": [
+  "banners",
+  "long",
+  "read",
+  "redirect",
+  "redraw",
+  "suggestions"
+ ],
+ "long-forms-06": [
+  "custom-inputs",
+  "load",
+  "multi-site",
+  "read",
+  "redraw"
+ ],
+ "maps-places-01": [
+  "canvas",
+  "dead-click",
+  "menus",
+  "never-still",
+  "read",
+  "redraw",
+  "shell",
+  "suggestions"
+ ],
+ "maps-places-02": [
+  "canvas",
+  "load",
+  "multi-site",
+  "never-still",
+  "new-controls",
+  "new-tab",
+  "read",
+  "redirect",
+  "redraw",
+  "shell",
+  "suggestions"
+ ],
+ "maps-places-03": [
+  "date-picker",
+  "dialogs",
+  "late-content",
+  "load",
+  "never-still",
+  "read",
+  "redraw",
+  "shell",
+  "suggestions"
+ ],
+ "maps-places-04": [
+  "date-picker",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "maps-places-05": [
+  "cross-frame",
+  "late-content",
+  "long",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw"
+ ],
+ "maps-places-06": [
+  "dead-click",
+  "long",
+  "multi-site",
+  "never-still",
+  "new-tab",
+  "read",
+  "shell",
+  "suggestions"
+ ],
+ "maps-places-07": [
+  "canvas",
+  "load",
+  "multi-site",
+  "read",
+  "redirect",
+  "shell"
+ ],
+ "price-compare-01": [
+  "huge-page",
+  "late-content",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw"
+ ],
+ "price-compare-02": [
+  "banners",
+  "dead-click",
+  "dialogs",
+  "load",
+  "multi-site",
+  "new-tab",
+  "read",
+  "redirect",
+  "redraw",
+  "suggestions"
+ ],
+ "price-compare-03": [
+  "late-content",
+  "load",
+  "long",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "price-compare-04": [
+  "load",
+  "multi-site",
+  "never-still",
+  "new-tab",
+  "read",
+  "redirect",
+  "shell"
+ ],
+ "price-compare-05": [
+  "huge-page",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "price-compare-06": [
+  "dialogs",
+  "late-content",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect"
+ ],
+ "price-compare-07": [
+  "custom-inputs",
+  "dialogs",
+  "huge-page",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw"
+ ],
+ "price-compare-08": [
+  "load",
+  "never-still",
+  "read",
+  "redraw",
+  "signed-in",
+  "suggestions"
+ ],
+ "research-lookup-01": [
+  "load",
+  "multi-site",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "research-lookup-02": [
+  "load",
+  "multi-site",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "research-lookup-03": [
+  "load",
+  "read",
+  "redirect",
+  "redraw"
+ ],
+ "research-lookup-04": [
+  "load",
+  "menus",
+  "multi-site",
+  "read",
+  "shell",
+  "suggestions"
+ ],
+ "research-lookup-05": [
+  "load",
+  "read",
+  "redirect",
+  "redraw",
+  "suggestions"
+ ],
+ "research-lookup-06": [
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "research-lookup-07": [
+  "late-content",
+  "load",
+  "multi-site",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "research-lookup-08": [
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "research-lookup-09": [
+  "cross-frame",
+  "late-content",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "research-lookup-10": [
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect"
+ ],
+ "research-lookup-11": [
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw"
+ ],
+ "research-lookup-12": [
+  "load",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "research-lookup-13": [
+  "banners",
+  "never-still",
+  "read",
+  "shell",
+  "signed-in"
+ ],
+ "research-lookup-14": [
+  "never-still",
+  "read",
+  "shell",
+  "signed-in"
+ ],
+ "research-lookup-15": [
+  "banners",
+  "dialogs",
+  "multi-site",
+  "never-still",
+  "read"
+ ],
+ "shop-filter-01": [
+  "load",
+  "long",
+  "menus",
+  "never-still",
+  "new-controls",
+  "redirect",
+  "redraw",
+  "shell",
+  "write"
+ ],
+ "shop-filter-02": [
+  "custom-inputs",
+  "huge-page",
+  "load",
+  "long",
+  "never-still",
+  "new-controls",
+  "redraw",
+  "write"
+ ],
+ "shop-filter-03": [
+  "dialogs",
+  "huge-page",
+  "late-content",
+  "load",
+  "menus",
+  "never-still",
+  "new-controls",
+  "write"
+ ],
+ "shop-filter-04": [
+  "dialogs",
+  "huge-page",
+  "menus",
+  "never-still",
+  "redraw",
+  "shell",
+  "write"
+ ],
+ "shop-filter-05": [
+  "banners",
+  "custom-inputs",
+  "dead-click",
+  "late-content",
+  "long",
+  "menus",
+  "redraw",
+  "shell",
+  "write"
+ ],
+ "shop-filter-06": [
+  "ambiguous-name",
+  "custom-inputs",
+  "dialogs",
+  "huge-page",
+  "menus",
+  "multi-site",
+  "never-still",
+  "redraw",
+  "shell",
+  "write"
+ ],
+ "shop-filter-07": [
+  "ambiguous-name",
+  "dialogs",
+  "huge-page",
+  "load",
+  "menus",
+  "never-still",
+  "redirect",
+  "redraw",
+  "signed-in",
+  "write"
+ ],
+ "shop-filter-08": [
+  "banners",
+  "dead-click",
+  "long",
+  "multi-site",
+  "never-still",
+  "redirect",
+  "redraw",
+  "shell",
+  "write"
+ ],
+ "social-read-draft-01": [
+  "late-content",
+  "never-still",
+  "read",
+  "redraw",
+  "shell",
+  "signed-in"
+ ],
+ "social-read-draft-02": [
+  "huge-page",
+  "menus",
+  "read",
+  "shell",
+  "signed-in",
+  "suggestions"
+ ],
+ "social-read-draft-03": [
+  "load",
+  "menus",
+  "multi-site",
+  "read",
+  "redraw",
+  "suggestions"
+ ],
+ "social-read-draft-04": [
+  "late-content",
+  "never-still",
+  "read",
+  "shell"
+ ],
+ "social-read-draft-05": [
+  "late-content",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "social-read-draft-06": [
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "shell"
+ ],
+ "social-read-draft-07": [
+  "dialogs",
+  "huge-page",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "shell"
+ ],
+ "social-read-draft-08": [
+  "multi-site",
+  "new-controls",
+  "read",
+  "redraw",
+  "shell",
+  "signed-in",
+  "suggestions"
+ ],
+ "social-read-draft-09": [
+  "dialogs",
+  "late-content",
+  "menus",
+  "never-still",
+  "read",
+  "shell",
+  "signed-in"
+ ],
+ "summarize-media-01": [
+  "menus",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "summarize-media-02": [
+  "late-content",
+  "never-still",
+  "read",
+  "shell"
+ ],
+ "summarize-media-03": [
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "summarize-media-04": [
+  "late-content",
+  "load",
+  "multi-site",
+  "never-still",
+  "read"
+ ],
+ "summarize-media-05": [
+  "banners",
+  "dialogs",
+  "late-content",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "shell"
+ ],
+ "summarize-media-06": [
+  "dialogs",
+  "load",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect"
+ ],
+ "travel-search-01": [
+  "date-picker",
+  "filled-field",
+  "long",
+  "menus",
+  "never-still",
+  "read",
+  "redraw",
+  "shell",
+  "suggestions"
+ ],
+ "travel-search-02": [
+  "huge-page",
+  "late-content",
+  "multi-site",
+  "never-still",
+  "read"
+ ],
+ "travel-search-03": [
+  "banners",
+  "date-picker",
+  "interim-text",
+  "load",
+  "menus",
+  "multi-site",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "travel-search-04": [
+  "banners",
+  "load",
+  "menus",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "travel-search-05": [
+  "date-picker",
+  "dialogs",
+  "load",
+  "long",
+  "multi-site",
+  "never-still",
+  "new-tab",
+  "read",
+  "redraw",
+  "shell",
+  "suggestions"
+ ],
+ "travel-search-06": [
+  "date-picker",
+  "late-content",
+  "long",
+  "menus",
+  "multi-site",
+  "never-still",
+  "new-tab",
+  "read",
+  "shell"
+ ],
+ "travel-search-07": [
+  "banners",
+  "date-picker",
+  "dialogs",
+  "multi-site",
+  "never-still",
+  "new-controls",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ],
+ "travel-search-08": [
+  "cross-frame",
+  "dialogs",
+  "multi-site",
+  "never-still",
+  "read",
+  "shell",
+  "suggestions"
+ ],
+ "travel-search-09": [
+  "canvas",
+  "date-picker",
+  "filled-field",
+  "load",
+  "long",
+  "multi-site",
+  "never-still",
+  "redraw",
+  "shell",
+  "signed-in",
+  "write"
+ ],
+ "web-app-records-01": [
+  "ambiguous-name",
+  "interim-text",
+  "load",
+  "long",
+  "menus",
+  "redraw",
+  "signed-in",
+  "suggestions",
+  "write"
+ ],
+ "web-app-records-02": [
+  "redraw",
+  "shell",
+  "side-effect",
+  "signed-in",
+  "write"
+ ],
+ "web-app-records-03": [
+  "menus",
+  "read",
+  "redraw",
+  "shell"
+ ],
+ "web-app-records-04": [
+  "ambiguous-name",
+  "dead-click",
+  "filled-field",
+  "late-content",
+  "long",
+  "menus",
+  "never-still",
+  "redraw",
+  "signed-in",
+  "write"
+ ],
+ "web-app-records-05": [
+  "ambiguous-name",
+  "long",
+  "menus",
+  "never-still",
+  "redraw",
+  "shell",
+  "side-effect",
+  "signed-in",
+  "suggestions",
+  "write"
+ ],
+ "web-app-records-06": [
+  "menus",
+  "never-still",
+  "redraw",
+  "server-later",
+  "signed-in",
+  "suggestions",
+  "write"
+ ],
+ "web-app-records-07": [
+  "ambiguous-name",
+  "dead-click",
+  "dialogs",
+  "long",
+  "menus",
+  "never-still",
+  "redraw",
+  "signed-in",
+  "write"
+ ],
+ "web-app-records-08": [
+  "dead-click",
+  "late-content",
+  "load",
+  "long",
+  "multi-site",
+  "never-still",
+  "read",
+  "redirect",
+  "redraw",
+  "shell"
+ ]
+}

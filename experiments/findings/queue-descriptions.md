@@ -10,8 +10,9 @@ in 24 of 48 and cheaper in 26: no difference shown. Two sentences the blind revi
 with them, were most likely what kept agents from calling a step's name as a tool.
 
 Raw data:
-- transcripts and scores in `~/Desktop/PROJECTS/browserd-bench/results/`:
-  - `desc3/` (main as arm `base`, v3 as `desc`), `desc4/` (v4) and `desc5/` (v5), each beside its `.log`;
+- transcripts and scores in `~/Desktop/PROJECTS/browserd-bench/results/`, a folder per arm, whose `config.json` gives
+  the experiment and arm below under `was`:
+  - `desc3/` (main as arm `base`, v3 as `desc`), `desc4/` (v4) and `desc5/` (v5), each with its `log.txt`;
   - Playwright, and main before the benchmark fixes: `probe1/` (`playwright`, `browserd`); after them: `fix8/`.
 - in `.run/experiments/queue-descriptions/`, which is gitignored:
   - the tool lists as served, `tools-base.md` and `tools-v0.md` to `tools-v5.md`, and each version's diff against

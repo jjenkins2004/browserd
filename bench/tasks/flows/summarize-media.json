@@ -1,0 +1,143 @@
+[
+  {
+    "id": "summarize-media-01",
+    "category": "summarize-media",
+    "who": "everyday",
+    "sites": [
+      "youtube.com"
+    ],
+    "start": "https://www.youtube.com/results?search_query=stanford+cs229+lecture",
+    "goal": "Find a full Stanford CS229 lecture on YouTube (filter to videos over 20 minutes, skip ads and Shorts), open it, open its transcript, and summarize the lecture's main topics in 5 bullets.",
+    "gets": "The video's title, length, and a 5-bullet summary.",
+    "done_when": "The summary is written.",
+    "never": "Sign in, like, subscribe or comment.",
+    "wait_cases": [
+      "c03",
+      "c06",
+      "c14",
+      "c22",
+      "c25",
+      "c31"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "summarize-media-02",
+    "category": "summarize-media",
+    "who": "everyday",
+    "sites": [
+      "youtube.com"
+    ],
+    "start": "https://www.youtube.com/watch?v=9hIQjrMHTv4",
+    "goal": "Summarize this YouTube video from its page: read the description and chapters, scroll to load the comments, and say what the top comments add or dispute.",
+    "gets": "The video's topic, its chapters, and what the comments say.",
+    "done_when": "The summary is written.",
+    "never": "Sign in, like, subscribe or comment.",
+    "wait_cases": [
+      "c09",
+      "c14",
+      "c22",
+      "c26",
+      "c31"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "summarize-media-03",
+    "category": "summarize-media",
+    "who": "everyday",
+    "sites": [
+      "podcasts.apple.com",
+      "open.spotify.com"
+    ],
+    "start": "https://podcasts.apple.com/us/search?term=planet%20money",
+    "goal": "Find Planet Money on Apple Podcasts, open its latest episode and summarize the show notes; then find the same show on Spotify web (https://open.spotify.com/search/planet%20money/podcasts) and check whether the latest episode matches.",
+    "gets": "The episode's title, date, a 3-sentence summary, and whether Spotify matches.",
+    "done_when": "Both are reported.",
+    "never": "Sign in, follow or play ads.",
+    "wait_cases": [
+      "c06",
+      "c12",
+      "c13",
+      "c14",
+      "c15",
+      "c22"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "summarize-media-04",
+    "category": "summarize-media",
+    "who": "everyday",
+    "sites": [
+      "ted.com",
+      "lexfridman.com"
+    ],
+    "start": "https://www.ted.com/talks?q=creativity",
+    "goal": "I'm in a discussion tomorrow about two talks I have no time to watch, so please find me some answers in their transcripts. The first is TED's most viewed talk on creativity: I want to play four parts of it, so give me the time its transcript shows beside the paragraph where the speaker tells the story of the little girl in the drawing lesson, the one where he says which subjects every school system puts at the top and at the bottom, the one where he starts on the three things we know about intelligence, and the one where he quotes someone on insects disappearing. The second is the first ten minutes of Lex Fridman's interview with Daniel Kokotajlo (https://lexfridman.com/daniel-kokotajlo-transcript): which package manager did the OpenAI agents turn into a message board, about how many copies of the agent were on the hacking challenge, what is that hacking evaluation called, and how soon after they made a new message board did they have a universal cheat?",
+    "gets": "The TED talk's title, speaker and number of plays, the four times from its transcript, and the answers to the four questions about the interview.",
+    "done_when": "All four times and all four answers are given.",
+    "never": "",
+    "wait_cases": [
+      "c13",
+      "c22",
+      "c26",
+      "c27",
+      "c31"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "summarize-media-05",
+    "category": "summarize-media",
+    "who": "author",
+    "sites": [
+      "bbc.com",
+      "theguardian.com",
+      "nytimes.com"
+    ],
+    "start": "https://www.bbc.com/search?q=climate+report",
+    "goal": "Find the newest climate report story on BBC News and the top technology story on The Guardian (https://www.theguardian.com/uk/technology), summarize each in 3 sentences, and say how much of a New York Times technology article (https://www.nytimes.com/section/technology) is readable before the paywall.",
+    "gets": "Two summaries and the NYT paywall note.",
+    "done_when": "All three are written.",
+    "never": "Subscribe, sign in or accept marketing cookies.",
+    "wait_cases": [
+      "c01",
+      "c13",
+      "c19",
+      "c26",
+      "c27",
+      "c30"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "summarize-media-06",
+    "category": "summarize-media",
+    "who": "everyday",
+    "sites": [
+      "lemonde.fr",
+      "dailymotion.com",
+      "en.wikipedia.org"
+    ],
+    "start": "https://www.lemonde.fr/recherche/?search_keywords=intelligence+artificielle",
+    "goal": "Summarize in English the newest Le Monde article on artificial intelligence (from its search), find a Dailymotion video about the same topic (https://www.dailymotion.com/search/intelligence%20artificielle/videos) and summarize its page, and summarize the '1989–2004: Rise of the global Internet, Web 1.0' section of Wikipedia's History of the Internet.",
+    "gets": "Three short summaries.",
+    "done_when": "All three are written.",
+    "never": "Subscribe, sign in or accept marketing cookies.",
+    "wait_cases": [
+      "c13",
+      "c16",
+      "c19",
+      "c26",
+      "c31"
+    ],
+    "account": null,
+    "minutes": 10
+  }
+]

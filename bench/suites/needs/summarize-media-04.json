@@ -1,0 +1,35 @@
+{
+ "routes": [
+  {
+   "why": "The task's start page, sorted by most viewed with its own control.",
+   "open": [
+    "https://www.ted.com/talks?q=creativity"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Sort by"},
+    {"tool": "click", "name": "Most viewed"}
+   ]
+  },
+  {
+   "why": "The most viewed talk by a click on its result, which loads it in the page, and its transcript.",
+   "open": [
+    "https://www.ted.com/talks?q=creativity&sort=popular"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "async () => { for (let i = 0; i < 40; i++) { const link = document.querySelectorAll(\"a[href*='/talks/sir_ken_robinson_do_schools_kill_creativity']\")[0]; if (link) { link.target = '_self'; link.click(); return; } scrollTo(0, i * 700); await new Promise(done => setTimeout(done, 300)); } throw new Error('no such link'); }"},
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Read transcript'))).click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { scrollTo(0, 0); for (let i = 0; i < 60 && scrollY + innerHeight < document.body.scrollHeight - 5; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } }"}
+   ]
+  },
+  {
+   "why": "The talk's page by its URL, and its transcript.",
+   "open": [
+    "https://www.ted.com/talks/sir_ken_robinson_do_schools_kill_creativity"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button')].find(e => [e.ariaLabel, e.innerText].some(name => name?.trim().startsWith('Read transcript'))).click(); }"},
+    {"tool": "evaluate_script", "function": "async () => { scrollTo(0, 0); for (let i = 0; i < 60 && scrollY + innerHeight < document.body.scrollHeight - 5; i++) { scrollBy(0, 600); await new Promise(done => setTimeout(done, 300)); } }"}
+   ]
+  }
+ ]
+}

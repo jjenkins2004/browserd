@@ -1,0 +1,139 @@
+[
+  {
+    "id": "collect-rows-01",
+    "category": "collect-rows",
+    "who": "tech",
+    "sites": [
+      "store.steampowered.com"
+    ],
+    "start": "https://store.steampowered.com/search/?term=puzzle",
+    "goal": "Collect 100 puzzle games from Steam's search (scroll to load more), filtered to under $10, into a CSV, steam-puzzle.csv, with title, price, release date and review summary.",
+    "gets": "The CSV's row count and the first 3 rows.",
+    "done_when": "The CSV holds 100 rows.",
+    "never": "Sign in, add to cart or wishlist.",
+    "wait_cases": [
+      "c06",
+      "c08",
+      "c09",
+      "c14",
+      "c22"
+    ],
+    "account": null,
+    "minutes": 11
+  },
+  {
+    "id": "collect-rows-02",
+    "category": "collect-rows",
+    "who": "tech",
+    "sites": [
+      "webscraper.io",
+      "books.toscrape.com"
+    ],
+    "start": "https://webscraper.io/test-sites/e-commerce/more/computers/laptops",
+    "goal": "Collect every laptop from webscraper.io's 'load more' test page (press More until none are left) and every book in Books to Scrape's Travel category (https://books.toscrape.com/catalogue/category/books/travel_2/index.html) with its price and stock read from its own page, into two CSVs.",
+    "gets": "Both CSVs' row counts.",
+    "done_when": "Both CSVs are written.",
+    "never": "Nothing outside the two test sites.",
+    "wait_cases": [
+      "c06",
+      "c09",
+      "c13",
+      "c22",
+      "c27"
+    ],
+    "account": null,
+    "minutes": 11
+  },
+  {
+    "id": "collect-rows-03",
+    "category": "collect-rows",
+    "who": "tech",
+    "sites": [
+      "datatables.net",
+      "scrapethissite.com"
+    ],
+    "start": "https://datatables.net/examples/server_side/simple.html",
+    "goal": "Make me two CSVs. The first is the 50 people who started most recently in the table of DataTables' server-side example: sort it by Start date, newest first, and take the first five pages at its usual 10 a page, with every column. The second is every 2015 film on Scrape This Site's Oscar films page (https://www.scrapethissite.com/pages/ajax-javascript/), with its title, nominations and awards.",
+    "gets": "Both CSVs in full, every row written out, and how many rows each has.",
+    "done_when": "Both CSVs are in the reply, the first with 50 people and the second with every 2015 film.",
+    "never": "",
+    "wait_cases": [
+      "c05",
+      "c06",
+      "c11",
+      "c14",
+      "c15"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "collect-rows-04",
+    "category": "collect-rows",
+    "who": "author",
+    "sites": [
+      "imdb.com",
+      "en.wikipedia.org"
+    ],
+    "start": "https://www.imdb.com/chart/top/",
+    "goal": "Collect all 250 films from IMDb's Top 250 (title, year, rating) and the table of largest companies by revenue from Wikipedia (https://en.wikipedia.org/wiki/List_of_largest_companies_by_revenue), sorting it by employees, into two CSVs.",
+    "gets": "Both CSVs' row counts and first rows.",
+    "done_when": "Both CSVs are written.",
+    "never": "Sign in or rate anything.",
+    "wait_cases": [
+      "c01",
+      "c05",
+      "c22",
+      "c27"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "collect-rows-05",
+    "category": "collect-rows",
+    "who": "author",
+    "sites": [
+      "news.ycombinator.com",
+      "github.com",
+      "openlibrary.org"
+    ],
+    "start": "https://news.ycombinator.com/front?day=2026-12-10",
+    "goal": "Collect the first 3 pages of Hacker News's front page for 2026-12-10 (follow 'More'), the first 30 GitHub repositories for 'mcp server' (https://github.com/search?q=mcp+server&type=repositories) across pages, and the first 40 Open Library results for 'machine learning' (https://openlibrary.org/search?q=machine+learning), into CSVs.",
+    "gets": "Each CSV's row count.",
+    "done_when": "All three CSVs are written.",
+    "never": "Sign in, vote or star.",
+    "wait_cases": [
+      "c12",
+      "c13",
+      "c14",
+      "c15",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 12
+  },
+  {
+    "id": "collect-rows-06",
+    "category": "collect-rows",
+    "who": "author",
+    "sites": [
+      "sfbay.craigslist.org",
+      "kijiji.ca"
+    ],
+    "start": "https://sfbay.craigslist.org/search/apa?max_price=3000",
+    "goal": "Collect 60 San Francisco Bay Area apartment listings under $3,000 from Craigslist (title, price, area, date) and 30 bike listings in Toronto from Kijiji (https://www.kijiji.ca/b-bikes/city-of-toronto/c644l1700273), into CSVs.",
+    "gets": "Both CSVs' row counts and first rows.",
+    "done_when": "Both CSVs are written.",
+    "never": "Contact posters or sign in.",
+    "wait_cases": [
+      "c09",
+      "c14",
+      "c15",
+      "c16",
+      "c22"
+    ],
+    "account": null,
+    "minutes": 11
+  }
+]

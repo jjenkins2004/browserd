@@ -1,0 +1,96 @@
+[
+  {
+    "id": "calendar-01",
+    "category": "calendar",
+    "who": "everyday",
+    "sites": [
+      "calendar.google.com"
+    ],
+    "start": "https://calendar.google.com/calendar/u/0/r",
+    "goal": "In the test Google account's calendar, add three events next week from this list: 'Dentist' Tuesday 9-10 AM, 'Project review' Wednesday 2-3 PM repeating weekly for 4 weeks, 'Gym' Thursday 6-7 PM; then check the week view shows all three and no overlaps.",
+    "gets": "The three events as the week view shows them.",
+    "done_when": "All three show in the week view.",
+    "never": "Invite guests or share the calendar.",
+    "wait_cases": [
+      "c03",
+      "c05",
+      "c11",
+      "c15",
+      "c19",
+      "c23"
+    ],
+    "account": "google",
+    "minutes": 12
+  },
+  {
+    "id": "calendar-02",
+    "category": "calendar",
+    "who": "everyday",
+    "sites": [
+      "calendar.google.com"
+    ],
+    "start": "https://calendar.google.com/calendar/u/0/r",
+    "goal": "In the test Google account's calendar, two events next week overlap (weeks start on Sunday there). Find them, and move the one that starts later so that it begins when the other one ends and lasts as long as it did before. Also delete that week's 'Gym' event.",
+    "gets": "The two events that overlapped, and the new day and times of the one you moved.",
+    "done_when": "The two events no longer overlap, and 'Gym' is gone from next week.",
+    "never": "Invite guests, or delete any event but 'Gym'.",
+    "wait_cases": [
+      "c04",
+      "c06",
+      "c15",
+      "c19",
+      "c23",
+      "c25"
+    ],
+    "account": "google",
+    "minutes": 11
+  },
+  {
+    "id": "calendar-03",
+    "category": "calendar",
+    "who": "everyday",
+    "sites": [
+      "outlook.live.com"
+    ],
+    "start": "https://outlook.live.com/calendar/",
+    "goal": "In the test Microsoft account's Outlook calendar, add 'Flight to Lisbon' on February 10, 2027 from 7 PM to 11 PM and 'Return flight' on February 13, 2027 from 10 AM to 2 PM, then switch to month view for February 2027 and confirm both show.",
+    "gets": "Both events as the month view shows them.",
+    "done_when": "Both show in the month view.",
+    "never": "Invite anyone or share the calendar.",
+    "wait_cases": [
+      "c03",
+      "c14",
+      "c15",
+      "c19",
+      "c23",
+      "c33"
+    ],
+    "account": "microsoft",
+    "minutes": 11
+  },
+  {
+    "id": "calendar-04",
+    "category": "calendar",
+    "who": "everyday",
+    "sites": [
+      "calendar.google.com",
+      "cal.com"
+    ],
+    "start": "https://calendar.google.com/calendar/embed?src=en.usa%23holiday%40group.v.calendar.google.com",
+    "goal": "On Google's public US holidays calendar, step forward month by month and list the holidays from now to the end of February 2027, opening one event for its details; then on Cal.com's public booking page https://cal.com/rick list the open slots on the next three weekdays.",
+    "gets": "The holiday list and the slots.",
+    "done_when": "Both are listed.",
+    "never": "Pick a slot or book anything; sign in.",
+    "wait_cases": [
+      "c03",
+      "c05",
+      "c06",
+      "c13",
+      "c15",
+      "c16",
+      "c19"
+    ],
+    "account": null,
+    "minutes": 9
+  }
+]

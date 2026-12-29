@@ -18,15 +18,16 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("BROWSERD_BENCH_DATA", HERE.parents[2] / "browserd-bench")).expanduser().resolve() / "steps"
-MODEL = "claude-sonnet-5-5"  # the model the everyday-bench branch's runs were given (--model)
-# The bench's own system prompt, on the everyday-bench branch: the everyday suite's (bench/suites/everyday.py) and
-# its wait arms' (wait-old and wait-new in bench/run.py).
+MODEL = "claude-sonnet-5-5"  # the model the bench's everyday runs were given (--model)
+# The bench's own system prompt: the everyday suite's (../../bench/suites/everyday/__init__.py) and its wait arms'
+# (wait-old, wait-new).
 SYSTEM = ("You are an agent for browser automation, doing a task for a person who asked for it. "
           "Your browser is browserd; its profile is Testbed.")
-# As the bench's _env (../bench/run.py): a parent Claude Code session's own variables (its effort among them) would
+# As the bench's env (../../bench/claude.py): a parent Claude Code session's own variables (its effort among them) would
 # carry over to each session, and one that does not wait for its MCP server begins with no browserd tools.
 ENV = dict({key: value for key, value in os.environ.items() if not key.startswith(("CLAUDE", "MCP_CONNECTION"))},
-           MCP_CONNECTION_NONBLOCKING="false", DISABLE_AUTOUPDATER="1")
+           MCP_CONNECTION_NONBLOCKING="false", DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1",
+           CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")
 
 
 def plan(folder, scenario, rep):

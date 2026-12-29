@@ -19,10 +19,10 @@ results are run data and go in a data folder outside the repo.
 
 The same modes are npm scripts (`npm run live -- --cases c06`).
 
-`use/` holds research into what people have browser agents do and the 178 flows built from it, across 23 categories,
-for agents to run through browserd on a profile signed in to test accounts, so that browserd's session logs, which
-stay local, record what each page did after each action. Runs take their upload files from /tmp/browserd-wait/: copy
-`use/files/` there first. `../findings/wait-flow-run.md` writes up their first run.
+`use/` ran 176 of the 178 flows the bench's task pool (`../../bench/tasks/`) held on 2026-12-14 through browserd on a
+profile signed in to test accounts, so that browserd's session logs, which stay local, record what each page did after
+each action; `measure.py` and `after_end.py` read those logs. Runs take their upload files from /tmp/browserd-wait/:
+copy `../../bench/tasks/files/` there first. `../findings/wait-flow-run.md` writes up their first run.
 
 ## Directory Layout
 
@@ -40,16 +40,11 @@ stay local, record what each page did after each action. Runs take their upload 
       rules/        one file per rule, each exporting `rule`; index.ts loads every file
       score.ts      classify (pass, early, slow, hung, no-gt) and the local reports
       real.ts       REAL, the real-site cases, and their report
-      use/          what people have browser agents do, and the flows built from it
-        research/       three research reports (developers, everyday users, benchmarks) and the author's own use
-        categories.md   23 categories of agent use, with their evidence and how many flows each gets
-        category/       one report per category: its sites, workflows and the page behaviour seen
-        flows/          one JSON list of flows per category
-        briefs/         the brief every research agent got, and flow-run.md, the template each flow's agent gets
+      use/          the task pool's flows run on real sites, and what their logs show
+        briefs/flow-run.md  the template each flow's agent gets
         brief.py        prints one flow's brief, or with no argument the order to run every flow in
         measure.py      prints what pages did after each action step of a run's logs, in the terms of cases.ts's grids
         after_end.py    estimates where design1 would have ended on click, typing and key steps, and what came after
-        files/          the made-up resume the flows upload
 
     <data folder>/wait/    $BROWSERD_BENCH_DATA/wait, or ../../../browserd-bench/wait beside the repo
       <time>-live-<rule>/  recordings/<case>-<variation>-<tab>.json, results.txt, results.json, chrome.txt
@@ -93,10 +88,8 @@ stay local, record what each page did after each action. Runs take their upload 
   on and the moment the live rule ends: missing then is early. The first read that saw the result stands in for the
   ground truth when the report replays every rule, and changes to the area in the 5 s after the live rule's end are late
   ones. Each case runs `--repeat` times, and the report gives the spread between runs.
-- **A flow** (`use/flows/<category>.json`) is one agent task on real sites: `id`, `category`, `start`, `sites`, `goal`,
-  `gets`, `done_when`, `never`, `account` (a key of `brief.py`'s `ACCOUNTS`), `minutes`, `wait_cases` (`cases.ts` ids,
-  so a case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`: what it was modelled on). `brief.py`
-  fills all but `wait_cases` and `who` into `use/briefs/flow-run.md`.
+- **A flow** is a task of the bench's pool (`../../bench/README.md`); `brief.py` fills all its fields but `wait_cases`
+  and `who` into `use/briefs/flow-run.md`, its `account` as the line `brief.py`'s `ACCOUNTS` gives that key.
 
 ## Agent Gotchas & Invariants (⚠️)
 

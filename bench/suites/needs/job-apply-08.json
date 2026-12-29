@@ -1,0 +1,13 @@
+{
+ "routes": [
+  {
+   "why": "The Designer job by its own URL, and its form.",
+   "open": [
+    "https://career.teamtailor.com/jobs/8909874-designer"
+   ],
+   "steps": [
+    {"tool": "evaluate_script", "function": "() => { [...document.querySelectorAll('button, a')].find(e => e.innerText.trim() === 'Apply for this job' && !e.disabled).click(); }"}
+   ]
+  }
+ ]
+}

@@ -160,7 +160,7 @@ dearer then.
 
 ## What is where
 
-The runs are in the benchmark's results folder (`RESULTS` in `bench/paths.py`, on the branch `everyday-bench`):
+The runs are in the benchmark's results folder (`RESULTS` in `bench/paths.py`):
 `2026-12-24_16-22-39_a1e8839/`, `2026-12-24_17-41-03_781f012/` and `2026-12-24_19-35-03_86adc34/`. The night before is
 `2026-12-24_02-17-01_28e2615/` (waiting) and `2026-12-24_02-46-10_54712ec/` (with the 16 steps).
 

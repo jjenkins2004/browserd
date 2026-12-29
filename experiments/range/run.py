@@ -1,6 +1,6 @@
 """Run agents on a setup, one on each version of each page, then print a table of every setup run so far:
 python3 run.py today, or another setup. With --final, three on each version.
-A run whose score is kept is skipped, not run again."""
+Each start makes a new folder in results/, as the benchmark's do (../../bench/README.md, "Results")."""
 import argparse
 import concurrent.futures
 import json
@@ -8,24 +8,25 @@ import os
 import re
 import subprocess
 import time
-from pathlib import Path
 
 import localsite
 import serve  # before browser: it puts the checkout on the import path
 import tasks
+from bench.paths import RESULTS, new_folder
 from browser.chrome import cdp
 from browser.protocol import mcp
 
-DATA = Path(os.environ.get("BROWSERD_BENCH_DATA", serve.HERE.parents[2] / "browserd-bench")).expanduser().resolve() / "range"
+VERSION = "V1"  # goes up with each change to the pages or what they ask: runs of two versions do not compare
 MODEL = "claude-sonnet-5-5"
 SYSTEM = ("You are an agent for browser automation, doing a task for a person who asked for it. "
           "Your browser is browserd; its profile is Check.")
 AT_ONCE = 6  # each takes about 2 GB: an agent, a browserd and a Chrome
 FREE = 15  # percent of memory; under it a run waits to start, since other work shares this Mac
 MAX_TURNS = 60
-# The same as _env in ../bench/run.py.
+# The same as env in ../../bench/claude.py, which says why.
 ENV = dict({key: value for key, value in os.environ.items() if not key.startswith(("CLAUDE", "MCP_CONNECTION"))},
-           MCP_CONNECTION_NONBLOCKING="false", DISABLE_AUTOUPDATER="1")
+           MCP_CONNECTION_NONBLOCKING="false", DISABLE_AUTOUPDATER="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1",
+           CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")
 
 
 def agent_result(prompt, endpoint, transcript):
@@ -50,11 +51,8 @@ def wait_for_memory():
         time.sleep(10)
 
 
-def attempt(setup, page, number):
-    folder, run = DATA / setup, "%s-%d" % (page, number)
-    scored = folder / ("%s.json" % run)
-    if scored.exists():
-        return "%s: already done" % run
+def attempt(folder, setup, page, number):
+    run = "%s-r%d" % (page, number)
     wait_for_memory()
     site, task = localsite.Site(), tasks.PAGES[page](tasks.VERSIONS[(number - 1) % len(tasks.VERSIONS)])
     prompt = task.prompt.format(url=site.add(run, page, task))
@@ -66,9 +64,10 @@ def attempt(setup, page, number):
     except cdp.CdpError as exc:  # its Chrome did not start, or did not quit once the agent was done
         print("%s: %s" % (run, exc), flush=True)
     if result is None or (result["is_error"] and result["subtype"] != "error_max_turns"):
-        return "%s: not scored (%s); runs again next time" % (run, (result or {}).get("result", "cut off"))
+        return "%s: not scored (%s)" % (run, (result or {}).get("result", "cut off"))
     items = task.score(site.states[run], result.get("result", ""))
-    scored.write_text(json.dumps({"page": page, "items": items, "turns": result["num_turns"]}, indent=1))
+    (folder / ("%s.grade.json" % run)).write_text(
+        json.dumps({"page": page, "items": items, "turns": result["num_turns"]}, indent=1))
     return "%s: %d of %d in %d turns" % (run, sum(items.values()), len(items), result["num_turns"])
 
 
@@ -85,14 +84,18 @@ def cells(runs):
 
 
 def table():
-    setups = {folder.name: [json.loads(path.read_text()) for path in sorted(folder.glob("*.json"))]
-              for folder in sorted(DATA.iterdir()) if folder.is_dir()}
-    lines = ["%-34s" % "" + "".join("%12s" % name for name in setups)]
+    names, batches = [], []
+    for config in sorted(RESULTS.glob("*/config.json")):
+        about = json.loads(config.read_text(encoding="utf-8"))
+        if about["benchmark"] == "range" and about["benchmark_version"] == VERSION:
+            names.append(about["browser_version"])
+            batches.append([json.loads(path.read_text()) for path in sorted(config.parent.glob("*.grade.json"))])
+    lines = ["%-34s" % "" + "".join("%30s" % name for name in names)]
     for page in tasks.PAGES:
-        columns = [cells([run for run in runs if run["page"] == page]) for runs in setups.values()]
+        columns = [cells([run for run in runs if run["page"] == page]) for runs in batches]
         lines.append(page)
         for row in dict.fromkeys(row for column in columns for row in column):
-            lines.append("  %-32s" % row + "".join("%12s" % column.get(row, "-") for column in columns))
+            lines.append("  %-32s" % row + "".join("%30s" % column.get(row, "-") for column in columns))
     return "\n".join(lines)
 
 
@@ -102,9 +105,11 @@ def main():
     parser.add_argument("setup", choices=[serve.TODAY, *setups])
     parser.add_argument("--final", action="store_true", help="three runs on each version, to rule out luck")
     args = parser.parse_args()
-    (DATA / args.setup).mkdir(parents=True, exist_ok=True)
+    commit = subprocess.check_output(["git", "-C", str(serve.HERE), "rev-parse", "HEAD"], text=True)[:7]
+    folder = new_folder("range", VERSION, commit if args.setup == serve.TODAY else "%s-%s" % (commit, args.setup),
+                        setup=args.setup, model=MODEL)
     numbers = range(1, len(tasks.VERSIONS) * (3 if args.final else 1) + 1)
-    jobs = [(args.setup, page, number) for number in numbers for page in tasks.PAGES]
+    jobs = [(folder, args.setup, page, number) for number in numbers for page in tasks.PAGES]
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
         for line in pool.map(in_its_own_process, jobs):
             print(line, flush=True)

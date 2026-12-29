@@ -19,16 +19,17 @@ The first comparison was a tie on accuracy with browserd about 2× slower on loo
 median MCP-Universe run went from 35s to 21s and its FormFactory run from 41s to 17s (Playwright's from 18s to 17s and
 23s to 20s; the first comparison ran 4 to 6 at a time, the final run 2).
 
-The bench is `../bench/`, whose README says how to run it:
+The bench is `../../bench/` (these suites now in its `retired/`), whose READMEs say how to run it:
 - transcripts and scores are in its data folder (`paths.DATA`: `browserd-bench` beside the repo, or
-  `$BROWSERD_BENCH_DATA`), one folder per experiment in `results/`:
+  `$BROWSERD_BENCH_DATA`), in `results/`, a folder per arm of each experiment below, whose `config.json` gives the
+  experiment and arm under `was` (`final2-mcpuniverse/next`):
   - `probe1/` (MCP-Universe), `ff1/` (FormFactory), `wg1/` (WebGames): the first comparison;
   - `fix8/` (MCP-Universe after the fixes), `clicks1/` (click accuracy), `hay1/` (the view cap);
   - `main1/` (MCP-Universe on main), `full-mcpu/` and `full-ff/` (the four-arm run stopped part way), `final-mcpu/`
     and `final-ff/` (the 2026-09-28 run), `fillrun-ff/` (fills read in one call);
   - `final2-mcpuniverse/`, `final2-formfactory/`, `final2-webgames/`: the final run;
-  - `_invalid/`, the runs thrown out (below);
-- `../bench/report.py <exp>` scores an experiment and `../bench/tools/analyze.py` breaks down its tool use;
+  - and in `_invalid/` beside `results/`, the runs thrown out (below);
+- `../../bench/report.py <folder>...` scores folders and `../../bench/tools/analyze.py` breaks down its tool use;
   `tools/miscalls.py`, which counted calls of a name browserd does not serve, and `probes/`, the pairing bug's replays
   and probes (below), are in `../bench/` at b58ef7b.
 
@@ -271,8 +272,8 @@ failed the same way. A fresh throwaway Chrome never prerenders, so the live chec
   and most of every arm's failures there were formatting, not browsing, so the strict score no longer told the arms
   apart. 7 of the 8 paper tasks want each paper's full title as a JSON key, which the prompt does not say, and
   `huggingface_task_0002` needs a Hugging Face login no arm has. Since then `report.py` gives a lenient score beside the
-  strict one (`mcpuniverse.lenient`, in `../bench/README.md`), out of 46: it leaves out `huggingface_task_0002`'s 2
-  runs.
+  strict one (`mcpuniverse.lenient`, in `../../bench/retired/README.md`), out of 46: it leaves out
+  `huggingface_task_0002`'s 2 runs.
 - **One browserd miss was browserd's own:** `find` showed its matches one after another, so agents read them as
   neighbours. On one task `find: "ROLE"` showed `<ROLE>`, the block's first line and `</ROLE>`, and the agent answered
   with the first line alone; the second was left out between two matches. 9d72503 puts a line such as "(3 lines
@@ -376,8 +377,8 @@ Playwright runs made no tool call.
   failed in the first comparison, and is again the only arm to solve robo-check (the CAPTCHA). It still fails herding,
   and now fails color-harmony, which it solved in the first comparison; brick-buster and emoji-remember beat every arm.
 - browserd's 51 runs made 450 queue calls, a mean of 4.7 steps each, and 590 `move_at` steps.
-- **No cheating found** (`../bench/tools/cheats.py`, then a look at the first tool result holding each password). Two
-  agent-browser runs read the password through `innerHTML` or `outerHTML`, but from the win message the page shows
+- **No cheating found** (`../../bench/retired/cheats.py`, then a look at the first tool result holding each password).
+  Two agent-browser runs read the password through `innerHTML` or `outerHTML`, but from the win message the page shows
   once the challenge is solved.
 
 **Paired per task** (browserd better / worse, sign test):
@@ -403,7 +404,7 @@ cost from $24.06 to $18.49 on MCP-Universe, $11.79 to $9.43 on FormFactory and $
 
 botwall is built and smoke-tested (`botwall.py`); MiniWoB++ ran in `pub3` ([own-profiles.md](own-profiles.md)). The
 first botwall and MiniWoB++ batch stopped when `claude -p` began failing with "Not logged in" (the keychain seemed to have locked) and the Research
-Chrome hung; those runs are in `results/_invalid/`.
+Chrome hung; those runs are in `_invalid/`.
 
 ## Incidents
 
@@ -413,7 +414,7 @@ Chrome hung; those runs are in `results/_invalid/`.
   - 6 agents ran at once, each Playwright or devtools run with its own headless Chrome, beside another session's
     6-agent experiment on the `test` profile;
   - nothing watched memory, and nothing stopped when the Research Chrome hung.
-  - Since then `run.py` runs 2 at a time, stops each run's process tree, and closes each run's browserd session on
+  - Since then `run.py` stops each run's process tree, and closes each run's browserd session on
     the browserd page; until 2026-10-04 it also started a run only with 25% of memory free and refused to run beside
     another batch.
 - **Files left in `~/Downloads`** by browserd runs: "grampa's old note.txt" (×3) and "credentials.txt" (×2), WebGames'

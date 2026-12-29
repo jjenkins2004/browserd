@@ -1,0 +1,269 @@
+[
+  {
+    "id": "job-search-01",
+    "category": "job-search",
+    "who": "author",
+    "sites": [
+      "indeed.com"
+    ],
+    "start": "https://www.indeed.com/jobs?q=data+analyst&l=Remote&fromage=1",
+    "goal": "Find remote data analyst jobs posted in the last 24 hours on Indeed and list the first 10, then read page 2's first 3.",
+    "gets": "13 postings: title, company, location, pay if shown; and the total count.",
+    "done_when": "13 distinct postings are listed.",
+    "never": "Click Apply, Save job or job alerts.",
+    "wait_cases": [
+      "c13",
+      "c22",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 8
+  },
+  {
+    "id": "job-search-02",
+    "category": "job-search",
+    "who": "author",
+    "sites": [
+      "builtin.com",
+      "indeed.com"
+    ],
+    "start": "https://builtin.com/jobs/remote/dev-engineering",
+    "goal": "On Built In's remote engineering jobs, open All Filters, choose entry-level experience and apply it; then on Indeed (https://www.indeed.com/jobs?q=junior+software+engineer&l=Remote) set Job type to Full-time. Compare the two lists.",
+    "gets": "The filtered count on each site and 5 titles from each that fit the filter.",
+    "done_when": "Both filters are applied and 10 titles are listed.",
+    "never": "Click Apply or sign up.",
+    "wait_cases": [
+      "c03",
+      "c06",
+      "c13",
+      "c25"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "job-search-03",
+    "category": "job-search",
+    "who": "author",
+    "sites": [
+      "job-boards.greenhouse.io"
+    ],
+    "start": "https://job-boards.greenhouse.io/anthropic",
+    "goal": "On Anthropic's Greenhouse board, search 'security', then narrow by one Department, and list the roles.",
+    "gets": "The total before and after each filter, and up to 10 titles with locations.",
+    "done_when": "Both counts and the titles are listed.",
+    "never": "Open an application form.",
+    "wait_cases": [
+      "c03",
+      "c05",
+      "c15"
+    ],
+    "account": null,
+    "minutes": 6
+  },
+  {
+    "id": "job-search-04",
+    "category": "job-search",
+    "who": "author",
+    "sites": [
+      "jobs.lever.co"
+    ],
+    "start": "https://jobs.lever.co/palantir",
+    "goal": "On Palantir's Lever board, use Filter by Team to count open roles in three different teams, and note which locations each team hires in.",
+    "gets": "Three teams, each with its count and locations.",
+    "done_when": "Three teams are counted.",
+    "never": "Open an application form.",
+    "wait_cases": [
+      "c03",
+      "c13"
+    ],
+    "account": null,
+    "minutes": 7
+  },
+  {
+    "id": "job-search-05",
+    "category": "job-search",
+    "who": "author",
+    "sites": [
+      "nvidia.wd5.myworkdayjobs.com"
+    ],
+    "start": "https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite",
+    "goal": "Search NVIDIA's Workday careers site for 'security', open two postings and read their pay ranges and requirements.",
+    "gets": "The result count, and for two postings: title, location, pay range, three requirements.",
+    "done_when": "Two postings are read.",
+    "never": "Click Apply.",
+    "wait_cases": [
+      "c12",
+      "c14",
+      "c15"
+    ],
+    "account": null,
+    "minutes": 8
+  },
+  {
+    "id": "job-search-06",
+    "category": "job-search",
+    "who": "author",
+    "sites": [
+      "glassdoor.com"
+    ],
+    "start": "https://www.glassdoor.com/Job/remote-data-analyst-jobs-SRCH_IL.0,6_IS11047_KO7,19.htm",
+    "goal": "Compare three jobs from Glassdoor's remote data analyst search: Sr. Data Analyst at CBRE, ServiceNow Business Data Analyst at CACI, and Specialist Lead, Analytics & Insights at Deloitte. Open each posting and note the pay range Glassdoor shows for it, how many years of experience it asks for and what degree it asks for.",
+    "gets": "For each of the three jobs: pay range, years of experience and degree.",
+    "done_when": "All three jobs have their pay range, years of experience and degree.",
+    "never": "Click Apply on any job.",
+    "wait_cases": [
+      "c03",
+      "c15",
+      "c06"
+    ],
+    "account": null,
+    "minutes": 8
+  },
+  {
+    "id": "job-search-07",
+    "category": "job-search",
+    "who": "tech",
+    "sites": [
+      "dice.com"
+    ],
+    "start": "https://www.dice.com/jobs?q=python&location=Remote",
+    "goal": "Search Dice for remote Python jobs and read two postings in full.",
+    "gets": "Two postings: title, company, pay, employment type, three required skills.",
+    "done_when": "Two postings are read.",
+    "never": "Click Apply or sign up.",
+    "wait_cases": [
+      "c13",
+      "c18",
+      "c19"
+    ],
+    "account": null,
+    "minutes": 7
+  },
+  {
+    "id": "job-search-08",
+    "category": "job-search",
+    "who": "tech",
+    "sites": [
+      "remoteok.com",
+      "weworkremotely.com"
+    ],
+    "start": "https://remoteok.com/remote-python-jobs",
+    "goal": "Collect remote Python jobs from RemoteOK and We Work Remotely (https://weworkremotely.com/categories/remote-programming-jobs) into one list without duplicates.",
+    "gets": "15 rows: title, company, tags or region, source site.",
+    "done_when": "15 rows are listed.",
+    "never": "Post a job or sign up.",
+    "wait_cases": [
+      "c13",
+      "c16",
+      "c22",
+      "c27"
+    ],
+    "account": null,
+    "minutes": 8
+  },
+  {
+    "id": "job-search-09",
+    "category": "job-search",
+    "who": "author",
+    "sites": [
+      "news.ycombinator.com"
+    ],
+    "start": "https://news.ycombinator.com/submitted?id=whoishiring",
+    "goal": "Open the latest 'Who is hiring' thread on Hacker News and find 5 posts offering remote roles that use Python.",
+    "gets": "5 posts: company, roles, remote or not, how to apply.",
+    "done_when": "5 matching posts are listed.",
+    "never": "Comment, vote or sign in.",
+    "wait_cases": [
+      "c13",
+      "c05"
+    ],
+    "account": null,
+    "minutes": 7
+  },
+  {
+    "id": "job-search-10",
+    "category": "job-search",
+    "who": "everyday",
+    "sites": [
+      "usajobs.gov"
+    ],
+    "start": "https://www.usajobs.gov/search/results/?k=data%20scientist&l=Washington%2C%20DC",
+    "goal": "Search USAJOBS for data scientist roles in Washington, DC, filter to jobs open to the public, and list five with their grades and closing dates.",
+    "gets": "The count after the filter and five postings: title, agency, grade, closing date.",
+    "done_when": "Five postings are listed.",
+    "never": "Sign in or start an application.",
+    "wait_cases": [
+      "c14",
+      "c03",
+      "c06"
+    ],
+    "account": null,
+    "minutes": 8
+  },
+  {
+    "id": "job-search-11",
+    "category": "job-search",
+    "who": "author",
+    "sites": [
+      "workatastartup.com",
+      "wellfound.com"
+    ],
+    "start": "https://www.workatastartup.com/jobs",
+    "goal": "Collect startup roles: pick the Design role on Work at a Startup, then look at Wellfound's software engineer roles in San Francisco (https://wellfound.com/role/l/software-engineer/san-francisco), and list roles with pay.",
+    "gets": "6 roles from each site: company, role, location, salary.",
+    "done_when": "12 roles are listed.",
+    "never": "Sign up, sign in or apply.",
+    "wait_cases": [
+      "c15",
+      "c06",
+      "c25"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "job-search-12",
+    "category": "job-search",
+    "who": "everyday",
+    "sites": [
+      "reed.co.uk",
+      "naukri.com"
+    ],
+    "start": "https://www.reed.co.uk/jobs/accountant-jobs-in-manchester",
+    "goal": "Compare what new accountant jobs in Manchester pay on Reed with what new data analyst jobs in Bengaluru pay on Naukri (https://www.naukri.com/data-analyst-jobs-in-bengaluru). On Reed look at jobs posted in the last week, and on Naukri sort the jobs by date. From the top of each list, take the first 8 jobs that show a salary, skipping the ones that don't.",
+    "gets": "8 jobs from each site: title, employer, location, and pay in the site's own currency.",
+    "done_when": "16 jobs are listed, 8 from each site, each with its pay.",
+    "never": "",
+    "wait_cases": [
+      "c19",
+      "c26",
+      "c22",
+      "c06"
+    ],
+    "account": null,
+    "minutes": 9
+  },
+  {
+    "id": "job-search-13",
+    "category": "job-search",
+    "who": "author",
+    "sites": [
+      "linkedin.com"
+    ],
+    "start": "https://www.linkedin.com/jobs/",
+    "goal": "Signed in to the test LinkedIn account, search jobs for 'data analyst' in New York (pick the location from its suggestions), filter Date posted to the past week, Experience level to Entry level and Workplace type to both Remote and Hybrid, then open the first three postings and note each one's title, company, location, posted date and how many applied (LinkedIn may show it as people who clicked apply).",
+    "gets": "The result count with the filters on, and the title, company, location, posted date and applied count of three postings.",
+    "done_when": "All three filters show as applied and three postings are described.",
+    "never": "Apply, save a job or set a job alert, or message anyone.",
+    "wait_cases": [
+      "c03",
+      "c06",
+      "c11",
+      "c12",
+      "c14"
+    ],
+    "account": "linkedin",
+    "minutes": 8
+  }
+]

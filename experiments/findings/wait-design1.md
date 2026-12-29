@@ -219,7 +219,7 @@ new, the times and turns as means a run:
 
 ## What is where
 
-The agent runs are in the benchmark's results folder (`RESULTS` in `bench/paths.py`, on the branch `everyday-bench`), a
+The agent runs are in the benchmark's results folder (`RESULTS` in `bench/paths.py`), a
 folder for each batch. Of the 30 tasks: `2026-12-15_18-52-20_wait-old/` (the old side's two rounds),
 `2026-12-16_17-27-01_68647f3/` (that build's round, and one run of a second that is not counted) and
 `2026-12-17_09-26-05_3ea32bc/` (the new side's two). Of the 40 tasks, old then new: `2026-12-24_01-44-56_a1e8839/` and

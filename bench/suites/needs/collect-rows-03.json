@@ -1,0 +1,25 @@
+{
+ "routes": [
+  {
+   "why": "The table sorted by Start date, newest first (its second click), all 6 pages: each is a request of its own, and the fake raises an error unless every row is recorded.",
+   "open": [
+    "https://datatables.net/examples/server_side/simple.html"
+   ],
+   "steps": [
+    {"tool": "click", "name": "Start date"},
+    {"tool": "click", "name": "Start date"},
+    {"tool": "expect", "text": "Showing 1 to 10", "timeout": 30},
+    {"tool": "click", "name": "Next"},
+    {"tool": "expect", "text": "Showing 11 to 20", "timeout": 30},
+    {"tool": "click", "name": "Next"},
+    {"tool": "expect", "text": "Showing 21 to 30", "timeout": 30},
+    {"tool": "click", "name": "Next"},
+    {"tool": "expect", "text": "Showing 31 to 40", "timeout": 30},
+    {"tool": "click", "name": "Next"},
+    {"tool": "expect", "text": "Showing 41 to 50", "timeout": 30},
+    {"tool": "click", "name": "Next"},
+    {"tool": "expect", "text": "Showing 51 to", "timeout": 30}
+   ]
+  }
+ ]
+}

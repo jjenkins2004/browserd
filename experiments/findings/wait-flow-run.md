@@ -1,7 +1,7 @@
 # Findings: the flow run of 2026-12-14
 
-176 of the 178 flows in [`../wait/use/flows/`](../wait/use/flows/) ran on the Testbed profile on the evening of
-2026-12-14, one Sonnet subagent per flow, at most three at a time, through browserd at 1a679aa. Each agent got its
+176 of the 178 flows in [`../../bench/tasks/flows/`](../../bench/tasks/flows/) ran on the Testbed profile on the evening
+of 2026-12-14, one Sonnet subagent per flow, at most three at a time, through browserd at 1a679aa. Each agent got its
 brief from `../wait/use/brief.py` and reported what it got, whether it was done, the waits it noticed, its friction and
 what blocked it. The pilot ran at 19:23 and the other 175 from 19:55 to 20:48 PST. This file sums up those reports and
 the session logs. Nothing here is scored against the benchmark's rules yet: that comes later, from the logs.

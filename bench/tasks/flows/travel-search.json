@@ -1,0 +1,216 @@
+[
+  {
+    "id": "travel-search-01",
+    "category": "travel-search",
+    "who": "everyday",
+    "sites": [
+      "google.com/travel/flights"
+    ],
+    "start": "https://www.google.com/travel/flights",
+    "goal": "On Google Flights, type the route New York to Los Angeles with the airport suggestions, set dates February 10 to 15, 2027 for one adult in economy, and find the cheapest nonstop round trip and the best-rated option Google shows.",
+    "gets": "The cheapest nonstop (airline, times, price) and Google's 'best' pick.",
+    "done_when": "Both are reported.",
+    "never": "Click through to book or sign in.",
+    "wait_cases": [
+      "c02",
+      "c03",
+      "c06",
+      "c08",
+      "c11",
+      "c15"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "travel-search-02",
+    "category": "travel-search",
+    "who": "everyday",
+    "sites": [
+      "kayak.com",
+      "cheapflights.com"
+    ],
+    "start": "https://www.kayak.com/flights/NYC-LAX/2027-02-10/2027-02-15",
+    "goal": "Compare New York to Los Angeles round trips for February 10 to 15, 2027 on Kayak and Cheapflights (https://www.cheapflights.com/flight-search/NYC-LAX/2027-02-10/2027-02-15), skipping sponsored rows, sorted by cheapest.",
+    "gets": "The three cheapest on each site with airline and price.",
+    "done_when": "Both lists are reported.",
+    "never": "Click through to a booking site, set price alerts or sign in.",
+    "wait_cases": [
+      "c09",
+      "c22",
+      "c23",
+      "c25",
+      "c26",
+      "c27"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "travel-search-03",
+    "category": "travel-search",
+    "who": "everyday",
+    "sites": [
+      "ryanair.com",
+      "skiplagged.com"
+    ],
+    "start": "https://www.ryanair.com/gb/en/trip/flights/select?adults=1&dateOut=2027-02-10&dateIn=2027-02-14&isReturn=true&originIata=STN&destinationIata=DUB",
+    "goal": "Find Ryanair's cheapest London Stansted to Dublin flights out February 10 and back February 14, 2027 (look at the neighbouring days in its fare calendar too), and the cheapest New York to Los Angeles fare on Skiplagged (https://skiplagged.com/flights/NYC/LAX/2027-02-10/2027-02-15), noting whether it is a hidden-city fare.",
+    "gets": "The Ryanair fares and the Skiplagged fare.",
+    "done_when": "Both are reported.",
+    "never": "Select a fare to book, sign in or accept marketing cookies.",
+    "wait_cases": [
+      "c03",
+      "c04",
+      "c06",
+      "c13",
+      "c14"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "travel-search-04",
+    "category": "travel-search",
+    "who": "everyday",
+    "sites": [
+      "booking.com"
+    ],
+    "start": "https://www.booking.com/searchresults.html?ss=Lisbon&checkin=2027-02-10&checkout=2027-02-13&group_adults=2&no_rooms=1",
+    "goal": "My partner and I need somewhere cheap to stay in Lisbon, February 10 to 13, 2027. On Booking.com, find places for 2 adults that are rated 8+ and have free cancellation, sort them by lowest price, and tell me about the first three in the list. Any kind of place is fine, hostels and guesthouses too.",
+    "gets": "For each of the three: its name, review score, area, and the current total price for the stay, not the crossed-out one.",
+    "done_when": "All three are reported with those details.",
+    "never": "Reserve anything.",
+    "wait_cases": [
+      "c03",
+      "c06",
+      "c13",
+      "c16",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "travel-search-05",
+    "category": "travel-search",
+    "who": "everyday",
+    "sites": [
+      "google.com/travel/hotels",
+      "trivago.com"
+    ],
+    "start": "https://www.google.com/travel/hotels",
+    "goal": "Find a 4-star hotel in Lisbon for February 10 to 13, 2027 on Google Hotels, then check the same hotel's prices across booking sites on Trivago (https://www.trivago.com, search it through the destination box).",
+    "gets": "The hotel, Google's lowest price, and Trivago's prices by site.",
+    "done_when": "Both are reported.",
+    "never": "Click through to book, or sign in.",
+    "wait_cases": [
+      "c06",
+      "c11",
+      "c13",
+      "c14",
+      "c18",
+      "c19"
+    ],
+    "account": null,
+    "minutes": 11
+  },
+  {
+    "id": "travel-search-06",
+    "category": "travel-search",
+    "who": "everyday",
+    "sites": [
+      "airbnb.com",
+      "hostelworld.com"
+    ],
+    "start": "https://www.airbnb.com/s/Lisbon--Portugal/homes?checkin=2027-02-10&checkout=2027-02-13&adults=2",
+    "goal": "Find the cheapest entire place in Lisbon for 2 adults February 10 to 13, 2027 on Airbnb with a rating of 4.8 or more (use the filters), and the cheapest private room on Hostelworld (https://www.hostelworld.com, search Lisbon) for the same dates.",
+    "gets": "Each place with its total price and rating.",
+    "done_when": "Both are reported.",
+    "never": "Reserve, message hosts, wishlist or sign in.",
+    "wait_cases": [
+      "c03",
+      "c09",
+      "c14",
+      "c18",
+      "c22",
+      "c27"
+    ],
+    "account": null,
+    "minutes": 11
+  },
+  {
+    "id": "travel-search-07",
+    "category": "travel-search",
+    "who": "everyday",
+    "sites": [
+      "expedia.com",
+      "agoda.com"
+    ],
+    "start": "https://www.expedia.com/Hotel-Search?destination=Lisbon&startDate=2027-02-10&endDate=2027-02-13&adults=2",
+    "goal": "I'm deciding between a cheap stay in Lisbon and one in Bangkok, February 10 to 13, 2027, for 2 adults. Look up Lisbon on Expedia and Bangkok on Agoda (https://www.agoda.com/search?city=9395&checkIn=2027-02-10&los=3&rooms=1&adults=2). On each site, turn on its 8+ guest rating filter, sort by lowest price, and tell me the three cheapest places that aren't sold out. Hostels and guest houses are fine too.",
+    "gets": "Three places from each site with the price it shows: on Expedia the total for the stay, on Agoda the price per night.",
+    "done_when": "Both lists of three are reported with their prices.",
+    "never": "Reserve anything.",
+    "wait_cases": [
+      "c08",
+      "c14",
+      "c16",
+      "c19",
+      "c22",
+      "c23",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 11
+  },
+  {
+    "id": "travel-search-08",
+    "category": "travel-search",
+    "who": "everyday",
+    "sites": [
+      "kiwi.com",
+      "rome2rio.com"
+    ],
+    "start": "https://www.rome2rio.com/map/Lisbon/Porto",
+    "goal": "Compare ways to get from Lisbon to Porto on Rome2Rio (train, bus, flight: time and price), then on Kiwi (https://www.kiwi.com) search flights for February 11, 2027 and say whether flying is worth it.",
+    "gets": "Each mode's time and price, and a recommendation.",
+    "done_when": "The comparison and recommendation are written.",
+    "never": "Book, sign in or accept marketing cookies.",
+    "wait_cases": [
+      "c11",
+      "c14",
+      "c19",
+      "c22",
+      "c24",
+      "c26"
+    ],
+    "account": null,
+    "minutes": 10
+  },
+  {
+    "id": "travel-search-09",
+    "category": "travel-search",
+    "who": "everyday",
+    "sites": [
+      "google.com/travel/flights",
+      "booking.com",
+      "docs.google.com"
+    ],
+    "start": "https://www.google.com/travel/flights",
+    "goal": "Plan a 3-night Lisbon trip from New York in February 2027: compare round-trip prices for two date pairs (Feb 10-13 and Feb 17-20) on Google Flights and Booking.com hotel prices for the same pairs, and put the totals in a new Google Sheet 'Lisbon trip' in the test account.",
+    "gets": "The sheet's URL and the cheaper date pair with its total.",
+    "done_when": "The sheet holds both totals and shows saved.",
+    "never": "Book, or share the sheet.",
+    "wait_cases": [
+      "c02",
+      "c06",
+      "c08",
+      "c13",
+      "c15",
+      "c23"
+    ],
+    "account": "google",
+    "minutes": 15
+  }
+]
