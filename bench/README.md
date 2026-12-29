@@ -234,7 +234,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     - The agent has the Read tool: the extension's upload tool takes only a file Read may read (measured: refused
       without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users`, where a live
       run's downloads folder is. A replayed run may read what it downloaded, in `/tmp/browserd-everyday-runs`, as
-      Playwright's server may read any file; Read itself refuses a ZIP, such as `account-chores-02`'s.
+      Playwright's server may read any file. Read itself refuses a ZIP, such as `account-chores-02`'s, as binary, but
+      the upload tool takes it: one run read the ZIP's size from a file field it added to the page (2026-12-29).
     - A system line says where downloads are saved, as for `everyday-playwright`.
     - A run's settings approve its task's own sites, one `ClaudeInChromeDomain(<host>)` rule for each of
       `Task.page_hosts` and for its `www.` form (`Run._command`), as a person who uses a site has approved it. Without
