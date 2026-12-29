@@ -538,8 +538,10 @@ class Run:
         with (part.open("w", encoding="utf-8", errors="backslashreplace", newline="\n") as stdout,
               part.with_suffix(".err").open("wb") as stderr):
             proc = subprocess.Popen(self._command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
-                                    # The data folder, as a run loads the Claude Code settings of the folder it runs in.
-                                    cwd=paths.DATA, env=claude.env(), **procs.TREE)
+                                    # A retired suite's run starts in the data folder, the only place two of its
+                                    # servers upload a form's file from (retired/formfactory.py).
+                                    cwd=claude.folder() if self._suite is everyday else paths.DATA,
+                                    env=claude.env(), **procs.TREE)
             lines = io.TextIOWrapper(typing.cast(typing.IO[bytes], proc.stdout), encoding="utf-8", errors="replace")
             copier = threading.Thread(target=_stamped, args=(lines, stdout, self._sessions), daemon=True)
             copier.start()

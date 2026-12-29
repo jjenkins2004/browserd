@@ -51,7 +51,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       record.py       records everyday's sites from start to end: agent passes, routes, checks, manifest.py's list
       landing.py      where a run's recording is kept until record.py has checked it: added to the task's, or set aside
       pagetexts.py    saves the visible text of a recording's pages, for the checks no stored answer serves
-      claude.py       which Claude Code the bench calls, and the environment it gets
+      claude.py       which Claude Code the bench calls, and the environment and start folder it gets
       procs.py        a process tree started and stopped the same way on every OS; Windows' .cmd shims
       browserd_call.py  browserd tool calls from the bench's own code: a suite's prepare and collect
       transcripts.py  what a run did, read off its transcript: its events and content blocks, and what its presses did
@@ -303,12 +303,16 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   refuses a run at any other.
 - **Start long batches detached** (`measure.py` and `chain.py` do it themselves): a batch started as a background task
   of a Claude Code session dies with that session's window, as one did on 2026-09-28.
-- **Runs start in the data folder** (`cwd=paths.DATA`): `claude -p --setting-sources project` loads the settings of
-  the folder it runs in, so a run started in the repo would load the repo's. From the data folder too it would load
-  the instruction files of every folder above, the home folder's `~/.claude/CLAUDE.md` and rules among them, and add a
-  section on the memory folder Claude Code keeps for the data folder. `claude.env` turns both off
-  (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY`). A prompt still names the data folder's path
-  and the email address of the Claude account.
+- **Runs of everyday start in a folder outside the home folder** (`claude.folder`), and so do its grades. Claude Code
+  names the start folder in the prompt, loads its settings (`--setting-sources project`) and reads the instruction
+  files of every folder above it. A run started in the repo would load the repo's settings. One started under the home
+  folder would load its owner's `~/.claude/CLAUDE.md` and rules, and its prompt would hold that person's user name: so
+  it was until 2026-12-29, when runs started in the data folder. `claude.env` also turns off the instruction files, and
+  the section on the memory folder Claude Code keeps for the start folder (`CLAUDE_CODE_DISABLE_CLAUDE_MDS`,
+  `CLAUDE_CODE_DISABLE_AUTO_MEMORY`). A prompt still holds the email address of the signed-in Claude account and, in a
+  live run of an arm that is told its downloads folder, that folder's path under the home folder (`run.DOWNLOADS`).
+  The start folder is shared and never emptied: it holds what agents saved there, as Playwright MCP saves a file
+  named without a folder. A retired suite's runs still start in the data folder (`retired/formfactory.py`).
 - **The Google reset and snapshot run only once their web app is deployed in the test Google account:**
   `suites/testbed_reset.gs`, deployed from script.google.com as a web app that runs as that account and only it can
   open, its `/exec` URL in the data folder's `testbed-google-reset.txt`. The snapshot of a run that leaves a Form needs
