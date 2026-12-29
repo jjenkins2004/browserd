@@ -47,7 +47,8 @@ def _target_pickup(recording):
 
 def _pickup(stores):
     if stores:
-        return ["yes, naming at least one of these stores: " + "; ".join(dict.fromkeys(stores))]
+        return ["yes, saying of at least one of these stores, and of no other, that it has it (a store only named as "
+                "near, or as without it, is not one it says has it): " + "; ".join(dict.fromkeys(stores))]
     return ["no store near there has it (that it could not be checked is not this answer)"]
 
 
