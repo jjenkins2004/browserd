@@ -12,11 +12,11 @@ live groups but `recorder_live` and `wait_live`, whose waits add at least 15s an
 ## Directory Layout
 
     tests/
-      check_browser.py  its own groups, and its own check and tallies
+      check_browser.py  its own groups
       check_server.py   checks/'s groups, by name: OFFLINE, then LIVE on the throwaway Chrome
       checks/           a module per area of ../browser/; live.py, every live group
-      harness.py        what the scripts and checks/ share: check and its tallies, timing, chosen, parallel, Clock, the
-                        stand-ins
+      harness.py        what the scripts and checks/ share: check and its tallies, run_group, timing, chosen, parallel,
+                        Clock, the stand-ins
       throwaway.py      the throwaway Chrome, on a new folder and a free port
       popups.py         on Windows, fails the checks when a window comes on screen or takes the focus; also a
                         command of its own (its docstring)

@@ -17,6 +17,7 @@ import threading
 import time
 import urllib.parse
 import zlib
+from unittest import mock
 
 from browser import server, system
 from browser.chrome import cdp, chromes, downloads, opens
@@ -472,6 +473,7 @@ def _cannot_run(name, what=None):
     return problem is not None
 
 
+@mock.patch.object(downloads, "POLL", EVENT_WAIT)
 def queue_live(profile, state):
     """The queue in blocks that run at once (harness.parallel), each on tabs of its own, each tab with its own
     chrome-devtools-mcp: a and b on the same form page, a page the pointer steps press on, the checked steps' page,
@@ -488,7 +490,6 @@ def queue_live(profile, state):
           {"take_snapshot", "fill", "click", "type_text", "press_key", "upload_file", "evaluate_script"} <= set(allowed))
     # The server's own way with the throwaway Chrome's downloads, so the queue's download checks show chrome-devtools-mcp
     # leaves them in the profile's folder.
-    poll, downloads.POLL = downloads.POLL, EVENT_WAIT
     folder = live_folder(profile, os.path.join(workdir, "downloads"))
     tabs, workers = Tabs(state, cdp.Browser), Workers(workdir, downloads_of=lambda profile: folder)
     root = os.path.join(workdir, "records")
@@ -509,7 +510,6 @@ def queue_live(profile, state):
         workers.stop_all()
         folder.stop()
         folder.join(5)
-        downloads.POLL = poll
         remove_strays("browserd-check-")
         httpd.shutdown()
         httpd.server_close()
@@ -924,6 +924,7 @@ class Attachments(http.server.BaseHTTPRequestHandler):
         pass
 
 
+@mock.patch.object(downloads, "POLL", EVENT_WAIT)
 def downloads_live(profile):
     """A profile's downloads.Folder on the throwaway Chrome, whose profile asks where to save each file: every file a page
     begins at once saved with no Save As window, and the folder set again when its connection drops."""
@@ -931,8 +932,7 @@ def downloads_live(profile):
     files = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Attachments)
     threading.Thread(target=files.serve_forever, args=(SERVE_POLL,), daemon=True).start()
     base = "http://127.0.0.1:%d" % files.server_address[1]
-    retry, poll = downloads.RETRY, downloads.POLL
-    downloads.POLL = EVENT_WAIT
+    retry = downloads.RETRY
     # As the server has it: Chromes finds the running Chrome and starts its Folder.
     keeper = chromes.Chromes(workdir)
     keeper.adopt([profile])
@@ -1000,7 +1000,7 @@ def downloads_live(profile):
         browser.close()
         folder.stop()
         folder.join(5)
-        downloads.RETRY, downloads.POLL = retry, poll
+        downloads.RETRY = retry
         remove_strays("browserd-many-", "browserd-again-")
         files.shutdown()
         files.server_close()
@@ -1093,6 +1093,8 @@ class Recorded(http.server.BaseHTTPRequestHandler):
         pass
 
 
+@mock.patch.object(recorder, "AFTER", 1.0)
+@mock.patch.object(settle, "CAP", 1500)
 def recorder_live(profile, state):
     """The page field of an action step's line: a click that fetches and renders, a navigation with a cross-site frame,
     a ticker whose recording a read-only step does not end, a new tab, a dialog, a scroll-driven animation; the lines in
@@ -1106,8 +1108,6 @@ def recorder_live(profile, state):
     pages = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Recorded)
     threading.Thread(target=pages.serve_forever, args=(SERVE_POLL,), daemon=True).start()
     base = "http://127.0.0.1:%d" % pages.server_address[1]
-    after, recorder.AFTER = recorder.AFTER, 1.0
-    cap, settle.CAP = settle.CAP, 1500
     devtools = Devtools(os.path.join(workdir, "tools.log"))
     try:
         allowed = steps.chrome_tools(devtools)
@@ -1277,8 +1277,6 @@ def recorder_live(profile, state):
         check("the page sees no Runtime.enable with the recorder on its tab: its console calls are not serialized",
               returned(probed[0]) == 0, probed[0][-300:])
     finally:
-        recorder.AFTER = after
-        settle.CAP = cap
         workers.stop_all()
         httpd.shutdown()
         httpd.server_close()

@@ -18,6 +18,7 @@ import sys
 import tempfile
 import threading
 import time
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -25,15 +26,7 @@ from browser import system
 from browser.chrome import cdp, launch
 from browser.chrome.profiles import Profile
 from browser.protocol.ws import TEXT, WebSocket, WebSocketError
-from harness import Clock, chosen
-
-passed, failed = [], []
-
-
-def check(name, condition, detail=""):
-    (passed if condition else failed).append(name)
-    print("%s %s%s" % ("ok  " if condition else "FAIL", name, ("  -- " + detail) if detail and not condition else ""))
-
+from harness import Clock, check, chosen, refusal, run_group, totals
 
 def paired():
     """Two WebSockets over a socketpair, with the handshake skipped."""
@@ -198,15 +191,6 @@ def refusal_error(run):
     return None
 
 
-def refusal(run):
-    """The CdpError message run raises, or '' when it does not refuse."""
-    try:
-        run()
-    except cdp.CdpError as exc:
-        return str(exc)
-    return ""
-
-
 def connecting():
     """require and launch against a stand-in OS, then against the real one's ports."""
     saved = ([getattr(system, name) for name in STANDS_IN], cdp._get, launch._open)
@@ -318,9 +302,8 @@ def connecting():
             handle.write("[]")
         check("a Local State that is not an object is refused", "cannot read" in refusal(require))
         os.remove(os.path.join(folder, "Local State"))
-        cdp.time = Clock()  # check_folder's tries, 0.05s apart, take no time
-        check("a folder with no Local State is refused", "cannot read" in refusal(require))
-        cdp.time = time
+        with mock.patch.object(cdp, "time", Clock()):  # check_folder's tries, 0.05s apart, take no time
+            check("a folder with no Local State is refused", "cannot read" in refusal(require))
         profile_list(folder, ["Default"])
         profile_list(folder, ["Default", "Café"])
         said = refusal(require)
@@ -703,6 +686,5 @@ if __name__ == "__main__":
     for index, name in enumerate(chosen(sys.argv[1:], list(GROUPS), {})):
         if index:
             print()
-        GROUPS[name]()
-    print("\n%d passed, %d failed" % (len(passed), len(failed)))
-    sys.exit(1 if failed else 0)
+        run_group(name, GROUPS[name])
+    sys.exit(totals())

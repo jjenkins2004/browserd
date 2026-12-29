@@ -63,14 +63,14 @@ def focus_offline():
     Clock."""
     saved = (system.front, system.bring, system.happened, system.minimize, opens.time)
     fronts, brought, minimized, record = [], [], [], []
+    opens._shown.clear()  # what an earlier group's show left, stamped on another clock
+    opens._opened.clear()  # and the tabs an earlier group's opens.tab opened
     system.front = lambda: fronts.pop(0) if fronts else 77
     system.bring = lambda pid: brought.append(pid) or True
     clock = opens.time = Clock()
     # What the OS told of up to now: Windows tells of each as it happens.
     system.happened = lambda pid, since: [entry[1:] for entry in record if since <= entry[0] <= clock.monotonic()]
     system.minimize = minimized.append
-    opens._shown.clear()  # what an earlier group's show left, stamped on another clock
-    opens._opened.clear()  # and the tabs an earlier group's opens.tab opened
 
     def kept(events, in_front, happened=(), state="minimized", popups=()):
         fronts[:], brought[:], minimized[:] = in_front, [], []
@@ -358,8 +358,8 @@ def downloads_offline():
     connection = FakeDownloads([will_begin("G1", "note.txt"), will_begin("G2", "theirs.txt", "S2")])
     watcher = downloads.Watcher("T1", lambda: connection, lambda: heard)
     clock = downloads.time = Clock()  # a take's waits, and BEHIND from when the Watcher's thread heard an end, take none
-    watcher.start_listening()
     try:
+        watcher.start_listening()
         connection.drained.wait(2)
         got = watcher.take(2)
         check("a download the tab began is taken once it completes, with where the Folder heard it went; another "

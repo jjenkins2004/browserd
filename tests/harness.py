@@ -104,6 +104,21 @@ def timing(name, within, detail=""):
         _show("SLOW %s  -- not conclusive, outside load can cause it: %s" % (name, detail))
 
 
+def run_group(name, group, *given):
+    try:
+        group(*given)
+    except (Exception, SystemExit):
+        check("%s runs to its end" % name, False, traceback.format_exc().rstrip())
+
+
+def totals():
+    print()
+    for name in failed:
+        print("FAIL %s" % name)
+    print("%d passed, %d failed%s" % (len(passed), len(failed), ", skipped: %s" % ", ".join(skipped) if skipped else ""))
+    return 1 if failed else 0
+
+
 def parallel(*blocks):
     """Run each block, a callable taking nothing, at most AT_ONCE at once, started in the order given, and return once
     all have ended. Each block's lines are printed in that order too: its own as soon as it and every block before it
@@ -113,12 +128,8 @@ def parallel(*blocks):
     the blocks share must take calls from threads at once."""
     def run(block):
         _held.lines = lines = []
-        try:
-            block()
-        except BaseException:
-            check("%s runs to its end" % block.__name__, False, traceback.format_exc().rstrip())
-        finally:
-            _held.lines = None
+        run_group(block.__name__, block)
+        _held.lines = None
         return lines
 
     with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:

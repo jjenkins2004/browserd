@@ -21,7 +21,7 @@ import popups
 import throwaway
 from browser.chrome import cdp, chromes
 from browser.protocol import mcp
-from harness import check, chosen, failed, passed, skipped, stand_in_state
+from harness import check, chosen, run_group, skipped, stand_in_state, totals
 from checks import chrome, cli, dashboard, live, protocol, records, steps, tabs, tools
 
 OFFLINE = {group.__name__.removesuffix("_offline"): group for group in (
@@ -64,7 +64,7 @@ def live_groups(names, headed):
                         print("skipped the checks of windows and the focus: they need --headed, and put windows on "
                               "screen")
                     else:
-                        LIVE[name](profile, state)
+                        run_group(name, LIVE[name], profile, state)
             finally:
                 state.close()
                 shutil.rmtree(workdir, ignore_errors=True)
@@ -81,10 +81,9 @@ if __name__ == "__main__":
         if name in OFFLINE:
             if index:
                 print()
-            OFFLINE[name]()
+            run_group(name, OFFLINE[name])
     if any(name in LIVE for name in names):
         if names[0] in OFFLINE:
             print()
-        live_groups([name for name in names if name in LIVE], "--headed" in sys.argv[1:])
-    print("\n%d passed, %d failed%s" % (len(passed), len(failed), ", skipped: %s" % ", ".join(skipped) if skipped else ""))
-    sys.exit(1 if failed else 0)
+        run_group("the throwaway Chrome", live_groups, [name for name in names if name in LIVE], "--headed" in sys.argv[1:])
+    sys.exit(totals())

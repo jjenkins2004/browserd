@@ -14,6 +14,8 @@ import types
 import urllib.error
 from unittest import mock
 
+os.environ["NO_COLOR"] = "1"  # browser.cli.colors reads it as it is imported: the words checked hold no color codes
+
 from browser import server, system
 from browser.cli import relay, service
 from browser.config import paths

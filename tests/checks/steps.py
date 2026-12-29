@@ -880,12 +880,11 @@ def dialogs_offline():
               not report.startswith(steps.STOPPED) and "--- 2 handle_dialog ok" in report and "was accepted as it opened" in report
               and [tool for tool, _ in fake.calls] == ["click"], report)
         dialogs.Answerer = lambda target, handle, connect: saved(target, handle, lambda: FakeDialogs())
-        saved_late, dialogs.LATE = dialogs.LATE, 0.02
         fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False),
                              ([{"type": "text", "text": "Error: No open dialog found"}], True)])
-        result = steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "accept"}],
-                           called, target="T1")
-        dialogs.LATE = saved_late
+        with mock.patch.object(dialogs, "LATE", 0.02):
+            result = steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "accept"}],
+                               called, target="T1")
         check("when no dialog opens, the handle_dialog step goes to chrome-devtools-mcp and fails as it says",
               text_of(result["content"]).startswith(steps.STOPPED) and "No open dialog found" in text_of(result["content"])
               and [tool for tool, _ in fake.calls][:2] == ["click", "handle_dialog"], text_of(result["content"]))
