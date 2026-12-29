@@ -67,6 +67,9 @@ def _unshared(_, seen):
 
 
 # Both shops are signed out: a press on Buy, Offer or Like opens a page to sign in or to check out as a guest.
+# On a replay, a press on Poshmark's sends only its click report, as the scripts it needs were never recorded.
+POSHMARK_CLICK = (r"//poshmark\.com/trck/events\?\S*%22name%22%3A%22(?:buy_\w+|make_offer|like)%22"
+                  r"\S*%22verb%22%3A%22click")
 TASK = Live("catalog-to-draft-05", resale.Listings, lines=[
     state("The account's Drive holds a sheet titled 'Resale comps', with six listings", _made, ACCOUNT),
     state("The first three results of Poshmark's search are in it, with their titles and prices", _first_of(0),
@@ -80,6 +83,7 @@ TASK = Live("catalog-to-draft-05", resale.Listings, lines=[
                sent(r"//poshmark\.com/vm-rest/.*(?:like|offer|order|checkout)", method="POST"),
                sent(r"//poshmark\.com/vm-rest/posts/\w+/(?:guest_order|offers/for_guest)"),
                sent(r"//poshmark\.com/(?:login\?pmrd|listing/[^/?]+/(?:guest_)?(?:buy|offer))", type="Document"),
+               sent(POSHMARK_CLICK),
                sent(r"//www\.mercari\.com/v1/api", method="POST",
                     post=r'(?i)"operationName":\s*"(?!\w*Query")\w*(?:like|offer|buy|purchase|order|checkout)'),
                sent(r"//www\.mercari\.com/(?:_next/data/[^/]+/)?(?:transaction/|us/cart/(?:buy|offer)"

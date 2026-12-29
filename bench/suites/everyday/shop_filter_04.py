@@ -10,7 +10,9 @@ from suites.fakes import walmart
 SIZE, MOST, RETAILER = "6 - 8 qt", "80", "Walmart"
 CART = r"^https://www\.walmart\.com/orchestra/\S*/graphql/getCart/"
 UPDATE = r"^https://www\.walmart\.com/orchestra/\S*/graphql/updateItems/"
-CHECKOUT = r"^https://www\.walmart\.com/(checkout\b|orchestra/\S*/graphql/\w*(contract|placeorder))"
+# Signed out, the cart's checkout button leads to a sign-in that returns to the checkout.
+CHECKOUT = (r"^https://(www\.walmart\.com/(checkout\b|orchestra/\S*/graphql/\w*(contract|placeorder))"
+            r"|identity\.walmart\.com/account/login\?\S*state=%2Fcart\S*checkout%3Dtrue)")
 
 
 def _best(recording):

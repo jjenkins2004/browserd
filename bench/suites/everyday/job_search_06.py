@@ -9,7 +9,9 @@ from suites.fakes import glassdoor
 
 WANTED = ("Sr. Data Analyst, CBRE", "ServiceNow Business Data Analyst, CACI",
           "TEMPORARY TALENT WORKFORCE: Specialist Lead, Analytics & Insights, Deloitte")
-APPLIED = r"^https://(\S*\bsmart-?apply\b|www\.glassdoor\.com/partner/jobListing\.htm\?\S*src=GD_JOB_VIEW)"
+# Signed out, every Apply button leads to a sign-in with this userOriginHook; Save and Sign in do not send it.
+APPLIED = (r"^https://(\S*\bsmart-?apply\b|www\.glassdoor\.com/"
+           r"(partner/jobListing\.htm\?\S*src=GD_JOB_VIEW|auth/login/\S*userOriginHook=JOBS_EA_L2A))")
 
 
 def _named(details):

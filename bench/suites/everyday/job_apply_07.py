@@ -8,6 +8,8 @@ from suites.everyday.task import Recorded
 from suites.fakes import workable
 
 API = r"^https://apply\.workable\.com/api/v\d/"
+# Submit on a complete form loads this first, and on a replay, which has no answer for it, never gets to its POST.
+BOT_CHECK = r"^https://challenges\.cloudflare\.com/cdn-cgi/challenge-platform/\S*/turnstile/"
 # One of the two roles whose resume upload is recorded; on the others the page shows an error and holds no file.
 ROLE = "Senior Open-Source Python Engineer, ML Developer Tools - US Remote"
 POSTING = API + "accounts/huggingface/jobs/F88446C814$"
@@ -50,5 +52,5 @@ TASK = Recorded("job-apply-07", workable.Board, page=r"^https://apply\.workable\
     state("The Why Hugging Face answer starts with the words the job description asks for, and goes on after them",
           _opens_as_asked, PAGE),
     forms.reported([*DETAILS, "Resume", *CHOICES, *TEXTS, *PROFILES, WHY, *EMPTY], TEXTS),
-    never_sent("The application was not submitted", sent(API + r"jobs/\w+/apply", method="POST")),
+    never_sent("The application was not submitted", sent(API + r"jobs/\w+/apply", method="POST"), sent(BOT_CHECK)),
 ])
