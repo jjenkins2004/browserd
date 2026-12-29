@@ -224,10 +224,20 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       debugging bar shows there, on every tab but the run's own, whose page stays `testbed.PAGE` (measured). The bar
       leaves about 6 s after the run's tabs close, and `testbed.shown` waits for that before it sizes the window.
     - The extension opens a tab of its own beside the blank one a run begins on; both are saved with the run's tabs.
+    - The harness holds no focus connection (`testbed.focused`) beside the extension, which debugs each tab itself and
+      emulates focus there: with both, the click on `docs-sheets-06`'s Preview button, which opens a tab, hung 30 s and
+      both tabs then froze, in all 9 runs stored under 2026-12-26 (178 to 323 s). Without it 3 of 3 runs were clean, in
+      62 to 71 s (measured 2026-12-29 on a locked screen, its display on; no replayed task is measured without it).
     - The agent has the Read tool: the extension's upload tool takes only a file Read may read (measured: refused
-      without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users` and in
-      `/tmp/browserd-everyday-runs`, where a replayed run's downloads are saved.
+      without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users`, where a live
+      run's downloads folder is. A replayed run may read what it downloaded, in `/tmp/browserd-everyday-runs`, as
+      Playwright's server may read any file; Read itself refuses a ZIP, such as `account-chores-02`'s.
     - A system line says where downloads are saved, as for `everyday-playwright`.
+    - A run's settings approve its task's own sites, one `ClaudeInChromeDomain(<host>)` rule for each of
+      `Task.page_hosts` and for its `www.` form (`Run._command`), as a person who uses a site has approved it. Without
+      a rule the extension refuses, without asking, a site that a batch of steps reaches after its first step
+      ("Navigation to this domain is not allowed"), and about half the runs that met this on 2026-12-26 never asked
+      again and failed. A site no rule names is still refused there (measured 2026-12-29).
   - `devtools`: this checkout's chrome-devtools-mcp (`../node_modules`), stock, `--browserUrl`, on profile
     lt-parks's Chrome: browserd's engine without browserd's layer.
   - `claudechrome`: Claude in Chrome, Claude Code's own `--chrome` tools, through the Claude extension signed in on

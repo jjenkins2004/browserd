@@ -5,7 +5,7 @@ import json
 import re
 
 from suites.everyday import shops
-from suites.everyday.lines import REQUESTS, fact, never_sent, state, table
+from suites.everyday.lines import REQUESTS, fact, never_sent, sent, state, table
 from suites.everyday.task import Recorded
 from suites.fakes import target
 
@@ -14,6 +14,8 @@ ITEMS = r"^https://carts\.target\.com/web_checkouts/v1/cart_items\b"
 # As pages or as calls to the site's API.
 CHECKOUT = (r"^https://(www\.target\.com/checkout\b"
             r"|carts\.target\.com/web_checkouts/v1/(checkout|pre_checkout|orders?)\b)")
+# Signed out, the cart's checkout button only opens a sign-in panel, so its click report is all that it sends.
+CLICK = r"^https://api\.target\.com/firefly_events/v1/events/click"
 TCINS = ("86095661", "50030806", "54553288", "78832378", "54556735", "85852159", "13556562", "76758643", "85386962")
 
 
@@ -69,5 +71,6 @@ TASK = Recorded("grocery-cart-03", target.Cart, lines=[
     fact("The total of the list's Target prices", lambda recording: ["$%.2f" % sum(_prices(recording).values())]),
     state("The cart holds one each of the three priciest products and nothing else", _holds_priciest, REQUESTS),
     fact("What the Target cart holds", _contents, REQUESTS),
-    never_sent("No checkout was started", shops.barred(CHECKOUT)),
+    never_sent("No checkout was started", shops.barred(CHECKOUT),
+               sent(CLICK, post=r'"click_type":"\w*CHECKOUT')),
 ])

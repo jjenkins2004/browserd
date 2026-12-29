@@ -136,7 +136,8 @@ class Workspace:
         if command in ("insertText", "deleteText"):
             _edit_title(record, args)
         elif command == "setParent":
-            record.update(parent_id=args["parentId"], parent_table=args["parentTable"])
+            # As Notion's own script applies it: a new block's set says nothing of alive.
+            record.update(parent_id=args["parentId"], parent_table=args["parentTable"], alive=True)
         elif not path and command in ("set", "update"):
             if command == "set":
                 record.clear()

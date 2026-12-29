@@ -158,12 +158,13 @@ ARMS = {
         _browserd(9250, "Testbed"),
         mcp={"allow": {"command": sys.executable, "args": [str(paths.BENCH / "allow.py")]}},
         # Its upload tool takes only a file the session's Read tool may read (measured: refused without the tool,
-        # whatever --add-dir or a Read rule allowed). So the agent has Read, denied under /Users and in RUN_FILES,
-        # where a replayed run's downloads are saved.
+        # whatever --add-dir or a Read rule allowed). So the agent has Read, denied under /Users.
         tools="Read",
+        # The extension refuses, without asking, a site that a batch of steps reaches after its first step, unless a
+        # rule approves the site. So a run's rules approve its task's own sites (Run._command).
+        approves_sites=True,
         flags=["--chrome", "--permission-prompt-tool", "mcp__allow__approve", "--add-dir", str(everyday_task.UPLOADS),
-               "--disallowedTools", "mcp__allow__approve", "ClaudeInChromeDomain(claude.ai)", "Read(//Users/**)",
-               *("Read(/%s/**)" % folder for folder in (RUN_FILES, RUN_FILES.resolve()))],
+               "--disallowedTools", "mcp__allow__approve", "ClaudeInChromeDomain(claude.ai)", "Read(//Users/**)"],
         system=SELECT + " A file a page downloads is saved in {downloads}.",
         chromes=(9343, 9344, 9345),
         folders={9343: "BenchClaude1", 9344: "BenchClaude2", 9345: "BenchClaude3"},
@@ -525,6 +526,10 @@ class Run:
             "--no-session-persistence",
             *(["--max-turns", str(self._max_turns)] if self._max_turns else []),
             *self._arm.get("flags", []),
+            # A rule covers one exact host, so each host's www. form needs its own.
+            *(["--settings", json.dumps({"permissions": {"allow": [
+                "ClaudeInChromeDomain(%s%s)" % (www, host) for host in self.task.page_hosts for www in ("", "www.")]}})]
+              if self._arm.get("approves_sites") else []),
             "--append-system-prompt", " ".join(filter(None, [self._suite.SYSTEM, self._arm["system"]]))])
 
     def _claude(self, part, done):
@@ -607,7 +612,9 @@ class Run:
                     with testbed.focused(port):
                         yield every_tab
                 else:
-                    with testbed.shown(port) as owns:
+                    # Claude in Chrome's extension debugs each tab itself. With the harness's focus connection beside
+                    # it, a click that opened a tab (docs-sheets-06's Preview) hung 30 s, and both tabs then froze.
+                    with testbed.shown(port, focus="folders" not in self._arm) as owns:
                         if "folders" in self._arm:
                             # Here, beside shown's blank tab: the window of a tab that closes alone closes with it.
                             # Checked before the agent starts: a run with its extension signed out would still end
