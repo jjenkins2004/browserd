@@ -120,7 +120,7 @@ experiments found with them is in `../experiments/README.md`. Nothing here ships
   |---|---|---|---|
   | A replayed run's Chrome | the Replay profile's, shared, minimized | a new one, in a window of its own | one of three kept folders', in a window of its own, cut off from the network but for its extension's service |
   | Focus on a tab | browserd's engine emulates it | the harness does (`testbed.focused`) | its extension does |
-  | Files it can upload | those under `FILE_ROOTS` (`../browser/tabs/devtools.py`) | any file (`--allow-unrestricted-file-access`) | what its Read tool may read: nothing under `/Users` |
+  | Files it can upload | those under `FILE_ROOTS` (`../browser/tabs/devtools.py`) | any file (`--allow-unrestricted-file-access`) | any file outside `/Users`, where its Read tool is denied; even one Read itself refuses, such as a ZIP |
   | Downloads | browserd says where | a system line says where | a system line says where |
   | Sites | no limit | no limit | its task's own approved beforehand; any other allowed when asked for (`allow.py`), but refused unasked after the first step of a batch of steps; claude.ai denied |
 
