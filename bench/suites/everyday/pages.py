@@ -13,11 +13,13 @@ _RUNNING = re.compile(r"^--- still running: run (\S+):", re.M)
 # The element that a step given a name acted on: its uid, role and name.
 _NAMED = re.compile(r'^name ".*" (?:is|fits the value of) uid=(\S+) (\S+)(?: "(.*?)")?', re.M)
 _PRESSED = re.compile(r"^pressed the .*", re.M)  # what a step at a point says of each press it sent
-_SNAPSHOT = "## Latest page snapshot"
-_LINE = re.compile(r"\n(?=\s*(?:uid=|\(\d+ lines? left out|--- ))")  # an element's text may hold line breaks of its own
+_SNAPSHOT = re.compile(r"^## (?:Latest page snapshot|Page view)", re.M)  # a full or older print's header, then a view's
+# A line of each print; an element's text may hold line breaks of its own.
+_LINE = re.compile(r"\n(?=\s*(?:uid=|\(\d+ lines? left out|--- ))")
+_SHORT_LINE = re.compile(r"\n(?= *(?:\d+_\d+(?:\.\.\d+)?(?:[ \n]|$)|…\d|\(and \d+ more headings\)|--- ))")
 # An element's name and value are as the page has them, quotes included; a native select's value follows its name.
-_ELEMENT = re.compile(r'uid=(?P<uid>\S+) (?P<role>\S+)(?: "(?P<name>.*?)")?(?: = ".*?")?'
-                      r'(?P<flags>(?: (?!value)[a-z]+(?:="[^"\n]*")?)*)(?: value=".*?")?'
+_ELEMENT = re.compile(r'(?:uid=)?(?P<uid>\d\S*)(?: (?P<role>[^\s"]+))?(?: "(?P<name>.*?)")?(?: = ".*?")?'
+                      r'(?P<flags>(?: (?!value)[a-z]+(?:=(?:"[^"\n]*"|\d+_\d+))?)*)(?: value=".*?")?'
                       r'(?: value(?:max|min|text)="[^"\n]*")*(?: \(\d+ options?\))?', re.S)
 _TYPED = ("textbox", "searchbox", "combobox", "spinbutton")
 
@@ -47,8 +49,8 @@ class Pages:
             # A click_at that fails as it lets go has pressed all the same.
             if ok or step["tool"] == "click_at" and _PRESSED.search(said):
                 self._act(tab, step, said)
-            if _SNAPSHOT in said:
-                self._see(tab, said)
+            if start := _SNAPSHOT.search(said):
+                self._see(tab, start[0], said[start.end():])
 
     def chose(self, name: str) -> list[str]:
         """What the run clicked, on whichever browser server, whose name starts with the regex name, case aside: the
@@ -64,26 +66,27 @@ class Pages:
         for call in self.calls:
             if "click" in "%s %s" % (call.tool, call.input.get("action")):
                 clicked += [names.get(str(value), "") for value in call.input.values()]
-            # An element's line in a reply of chrome-devtools-mcp, and in one of Claude in Chrome.
-            names.update(re.findall(r'uid=(\S+) \S+ "([^"\n]*)"', call.reply))
+            # An element's line in a reply of chrome-devtools-mcp or in a view, and in one of Claude in Chrome.
+            names.update(re.findall(r'(?m)^\s*(?:uid=)?(\d+_\S+) [^\s"]+ "([^"\n]*)"', call.reply))
             names.update((ref, label) for label, ref in re.findall(r'"([^"\n]*)"[^"\n]*\[(ref_\d+)\]', call.reply))
             scripts += filter(None, script.findall("%s\n%s" % (call.input, call.reply)))
         return [each for each in clicked if re.match(name, each, re.I)] + scripts
 
-    def _see(self, tab, said):
-        header, _, body = said.partition(_SNAPSHOT)[2].partition("\n")
+    def _see(self, tab, kind, said):
+        header, _, body = said.partition("\n")
         seen, modal = {}, False
-        for line in _LINE.split(body):
+        for line in (_SHORT_LINE if kind == "## Page view" else _LINE).split(body):
             found = _ELEMENT.fullmatch(line.strip())
             if found:
-                flags = re.sub(r'="[^"]*"', "", found["flags"]).split()
+                flags = re.sub(r'=(?:"[^"]*"|\S+)', "", found["flags"]).split()
                 modal |= found["role"] == "dialog" and "modal" in flags
                 seen[tab, _uid(found["uid"])] = Element(
-                    found["role"], " ".join((found["name"] or "").split()),
+                    found["role"] or ("StaticText" if line.startswith(" ") else "heading"),
+                    " ".join((found["name"] or "").split()),
                     found["role"] == "checkbox" and "checked" in flags)
         # A dialog such as a cookie notice hides the page under it, fields and all, and does not clear them.
         covered = modal and {each.role for each in seen.values()}.isdisjoint(_TYPED)
-        if header.startswith((" (view;", " (full;")) and "\n--- cut: " not in body and not covered:
+        if header.startswith((" (view;", " (full;", " (whole page:")) and "\n--- cut: " not in body and not covered:
             self._drop(tab)
         for key in seen:
             self._elements.pop(key, None)  # so that update puts it last
