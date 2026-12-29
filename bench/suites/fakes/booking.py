@@ -1,6 +1,8 @@
 """Booking.com's hotel results for a replayed run: a fake for bench/replay.py's replaying() that answers a search of the
 recorded city, dates and guests, by the site's own order or by price, with the 8+ review score filter, the free
-cancellation one, both or neither, in any order an address or a click gives them.
+cancellation one, both or neither, in any order an address or a click gives them. It also answers a listing's own page,
+where that was recorded, for the recorded dates, guests and rooms, in dollars, whatever else its query says: its link
+carries new ids with each results page.
 
 A search with a recorded page gets that page however its address is spelled. Any other gets the recorded page without
 filters, emptied of its list and told the address asked, so that it asks for its list by a call, as it does after a
@@ -23,19 +25,23 @@ from suites import fakes
 
 PAGE = "https://www.booking.com/searchresults.html?"
 CALL = "https://www.booking.com/dml/graphql?"
+HOTEL = "https://www.booking.com/hotel/"
 STATE = re.compile(r'(?<=data-capla-store-data="apollo")([^>]*>)(.*?)(?=</script>)', re.S)
 ADDRESS = re.compile(r'(?<="basePageUrl":)"[^"]*"')
 DRAWN = re.compile(r'(?<=<main id="main")([^>]*>).*?(?=</main>)', re.S)
 RATED, FREE = "review_score=80", "fc=2"
 ONLY_FREE = {(frozenset({FREE}), None), (frozenset({FREE}), "price")}
 NOT_TRIP = {"aid", "label", "lang", "nflt", "order"}
+STAY = {"checkin", "checkout", "group_adults", "group_children", "no_rooms", "selected_currency"}
+RECORDED_WITH = {("group_children", "0"), ("selected_currency", "USD")}  # what an address may say or leave out
 
 
 class Results:
     def __init__(self, folder):
         self._pages, self._calls = {}, {}
-        free = {}
-        for entry in fakes.entries(folder):
+        free, entries = {}, fakes.entries(folder)
+        self._hotels = fakes.known_urls([entry for entry in entries if _is_hotel(entry)], _stay)
+        for entry in entries:
             asked = _asked(entry)
             if asked is None or entry["status"] != 200 or not entry.get("body"):
                 continue
@@ -50,6 +56,9 @@ class Results:
         self._folder, self._free = folder, list(free.values())
 
     def answer(self, request, recorded):
+        if _is_hotel(request):
+            known = self._hotels.get(_stay(request["url"]))
+            return recorded(**{**request, "url": known}) if known and not recorded(**request) else None
         asked = _asked(request)
         if asked is None or recorded(**request) or _trip(request["url"]) != _trip(self._plain["url"]):
             return None
@@ -126,7 +135,17 @@ def _query(url):
 
 
 def _trip(url):
-    return {name: value for name, value in _query(url).items() if name not in NOT_TRIP}
+    return {name: value for name, value in _query(url).items()
+            if name not in NOT_TRIP and (name, value) not in RECORDED_WITH}
+
+
+def _is_hotel(request):
+    return request["method"] == "GET" and request["type"] == "Document" and request["url"].startswith(HOTEL)
+
+
+def _stay(url):
+    return urllib.parse.urlsplit(url).path, frozenset(
+        (name, value) for name, value in _query(url).items() if name in STAY and (name, value) not in RECORDED_WITH)
 
 
 def _asked(request):
