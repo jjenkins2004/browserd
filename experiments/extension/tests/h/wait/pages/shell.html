@@ -1,0 +1,15 @@
+<!doctype html>
+<title>App</title>
+<script src="common.js"></script>
+<div id="app">Loading...</div>
+<script>
+  // An app shell: the page's load event fires with only "Loading..." on it; the data comes after (ms ms).
+  addEventListener('load', async () => {
+    ready();
+    const { items } = await getJson(`/api/data?ms=${num('ms', 300)}&label=Account`);
+    const ul = document.createElement('ul');
+    list(ul, items);
+    $('app').replaceChildren(ul);
+    mark();
+  });
+</script>

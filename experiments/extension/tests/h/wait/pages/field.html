@@ -1,0 +1,16 @@
+<!doctype html>
+<title>Fields</title>
+<script src="common.js"></script>
+<label>Name <input id="name" oninput="mark()"></label>
+<label><input type="checkbox" id="agree" onchange="mark()"> I agree</label>
+<label>Bio <input id="bio"></label> <span id="count">0</span> characters
+<script>
+  // The counter follows each keystroke after gap ms (renderLater): a second change the field's own causes.
+  document.getElementById('bio').addEventListener('input', (e) => {
+    renderLater(P.get('gap'), () => {
+      document.getElementById('count').textContent = String(e.target.value.length);
+      mark();
+    });
+  });
+  addEventListener('load', ready);
+</script>

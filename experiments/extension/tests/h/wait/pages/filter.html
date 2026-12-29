@@ -1,0 +1,17 @@
+<!doctype html>
+<title>Filter</title>
+<script src="common.js"></script>
+<label>Filter <input id="filter"></label>
+<ul id="items"></ul>
+<script>
+  // n items; each keystroke filters them, with no request, after gap ms (renderLater).
+  const fruit = ['Apple', 'Apricot', 'Banana', 'Cherry', 'Grape', 'Lemon', 'Mango', 'Peach', 'Pear', 'Plum'];
+  const filter = $('filter'), items = $('items');
+  list(items, Array.from({ length: num('n', 50) }, (_, i) => `${fruit[i % fruit.length]} ${i + 1}`));
+  filter.addEventListener('input', () => renderLater(P.get('gap'), () => {
+    const term = filter.value.toLowerCase();
+    for (const li of items.children) li.hidden = !li.textContent.toLowerCase().startsWith(term);
+    mark();
+  }));
+  addEventListener('load', ready);
+</script>

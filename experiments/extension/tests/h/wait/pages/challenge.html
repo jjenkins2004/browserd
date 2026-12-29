@@ -1,0 +1,9 @@
+<!doctype html>
+<title>Just a moment...</title>
+<script src="common.js"></script>
+<h1>Checking your browser before accessing the site.</h1>
+<p>This takes a few seconds.</p>
+<script>
+  // Like Cloudflare's interstitial: the page loads, then sends the browser on after `after` ms.
+  addEventListener('load', () => setTimeout(() => { location.href = 'result.html?title=Welcome'; }, num('after', 2000)));
+</script>

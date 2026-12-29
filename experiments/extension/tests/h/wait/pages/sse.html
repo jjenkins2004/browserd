@@ -1,0 +1,17 @@
+<!doctype html>
+<title>Event stream</title>
+<script src="common.js"></script>
+<button id="ask">Ask</button>
+<div id="answer"></div>
+<script>
+  // The click opens an event stream whose answer arrives in 5 parts over ms ms; the stream stays open after it, as
+  // many do. The mark is the last part.
+  $('ask').onclick = () => {
+    const source = new EventSource(`/api/sse?ms=${num('ms', 200)}&n=5`);
+    source.onmessage = (e) => {
+      $('answer').textContent += e.data + ' ';
+      if (e.data.startsWith('Part 5')) mark();
+    };
+  };
+  addEventListener('load', ready);
+</script>

@@ -1,0 +1,10 @@
+<!doctype html>
+<title>Frame host</title>
+<script src="common.js"></script>
+<h1>Checkout</h1>
+<iframe id="frame" width="600" height="300"></iframe>
+<script>
+  // The frame's URL is the page's frame parameter: another site, so the action and its effect happen cross-site.
+  $('frame').onload = ready;
+  $('frame').src = P.get('frame');
+</script>

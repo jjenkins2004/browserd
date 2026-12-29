@@ -1,0 +1,12 @@
+<!doctype html>
+<title>Popup</title>
+<script src="common.js"></script>
+<button id="open">Open the report</button>
+<script>
+  // The new tab opens only once a request (ms ms) has answered; the new tab's page marks itself.
+  $('open').onclick = async () => {
+    await getJson(`/api/data?ms=${num('ms', 200)}`);
+    window.open('result.html?delay=300&title=Report');
+  };
+  addEventListener('load', ready);
+</script>

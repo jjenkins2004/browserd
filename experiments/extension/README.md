@@ -13,7 +13,7 @@ the relay (`relay.ts`), a local process that Playwright connects to.
     node dev.ts 9401 node run.ts …  the same against a throwaway headless Chrome, for writing a test
 
 macOS only. `dev.ts` uses Playwright's Chrome for Testing: `npx playwright-core install chromium`. Rows h2a
-and h2b use `../wait/`'s server: `npm install` there too. Group B builds `tests/b/front.swift` with Xcode's command
+and h2b use `tests/h/wait/`'s server (`../wait/`'s on the `wait` branch): `npm install` there too. Group B builds `tests/b/front.swift` with Xcode's command
 line tools.
 
 ## Directory Layout
@@ -40,7 +40,8 @@ line tools.
                       part (`c4a`)
         b/              the watch on what this Mac shows in front, a click whose new tab opens hidden, and a CDP
                         client with no emulation of its own
-        h/              browserd's recorder in Node, sharing Playwright's connection
+        h/              browserd's recorder in Node, sharing Playwright's connection; wait/ is the wait study's cases,
+                        pages, server and scoring, copied from experiments/wait/ at fb7e328
       pages/          the pages and scripts the tests serve, a folder per group
         a/frame-extension/  not served: an extension that a3a to a3c need loaded too, as `dev.ts` does
 

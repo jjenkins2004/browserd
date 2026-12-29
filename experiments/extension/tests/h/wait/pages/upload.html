@@ -1,0 +1,27 @@
+<!doctype html>
+<title>Upload</title>
+<script src="common.js"></script>
+<label>Resume <input type="file" id="file"></label>
+<p id="state"></p>
+<label>Name <input id="name"></label> <label>Email <input id="email"></label> <label>City <input id="city"></label>
+<script>
+  // The file uploads (ms ms); the server then works on it, and the page asks every `every` ms until it is done
+  // (polls asks in all), then fills the fields from it.
+  $('file').onchange = async () => {
+    $('state').textContent = 'Uploading...';
+    const body = new FormData();
+    body.append('file', $('file').files[0]);
+    const { job } = await (await fetch(`/api/upload?ms=${num('ms', 200)}&polls=${num('polls', 2)}`, { method: 'POST', body })).json();
+    $('state').textContent = 'Reading your resume...';
+    for (;;) {
+      await sleep(num('every', 500));
+      const result = await getJson(`/api/job?id=${job}&ms=100`);
+      if (!result.done) continue;
+      for (const key of ['name', 'email', 'city']) $(key).value = result[key];
+      $('state').textContent = 'Done';
+      mark();
+      return;
+    }
+  };
+  addEventListener('load', ready);
+</script>

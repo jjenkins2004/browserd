@@ -1,0 +1,20 @@
+<!doctype html>
+<title>Autocomplete</title>
+<script src="common.js"></script>
+<label>Where from? <input id="city" role="combobox" aria-expanded="false" autocomplete="off"></label>
+<ul id="options" role="listbox"></ul>
+<script>
+  // The request waits until typing pauses for debounce ms, takes ms ms, and then the options show.
+  let timer;
+  const city = $('city'), options = $('options');
+  city.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const { items } = await getJson(`/api/search?q=${encodeURIComponent(city.value)}&ms=${num('ms', 200)}`);
+      options.replaceChildren(...items.map((t) => Object.assign(document.createElement('li'), { role: 'option', textContent: t })));
+      city.setAttribute('aria-expanded', 'true');
+      mark();
+    }, num('debounce', 300));
+  });
+  addEventListener('load', ready);
+</script>

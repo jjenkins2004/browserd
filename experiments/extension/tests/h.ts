@@ -2,11 +2,11 @@
 
 import { setTimeout as sleep } from 'node:timers/promises';
 import { chromium, type BrowserContext, type Page } from 'playwright-core';
-import { act, prepare } from '../../wait/actions.ts';
-import { CASES } from '../../wait/cases.ts';
-import type { Action } from '../../wait/recording.ts';
-import { classify } from '../../wait/score.ts';
-import type { Site } from '../../wait/server.ts';
+import { act, prepare } from './h/wait/actions.ts';
+import { CASES } from './h/wait/cases.ts';
+import type { Action } from './h/wait/recording.ts';
+import { classify } from './h/wait/score.ts';
+import type { Site } from './h/wait/server.ts';
 import { ADDRESS } from '../config.ts';
 import { html, PortKit, type Found, type Kit, type Test } from '../kit.ts';
 import { Recorder } from './h/recorder.ts';
@@ -215,7 +215,7 @@ async function waitCase(kit: Kit, shared: Awaited<ReturnType<typeof share>>, { s
   await page.waitForFunction(() => window.__waitReady);
   // A tab never drawn can drop its first input, which is B3's to answer; whether a screenshot works is B6's.
   await page.screenshot({ timeout: 4000 }).catch(() => {});
-  const theirs = page as unknown as Parameters<typeof prepare>[0]; // ../wait/ has a Playwright of its own
+  const theirs = page as unknown as Parameters<typeof prepare>[0]; // h/wait/ has a Playwright of its own
   await prepare(theirs, action);
   // The downloads folder is the user's own here, where Playwright has its own over a port.
   const cancelled = variation.gt === 'download' && !(kit instanceof PortKit)
@@ -251,7 +251,7 @@ async function waitCase(kit: Kit, shared: Awaited<ReturnType<typeof share>>, { s
 const waits = (title: string, cases: Case[]): Test => ({
   title,
   async run(kit): Promise<Found> {
-    const { start } = await import('../../wait/server.ts'); // not at the top: run.ts loads every test, and this needs ../wait's npm install
+    const { start } = await import('./h/wait/server.ts'); // not at the top: run.ts loads every test, and this needs h/wait/'s npm install
     const site = await start(SITE_PORT);
     kit['_closing'].push(site.close);
     const shared = await share(kit);

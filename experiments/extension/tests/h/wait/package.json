@@ -1,0 +1,11 @@
+{
+  "name": "browserd-wait-bench",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24.2"
+  },
+  "dependencies": {
+    "playwright-core": "1.65.2"
+  }
+}

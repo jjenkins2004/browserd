@@ -1,0 +1,21 @@
+<!doctype html>
+<title>Hover menu</title>
+<script src="common.js"></script>
+<style>
+  nav { display: flex; gap: 2em; }
+  .sub { display: none; }
+  #css:hover .sub, #js.open .sub { display: block; }
+</style>
+<nav>
+  <div id="css">Products (CSS)<ul class="sub"><li>Laptops</li><li>Phones</li></ul></div>
+  <div id="js">Services<ul class="sub"><li>Repairs</li><li>Support</li></ul></div>
+</nav>
+<script>
+  // The menu opens delay ms after the pointer enters, as many sites delay it to ignore a pointer passing by.
+  const delay = num('delay', 200);
+  let timer;
+  const js = $('js');
+  js.addEventListener('mouseenter', () => { timer = setTimeout(() => { js.classList.add('open'); mark(); }, delay); });
+  js.addEventListener('mouseleave', () => clearTimeout(timer));
+  addEventListener('load', ready);
+</script>

@@ -1,0 +1,24 @@
+<!doctype html>
+<title>Feed</title>
+<script src="common.js"></script>
+<style>li { height: 60px; } img { width: 40px; height: 40px; }</style>
+<ul id="feed"></ul>
+<p id="sentinel">Loading more...</p>
+<script>
+  // Scrolling the sentinel into view fetches 20 more posts (ms ms); each has an image that takes img ms to load,
+  // which the effect does not wait for.
+  const feed = $('feed');
+  list(feed, Array.from({ length: 30 }, (_, i) => `Post ${i + 1}`));
+  let page = 0;
+  new IntersectionObserver(async ([entry]) => {
+    if (!entry.isIntersecting || !window.__waitReady) return;
+    const { items } = await getJson(`/api/data?ms=${num('ms', 300)}&n=20&label=Post${++page}-`);
+    for (const text of items) {
+      const li = document.createElement('li');
+      li.append(Object.assign(document.createElement('img'), { src: `/img?ms=${num('img', 3000)}&v=${text}`, alt: '' }), text);
+      feed.append(li);
+    }
+    mark();
+  }).observe($('sentinel'));
+  addEventListener('load', () => setTimeout(ready, 200));
+</script>

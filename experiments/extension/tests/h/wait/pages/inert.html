@@ -1,0 +1,12 @@
+<!doctype html>
+<title>Inert</title>
+<script src="common.js"></script>
+<h1>Plain page</h1>
+<p id="text">Some plain text, with nothing behind it.</p>
+<button id="dead">Does nothing</button>
+<p><button id="under" onclick="this.textContent = 'Clicked'; mark()">Covered button</button></p>
+<div id="overlay" hidden style="position: fixed; inset: 0; background: rgb(0 0 0 / 30%); padding: 2em">Sign up for our newsletter</div>
+<script>
+  if (P.get('overlay') === '1') document.getElementById('overlay').hidden = false;
+  addEventListener('load', ready);
+</script>

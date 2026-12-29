@@ -1,11 +1,11 @@
-// The wait branch's recorder and wait (its browser/records/) in Node, over a Wire. The rule is experiments/wait's
-// design1.ts; what that branch's settle.py changed of it, its cap included, is done here as the events come in.
+// The wait branch's recorder and wait (its browser/records/) in Node, over a Wire. The rule is
+// wait/rules/design1.ts; what that branch's settle.py changed of it, its cap included, is done here as the events come in.
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { Action, Ev, Recording, Verdict } from '../../../wait/recording.ts';
-import { rule } from '../../../wait/rules/design1.ts';
+import type { Action, Ev, Recording, Verdict } from './wait/recording.ts';
+import { rule } from './wait/rules/design1.ts';
 import type { CdpEvent, Wire } from './wire.ts';
 
 const SOURCE = readFileSync(join(import.meta.dirname, '../../../../browser/records/world.js'), 'utf8');
