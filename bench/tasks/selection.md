@@ -106,7 +106,7 @@ flow step 3 would pick next from its category.
   models found put right. A run no longer starts under the machine owner's home folder, whose path put that person's
   user name in V4's prompts, and its prompt no longer holds that person's own Claude Code instruction files, which all
   of V4's did but Claude in Chrome's of 2026-12-26 (`../README.md`, "Runs of everyday start in a folder outside the home
-  folder"). The two batches started on 2026-12-29 at 12:26 are V5 too, but started in the data folder. A radio button,
+  folder"). The four batches begun on 2026-12-29 by 12:50 are V5 too, but started in the data folder. A radio button,
   tick box or switch that a page draws as a box round a hidden input is read from the box when a run's tabs are saved.
   Pages the recordings could not answer are answered at Glassdoor, Mastodon, Booking, GitHub, Walmart, Best Buy and
   Newegg, every replayed page is told that the visitor refuses to share a location, Target's page says when the chosen
