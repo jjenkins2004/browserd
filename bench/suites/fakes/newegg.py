@@ -1,6 +1,7 @@
 """Newegg's search results for a replayed run: a fake for bench/replay.py's replaying() that answers a recorded list
 at the other addresses of its first page, and with the filters turned on that its products tell of: In Stock, New and a
-department, by the page's switch, its links or an address.
+department, by the page's switch, its links or an address. An item's recorded page also answers its address without
+?Item=, which names an offer; the recorded offer is assumed to be the one the site shows there.
 
 These parts of an address are ignored: page=1, which the link to the first page adds; isdeptsrh, which a department's
 link adds; Order=0 ("Featured Items"); N=100 ("Any Category"), unless a department is beside it; and PageSize, so a
@@ -14,11 +15,13 @@ as no recording says how many fit, and nothing from the next page fills the gaps
 missed: any other list, a later page, another sort, two departments at once and every other filter.
 """
 import json
+import re
 import urllib.parse
 
 from suites import fakes
 
 LIST = "/p/pl"
+OFFER = re.compile(r"https://www\.newegg\.com/[^/?]+/p/[^/?]+(?=\?Item=[^&]+$)")
 IN_STOCK, NEW, ANY_CATEGORY = "4131", "4814", "100"
 USED = "9U"  # the prefix of a used item's number
 SAME = {("page", "1"), ("order", "0")}
@@ -28,11 +31,14 @@ class Results:
     def __init__(self, folder):
         recorded = fakes.entries(folder)
         self._lists = fakes.known_urls(recorded, _asked)
+        self._items = fakes.known_urls(recorded, lambda url: (item := OFFER.match(url)) and item[0])
         first = next(entry for entry in recorded if entry["url"] in self._lists.values())
         departments = _read(fakes.body(folder, first).decode(), "__initialState__")[0]["NavigationList"][0]["Children"]
         self._names = {str(each["NValue"]): each["Name"] for each in departments}
 
     def answer(self, request, recorded):
+        if item := self._items.get(request["url"]):
+            return recorded(**{**request, "url": item})
         asked = _asked(request["url"]) if (request["method"], request["type"]) == ("GET", "Document") else None
         if asked is None or recorded(**request) or sum(("n", each) in asked for each in self._names) > 1:
             return None
