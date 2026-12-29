@@ -1,6 +1,6 @@
 """Suite everyday: 40 real tasks of the kinds people give browser agents, on real sites, some inside the Testbed
 profile's test accounts; it measures what a change to browserd does to an agent's time, tokens and success on them.
-The test accounts' Google and Microsoft apps (`replay.LIVE`: Docs, Gmail, Calendar, Drive, Outlook) run live; every
+The test accounts' Google and Microsoft apps (`watching.LIVE`: Docs, Gmail, Calendar, Drive, Outlook) run live; every
 other site runs on a recording of it (`../../replay.py`), so each arm meets the same pages at the same pace.
 
 Each task is one object, TASK in the module named after its id (`shop_filter_04.py`): a `Recorded` or a `Live`

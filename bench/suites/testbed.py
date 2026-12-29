@@ -19,8 +19,8 @@ import time
 import urllib.request
 
 import browserd_call
+import connection
 import paths
-import replay
 from browser.chrome import cdp, profiles
 from browser.protocol.ws import WebSocket, WebSocketError
 
@@ -157,7 +157,7 @@ def focused(port):
         if params["targetInfo"]["type"] == "page":
             chrome.post("Emulation.setFocusEmulationEnabled", params["sessionId"], enabled=True)
 
-    chrome = replay._Chrome(port, {"Target.attachedToTarget": attached})
+    chrome = connection.Chrome(port, {"Target.attachedToTarget": attached})
     try:
         chrome.call("Target.setAutoAttach", autoAttach=True, waitForDebuggerOnStart=False, flatten=True)
         yield

@@ -55,7 +55,7 @@
    "steps": []
   },
   {
-   "why": "The next two batches of Poshmark's search, which load on scrolling. The first step is no longer needed, as LAST in replay.py leaves out the part of next_max_id that is new on each load: drop it when the task is next recorded from the start.",
+   "why": "The next two batches of Poshmark's search, which load on scrolling. The first step is no longer needed, as LAST in matching.py leaves out the part of next_max_id that is new on each load: drop it when the task is next recorded from the start.",
    "open": [
     "https://poshmark.com/search?query=leather%20jacket"
    ],

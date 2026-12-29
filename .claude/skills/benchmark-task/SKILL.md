@@ -90,7 +90,7 @@ miss, nor a request that names today's date, which misses only because of `--day
 
 | What was missed | What it needs |
 |---|---|
-| The URL or body has a part that is new on every load of the site, or changes with the page's version or the list it came from: a tracing id, a time-taken field, a random form boundary, a counter made from the clock | A matching fix in `bench/replay.py`: a row in `SITES` for one site's, `VOLATILE` or `TIMER` for any site's. Compare the missed request with the recorded one first (a chart stuck on "Loading" is usually this), and check that two recorded requests that differ only in that part (`entries.jsonl`) got the same data (their `body` files in `bodies/`). If their data differs a little, say one has a field the other lacks, the row goes in `LAST`, which leaves the part out only once nothing matches with it in |
+| The URL or body has a part that is new on every load of the site, or changes with the page's version or the list it came from: a tracing id, a time-taken field, a random form boundary, a counter made from the clock | A matching fix in `bench/matching.py`: a row in `SITES` for one site's, `VOLATILE` or `TIMER` for any site's. Compare the missed request with the recorded one first (a chart stuck on "Loading" is usually this), and check that two recorded requests that differ only in that part (`entries.jsonl`) got the same data (their `body` files in `bodies/`). If their data differs a little, say one has a field the other lacks, the row goes in `LAST`, which leaves the part out only once nothing matches with it in |
 | A fixed page that the task itself leads to and nobody recorded: an article, a form, a fixed list | That route recorded (step 2), or the whole task again when its recording is of an earlier day |
 | A recorded page, asked for at another address of it: a slash at the end, other letter case | The task's own fake or, for a task without one, `bench/suites/fakes/addresses.py` (step 6) |
 | A way through the site that each run chooses for itself: its own search words, a filter, a sort, a later page, any item of a list | A fake that answers it from what the recording holds (step 6). One more recorded route covers that route only, and the next run takes another |
@@ -138,7 +138,7 @@ the kinds and `bench/README.md`, "A line", says what each check gets and returns
   declare `PAGE` and give the object's `page` a regex that the page's address matches: the check gets each tab left open
   there, as `testbed_tabs.js` saved it, and the line is unmet when there is none. Do not declare `CALLS`, the run's
   browser calls, as no task does now: their wording differs between browserd builds.
-- A missed request showed the run nothing, or `replay.NOT_FOUND` where it asked for a tab's page, so it opened no page
+- A missed request showed the run nothing, or `matching.NOT_FOUND` where it asked for a tab's page, so it opened no page
   and set no filter (`requests.answered` leaves it out), yet the run did send it, so it breaks a never.
 - Whether the reply reports a fact is the model's to say: no pattern on the reply. Say in the right value how loosely it
   may be told. Where an extra row would make the reply wrong, say `exactly these` or `and no others` in it: without

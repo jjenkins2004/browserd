@@ -43,6 +43,9 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
       paths.py        where the code (BENCH, ROOT) and the data (DATA, RESULTS) are
       manifest.py     keeps suites/recordings.json: write(tasks) puts recordings in it, problems(tasks) checks them
       replay.py       records the sites a run visits, inside its Chrome, and replays them on later runs
+      matching.py     which recorded answer, or the fake's, a replayed request gets: SITES, what a site changes per load
+      watching.py     catches a Chrome's requests, knows each one's tab, and gives its pages the SCRIPT; LIVE
+      connection.py   a DevTools connection to a whole Chrome, for many threads
       record.py       records everyday's sites from start to end: agent passes, routes, checks, manifest.py's list
       landing.py      where a run's recording is kept until record.py has checked it: added to the task's, or set aside
       pagetexts.py    saves the visible text of a recording's pages, for the checks no stored answer serves
@@ -243,20 +246,20 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
   `nextserver.BENCH_PORT` (9240) up, since the main server gives its own profiles the first free ports from 9223, and
   a profile it made later once took a bench Chrome's port. A bench server beside another gives its profile a range
   of its own: `--profile <name> --from <port>`.
-- **A replay or a recording takes the whole Chrome:** `replay.py` catches every tab's requests through the browser's own
+- **A replay or a recording takes the whole Chrome:** `watching.py` catches every tab's requests through the browser's own
   DevTools target, so only one batch at a time uses that Chrome, and a recording has it alone. Replayed runs of one
   batch share it (on a `chromes` arm each has a Chrome of its own instead), each in browserd sessions and tabs of its
   own, when no site one opens in a tab is in the other's recording (`schedule.Domains`): they share its cookies and
   storage, and each clears its own sites' as it starts. A
   request of a tab that is no run's fails, and is in `strays` in the `.replay.json` of the runs then under way. A
   run's own request that its recording and its fake have no answer to fails too, unless it asks for a tab's page: that
-  shows `replay.NOT_FOUND`, and its URL is in `gaps` there, which `report.py` lists under its table. For a page the
+  shows `matching.NOT_FOUND`, and its URL is in `gaps` there, which `report.py` lists under its table. For a page the
   task needs, step 5 of `../.claude/skills/benchmark-task/SKILL.md` says whether to record it or fake it. A
   batch killed by hand leaves that Chrome's "Preload pages" setting off: turn it on again in
   chrome://settings/performance.
-- **Today's date on a replayed page** comes from what `SCRIPT` in `replay.py` leaves on the real clock: `Temporal.Now`,
-  `Intl.DateTimeFormat().format()` without a date and `document.lastModified`. Move one to the recording's time only
-  once a recorded page needs it.
+- **Today's date on a replayed page** comes from what `SCRIPT` in `watching.py` leaves on the real clock:
+  `Temporal.Now`, `Intl.DateTimeFormat().format()` without a date and `document.lastModified`. Move one to the
+  recording's time only once a recorded page needs it.
 - **Record with `record.py`, never `run.py` on the `record` arm,** whose recording stays in its landing. What a task
   needs besides its runs goes in `suites/needs/`, not in code. Commit `suites/recordings.json` after.
 - **A server that runs `everyday` needs two profiles:** Testbed, signed in to the test accounts, and Replay, signed in

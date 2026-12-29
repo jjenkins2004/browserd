@@ -123,7 +123,7 @@ def main():
     gaps = [(heading, r) for heading, runs in columns.items() for r in runs if r.get("gaps")]
     if gaps:
         print()
-        print("pages a run asked for that neither its recording nor its fake answered (each got replay.NOT_FOUND):")
+        print("pages a run asked for that neither its recording nor its fake answered (each got matching.NOT_FOUND):")
         for heading, r in gaps:
             for url, times in collections.Counter(r["gaps"]).items():
                 print("%-*s %s r%d  %dx %s" % (width, heading, r["task"], r["rep"], times, url))

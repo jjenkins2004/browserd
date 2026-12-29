@@ -19,7 +19,7 @@ missed: other filters and spellings, the other sorts and the listings' own pages
 
 Its task's Bring a Trailer page was recorded three times, hours apart, with other auctions. Every load gives the first.
 That page fetches PDFs of up to 25 MB, and while the recorder saved one, it stamped what came in behind it up to 22 s
-late. So an answer recorded as taking over SLOW ms comes whole at its first byte, or after replay.UNTIMED where that
+late. So an answer recorded as taking over SLOW ms comes whole at its first byte, or after matching.UNTIMED where that
 was as late, and so does every other answer at its host and path, as replay matches most of them by those. Pusher's
 poll, which its server holds open, comes as recorded.
 """
@@ -29,7 +29,7 @@ import json
 import re
 import urllib.parse
 
-import replay
+import matching
 from suites import fakes
 
 SITE = "https://www.idealista.com"
@@ -97,7 +97,7 @@ class Results:
         for entry in recorded:
             if entry["ms"] > SLOW and not POLL.match(entry["url"]):
                 place = urllib.parse.urlsplit(entry["url"])[1:3]
-                first = entry["first"] if entry["first"] < SLOW else replay.UNTIMED
+                first = entry["first"] if entry["first"] < SLOW else matching.UNTIMED
                 self._late[place] = min(first, self._late.get(place, first))
         self._auctions = None
         self._timed = fakes.page_timer(recorded, lambda url: PAGE.match(url) and "results")

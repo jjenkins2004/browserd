@@ -32,7 +32,7 @@ keep to these:
 - An app may take one refused API call for being offline and send nothing more, as Slack does: the fake of such an app
   answers every call, those it knows nothing of too.
 - Give a long poll's answer a fourth item, the ms the site holds it. Without one, at a path that was never recorded, it
-  comes back in replay.UNTIMED ms, the page asks again at once and is never quiet, and browserd's waits, which the
+  comes back in matching.UNTIMED ms, the page asks again at once and is never quiet, and browserd's waits, which the
   benchmark measures, change. Give a page served at such a path one too, the ms it took at its recorded addresses
   (page_timer).
 - A sign-in the app looks for in its cookies or storage is seeded with a made-up value (seeded). Nothing from a real
@@ -82,7 +82,7 @@ def known_urls(recorded, key):
     """{key(url): url} of the entries in recorded with status 200 and a body, the first of each key; key gives None for
     a URL to leave out. For a request whose URL differs from the recorded one in parts that do not change the answer,
     such as the page it came from: key drops those parts, and answer's own recorded(), called as recorded(**{**request,
-    "url": <the known URL>}), then finds the answer. A part that is new on every load belongs in replay.py instead: in
+    "url": <the known URL>}), then finds the answer. A part that is new on every load belongs in matching.py instead: in
     SITES for one site's, in VOLATILE for any site's."""
     known = {}
     for entry in recorded:

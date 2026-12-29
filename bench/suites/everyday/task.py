@@ -6,7 +6,7 @@ Chrome that run has to itself where the arm gives it one (`port`); the rest (`Li
 Testbed (`profile`). On a profile, `prepare` clears the cookies and storage of the task's replayed sites (on Testbed,
 all but those it is signed in to, `ACCOUNT_SITES`), resets the test Google account before a task in
 it (leaving one spreadsheet in Drive, which account-chores-04 finds), and resets the test Microsoft account before a
-task on Outlook (`../testbed.py`). `during` replays the task's sites but `replay.LIVE`'s, or records them on run.py's
+task on Outlook (`../testbed.py`). `during` replays the task's sites but `watching.LIVE`'s, or records them on run.py's
 `record` arm, which `../../record.py` runs; after a run in the test Google account it also writes what the account
 holds. `collect` writes what every tab the run left open holds, then closes them. A counted run's writes to a replayed
 site never reach it; a recording run's do: a cart on a site TESTBED is signed out of (Target, Walmart) goes with the
@@ -24,8 +24,10 @@ from pathlib import Path
 
 import landing
 import manifest
+import matching
 import replay
 import schedule
+import watching
 from suites import needs, testbed
 from suites.everyday import evidence, reading
 from suites.everyday.lines import ACCOUNT, PAGE, REQUESTS
@@ -106,7 +108,7 @@ class Task:
 
     @property
     def on_recording(self):
-        return not all(replay.LIVE.match(host) for host in self.hosts)
+        return not all(watching.LIVE.match(host) for host in self.hosts)
 
     def prompt(self, token):
         return PROMPT.format(goal=self.goal, start=self.start, gets=self.gets, done_when=self.done_when, files=UPLOADS,
@@ -117,7 +119,8 @@ class Task:
         return TESTBED if arm.get("record") else self.PROFILE
 
     def _signed_out(self, kept=()):
-        hosts = [host for host in self.hosts if not replay.LIVE.match(host) and not host.endswith(ACCOUNT_SITES + kept)]
+        hosts = [host for host in self.hosts
+                 if not watching.LIVE.match(host) and not host.endswith(ACCOUNT_SITES + kept)]
         return {"https://" + www + host for host in hosts for www in ("", "www.")}
 
     def prepare(self, arm, session, token):
@@ -180,7 +183,7 @@ class Task:
         if source == PAGE:
             tabs = json.loads(path.with_suffix(TABS_FILE).read_text(encoding="utf-8"))
             return [tab for tab in tabs
-                    if re.search(self._page, tab["url"]) and tab["title"] != replay.NOT_FOUND_TITLE]
+                    if re.search(self._page, tab["url"]) and tab["title"] != matching.NOT_FOUND_TITLE]
         return Pages(evidence.calls(transcript))
 
     def grade(self, path, model):
@@ -218,14 +221,14 @@ class Recorded(Task):
 
     @functools.cached_property
     def _visited(self):
-        return replay.visited(self.recording)
+        return matching.visited(self.recording)
 
     @property
     def domains(self):
         # A task held from recording may have none.
-        seen = {replay.site(origin) for origin in self._visited} if self.recording.exists() else set()
+        seen = {watching.site(origin) for origin in self._visited} if self.recording.exists() else set()
         # A recording does not say which of its documents were a tab's own page, so its sites are those the task names.
-        return schedule.Domains({replay.site("https://" + host) for host in self.page_hosts}, seen)
+        return schedule.Domains({watching.site("https://" + host) for host in self.page_hosts}, seen)
 
     def _stale(self):
         return self._visited
