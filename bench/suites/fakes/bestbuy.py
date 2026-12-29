@@ -8,6 +8,10 @@ the plain search's page, with the address's query written into its data and its 
 script asks for that list and draws it. Not so a filter with neither On Sale nor a sort: that works by a click on the
 page, but its own address, so a reload after the click, is missed.
 
+Every page is told at once that the visitor refuses to share a location, as the recording's Chrome told it: only then
+does the site look up the store and ZIP code its calls name. A new Chrome asks the visitor instead, which no run
+answers, and an item's page then shows its Add to Cart button as "Unavailable".
+
 A filter on brand, New, Refurbished, 4K UHD or 26.5" - 31.4" that was not recorded narrows the recorded list, in the
 same sort, that has the most of the filters asked for, by what its products' own recorded data says; two values of one
 filter show the products of both. Such a list ends where the recorded one does and leaves out a product with no such
@@ -29,7 +33,10 @@ from suites import fakes
 from suites.fakes import newegg
 
 PAGE = re.compile(r"https://www\.bestbuy\.com/site/searchpage\.jsp\?")
-CALLS = "https://www.bestbuy.com/gateway/graphql"
+SITE = "https://www.bestbuy.com/"
+CALLS = SITE + "gateway/graphql"
+REFUSED = ("navigator.geolocation.getCurrentPosition = (found, failed) => "
+           "setTimeout(failed, 0, {code: 1, PERMISSION_DENIED: 1, message: 'User denied Geolocation'});")
 INIT, REFRESH, ITEM = "PlpView_ProductList_Init", "PlpView_ProductList_Refresh", "PlpView_ProductListItem_Init"
 GRID = re.compile(r'<ul class="product-grid-view-container.*?</ul>', re.S)
 BEST_MATCH = "Best-Match"  # the calls name every sort but this one
@@ -67,16 +74,10 @@ class Results:
 
     def answer(self, request, recorded):
         if request["type"] == "Document":
-            asked = self._asked(request["url"])
-            if asked is None or recorded(**request):
+            page = self._document(request, recorded) if request["url"].startswith(SITE) else None
+            if page is None or b"<head" not in page[2]:  # a call's address opened in a tab
                 return None
-            if asked in self._pages:
-                return recorded(**{**request, "url": self._pages[asked]})
-            plain = Asked(asked.words, frozenset(), "")
-            # Opened at a filter, the page draws nothing of the plain list, whose entries are of another type.
-            if self._nearest(asked) in (None, plain) or self._search(asked) is None:
-                return None
-            return self._page(request["url"], self._pages[plain], recorded)
+            return *page[:2], fakes.seeded(page[2], REFUSED)
         operation, asked = _called(request)
         if operation not in (INIT, REFRESH) or recorded(**request):
             return None
@@ -89,6 +90,20 @@ class Results:
         # Not replaced: an Init answer has fields that a list recorded from a Refresh lacks.
         answer["data"]["search"].update(search)
         return status, headers, json.dumps(answer).encode()
+
+    def _document(self, request, recorded):
+        if page := recorded(**request):
+            return page
+        asked = self._asked(request["url"])
+        if asked is None:
+            return None
+        if asked in self._pages:
+            return recorded(**{**request, "url": self._pages[asked]})
+        plain = Asked(asked.words, frozenset(), "")
+        # Opened at a filter, the page draws nothing of the plain list, whose entries are of another type.
+        if self._nearest(asked) in (None, plain) or self._search(asked) is None:
+            return None
+        return self._page(request["url"], self._pages[plain], recorded)
 
     def _asked(self, url):
         if not PAGE.match(url):
