@@ -224,6 +224,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       debugging bar shows there, on every tab but the run's own, whose page stays `testbed.PAGE` (measured). The bar
       leaves about 6 s after the run's tabs close, and `testbed.shown` waits for that before it sizes the window.
     - The extension opens a tab of its own beside the blank one a run begins on; both are saved with the run's tabs.
+    - The harness holds no focus connection (`testbed.focused`) beside the extension, which debugs each tab itself and
+      emulates focus there: with both, the click on `docs-sheets-06`'s Preview button, which opens a tab, hung 30 s and
+      both tabs then froze, in all 9 runs stored under 2026-12-26 (178 to 323 s). Without it 3 of 3 runs were clean, in
+      62 to 71 s (measured 2026-12-29 on a locked screen, its display on; no replayed task is measured without it).
     - The agent has the Read tool: the extension's upload tool takes only a file Read may read (measured: refused
       without the tool, whatever `--add-dir` or a Read rule allowed). Read is denied under `/Users` and in
       `/tmp/browserd-everyday-runs`, where a replayed run's downloads are saved.

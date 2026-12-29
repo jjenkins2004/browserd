@@ -166,15 +166,15 @@ def focused(port):
 
 
 @contextlib.contextmanager
-def shown(port):
+def shown(port, focus=True):
     """Give the Chrome on port, a profile's, to a server that works in every tab of it, while the block runs: one blank
-    tab at PAGE in a window on screen as it begins, focused() meanwhile, and one blank tab again as it ends, in place of
-    any still open, so that the page browserd opens there for the next run is PAGE too. Yields the run's owns, for
-    collect: every tab but a blank one that its first call opens, which keeps the window open while collect closes the
-    run's. Before, the window closed with the run's last tab and a blank tab was opened at once. In one live run of
+    tab at PAGE in a window on screen as it begins, focused() meanwhile if focus, and one blank tab again as it ends, in
+    place of any still open, so that the page browserd opens there for the next run is PAGE too. Yields the run's owns,
+    for collect: every tab but a blank one that its first call opens, which keeps the window open while collect closes
+    the run's. Before, the window closed with the run's last tab and a blank tab was opened at once. In one live run of
     four, Chrome then loaded the profile again while its old History database was still being written, waited in a
     native alert and answered DevTools no more; the alert's text, and so the cause, is not known."""
-    with focused(port):
+    with focused(port) if focus else contextlib.nullcontext():
         with connected(port) as call:
             size(call)
         kept = []

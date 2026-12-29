@@ -614,7 +614,9 @@ class Run:
                     with testbed.focused(port):
                         yield every_tab
                 else:
-                    with testbed.shown(port) as owns:
+                    # Claude in Chrome's extension debugs each tab itself. With the harness's focus connection beside
+                    # it, a click that opened a tab (docs-sheets-06's Preview) hung 30 s, and both tabs then froze.
+                    with testbed.shown(port, focus="folders" not in self._arm) as owns:
                         if "folders" in self._arm:
                             # Here, beside shown's blank tab: the window of a tab that closes alone closes with it.
                             # Checked before the agent starts: a run with its extension signed out would still end
