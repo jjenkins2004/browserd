@@ -33,10 +33,10 @@ Content-Security-Policy as that server's origin, so the server adds the page's o
 whole, since one served from the local server would fail its parent's same-origin checks. Chrome keeps Set-Cookie out
 of the headers Fetch shows, so no recorded response sets a cookie; a page's own script still sets its cookies. Both
 also attach to every page and worker as Chrome makes it, before it runs (Target.setAutoAttach), to learn which tab each
-frame is in and to give every one off LIVE the same SCRIPT: a clock that starts at the recording's time and a seeded
-Math.random, so a page asks for what it asked for when recorded and shows what it showed. Where runs share the Chrome,
-each with its recording's clock, a new tab is held until its run is known, up to CLAIM s; one still unknown then gets no
-SCRIPT, and the tally's errors say so if a run takes it later.
+frame is in and to give every one off LIVE the same SCRIPT: a clock that starts at the recording's time, a seeded
+Math.random and a refusal of the visitor's location, so a page asks for what it asked for when recorded and shows what
+it showed. Where runs share the Chrome, each with its recording's clock, a new tab is held until its run is known, up to
+CLAIM s; one still unknown then gets no SCRIPT, and the tally's errors say so if a run takes it later.
 
 A replay may run in a Chrome signed in to the sites it replays, so nothing of a replayed page may reach the real site.
 Requests that never pass through Fetch are closed off, in recording too, so a page is recorded as it will be replayed:
@@ -249,6 +249,17 @@ SCRIPT = """(() => {
   if (get) credentials.get = function (options) { return options?.identity ? refuse() : get.call(this, options); };
   if (globalThis.IdentityCredential) IdentityCredential.disconnect = refuse;
   if (globalThis.IdentityProvider) IdentityProvider.getUserInfo = refuse;
+  // A new Chrome would ask the visitor for the location, which no run answers, and the page would wait; one kept from
+  // run to run refuses by itself once a site's question was ignored 4 times. Refused here, all tools see the same page.
+  const refused = Object.create(GeolocationPositionError.prototype, {
+    code: {value: 1}, message: {value: 'User denied Geolocation'}});
+  Geolocation.prototype.getCurrentPosition = Geolocation.prototype.watchPosition =
+    (found, failed) => setTimeout(() => failed?.(refused));
+  const {query} = Permissions.prototype;
+  Permissions.prototype.query = async function (asked) {
+    const status = await query.call(this, asked);
+    return asked.name === 'geolocation' ? Object.defineProperty(status, 'state', {value: 'denied'}) : status;
+  };
 })();"""
 
 PRELOAD = """(async () => {
