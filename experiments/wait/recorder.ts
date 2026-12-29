@@ -2,7 +2,7 @@
 // nothing in the page's own world is replaced or added. DOM, input, animation and visibility events and the timer,
 // idle and frame probes come from a script in an isolated world (WORLD), which reports through a CDP binding only
 // that world can see. Navigations come from CDP Page events, requests from Playwright's, and accessibility snapshots
-// are polled from Node, as browserd's still wait polls take_snapshot.
+// are polled from Node.
 import { createHash } from 'node:crypto';
 import type { CDPSession, Frame, Page, Request } from 'playwright-core';
 import type { Chrome } from './browser.ts';

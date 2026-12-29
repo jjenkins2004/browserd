@@ -10,11 +10,18 @@ recordings) lives outside the repo, since it holds the user's own browsing.
 ## Directory Layout
 
     experiments/
-      extension/  whether browserd can run as an extension in the user's own Chrome: each unknown, tested in their real
-                  profile
+      adaptive-wait/
+                  limits on browserd's wait that fit the connection: recorded waits rewritten as on slower internet and
+                  an overloaded computer, and formulas scored on them
       findings/   what each experiment found, one write-up per experiment
       long-tasks/ long, bounded tasks on real sites in the user's own Chrome, for a demo video, with answer keys
       range/      which queue steps an agent needs: agents given different steps and instructions, on local pages
+      request-ends/
+                  which requests Chrome never tells a tab the end of, on local pages: web workers' own scripts
+                  and a replaced page's, and what browserd makes of the latter
+      sixteen-steps/
+                  what changed on the everyday benchmark when the kinds of step a queue can hold went from 22 to 16:
+                  two batches' runs compared, and how agents first pressed a thing that no name picks out
       steps/      how agents read the step interface: blind agents plan a scenario's calls against a checkout's tools,
                   with none run
       wait/       when a page is ready after an action: wait rules scored against pages that record when their effect
@@ -36,4 +43,4 @@ recordings) lives outside the repo, since it holds the user's own browsing.
   and the README text around it; the long tasks also set the headline's percentages.
 - Every window and tab the code here opens in a profile's Chrome comes from `opens.window` or `opens.tab`
   (`../browser/chrome/README.md`); in `long-tasks/compare.py` and `long-tasks/drawn.py` the other arms' own servers
-  open theirs, and `extension/` opens its tabs in the user's own Chrome through its extension.
+  open theirs.

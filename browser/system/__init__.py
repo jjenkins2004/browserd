@@ -13,8 +13,6 @@ says what each OS does in its place.
     EXTRA_ROOTS      folders chrome-devtools-mcp's file tools may touch besides DESKTOP, browserd's own and the
                      temporary folder
     COMMAND_KEY      the key a shortcut is held with, as press_key names it: "Meta" (Command) or "Control"
-    COMMAND_BIT      that key's CDP modifier bit
-    COMMAND_PROPERTY that key's KeyboardEvent property, "metaKey" or "ctrlKey"
     REUSE_ADDRESS    whether a listening server sets SO_REUSEADDR: on Windows that would let a second server bind the
                      same port beside the first
 
@@ -44,7 +42,6 @@ says what each OS does in its place.
     quit_hint(pid)        how the user quits a Chrome by pid, for an error message
     remote_path(path)     whether a path names another machine (a network share), which is never opened
     python_problem()      why this Python cannot run browserd, or None
-    clipboard_changes()   a count that moves each time the clipboard is written, for the checks
     bind_exclusive(sock)  set up a listening socket, before its bind, so no other socket shares its port
 
 Every function that asks the OS and cannot get an answer raises Unanswered, with a line saying what could not run.

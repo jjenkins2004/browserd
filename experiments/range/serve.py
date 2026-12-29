@@ -1,12 +1,11 @@
 """browserd serving a setup, the steps and the instructions an agent gets, on a headless Chrome of its own that reaches
 nothing but this machine. It changes browserd's modules in the process it runs in, so a process serves one setup.
 
-    with serve.browserd("fewer") as httpd:  # an mcp.Server on a free port; its one profile is "Check"
+    with serve.browserd("combined") as httpd:  # an mcp.Server on a free port; its one profile is "Check"
 """
 import contextlib
 import os
 import re
-import runpy
 import sys
 import tempfile
 from pathlib import Path
@@ -38,8 +37,6 @@ def _apply(setup, allowed):
     if setup == TODAY:
         return allowed
     folder = SETUPS / setup
-    if (folder / "steps.py").exists():
-        runpy.run_path(str(folder / "steps.py"))
     text = (folder / "steps.md").read_text()
     names = set(re.findall(r"^  (\w+)\(", text, re.M))  # the steps its list gives, one to a line
     unknown = names - {*checked.STEPS, *pointer.STEPS, *allowed}

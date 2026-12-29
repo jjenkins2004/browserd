@@ -7,7 +7,11 @@ README.md says what the page field holds.
 
 import concurrent.futures
 import statistics
+import typing
 import urllib.parse
+
+if typing.TYPE_CHECKING:
+    from .settle import Settled
 
 REQUESTS_MOST = 400  # request entries a step line holds; the rest are counted in dropped
 ELEMENTS_MOST = 400  # element entries, across every document
@@ -15,8 +19,10 @@ NAVIGATIONS_MOST = 100
 ANIMATIONS_MOST = 100
 BUCKET = 50  # ms a count of changed elements covers
 BUCKETS_MOST = 1200  # buckets a document's count holds: a minute
-# world.js's kinds of change: one of these, or ATTRIBUTE plus the attribute name's place in the read's names.
+# world.js's kinds of change: one of these, or ATTRIBUTE plus the attribute name's place in the read's names; UNSHOWN
+# more if the change shows nothing on the page (world.js says which do).
 ADDED, REMOVED, CHILDREN, TEXT, STYLE, ATTRIBUTE = range(6)
+UNSHOWN = 1 << 16
 URL_MOST = 100  # characters of a url kept: host and path, never the query or fragment
 # A Recording's lists of dicts, whose times (at, opened, closed) and frame ids page turns as the step line has them.
 LISTS = ("tabs", "dialogs", "downloads")
@@ -25,19 +31,21 @@ LISTS = ("tabs", "dialogs", "downloads")
 COLUMNS = {
     "requests": ["type", "method", "url", "frame", "sent", "response", "status", "done", "error", "messages",
                  "redirects"],
-    "elements": ["id", "tag", "how", "kinds", "style", "first", "last", "count", "gaps", "n", "built"],
+    "elements": ["id", "tag", "how", "kinds", "style", "first", "last", "count", "gaps", "n", "built", "unshown"],
     "animations": ["frame", "id", "tag", "kind", "at", "duration", "delay", "iterations"],
 }
 
 
 class Request:
-    """One request, from when it was sent until it finished or failed, as long as recordings need it. Times are seconds
-    since the epoch; url is already cut."""
+    """One request, from when it was sent until it finished, failed or its document went, as long as recordings need it.
+    Times are seconds since the epoch; url is already cut; document is the loader id of the document that sent it."""
 
-    __slots__ = ("type", "method", "url", "frame", "sent", "response", "done", "status", "error", "redirects")
+    __slots__ = ("type", "method", "url", "frame", "document", "sent", "response", "done", "status", "error",
+                 "redirects")
 
-    def __init__(self, kind, method, url, frame, sent):
+    def __init__(self, kind, method, url, frame, sent, document):
         self.type, self.method, self.url, self.frame, self.sent = kind, method, url, frame, sent
+        self.document = document
         self.response: float | None = None
         self.done: float | None = None
         self.status: int | None = None
@@ -66,13 +74,14 @@ class Navigation:
 
 
 class Frame:
-    """What the recorder knows of one frame now: its document's url (cut), its parent's frame id, its site (scheme and
-    registrable domain, or None for a document that takes its parent's, as about:blank does), the ad tag Chrome gave it,
-    whether it is gone, and the session it is reached through."""
+    """What the recorder knows of one frame now: its document's loader id and url (cut), its parent's frame id, its site
+    (scheme and registrable domain, or None for a document that takes its parent's, as about:blank does), the ad tag
+    Chrome gave it, whether it is gone, and the session it is reached through."""
 
-    __slots__ = ("url", "parent", "site", "ad", "gone", "session")
+    __slots__ = ("document", "url", "parent", "site", "ad", "gone", "session")
 
     def __init__(self):
+        self.document: str | None = None
         self.url = ""
         self.parent: str | None = None
         self.site: str | None = None
@@ -104,6 +113,7 @@ class Recording:
         self.navigations = []
         self.tabs, self.dialogs, self.downloads = [], [], []  # dicts of times and a frame id, as LISTS says
         self.notes = []
+        self.settled: "Settled | None" = None  # the wait's verdict, once the step's wait for the page to settle ended
         self.page: concurrent.futures.Future[dict] = concurrent.futures.Future()  # its page field, set once built
 
 
@@ -167,6 +177,13 @@ def page(recording, main, frames, reads):
                           began * 1000)
     if visible:
         out["visible"] = visible
+    settled = recording.settled
+    if settled is not None and settled.end is not None:
+        wait = {"acted": ms(typing.cast(float, settled.acted) / 1000), "end": ms(settled.end / 1000), "by": settled.by,
+                "saw": settled.saw}
+        if settled.framed:
+            wait["framed"] = True
+        out["wait"] = wait
     dropped = {}
     navigations = [_navigation(each, ms, until, table) for each in recording.navigations
                    if each.start is None or each.start <= until]
@@ -275,6 +292,7 @@ class _Changes:
     def __init__(self):
         self.times, self.kinds, self.style = [], [], 0
         self.added = self.removed = 0
+        self.unshown = 0  # of its changes, those that showed nothing on the page
         self.folded = 0  # elements added into it in the recording, whose entries it took
         self.built = None  # when the last of those was added
 
@@ -336,6 +354,9 @@ def _tally(read, began, until):
             continue
         changes = changed.setdefault(element, _Changes())
         changes.times.append(time)
+        if kind >= UNSHOWN:
+            changes.unshown += 1
+            kind -= UNSHOWN
         if kind == ADDED:
             changes.added += 1
         elif kind == REMOVED:
@@ -357,7 +378,7 @@ def _element(element, changes, meta, kinds, began):
     of the set of kinds of change it had (children, text and attribute names); style, how many times its style
     attribute changed; first and last, ms after the step began; gaps, the shortest and median ms between its changes;
     n, the elements inside it as it was added or removed, or those folded into it if more; built, when the last of
-    those was added."""
+    those was added; unshown, how many of its changes showed nothing on the page."""
     tag, _, size = meta or ["?", 0, 0]
     how = (["added"] if changes.added else []) + (["removed"] if changes.removed else [])
     times = changes.times
@@ -366,7 +387,7 @@ def _element(element, changes, meta, kinds, began):
     return _row(element, tag, " and ".join(how) or "changed", kinds,
                 changes.style, round(times[0] - began), round(times[-1] - began), len(times),
                 [round(min(gaps)), round(statistics.median(gaps))] if gaps else None, inside or None,
-                None if changes.built is None else round(changes.built - began))
+                None if changes.built is None else round(changes.built - began), changes.unshown or None)
 
 
 class _Frames:
@@ -382,8 +403,9 @@ class _Frames:
         return self._at[frame]
 
     def listed(self):
-        """Each frame named: its url, its parent's place (every frame but the main frame), cross when its site is not
-        the main frame's, ad when Chrome tagged it an ad (root or child), gone when it has been removed."""
+        """Each frame named: its url, its parent's place (every frame but the tab's main frame and a followed tab's),
+        cross when its site is not the main frame's, ad when Chrome tagged it an ad (root or child), gone when it has
+        been removed, or was inside a followed tab as the wait on it ended."""
         listed, top = [], self._site(self._order[0])
         at = 0
         while at < len(self._order):  # naming a parent adds it to the list
