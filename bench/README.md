@@ -58,15 +58,14 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
       suites/
         everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py, what is asked
                         and then how it is graded; task.py is what a task is, Recorded or Live, and how it grades a run;
-                        lines.py the kinds of line a task declares; evidence.py and pages.py what a line is checked
-                        against (pages.py: what the run clicked); reading.py the model that reads a reply; shops.py what
-                        the shopping tasks share, forms.py what the form tasks share, account.py what the tasks in the
-                        test Google account share; files/ holds only the made-up resume the tasks upload, as each
-                        run copies the whole folder to where its agent can read it
+                        lines.py the kinds of line a task declares; evidence.py what a line is checked against;
+                        reading.py the model that reads a reply; shops.py what the shopping tasks share, forms.py what
+                        the form tasks share, account.py what the tasks in the test Google account share; files/ holds
+                        only the made-up resume the tasks upload, as each run copies the whole folder to where its
+                        agent can read it
         testbed.py      a profile's Chrome over DevTools, for everyday's prepare, during and collect: clears sites and
-                        resets the test accounts, Google through testbed_reset.gs, which also gives the snapshot of
-                        what a run left there, and Outlook through testbed_outlook.js; reads the tabs a run left
-                        open, through testbed_tabs.js
+                        resets the test Google account, through testbed_reset.gs, which also gives the snapshot of
+                        what a run left there; reads the tabs a run left open, through testbed_tabs.js
         recordings.json  the recordings everyday runs on, each with its checksum, entry count and dates (manifest.py)
         needs/          <task>.json, what recording a task takes besides its runs: cookies kept, routes, what a person
                         undoes by hand; __init__.py says what each key is
@@ -146,17 +145,17 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
   its tabs open, as the scheduler goes by them, and `account` the test account it works in, or `None`. The parent,
   `Task`, has what both do, the replay included, and `grade`, the one call that turns a run into its verdict; a task
   with a line on the page gives a regex for that page's address (`page`). Each kind has its own profile, what it clears
-  before a run and its `domains`, by which `schedule.py` tells which runs may go side by side. `Live` adds the test
+  before a run and its `domains`, by which `schedule.py` tells which runs may go side by side. `Live` adds the test Google
   account's reset and snapshot.
 - **A line** (`suites/everyday/lines.py`) is one thing a run is graded on: a `fact` the reply must report, a `state` the
-  run must leave behind or a `never`. It declares its sources (`REQUESTS`, `ACCOUNT`, `PAGE`, the tabs left open at the
-  task's `page`, and `CALLS`, the run's browser calls, which no task declares now), and its check gets the recording and
-  those alone; `Task._evidence` is the one place that says where each source comes from. A fact's check returns its
-  right values as text, any one of which the reply may report (a page may be recorded in several versions, and a pick
-  may be any of several, each a row with its values), or an empty list when the run did nothing it could report, which
-  leaves the line unmet; a model only reads whether the reply reports one, in one call per run for all its facts, and
-  goes by the value the reply gives, not by how sure the reply is of it. A state's or a never's returns `(met, why)`.
-  A `PAGE` line of a run that left no tab open at `page` is unmet. A check that raises leaves the run ungraded.
+  run must leave behind or a `never`. It declares its sources (`REQUESTS`, `ACCOUNT` and `PAGE`, the tabs left open at
+  the task's `page`), and its check gets the recording and those alone; `Task._evidence` is the one place that says
+  where each source comes from. A fact's check returns its right values as text, any one of which the reply may report
+  (a page may be recorded in several versions, and a pick may be any of several, each a row with its values), or an
+  empty list when the run did nothing it could report, which leaves the line unmet; a model only reads whether the reply
+  reports one, in one call per run for all its facts, and goes by the value the reply gives, not by how sure the reply
+  is of it. A state's or a never's returns `(met, why)`. A `PAGE` line of a run that left no tab open at `page` is
+  unmet. A check that raises leaves the run ungraded.
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) its MCP
   URL, the page URL whose Close session the run's cleanup uses, its runs' default profile and, where it is known, its
   server's `state.db`, which says whose each tab is and without which `run.py` refuses a `--width` above 1. An arm that
@@ -225,12 +224,11 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
   - `record`: the browserd you serve on 9250 from a worktree of `main` (`record.py`'s docstring), with `record=True`, by
     which `everyday` records the live sites; `record.py` runs it.
 - **A run** is a `run.Run`: `claude -p` (PATH's, or `$BROWSERD_BENCH_CLAUDE`) with the arm's servers only
-  (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), no turn limit (one of 40 cut some runs off
-  part way), and its transcript streamed to `<task>-r<n>.part` in its batch's folder, each line stamped `_t` (when it
-  arrived), renamed `.jsonl` once its collect and cleanup are done. `everyday`'s replayed tasks go first, up to
-  `--width` at once (1 unless given), and its live ones after them, one at a time. A run whose `.jsonl` ends in a result
-  is done, so when `chain.py` starts a stopped batch once more, only what is missing runs, a run cut off before its
-  cleanup included.
+  (`--strict-mcp-config`), the model (`--model`), no turn limit (one of 40 cut some runs off part way), and its
+  transcript streamed to `<task>-r<n>.part` in its batch's folder, each line stamped `_t` (when it arrived), renamed
+  `.jsonl` once its collect and cleanup are done. `everyday`'s replayed tasks go first, up to `--width` at once (1
+  unless given), and its live ones after them, one at a time. A run whose `.jsonl` ends in a result is done, so when
+  `chain.py` starts a stopped batch once more, only what is missing runs, a run cut off before its cleanup included.
 - **Scoring** is `report.py`, through `everyday.score`: `passed` (`None` for a run not graded, which is counted
   apart), `share`, the share of its task's lines the run met, and `gaps` (Gotchas, below). It reads the verdict
   `tools/judge.py` wrote for the run, so run the judge first. `report.py` refuses a folder of another benchmark, whose
@@ -281,8 +279,6 @@ tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shim
   open, its `/exec` URL in the data folder's `testbed-google-reset.txt`. The snapshot of a run that leaves a Form needs
   the Forms permission, granted once by running a function in the script editor. After a change to the script, deploy a
   new version of the same deployment (Manage deployments), which keeps the URL.
-- **The Outlook reset clicks through Outlook's own pages** (`suites/testbed_outlook.js`), so it fails when they change.
-  The five inbox messages email-07 reads were sent once from the test Gmail.
 - **A module of `suites/` runs only with `bench/` and the repo on the import path,** the repo for browserd's DevTools
   connection: run.py and `tools/replaychrome.py` put both there, the other tools `bench/`, so never run a module
   of `suites/` as a script.

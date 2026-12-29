@@ -1,18 +1,11 @@
-"""What a run is graded on, but for what it clicked (pages.py) and the tabs it left open (task.py): its final reply, its
-browser calls, its requests and the recording it ran on."""
+"""What a run is graded on, but for the tabs it left open and the account's snapshot (task.py): its final reply, its
+requests and the recording it ran on."""
 import functools
 import html
 import json
 import re
-import typing
 
 import transcripts
-
-
-class Call(typing.NamedTuple):
-    tool: str
-    input: dict
-    reply: str
 
 
 def final_reply(transcript: str) -> str:
@@ -21,13 +14,6 @@ def final_reply(transcript: str) -> str:
         if event.get("type") == "result":
             reply = event.get("result") or ""
     return reply
-
-
-def calls(transcript: str) -> list[Call]:
-    blocks = list(transcripts.blocks(transcript))
-    replies = {block["tool_use_id"]: transcripts.text(block) for block in blocks if block.get("type") == "tool_result"}
-    return [Call(block["name"].split("__")[-1], block["input"], replies.get(block["id"], ""))
-            for block in blocks if block.get("type") == "tool_use"]
 
 
 def text_of(markup: str) -> str:

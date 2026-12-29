@@ -2,11 +2,6 @@
 import json
 import re
 
-PRESSES = ("click_down", "click_at")  # browserd's steps that press at a point; click_at is a whole click in one step
-# A press's report names what it landed on: "pressed the left button at 5,6 on button "Go"", and after a click_down
-# "; it stays down ...". A name that holds a line break is not read.
-LANDED = re.compile(r'pressed the \w+ button at [\d.]+,[\d.]+ on ([^"\n]*?(?:".*?")?)(?:, as click \d of a \w+ click)?'
-                    r"(?:; it stays down|$)", re.M)
 # The line browserd's report of a stopped queue begins with (its steps.STOPPED), after tab_open's tab line if any;
 # such a report is not an error result.
 STOPPED = re.compile(r"^--- stopped ", re.M)

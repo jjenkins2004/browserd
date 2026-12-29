@@ -57,7 +57,8 @@ def write(tasks):
     """Put a row for each of tasks (their names) in the list, in place of the one it had. Raises as _row does, the
     list left as it was."""
     rows = {**_listed(), **{task: _row(task) for task in tasks}}
-    LIST.write_text(json.dumps(rows, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    lines = ",\n".join(" %s: %s" % (json.dumps(task), json.dumps(row)) for task, row in sorted(rows.items()))
+    LIST.write_text("{\n%s\n}\n" % lines, encoding="utf-8")
 
 
 def problems(tasks):

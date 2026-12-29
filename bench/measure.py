@@ -36,7 +36,7 @@ from suites.everyday.task import REPLAY, TESTBED
 TREE = paths.MEASURE
 ARM = "new"  # run.py's arm on the browserd served here
 PORTS = (9250, 9251)  # nextserver.py's, which that arm names
-MODEL = "claude-sonnet-5-5"  # run.py's default is claude-sonnet-5
+MODEL = "claude-sonnet-5-5"
 PROFILES = (TESTBED, REPLAY)
 DRIVE = "drive.google.com"
 
@@ -160,7 +160,7 @@ def main():
     parser.add_argument("--arm", default=ARM, choices=[ARM, *others],
                         help="another server to measure; the commit's browserd then only sets up live tasks' Chrome")
     args = parser.parse_args()
-    if problem := run.unfit(args.arm, run.chosen(args.tasks), args.width):
+    if problem := run.unfit(args.arm, args.width):
         parser.error(problem)
     commit = resolve(args.commit)
     if folder := os.environ.get("MEASURE_FOLDER"):

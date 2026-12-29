@@ -224,7 +224,7 @@ def record_route(task, route, checked):
     if met := opened_hosts([route, *task.needs["before"]]) & checked:
         return "%s left for the next start, as a route met a bot check on %s" % (route["open"][0], ", ".join(met))
     arm = run.ARMS[ARM]
-    if why := make_ready(task) or run.prepare(task, arm, next(iter(due))):
+    if why := make_ready(task) or run.prepare(task, arm):
         return why
     for token, page in due.items():
         path = RUNS / (token + ".jsonl")

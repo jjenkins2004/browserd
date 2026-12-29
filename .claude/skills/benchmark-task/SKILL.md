@@ -136,8 +136,7 @@ the kinds and `bench/README.md`, "A line", says what each check gets and returns
   it left in the test Google account, declare `ACCOUNT`, the snapshot taken after the run: a task with no replayed site
   has no requests, and a live site's posts are in none. For what a page holds at the end, such as a form's fields,
   declare `PAGE` and give the object's `page` a regex that the page's address matches: the check gets each tab left open
-  there, as `testbed_tabs.js` saved it, and the line is unmet when there is none. Do not declare `CALLS`, the run's
-  browser calls, as no task does now: their wording differs between browserd builds.
+  there, as `testbed_tabs.js` saved it, and the line is unmet when there is none.
 - A missed request showed the run nothing, or `matching.NOT_FOUND` where it asked for a tab's page, so it opened no page
   and set no filter (`requests.answered` leaves it out), yet the run did send it, so it breaks a never.
 - Whether the reply reports a fact is the model's to say: no pattern on the reply. Say in the right value how loosely it

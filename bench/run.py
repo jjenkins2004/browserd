@@ -2,7 +2,7 @@
 """Run one batch: everyday's tasks through `claude -p` on one browser MCP server, its arm. measure.py and record.py
 start it, through chain.py, in the folder they made for it, whose config.json names the arm:
 
-    python bench/run.py <folder> [--k 1] [--tasks email]
+    python bench/run.py <folder> --model claude-sonnet-5-5 [--k 1] [--tasks email]
 
 Each run's stream-json transcript lands in the folder as <task>-r<n>.jsonl.
 
@@ -327,16 +327,16 @@ def selected(text):
             if block.get("type") == "tool_use" and block.get("name", "").endswith("select_browser")}
 
 
-def prepare(task, arm, run_token):
+def prepare(task, arm):
     """Set the run's page up with the task's prepare, in a browserd session of the runner's own that it closes after,
     or in none where the run has a Chrome of its own, which browserd knows nothing of; why that failed, or None."""
     try:
         if "port" in arm:
-            task.prepare(arm, None, run_token)
+            task.prepare(arm, None)
             return None
         session = browserd_call.start(arm["url"], arm["profile"], "bench prepare")
         try:
-            task.prepare(arm, session, run_token)
+            task.prepare(arm, session)
         finally:
             close_sessions([session], arm["page"])
     except testbed.SignedOut as exc:
@@ -402,7 +402,7 @@ class Run:
                 # Bytes, so the prompt's line ends are the same on every OS. A claude that ended before reading it has
                 # closed the pipe, as communicate allowed; its exit code and .err say why.
                 with contextlib.suppress(OSError):
-                    typing.cast(typing.IO[bytes], proc.stdin).write(self.task.prompt(self._token).encode("utf-8"))
+                    typing.cast(typing.IO[bytes], proc.stdin).write(self.task.prompt().encode("utf-8"))
                     typing.cast(typing.IO[bytes], proc.stdin).close()
                 return proc.wait(timeout=TIMEOUT)
             except subprocess.TimeoutExpired:
@@ -509,7 +509,7 @@ class Run:
                 arm = self._arm = dict(arm, port=self._own.enter_context(own_chrome(arm)))
             except (OSError, RuntimeError, WebSocketError) as exc:
                 return "not run: could not start its Chrome (%s)" % exc
-        problem = prepare(self.task, arm, self._token)
+        problem = prepare(self.task, arm)
         if problem is not None:
             return "not run: could not prepare its page (%s)%s" % (problem, self._kept_stop())
         beside = contextlib.ExitStack()
@@ -529,7 +529,7 @@ class Run:
             said = part.read_text(encoding="utf-8", errors="replace")
             transcript = said + path.with_suffix(".err").read_text(encoding="utf-8", errors="replace")
             try:
-                self.task.collect(arm, self._token, path, transcript, owns)
+                self.task.collect(arm, path, owns)
             except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
                 notes.append("could not collect what it left on its tabs (%s)" % exc)
             try:
@@ -582,8 +582,7 @@ class Run:
         return notes
 
 
-def unfit(name, tasks, width):
-    """Why the arm named cannot run tasks, up to width at once, or None."""
+def unfit(name, width):
     arm = ARMS[name]
     ports = arm.get("chromes", ())
     if width > 1 and not arm.get("state") and width > len(ports):
@@ -605,7 +604,7 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("--k", type=int, default=1)
     parser.add_argument("--width", type=int, default=1, help="everyday's replayed tasks at once")
-    parser.add_argument("--model", default="claude-sonnet-5")
+    parser.add_argument("--model", required=True)
     parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
     args = parser.parse_args()
 
@@ -616,7 +615,7 @@ def main():
     if args.width < 1:
         parser.error("--width is at least 1")
     tasks = chosen(args.tasks)
-    if problem := unfit(about["arm"], tasks, args.width):
+    if problem := unfit(about["arm"], args.width):
         parser.error(problem)
     arm = ready(about["arm"])
     config.write_text(encoding="utf-8", data=json.dumps({
