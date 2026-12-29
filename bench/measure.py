@@ -30,14 +30,13 @@ import procs
 import run  # before browser's imports, as it puts the repo on the import path
 from browser import system
 from browser.chrome import cdp
-from suites import testbed
+from suites import everyday, testbed
 from suites.everyday.task import REPLAY, TESTBED
 
 TREE = paths.MEASURE
 ARM = "new"  # run.py's arm on the browserd served here
 PORTS = (9250, 9251)  # nextserver.py's, which that arm names
 MODEL = "claude-sonnet-5-5"  # run.py's default is claude-sonnet-5
-everyday = run.SUITES["everyday"]
 PROFILES = (TESTBED, REPLAY)
 DRIVE = "drive.google.com"
 
@@ -125,7 +124,7 @@ def measure(folder, commit, k, tasks, width, arm, model):
     procs.keep_awake()
     lock = (paths.DATA / "measure.lock").open("w")  # held until this process ends: two at once would share TREE
     system.lock(lock)
-    chosen = run.chosen(everyday, tasks)
+    chosen = run.chosen(tasks)
     with serving(commit, folder / "server.log"):
         if any(task.account == "google" for task in chosen.values()):
             check_google(run.ARMS[arm])
@@ -161,13 +160,13 @@ def main():
     parser.add_argument("--arm", default=ARM, choices=[ARM, *others],
                         help="another server to measure; the commit's browserd then only sets up live tasks' Chrome")
     args = parser.parse_args()
-    if problem := run.unfit(args.arm, run.chosen(everyday, args.tasks), args.width):
+    if problem := run.unfit(args.arm, run.chosen(args.tasks), args.width):
         parser.error(problem)
     commit = resolve(args.commit)
     if folder := os.environ.get("MEASURE_FOLDER"):
         measure(paths.RESULTS / folder, commit, args.k, args.tasks, args.width, args.arm, args.model)
         return
-    if not run.chosen(everyday, args.tasks):
+    if not run.chosen(args.tasks):
         raise SystemExit("no everyday task's name holds any of: %s" % args.tasks)
     everyday.check()
     refuse_if_taken(args.arm)

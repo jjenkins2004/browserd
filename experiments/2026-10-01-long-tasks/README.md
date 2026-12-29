@@ -78,16 +78,13 @@ replaces them changes all three.
 
 - **Three browserd profiles** on the main server (port 9230), signed in to one Google account, with their Chromes
   running. full1 used `lt-capex`, `lt-parks` and `lt-trip`, one a job, so the three jobs could run at once. They were on
-  the Windows machine that ran it; the Mac's server has none of them (checked 2026-12-29), so make them again. The old
-  public benchmarks (`../../bench/README.md`) run on profiles of the same names and clear their tabs: never run both at
-  once.
+  the Windows machine that ran it; the Mac's server has none of them (checked 2026-12-29), so make them again.
 - **`claude-devices.json`** in `<data>` (`BROWSERD_LONG_TASKS_DATA`, below), for the Claude in Chrome runs:
   `{"<profile>": "<device id>"}`, the id of that profile's Claude extension. Every profile's extension connects to
   every `claude --chrome`, and Claude in Chrome acts in none until the run picks one, so the run's system prompt names
   the id. Write it by hand: with that profile's Chrome alone running, call `list_connected_browsers`; the bench takes
   it from `bridgeDeviceId` in the extension's `chrome.storage.local`. The file kept with full1's data names the three
   lt- profiles, but the ids are those of the Windows machine's extensions, so a profile made again needs its own.
-  `../../bench/run.py` reads this file too (`DEVICES`).
 - **Environment:** `BROWSERD_LONG_TASKS_PROFILE` (default `personal`) and `BROWSERD_LONG_TASKS_CLAUDE` (default the
   `claude` on PATH; full1's was 2.1.289), neither read by `run.sh`, which always runs PATH's `claude` on `personal`;
   `BROWSERD_LONG_TASKS_DATA` (default `../browserd-long-tasks` beside the repo) and, when the server on 9230 doesn't run

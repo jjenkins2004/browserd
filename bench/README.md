@@ -8,15 +8,11 @@ Testbed profile's test accounts (40 tasks, each run scored by the share of its t
 Microsoft apps (Docs, Gmail, Calendar, Drive, Outlook) is replayed from a recording (`replay.py`). Every run is
 `claude -p` with every built-in tool off (`--tools ""`; `everyday-claudechrome` alone has Read), so the browser MCP
 server is the only way to the web. The
-model, prompt and scoring stay the same across arms; only the server changes. The data (every run's transcript, the
-scores, the retired suites' benchmark repos) lives in a data folder outside the repo (`paths.DATA`, below); what
-experiments found with it is in `../experiments/README.md`. Nothing here ships: `.gitattributes` leaves
-`/bench` out of release archives.
+model, prompt and scoring stay the same across arms; only the server changes. The data (every run's transcript and the
+scores) lives in a data folder outside the repo (`paths.DATA`, below); what experiments found with it is in
+`../experiments/README.md`. Nothing here ships: `.gitattributes` leaves `/bench` out of release archives.
 
-`retired/` holds the suites measured before `everyday` (the public benchmarks against other browser MCP servers, and
-browserd's own one-experiment suites), runnable for their write-ups but never for measuring a change
-(`retired/README.md`); `../.claude/skills/benchmark/SKILL.md` walks an agent through a rerun of them, and
-`../.claude/skills/benchmark-task/SKILL.md` through adding a task or a site to `everyday`.
+`../.claude/skills/benchmark-task/SKILL.md` walks an agent through adding a task or a site to `everyday`.
 
     python bench/measure.py <commit>           measure one browserd commit: everyday on it, graded; --k 2 runs each task
                                                twice, --width 4 up to 4 replayed tasks at once; --arm
@@ -24,8 +20,7 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
                                                to 3); --model names the agents' model (claude-sonnet-5-5 if left out)
     python bench/report.py <folder> [...]      show a result again, or several side by side; <folder> is its name in
                                                results/
-    python bench/nextserver.py --tree <tree>   browserd from a worktree of its own, on 9250, for the next arm
-    python bench/chain.py <browser version> <arm> "<suite>[:<run.py args>]"...     suites one after another, detached
+    python bench/nextserver.py --tree <tree>   browserd from a worktree of its own, on 9250
     python bench/tools/judge.py <folder>       grade a folder's everyday runs, as measure.py does
     python bench/tools/readcheck.py            try the prompt that reads a reply on made-up replies with known grades
     python bench/record.py [--tasks a,b]       record everyday's sites, in a terminal: what is missing of 3 passes
@@ -33,16 +28,16 @@ browserd's own one-experiment suites), runnable for their write-ups but never fo
     python bench/tools/replaychrome.py <task> <url>    open a page of a task's recording in a headless Chrome
 
 Everything runs the same on macOS, Linux and Windows; `procs.py` is the one place that differs by OS (how a process
-tree is started and stopped, keeping the machine awake, where a venv keeps its Python, and Windows' `.cmd` shims).
+tree is started and stopped, keeping the machine awake, and Windows' `.cmd` shims).
 `python` is Python 3: `python3` where `python` is not on PATH.
 
 ## Directory Layout
 
     bench/
       measure.py      one change measured, start to finish: serves its commit, runs everyday, grades, shows the result
-      run.py          ARMS and SUITES, a Run (the claude -p call, its cleanup, the stops), the order runs go in
+      run.py          ARMS, a Run (the claude -p call, its cleanup, the stops), the order runs go in
       schedule.py     which runs go side by side, by the sites each uses
-      chain.py        several suites one after another, detached, each resumed once if it stops
+      chain.py        starts a batch (run.py) for measure.py and record.py, and resumes it once if it stops
       report.py       a folder's scores.json, a summary and a table of its tasks, or several folders' side by side
       nextserver.py   browserd from a worktree on 9250/9251, beside the main server
       paths.py        where the code (BENCH, ROOT) and the data (DATA, RESULTS) are
@@ -53,10 +48,10 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       pagetexts.py    saves the visible text of a recording's pages, for the checks no stored answer serves
       claude.py       which Claude Code the bench calls, and the environment it gets
       procs.py        a process tree started and stopped the same way on every OS; Windows' .cmd shims
-      browserd_call.py  browserd tool calls from the bench's own code: a suite's prepare and collect
-      transcripts.py  what a run did, read off its transcript: its events and content blocks, and what its presses did
-      allow.py        the claudechrome arms' --permission-prompt-tool, here and in ../experiments/2026-10-01-long-tasks/compare.py:
-                      allows every permission prompt
+      browserd_call.py  browserd tool calls from the bench's own code: a run's prepare, and record.py's routes
+      transcripts.py  what a run did, read off its transcript: its events and content blocks
+      allow.py        everyday-claudechrome's --permission-prompt-tool, and
+                      ../experiments/2026-10-01-long-tasks/compare.py's: allows every permission prompt
       suites/
         everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py, what is asked
                         and then how it is graded; task.py is what a task is, Recorded or Live, and how it grades a run;
@@ -77,11 +72,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                         bio it saves); addresses.py is shared by tasks that only lack other addresses of their
                         recorded pages. __init__.py has what they share and says how to write one
       tools/          judge.py (everyday's grader, run before report.py), readcheck.py (tries the prompt that reads a
-                      reply), analyze.py (tool use by arm), paired.py
-                      (sign tests), replaychrome.py (a recording replayed in a headless Chrome of its own: the command
+                      reply), replaychrome.py (a recording replayed in a headless Chrome of its own: the command
                       opens a page to look at, the replayed() context tries a fake or a task's lines on it, and
                       chrome() also starts the Chrome, in a real window, of each replayed run of a `chromes` arm)
-      retired/        the retired suites, their local sites and the scripts only they use (retired/README.md)
 
     <data folder>/    paths.DATA: ../../browserd-bench beside the repo, or $BROWSERD_BENCH_DATA
       results/<date>_<time>_<browser version>/  one batch ("Results", below):
@@ -94,7 +87,6 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       _invalid/<folder>-<why>/                  runs set aside (a broken setup, an outage), never deleted;
                                                 record.py's folders end in a time instead, and hold the recording too,
                                                 with the reason in why.txt
-      chain.log                                 each chain's starts, stops and ends
       recordings/everyday-v2/<task>/            a task's recording: replay.py's files, landed.txt (what record.py
                                                 added to it) and, for some tasks, texts/ (pagetexts.py)
       recordings/v2rec-everyday/                the agents' runs that record.py recorded, laid out like a batch's
@@ -142,19 +134,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
         missed.
   - **A result that a write-up calls by another name,** such as `v2-full-everyday`, is the folder whose `config.json` has
     that name in `was`.
-- **A suite** is a module of `suites/` (or `retired/`) giving `SYSTEM`, `MAX_TURNS` (`None` for no limit, as in
-  `everyday`), `load()` ({task name: task}),
-  `score(task, answer, token)` and `prompt(task, token)`, and optionally `check()`, which refuses to start while its
-  site is down (or, for `everyday`, a recording is not the one in the repo's list; an arm that records skips it), and
-  `RECORDS`, the folder of `<token>.*` files its score reads, left by each run. `everyday` has no `prompt` or `RECORDS`:
-  its `score(path)` takes a run's transcript and reads the verdict beside it. On an arm with a `profile`, a suite may
-  also give `prepare(task, arm, session, token)`, which sets its page up before the run in a browserd session of the
-  runner's own, and `collect(task, token, transcript, mcp_url)`, which reads what the run left on its tabs before the
-  runner closes its sessions, both through `browserd_call.py`. `run.SuiteTask` makes a task of these functions;
-  `everyday`'s tasks are objects of their own, whose `collect(arm, token, path, transcript, owns)` reads and closes the
-  tabs over DevTools. `token` (`run.token`) names one run, so a suite whose scoring reads what the run did on a page
-  (the retired formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that run's own record. `run.SUITES`
-  lists them.
+- **The suite** is `suites/everyday/`: `SYSTEM`, the line every run's system prompt gets; `load()` ({task name: task});
+  `check()`, which refuses to start a batch while a recording is not the one in the repo's list (an arm that records
+  skips it); and `score(path)`, which takes a run's transcript and reads the verdict beside it.
 - **An `everyday` task** is a `Recorded` (every site replayed) or a `Live` (in a test account's live apps; it may have a
   replayed site too). It names its fake, if it has one, and holds what the prompt asks (`start`, `goal`, `gets`,
   `done_when`, and `never`, all it forbids but passwords and bot checks), its needs and its lines. `sites` is every site
@@ -174,26 +156,18 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   A `PAGE` line of a run that left no tab open at `page` is unmet. A check that raises leaves the run ungraded.
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) its MCP
   URL, the page URL whose Close session the run's cleanup uses, its runs' default profile and, where it is known, its
-  server's `state.db`, which says whose each tab is and without which `run.py` refuses a `--width` above 1, or for an
-  arm on a Chrome profile of its own (`chrome`, a main-server browserd profile's name) that profile, whose DevTools port
-  `run.ready` reads from browserd's records as a batch starts. An arm that measures another server on `everyday` names
-  its `version`, for the batch's folder, and the ports of its `chromes`: its server works in every tab of the Chrome it
-  attaches to, so each replayed run gets a Chrome of its own on one of them (`run.own_chrome`: started for the run,
-  or kept running for the batch where the arm has `folders`), every tab of which is the run's, and `--width` goes up
-  to their number; a live task's run has Testbed's Chrome to itself
-  (`testbed.shown`). A batch runs one arm. The lineup is `browserd`, `playwright`, `devtools` and `claudechrome`. The
-  current arms:
+  server's `state.db`, which says whose each tab is and without which `run.py` refuses a `--width` above 1. An arm that
+  measures another server names its `version`, for the batch's folder, and the ports of its `chromes`: its server works
+  in every tab of the Chrome it attaches to, so each replayed run gets a Chrome of its own on one of them
+  (`run.own_chrome`: started for the run, or kept running for the batch where the arm has `folders`), every tab of which
+  is the run's, and `--width` goes up to their number; a live task's run has Testbed's Chrome to itself
+  (`testbed.shown`). A batch runs one arm. The arms:
   - `new`: the commit `measure.py` measures, for `everyday`, served by `nextserver.py` on 9250 from
     `../../browserd-measure` (its docstring says why one worktree).
-  - `next`: browserd from a worktree you make and serve yourself (`nextserver.py`, on 9250 with profile Bench). The
-    worktree needs `node_modules/` (`npm ci`) and its own Bench profile (`--profile Bench`, which takes over the
-    Chrome-Bench folder an earlier worktree made); restart `nextserver.py` after moving it to another commit. A server
-    beside another takes ports of its own (`--port`, and `--from` for its profile's Chrome).
-  - `playwright`: `npx @playwright/mcp@0.0.82 --cdp-endpoint`, pinned so a release mid-batch cannot change the arm,
-    on profile lt-capex's Chrome.
-  - `everyday-playwright`: the same Playwright MCP on `everyday` (`measure.py --arm everyday-playwright`), run by node
-    from the copy npx keeps. The commit's browserd sets a live task's Chrome up and is not the agent's. The harness
-    also makes these differ from a browserd run:
+  - `everyday-playwright`: Playwright MCP, `@playwright/mcp@0.0.82` with `--cdp-endpoint`, pinned so a release mid-batch
+    cannot change the arm (`measure.py --arm everyday-playwright`), run by node from the copy npx keeps. The commit's
+    browserd sets a live task's Chrome up and is not the agent's. The harness also makes these differ from a browserd
+    run:
     - A replayed run's Chrome is new, with one blank tab in a normal window of its own, cut off from the network
       and given the user agent of the Chrome that made the recordings (`tools/replaychrome.py`), where browserd's
       runs share the Replay profile's, in a minimized window.
@@ -207,7 +181,11 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       or for a live run browserd's folder for Testbed (`run.DOWNLOADS`). The run first empties either. The folder is
       the same for every run on a Chrome: a path that changed with each run would keep the prompt out of the cache.
   - `everyday-claudechrome`: Claude in Chrome on `everyday` (`measure.py --arm everyday-claudechrome`), Claude Code's
-    own `--chrome` tools as in `claudechrome` below: the device id in the system line, `allow.py`, claude.ai denied.
+    own `--chrome` tools. Every profile's extension connects to every `claude --chrome`, and a run acts in none until it
+    selects one, so its system line names its Chrome's device id; a run that selects another stops the batch. Claude
+    Code asks before each action on a site no `ClaudeInChromeDomain` rule names, whatever the permission mode, so
+    `allow.py`, its `--permission-prompt-tool`, allows every ask; claude.ai, where the extension is signed in, is
+    denied.
     The commit's browserd sets a live task's Chrome up and is not the agent's. Set up once, by hand: the Claude
     extension installed and signed in, in the Testbed profile's Chrome and in the Chromes of three folders beside
     its folder, Chrome-BenchClaude1 to 3, and each extension's device id (`bridgeDeviceId` in its
@@ -241,36 +219,19 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       a rule the extension refuses, without asking, a site that a batch of steps reaches after its first step
       ("Navigation to this domain is not allowed"), and about half the runs that met this on 2026-12-26 never asked
       again and failed. A site no rule names is still refused there (measured 2026-12-29).
-  - `devtools`: this checkout's chrome-devtools-mcp (`../node_modules`), stock, `--browserUrl`, on profile
-    lt-parks's Chrome: browserd's engine without browserd's layer.
-  - `claudechrome`: Claude in Chrome, Claude Code's own `--chrome` tools, through the Claude extension signed in on
-    profile lt-trip. Every profile's extension connects to every `claude --chrome`, and a run acts in none until it
-    selects one, so its system line names lt-trip's device id, from the long-tasks batch's `claude-devices.json`
-    (`../experiments/2026-10-01-long-tasks/README.md`); a run that selects another stops the batch. It works in a tab of its own,
-    opened behind the blank one `run.clear_chrome` leaves, so the runner closes that blank tab once the run's own
-    appears (`own_tab`): Chrome draws only a window's front tab. Claude Code asks before each action on a site no
-    `ClaudeInChromeDomain` rule names, whatever the permission mode, so `allow.py`, its `--permission-prompt-tool`,
-    allows every ask; claude.ai, where the extension is signed in, is denied.
-  - `experiments`: the main server (9230) on the profile signed in to Google, for `slides`.
-  - `trap-on`, `trap-none`, `trap-guard`: the text-check experiment's arms (`../experiments/findings/text-check.md`),
-    worktrees of their own served by `nextserver.py` on 9250, 9260 and 9270.
-  - `browserd`: the main server (9230) on profile research: the lineup's, and `canvas` and `popups`.
-  - `wait-old`, `wait-new`: Design 1's arms (`../experiments/findings/wait-design1.md`) for `everyday`, run one after
-    the other on the same Chrome folders, its Testbed and Replay profiles': the main server, then a worktree with
-    Design 1, given both profiles by `nextserver.py --profile` and served by `nextserver.py` on 9250 once the main
-    server's Chromes on those folders have quit.
-  - `record`: `wait-new`'s server with `record=True`, by which `everyday` records the live sites; `record.py` runs it.
+  - `record`: the browserd you serve on 9250 from a worktree of `main` (`record.py`'s docstring), with `record=True`, by
+    which `everyday` records the live sites; `record.py` runs it.
 - **A run** is a `run.Run`: `claude -p` (PATH's, or `$BROWSERD_BENCH_CLAUDE`) with the arm's servers only
-  (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), the suite's max turns, where it
-  has a limit, and its transcript streamed to `<task>-r<n>.part` in its batch's folder, each line stamped `_t` (when it
+  (`--strict-mcp-config`), the model (`--model`, default `claude-sonnet-5`), no turn limit (one of 40 cut some runs off
+  part way), and its transcript streamed to `<task>-r<n>.part` in its batch's folder, each line stamped `_t` (when it
   arrived), renamed `.jsonl` once its collect and cleanup are done. `everyday`'s replayed tasks go first, up to
-  `--width` at once (1 unless given), and its live ones after them, one at a time, as another suite's all do. A run
-  whose `.jsonl` ends in a result is done, so when `chain.py` starts a stopped batch once more, only what is missing
-  runs, a run cut off before its cleanup included.
-- **Scoring** is `report.py`, through each suite's `score`: `passed` (`None` for a run not graded, which is counted
-  apart) and, for `everyday`, `share`, the share of its task's lines the run met, and `gaps` (Gotchas, below).
-  `everyday`'s reads the verdict `tools/judge.py` wrote for the run, so run the judge first. How the retired suites
-  score is in `retired/README.md`. `tools/paired.py` gives sign tests between folders.
+  `--width` at once (1 unless given), and its live ones after them, one at a time. A run whose `.jsonl` ends in a result
+  is done, so when `chain.py` starts a stopped batch once more, only what is missing runs, a run cut off before its
+  cleanup included.
+- **Scoring** is `report.py`, through `everyday.score`: `passed` (`None` for a run not graded, which is counted
+  apart), `share`, the share of its task's lines the run met, and `gaps` (Gotchas, below). It reads the verdict
+  `tools/judge.py` wrote for the run, so run the judge first. `report.py` refuses a folder of another benchmark, whose
+  `scores.json` would lose its passes.
 
 ## Agent Gotchas & Invariants (⚠️)
 
@@ -280,7 +241,7 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   any that `nextserver.py --tree` serves, has a `.run/` (state, profiles, records) of its own. Never serve the checkout
   9230 runs from: the two servers would share its `.run/`. A bench profile takes a Chrome port from
   `nextserver.BENCH_PORT` (9240) up, since the main server gives its own profiles the first free ports from 9223, and
-  a profile it made later once took the Bench Chrome's port. A bench server beside another gives its profile a range
+  a profile it made later once took a bench Chrome's port. A bench server beside another gives its profile a range
   of its own: `--profile <name> --from <port>`.
 - **A replay or a recording takes the whole Chrome:** `replay.py` catches every tab's requests through the browser's own
   DevTools target, so only one batch at a time uses that Chrome, and a recording has it alone. Replayed runs of one
@@ -296,16 +257,16 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 - **Today's date on a replayed page** comes from what `SCRIPT` in `replay.py` leaves on the real clock: `Temporal.Now`,
   `Intl.DateTimeFormat().format()` without a date and `document.lastModified`. Move one to the recording's time only
   once a recorded page needs it.
-- **Record with `record.py`, never `chain.py` on the `record` arm,** whose recording stays in its landing. What a task needs
-  besides its runs goes in `suites/needs/`, not in code. Commit `suites/recordings.json` after.
+- **Record with `record.py`, never `run.py` on the `record` arm,** whose recording stays in its landing. What a task
+  needs besides its runs goes in `suites/needs/`, not in code. Commit `suites/recordings.json` after.
 - **A server that runs `everyday` needs two profiles:** Testbed, signed in to the test accounts, and Replay, signed in
-  to nothing; `Task.profile` says which runs use each. `measure.py` adds both to its worktree; add them to the main
-  server on its page (New profile), and to another worktree's with `nextserver.py --profile`. Never sign in to anything
+  to nothing; `Task.profile` says which runs use each. `measure.py` adds both to its worktree; add them to
+  another worktree's with `nextserver.py --profile`. Never sign in to anything
   on Replay: an app such as Slack keeps unsent writes in the profile's storage and sends them the next time it opens
   live. Let a run start their Chromes: `testbed.start` opens them at the page size the recordings were made at, and
   refuses a run at any other.
-- **Start long batches detached** (`measure.py` and `chain.py` do it themselves): a batch started as a background task
-  of a Claude Code session dies with that session's window, as one did on 2026-09-28.
+- **Start long batches detached** (`measure.py` does it itself): a batch started as a background task of a Claude Code
+  session dies with that session's window, as one did on 2026-09-28.
 - **Runs start in the data folder** (`cwd=paths.DATA`): `claude -p --setting-sources project` loads the settings of
   the folder it runs in, so a run started in the repo would load the repo's. From the data folder too it would load
   the instruction files of every folder above, the home folder's `~/.claude/CLAUDE.md` and rules among them, and add a
@@ -319,16 +280,13 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   new version of the same deployment (Manage deployments), which keeps the URL.
 - **The Outlook reset clicks through Outlook's own pages** (`suites/testbed_outlook.js`), so it fails when they change.
   The five inbox messages email-07 reads were sent once from the test Gmail.
-- **A suite or local site in `suites/` or `retired/` runs only with `bench/` on the import path, and one in `suites/`
-  with the repo too, for browserd's DevTools connection:** run.py and `tools/replaychrome.py` put both there, the other
-  tools `bench/`, and `retired/sites.py` starts each local site as `python -m retired.<server>` from `bench/`, so never
-  run one as a script. `retired/`'s own scripts (`setup.py`, `sites.py`, `cheats.py`, `represses.py`, `trapcheck.py`)
-  put it there themselves.
+- **A module of `suites/` runs only with `bench/` and the repo on the import path,** the repo for browserd's DevTools
+  connection: run.py and `tools/replaychrome.py` put both there, the other tools `bench/`, so never run a module
+  of `suites/` as a script.
 - **The stops.** A batch stops at the first run that `claude -p` ended in an error before its first tool call (logged
   out, a used-up plan) or whose transcript says a browserd profile's Chrome stopped answering; such a run does not count
-  as done and runs again. It stops too at a run whose sessions could not be closed, which does count as done. It stops
-  too at a `chrome` arm's run whose Chrome could not be cleared (before it: not run; after it: done), and after a
-  Claude in Chrome run that selected another browser, which counts as done: set it aside. It stops too when a run's
+  as done and runs again. It stops too at a run whose sessions could not be closed, which does count as done, and after
+  a Claude in Chrome run that selected another browser, which counts as done: set it aside. It stops too when a run's
   reset finds the test Google account signed out: that run is not run. It also stops after
   `run.DEAD_AFTER` (2) runs in a row that reached no browser (its server did not connect, or every call
   needing a Chrome failed): those count as done, so move their `<task>-r<n>.*` files to `_invalid/<folder>-<why>/`. A
@@ -343,18 +301,9 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
 - **Cleanup is the runner's.** After each run it stops the run's process tree (`procs.stop_tree`), saves and closes the
   tabs an `everyday` run left open (on an arm whose `state.db` is not known, every tab opened since the run began; on
   a `chromes` arm, every tab), and closes each browserd session the run started on the browserd page (Close session),
-  only those; before and after each run of a `chrome` arm, `run.clear_chrome` clears that Chrome, leaving a new window,
-  and a `chromes` arm's run stops the Chrome it started, or leaves the batch's (`run.keep_chromes`) or Testbed's
-  holding one blank tab, and removes its
-  folder of files. A run killed by hand leaves its
-  sessions open: close them with `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`. Close only a
-  run's own sessions: every other session on the page is the user's.
-- **The lineup's profiles are the long-tasks batch's too** (lt-capex, lt-parks, lt-trip;
-  `../experiments/2026-10-01-long-tasks/README.md`): never run the two at once, since each clears those Chromes' tabs and drives
-  lt-trip's extension. They stay signed in to Google, and the runner resets no site's cookies or storage. Their windows
-  are normal (`run.WINDOW`), since Chrome draws no tab in a minimized or fully covered one: they come to
-  the front as runs open them, and an app covering them all stops their screenshots, so run the lineup while no one uses
-  the machine. `pub3` restarted the three Chromes by hand with `--disable-features=CalculateNativeWinOcclusion
-  --disable-backgrounding-occluded-windows`, which keeps a covered window's screenshots working but not its wheel input.
+  only those; a `chromes` arm's run stops the Chrome it started, or leaves the batch's (`run.keep_chromes`) or Testbed's
+  holding one blank tab, and removes its folder of files. A run killed by hand leaves its sessions open:
+  close them with `run.close_sessions(browserd_call.SESSION.findall(<transcript>), <page>)`. Close only a run's own
+  sessions: every other session on the page is the user's.
 - **A run times out after `run.TIMEOUT` (900s)** and has no result.
 - **Never delete a run or a batch:** set it aside in `_invalid/`.
