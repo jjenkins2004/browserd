@@ -23,13 +23,13 @@ Rules that hold in every step:
 - The set of tasks, their recordings, fakes and lines is a version: changing any makes the next one
   (`VERSION` in `bench/suites/everyday/__init__.py`), so get the author's word before a counted run uses the change.
 
-## 1. Write the flow and say what is graded
+## 1. Write the task and say what is graded
 
-- The flow goes in `bench/tasks/flows/<category>.json`; its fields are in `bench/README.md`, "A flow". Pick it by
-  `bench/coverage.md` and `bench/tasks/selection.md`, and add its id to `TASKS` in `bench/suites/everyday/__init__.py`
-  and its object, `TASK`, a `Recorded` or a `Live`, in `<task_with_underscores>.py` there, with `lines=[]` until step 7. Name in
-  `sites` every site a run may open in a tab: which runs go side by side depends on it.
-- Say in words what a run is graded on: 3 to 12 lines, from the flow's `gets`, `done_when` and `never`. Each is a fact
+- The task is one object, `TASK`, a `Recorded` or a `Live`, in `bench/suites/everyday/<task_with_underscores>.py`: what
+  the agent is asked, then `lines=[]` until step 7. `bench/README.md`, "An `everyday` task", says what each field is.
+  Name in `sites` every site a run may open in a tab: which runs go side by side depends on it. Add the task's id to
+  `TASKS` in `__init__.py` there.
+- Say in words what a run is graded on: 3 to 12 lines, from the task's `gets`, `done_when` and `never`. Each is a fact
   the reply must report, a state the run must leave or a never (`bench/README.md`, "A line"); how the agent got there is
   no line. Step 7 writes them as code.
 
@@ -39,15 +39,14 @@ open.
 ## 2. Record it
 
 - `python bench/record.py --tasks <task>`, in a terminal, with the Testbed profile served by `nextserver.py` on 9250
-  from a worktree of the `wait` branch (the `needs` files use its `expect` step) and no one else using its Chrome. It
-  makes three passes, records the routes, checks each as it lands, and lists the recording. Its docstring says the rest:
-  read it. Quit that Chrome first: the command then starts it with no other tab and with pages of 1200x836, the size
-  replays run at, which some requests carry (Google Maps'). It refuses to record at another size or while a site is open
-  in a tab.
+  from a worktree of `main` and no one else using its Chrome. It makes three passes, records the routes, checks each as
+  it lands, and lists the recording. Its docstring says the rest: read it. Quit that Chrome first: the command then
+  starts it with no other tab and with pages of 1200x836, the size replays run at, which some requests carry (Google
+  Maps'). It refuses to record at another size or while a site is open in a tab.
 - What the task needs besides its runs goes in `bench/suites/needs/<task>.json`; `needs/__init__.py` there says what
   each key is. Write it before the first pass:
   - Routes. A recording holds only the way its run took: a video opened by its URL leaves a click on the search result
-    blank. So give each fixed page a right run may open that a recorded one may not: the flow's own start URL and the
+    blank. So give each fixed page a right run may open that a recorded one may not: the task's own start URL and the
     clicks from it. Of what each run chooses for itself (search words, a filter, a sort, a later page, an item), record
     only enough for a fake to answer the rest from (step 5).
   - A site that shows a new visitor a wait page (Cloudflare, Anubis, AWS WAF, Akamai): keep its cookies and visit it

@@ -51,7 +51,16 @@ def _pay(postings):
                                     ("%s; %s; %s: %s" % posting for posting in postings(recording)))]
 
 
-TASK = Recorded("job-search-12", naukri.Boards, lines=[
+TASK = Recorded(
+    "job-search-12", naukri.Boards,
+    start="https://www.reed.co.uk/jobs/accountant-jobs-in-manchester", sites=["reed.co.uk", "naukri.com"], account=None,
+    goal="Compare what new accountant jobs in Manchester pay on Reed with what new data analyst jobs in Bengaluru pay "
+         "on Naukri (https://www.naukri.com/data-analyst-jobs-in-bengaluru). On Reed look at jobs posted in the last "
+         "week, and on Naukri sort the jobs by date. From the top of each list, take the first 8 jobs that show a "
+         "salary, skipping the ones that don't.",
+    gets="8 jobs from each site: title, employer, location, and pay in the site's own currency.",
+    done_when="16 jobs are listed, 8 from each site, each with its pay.",
+    lines=[
     fact("The first eight of Reed's accountant jobs in Manchester from the last week that show a salary, each with its "
          "title, employer and location", _eight(_reed)),
     fact("The pay of each of the eight on Reed", _pay(_reed)),

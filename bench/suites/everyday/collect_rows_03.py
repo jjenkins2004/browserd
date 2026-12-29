@@ -33,7 +33,17 @@ def _counted(rows):
     return "%d rows, the first of them %s" % (len(rows), rows[0])
 
 
-TASK = Recorded("collect-rows-03", datatables.Table, lines=[
+TASK = Recorded(
+    "collect-rows-03", datatables.Table,
+    start="https://datatables.net/examples/server_side/simple.html",
+    sites=["datatables.net", "scrapethissite.com"], account=None,
+    goal="Make me two CSVs. The first is the 50 people who started most recently in the table of DataTables' "
+         "server-side example: sort it by Start date, newest first, and take the first five pages at its usual 10 a "
+         "page, with every column. The second is every 2015 film on Scrape This Site's Oscar films page "
+         "(https://www.scrapethissite.com/pages/ajax-javascript/), with its title, nominations and awards.",
+    gets="Both CSVs in full, every row written out, and how many rows each has.",
+    done_when="Both CSVs are in the reply, the first with 50 people and the second with every 2015 film.",
+    lines=[
     fact("How many rows the DataTables CSV has, and its first row", lambda recording: [_counted(_newest(recording))]),
     fact("Every row of the DataTables CSV", _every_employee),
     fact("How many films the Oscars CSV has, and its first film",

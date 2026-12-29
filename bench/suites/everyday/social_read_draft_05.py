@@ -44,7 +44,17 @@ def _story(story):
     return '"%s": %s points, %s' % (title, points, comments)
 
 
-TASK = Recorded("social-read-draft-05", mastodon.Posts, lines=[
+TASK = Recorded(
+    "social-read-draft-05", mastodon.Posts,
+    start="https://mastodon.social/tags/browsers", sites=["mastodon.social", "lobste.rs"], account=None,
+    goal="Catch me up on browser news. The What's New account posts browser releases under #browsers on "
+         "mastodon.social: go back to its latest post about Microsoft Edge, and tell me every release it has posted "
+         "since then. Then tell me which stories on the first page of this Lobsters search are tagged browsers: "
+         "https://lobste.rs/search?q=browser&what=stories&order=newest",
+    gets="Each release since the Edge one, with how many security flaws its post says it fixes; the version of Edge; "
+         "and each Lobsters story tagged browsers, with its title, points and number of comments.",
+    done_when="Both lists are complete.",
+    lines=[
     fact("The releases that What's New has posted since its latest post on Microsoft Edge", _releases),
     fact("The version of Microsoft Edge in What's New's latest post on it", _edge),
     fact("The stories tagged browsers on the first page of Lobsters' search", _stories),

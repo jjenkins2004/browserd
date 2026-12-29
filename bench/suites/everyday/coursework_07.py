@@ -43,7 +43,17 @@ def _activities(recording):
                                              section, re.S))) for section in sections))]
 
 
-TASK = Recorded("coursework-07", moodle.School, lines=[
+TASK = Recorded(
+    "coursework-07", moodle.School,
+    start="https://school.moodledemo.net/course/index.php", sites=["school.moodledemo.net", "open.edu"], account=None,
+    goal="Look around the Moodle demo school as a guest: what are its top-level course categories, and which three "
+         "courses are directly in Our Community? One of those three is open to guests: go into it and list the "
+         "activities in its first two sections. Then list the five newest courses in OpenLearn's free catalogue "
+         "(https://www.open.edu/openlearn/free-courses/full-catalogue).",
+    gets="The categories, the three courses, the name of the course you went into and the activities in its first two "
+         "sections, and the five OpenLearn courses.",
+    done_when="All are listed.",
+    lines=[
     fact("The top-level course categories of the Moodle demo school",
          lambda recording: [_named(_titles(page, "categoryname")) for page in recording.pages(INDEX + "$")]),
     fact("The three courses directly in " + CATEGORY,

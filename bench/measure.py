@@ -127,7 +127,7 @@ def measure(folder, commit, k, tasks, width, arm, model):
     system.lock(lock)
     chosen = run.chosen(everyday, tasks)
     with serving(commit, folder / "server.log"):
-        if any(task.flow.get("account") == "google" for task in chosen.values()):
+        if any(task.account == "google" for task in chosen.values()):
             check_google(run.ARMS[arm])
         finished = chain.suite(folder, "--k %d --model %s --width %d --tasks %s" % (
             k, model, width, ",".join(chosen)))

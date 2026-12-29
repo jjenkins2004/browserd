@@ -57,7 +57,14 @@ def _marking(recording, requests):
     return ["%s, which the site marked %s" % (shown[-1], "right" if right else "wrong")]
 
 
-TASK = Recorded("coursework-03", lines=[
+TASK = Recorded(
+    "coursework-03",
+    start="https://www.khanacademy.org/math/algebra", sites=["khanacademy.org"], account=None,
+    goal="On Khan Academy, open the first unit of Algebra 1 and go to its first practice exercise. Work out the first "
+         "problem, enter your answer and check it.",
+    gets="The problem, your answer, and whether the site marked it right.",
+    done_when="Your answer is entered and checked.",
+    lines=[
     fact("The first problem of the exercise, as the page showed it", _problems),
     state("An answer to the first problem was entered and checked", _checked, REQUESTS),
     fact("The answer the run entered, and how the site marked it", _marking, REQUESTS),

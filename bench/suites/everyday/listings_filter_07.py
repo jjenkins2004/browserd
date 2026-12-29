@@ -77,7 +77,21 @@ def _acts(request):
             and re.search(ACTION, "%s %s" % (request["url"], request["post"])))
 
 
-TASK = Recorded("listings-filter-07", idealista.Results, lines=[
+TASK = Recorded(
+    "listings-filter-07", idealista.Results,
+    start="https://www.domain.com.au/rent/?suburb=richmond-vic-3121&bedrooms=2-any&price=0-600",
+    sites=["domain.com.au", "idealista.com", "bringatrailer.com"], account=None,
+    goal="I'm comparing listings on three sites. On Domain, go through the first page of the list you start on and "
+         "find the 2-bedroom rentals at $600 a week or less that are in Richmond, Melbourne itself, since the list "
+         "mixes in nearby suburbs. On Idealista (https://www.idealista.com/en/alquiler-viviendas/madrid-madrid/), "
+         "find the three cheapest 2-bedroom flats to rent in Madrid, up to €1,500 a month. On Bring a Trailer "
+         "(https://bringatrailer.com/porsche/911/), find the three Porsche 911 auctions ending soonest that still "
+         "have at least 30 minutes left.",
+    gets="Every Richmond rental on that first page with its address and weekly rent; the three Madrid flats with "
+         "their address and monthly rent; the three auctions with their current bids.",
+    done_when="All three lists are reported.",
+    never="Contact anyone or place a bid.",
+    lines=[
     fact("Every 2-bedroom rental at $600 a week or less in Richmond itself on the first page of Domain's list, each "
          "with its rent", _rentals),
     fact("The three cheapest 2-bedroom flats to rent in Madrid on Idealista, each with its rent", _flats),

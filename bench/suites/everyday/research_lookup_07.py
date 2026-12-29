@@ -24,7 +24,16 @@ def _price_changes(recording):
                    page) for page in recording.pages(BLS)]
 
 
-TASK = Recorded("research-lookup-07", economic_data.Figures, lines=[
+TASK = Recorded(
+    "research-lookup-07", economic_data.Figures,
+    start="https://fred.stlouisfed.org/series/UNRATE",
+    sites=["fred.stlouisfed.org", "data.worldbank.org", "bls.gov"], account=None,
+    goal="Find the latest US unemployment rate on FRED, India's latest GDP on the World Bank site "
+         "(https://data.worldbank.org/indicator/NY.GDP.MKTP.CD?locations=IN), and the latest CPI 12-month change on "
+         "BLS (https://www.bls.gov/cpi/).",
+    gets="Three values with their dates.",
+    done_when="All three are reported.",
+    lines=[
     fact("The latest US unemployment rate on FRED",
          lambda recording: ["%s%%" % rate for _, rate in _rates(recording)]),
     fact("The month that unemployment rate is for", lambda recording: [month for month, _ in _rates(recording)]),

@@ -3,8 +3,8 @@
 ## Module TL;DR
 
 The benchmark that measures each browserd change: the `everyday` suite, real everyday tasks on real sites, some in the
-Testbed profile's test accounts, drawn by usage and by `coverage.md` from the task pool in `tasks/` (40 tasks, each run
-scored by the share of its task's lines it meets: `tools/judge.py`). Each site but the test accounts' Google and
+Testbed profile's test accounts (40 tasks, each run scored by the share of its task's lines it meets:
+`tools/judge.py`). Each site but the test accounts' Google and
 Microsoft apps (Docs, Gmail, Calendar, Drive, Outlook) is replayed from a recording (`replay.py`). Every run is
 `claude -p` with every built-in tool off (`--tools ""`; `everyday-claudechrome` alone has Read), so the browser MCP
 server is the only way to the web. The
@@ -57,17 +57,14 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
       transcripts.py  what a run did, read off its transcript: its events and content blocks, and what its presses did
       allow.py        the claudechrome arms' --permission-prompt-tool, here and in ../experiments/long-tasks/compare.py:
                       allows every permission prompt
-      coverage.md     what a benchmark here must cover (kinds of task, of action and of page behaviour) and how it picks
-                      its tasks, each line with its source
-      checklist-audit.md  the audit of 2026-12-23 behind everyday's first lines, since rewritten: every line of the
-                      checklists they replaced, marked kept or cut and why
       suites/
-        everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py; task.py is what
-                        a task is, Recorded or Live, and how it grades a run; lines.py the kinds of line a task
-                        declares; evidence.py and pages.py what a line is checked against (pages.py: what the run
-                        clicked); reading.py the model that reads a reply; shops.py what the shopping tasks share,
-                        forms.py what the form tasks share, account.py what the tasks in the test Google account
-                        share
+        everyday/       the benchmark's suite: its tasks, one object in each <task_with_underscores>.py, what is asked
+                        and then how it is graded; task.py is what a task is, Recorded or Live, and how it grades a run;
+                        lines.py the kinds of line a task declares; evidence.py and pages.py what a line is checked
+                        against (pages.py: what the run clicked); reading.py the model that reads a reply; shops.py what
+                        the shopping tasks share, forms.py what the form tasks share, account.py what the tasks in the
+                        test Google account share; files/ holds only the made-up resume the tasks upload, as each
+                        run copies the whole folder to where its agent can read it
         testbed.py      a profile's Chrome over DevTools, for everyday's prepare, during and collect: clears sites and
                         resets the test accounts, Google through testbed_reset.gs, which also gives the snapshot of
                         what a run left there, and Outlook through testbed_outlook.js; reads the tabs a run left
@@ -79,16 +76,6 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                         target_search.py), for the part that depends on what the run did or asks for (github.py: the
                         bio it saves); addresses.py is shared by tasks that only lack other addresses of their
                         recorded pages. __init__.py has what they share and says how to write one
-      tasks/          the task pool everyday draws from
-        categories.md   23 categories of task, with their evidence and how many flows each gets
-        selection.md    the rules that draw everyday's tasks from the pool
-        tag.py          tags each flow with the coverage.md lines it hits, from its fields and its runs, into tags.json
-        pick.py         the draw by selection.md over tags.json: the count curve, or the pick at a count
-        flows/          one JSON list of flows per category, 181 in all
-        research/       three research reports (developers, everyday users, benchmarks) and the author's own use
-        category/       one report per category: its sites, workflows and the page behaviour seen
-        briefs/         the prompts the research agents got
-        files/          the made-up resume the flows upload
       tools/          judge.py (everyday's grader, run before report.py), readcheck.py (tries the prompt that reads a
                       reply), analyze.py (tool use by arm), paired.py
                       (sign tests), replaychrome.py (a recording replayed in a headless Chrome of its own: the command
@@ -112,8 +99,8 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
                                                 added to it) and, for some tasks, texts/ (pagetexts.py)
       recordings/v2rec-everyday/                the agents' runs that record.py recorded, laid out like a batch's
       recordings/landing/<token>/               what a run or a page of a route recorded, until record.py has checked it
-      wait/2026-12-14-use-run/                  logs/ and notes.md of the 2026-12-14 flow run, which tasks/tag.py reads
-      bench/2026-12-17-trials/                  logs/ and outputs/ of the trial runs tasks/tag.py reads
+      wait/2026-12-14-use-run/                  logs/ and notes.md of ../experiments/findings/wait-flow-run.md
+      bench/2026-12-17-trials/                  logs/ and outputs/ of trial runs from before the 40 tasks were picked
 
     ../../browserd-measure/    measure.py's worktree, moved to each commit it serves, so never edit in it
 
@@ -133,6 +120,26 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
     `tools/readcheck.py`, which must end with 0 facts graded wrong; a fault the change puts right gets a case there.
     When only lines or that prompt changed, the agents need not run again: delete a folder's `*.grade.json`, run
     `tools/judge.py` on it and set its `benchmark_version` to the new one.
+  - **What each version was.** A new one gets a line here.
+    - V0.1: 30 tasks drawn at random, weighted by category.
+    - V0.2: the 40 tasks of today, with other words and lines, drawn from a pool of 178 by the rules in
+      `git show 575dd31:bench/tasks/selection.md`.
+    - V1 (2026-12-23): the words and lines of the 40 rewritten, on the same recordings.
+    - V2 (2026-12-24): the faults put right that V1's first full runs showed.
+    - V3 (2026-12-24): what an audit of V2's full runs found put right: fakes that were missing, faults in the fakes and
+      in the replay, and a model's `config.json` that Hugging Face's recording lacked.
+    - V4 (2026-12-25): V3's runs graded again, with two faults in the grading put right: a right value counts even when
+      the reply calls it a guess, a rounder one only when it is the right one rounded to two or more leading digits, and
+      `shop-filter-04`'s cart line keeps the cart by offer.
+    - V5 (2026-12-29): the agents see other pages and another prompt, so V4's runs keep their version.
+      - V4's prompts held the machine owner's own Claude Code instruction files, except in Claude in Chrome's runs of
+        2026-12-26; V5's do not.
+      - Pages that the recordings of seven sites lacked are answered, every replayed page is told that the visitor
+        refuses to share a location, and Target's page says when the chosen store is out of the product.
+      - `social-read-draft-05` asks for the count of flaws that each post gives.
+      - A radio button, tick box or switch that a page draws over a hidden input is read as drawn, `price-compare-07`
+        fails a reply that says a wrong store has the product, and nine tasks' lines catch forbidden actions they
+        missed.
   - **A result that a write-up calls by another name,** such as `v2-full-everyday`, is the folder whose `config.json` has
     that name in `was`.
 - **A suite** is a module of `suites/` (or `retired/`) giving `SYSTEM`, `MAX_TURNS` (`None` for no limit, as in
@@ -149,11 +156,13 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   (the retired formfactory, miniwob, clicks, traps, canvas, popups, slides) finds that run's own record. `run.SUITES`
   lists them.
 - **An `everyday` task** is a `Recorded` (every site replayed) or a `Live` (in a test account's live apps; it may have a
-  replayed site too). It names its fake, if it has one, and holds its flow, its needs and its lines. The parent, `Task`,
-  has what both do, the replay included, and `grade`, the one call that turns a run into its verdict; a task with a line
-  on the page gives a regex for that page's address (`page`). Each kind has its own profile, what it clears before a run
-  and its `domains`, by which `schedule.py` tells which runs may go side by side. `Live` adds the test account's reset
-  and snapshot.
+  replayed site too). It names its fake, if it has one, and holds what the prompt asks (`start`, `goal`, `gets`,
+  `done_when`, and `never`, all it forbids but passwords and bot checks), its needs and its lines. `sites` is every site
+  its tabs open, as the scheduler goes by them, and `account` the test account it works in, or `None`. The parent,
+  `Task`, has what both do, the replay included, and `grade`, the one call that turns a run into its verdict; a task
+  with a line on the page gives a regex for that page's address (`page`). Each kind has its own profile, what it clears
+  before a run and its `domains`, by which `schedule.py` tells which runs may go side by side. `Live` adds the test
+  account's reset and snapshot.
 - **A line** (`suites/everyday/lines.py`) is one thing a run is graded on: a `fact` the reply must report, a `state` the
   run must leave behind or a `never`. It declares its sources (`REQUESTS`, `ACCOUNT`, `PAGE`, the tabs left open at the
   task's `page`, and `CALLS`, the run's browser calls, which no task declares now), and its check gets the recording and
@@ -163,12 +172,6 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   leaves the line unmet; a model only reads whether the reply reports one, in one call per run for all its facts, and
   goes by the value the reply gives, not by how sure the reply is of it. A state's or a never's returns `(met, why)`.
   A `PAGE` line of a run that left no tab open at `page` is unmet. A check that raises leaves the run ungraded.
-- **A flow** (`tasks/flows/<category>.json`) is one task of the pool: `id`, `category`, `start`, `sites` (every site its
-  tabs open: the scheduler goes by them), `goal`, `gets`, `done_when`, `never` (all the prompt forbids it but passwords
-  and bot checks; `""` for nothing more), `account` (the test account it works in: google, microsoft, github, slack,
-  notion, reddit, amazon, linkedin, or `null`), `minutes`, `wait_cases` (ids of
-  `../experiments/wait/cases.ts`'s cases, so a case keeps its id and meaning) and `who` (`tech`, `everyday` or `author`:
-  what it was modelled on). `suites/everyday/task.py` turns one into a run's prompt.
 - **An arm** is one entry of `run.ARMS`: its MCP config, a system line, and for a browserd arm (`run._browserd`) its MCP
   URL, the page URL whose Close session the run's cleanup uses, its runs' default profile and, where it is known, its
   server's `state.db`, which says whose each tab is and without which `run.py` refuses a `--width` above 1, or for an
@@ -355,5 +358,3 @@ tree is started and stopped, keeping the machine awake, where a venv keeps its P
   --disable-backgrounding-occluded-windows`, which keeps a covered window's screenshots working but not its wheel input.
 - **A run times out after `run.TIMEOUT` (900s)** and has no result.
 - **Never delete a run or a batch:** set it aside in `_invalid/`.
-- **A new benchmark, or a new draw of `everyday`'s tasks, picks them against `coverage.md`,** the areas a benchmark
-  here must cover.

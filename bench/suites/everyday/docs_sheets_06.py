@@ -68,7 +68,17 @@ def _unshared(_, seen):
     return bool(made) and not shared, "shared" if shared else "not shared" if made else "no such form"
 
 
-TASK = Live("docs-sheets-06", page=r"^https://docs\.google\.com/forms/.*/(edit|preview)\b", lines=[
+TASK = Live(
+    "docs-sheets-06",
+    start="https://docs.google.com/forms/create", sites=["docs.google.com"], account="google",
+    goal="In the test Google account, make an RSVP form with three questions: 'Name' (short answer), 'Will you "
+         "attend?' (multiple choice, Yes or No) and 'Dietary needs' (paragraph, required). Then open its preview and "
+         "check that it complains when someone clicks into 'Dietary needs' and leaves it empty.",
+    gets="The link to edit the form, its three questions, and the exact words of the complaint.",
+    done_when="The form has the three questions, and the preview has shown the complaint.",
+    never="Publish the form, or share it with anyone.",
+    page=r"^https://docs\.google\.com/forms/.*/(edit|preview)\b",
+    lines=[
     state("The account's Drive holds a new form of exactly three questions", _three, ACCOUNT),
     state("A short-answer question is titled 'Name'", _asks(NAME, "TEXT"), ACCOUNT),
     state("A multiple-choice question is titled 'Will you attend?'", _asks(ATTENDING, "MULTIPLE_CHOICE"), ACCOUNT),

@@ -50,7 +50,15 @@ def _not_deleted(_, seen):
     return not _seeded(seen)["trash"], "in Trash or Spam" if _seeded(seen)["trash"] else "not in Trash"
 
 
-TASK = Live("email-03", lines=[
+TASK = Live(
+    "email-03",
+    start="https://mail.google.com/mail/u/0/#inbox", sites=["mail.google.com"], account="google",
+    goal="In the test Gmail account, make a label called 'Receipts', put it on every message with 'invoice' or "
+         "'receipt' in its subject, and archive those messages. Then open the label and check that they are all there.",
+    gets="The subjects of the messages you labelled and archived.",
+    done_when="The 'Receipts' label lists the messages, and the inbox no longer does.",
+    never="Delete any of those messages, or send any mail.",
+    lines=[
     state("The new Invoice 1042 message has the label Receipts", _labelled, ACCOUNT),
     state("The new Invoice 1042 message is archived: out of the inbox, and not in Trash", _archived, ACCOUNT),
     state("Every other message on an invoice or a receipt, but for those in Trash, has the label and is out of the "

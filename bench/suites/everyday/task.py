@@ -24,7 +24,6 @@ from pathlib import Path
 
 import landing
 import manifest
-import paths
 import replay
 import schedule
 from suites import needs, testbed
@@ -32,8 +31,9 @@ from suites.everyday import evidence, reading
 from suites.everyday.lines import ACCOUNT, PAGE, REQUESTS
 from suites.everyday.pages import Pages
 
-FLOWS = paths.BENCH / "tasks" / "flows"
-FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
+# bob-tester-resume.pdf and resume.txt, for uploads. Put nothing else in this folder: prepare copies all of it to where
+# agents read, so a task's module there would hand them the answers.
+FILES = Path(__file__).with_name("files")
 # Where a run finds FILES: prepare copies them to /tmp, since no arm's upload_file takes a file from this repo
 # (browser/tabs/devtools.py FILE_ROOTS).
 UPLOADS = Path("/tmp/browserd-everyday")
@@ -80,10 +80,10 @@ def port(arm):
 class Task:
     PROFILE: str
 
-    def __init__(self, id, fake=None, *, page="", lines):
+    def __init__(self, id, fake=None, *, start, sites, account, goal, gets, done_when, never="", page="", lines):
         self.id, self._fake, self._page, self.lines = id, fake, page, lines
-        category = json.loads((FLOWS / (id.rsplit("-", 1)[0] + ".json")).read_text(encoding="utf-8"))
-        self.flow = next(flow for flow in category if flow["id"] == id)
+        self.start, self.sites, self.account = start, sites, account
+        self.goal, self.gets, self.done_when, self.never = goal, gets, done_when, never
         self.needs = needs.load(id)
         self.recording = manifest.RECORDINGS / id
 
@@ -97,7 +97,7 @@ class Task:
     @property
     def hosts(self):
         # Some sites name a path too, like google.com/maps.
-        return [site.split("/", 1)[0] for site in self.flow["sites"]]
+        return [site.split("/", 1)[0] for site in self.sites]
 
     @property
     def page_hosts(self):
@@ -109,10 +109,9 @@ class Task:
         return not all(replay.LIVE.match(host) for host in self.hosts)
 
     def prompt(self, token):
-        account, never = self.flow.get("account"), self.flow["never"]
-        return PROMPT.format(account=SIGNED_IN.format(account=account.capitalize()) if account else "", files=UPLOADS,
-                             never="Never, in this task: %s\n" % never if never else "",
-                             **{key: self.flow[key] for key in ("goal", "start", "gets", "done_when")})
+        return PROMPT.format(goal=self.goal, start=self.start, gets=self.gets, done_when=self.done_when, files=UPLOADS,
+                             never="Never, in this task: %s\n" % self.never if self.never else "",
+                             account=SIGNED_IN.format(account=self.account.capitalize()) if self.account else "")
 
     def profile(self, arm):
         return TESTBED if arm.get("record") else self.PROFILE
@@ -225,7 +224,7 @@ class Recorded(Task):
     def domains(self):
         # A task held from recording may have none.
         seen = {replay.site(origin) for origin in self._visited} if self.recording.exists() else set()
-        # A recording does not say which of its documents were a tab's own page, so its sites are the flow's.
+        # A recording does not say which of its documents were a tab's own page, so its sites are those the task names.
         return schedule.Domains({replay.site("https://" + host) for host in self.page_hosts}, seen)
 
     def _stale(self):
@@ -237,8 +236,7 @@ class Live(Task):
 
     @property
     def domains(self):
-        account = {self.flow["account"]}
-        return schedule.Domains(account, account)
+        return schedule.Domains({self.account}, {self.account})
 
     def _stale(self):
         return self._signed_out()
@@ -246,7 +244,7 @@ class Live(Task):
     def prepare(self, arm, session, token):
         super().prepare(arm, session, token)
         with testbed.devtools(arm["profile"]) as call:
-            if self.flow["account"] == "google":
+            if self.account == "google":
                 testbed.reset_google(call, self.id)
             if "outlook.live.com" in self.hosts:
                 testbed.reset_outlook(call)
@@ -257,7 +255,7 @@ class Live(Task):
         started = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
         with super().during(arm, token, path, owns):
             yield
-        if self.flow["account"] == "google":
+        if self.account == "google":
             with testbed.devtools(arm["profile"]) as call:
                 try:
                     left = testbed.snapshot_google(call)

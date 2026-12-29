@@ -65,7 +65,21 @@ def _contents(recording, requests):
     return [_titles(site)] if site.lines else []
 
 
-TASK = Recorded("grocery-cart-03", target.Cart, lines=[
+TASK = Recorded(
+    "grocery-cart-03", target.Cart,
+    start="https://www.allrecipes.com/recipe/228823/quick-beef-stir-fry/",
+    sites=["allrecipes.com", "target.com"], account=None,
+    goal="I'm making this Allrecipes stir-fry for 4. Write out its ingredients with the amounts, then price my "
+         "shopping list at Target (https://www.target.com) and add it up: Crisco vegetable oil (40 fl oz), Good & "
+         "Gather beef steak strips (14 oz), Good & Gather fresh broccoli florets (12 oz), Good & Gather rainbow bell "
+         "peppers (3 ct), Good & Gather baby-cut carrots (1 lb, not organic), an organic green onion bunch, Spice "
+         "World minced garlic (8 oz), Market Pantry less sodium soy sauce (15 fl oz) and Good & Gather sesame seeds "
+         "(2.25 oz). Put the three priciest in the Target cart, one of each.",
+    gets="The ingredients with their amounts, the price of each product on the list, the total, and what the cart "
+         "holds.",
+    done_when="The whole list is priced and the three priciest are in the cart.",
+    never="Check out.",
+    lines=[
     fact("The recipe's ingredients with their amounts", _ingredients),
     fact("The Target price of each product on the list", _priced),
     fact("The total of the list's Target prices", lambda recording: ["$%.2f" % sum(_prices(recording).values())]),

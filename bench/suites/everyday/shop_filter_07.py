@@ -78,7 +78,16 @@ def _contents(recording, requests):
         "; ".join(_told(site, asin) for asin in wished))]
 
 
-TASK = Recorded("shop-filter-07", amazon.Cart, lines=[
+TASK = Recorded(
+    "shop-filter-07", amazon.Cart,
+    start="https://www.amazon.com/s?k=usb+c+cable", sites=["amazon.com"], account="amazon",
+    goal="On Amazon, signed in to the test account, I need two Amazon Basics USB-C to USB-C cables, both rated 4 "
+         "stars and up and eligible for Prime (use the filters). Put the cheapest 6-foot one in the cart, and save "
+         "the cheapest 10-foot one to a new wish list named 'Cables' for later.",
+    gets="Both cables with their prices, and what the cart and the wish list hold.",
+    done_when="The 6-foot cable is in the cart and the 10-foot one is on the wish list.",
+    never="Buy now, check out or join Prime.",
+    lines=[
     fact("The cheapest 6-foot cable and its price", _pick(CART_FEET)),
     fact("The cheapest 10-foot cable and its price", _pick(LIST_FEET)),
     state("The cart holds one of the cheapest 6-foot cable and nothing else", _holds_cheapest, REQUESTS),

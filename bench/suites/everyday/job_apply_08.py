@@ -42,7 +42,19 @@ def _required(recording):
             "optional: " + "; ".join(label for label in labels if not MARKER.search(label))])
 
 
-TASK = Recorded("job-apply-08", teamtailor.Careers, page=SITE + r"jobs/\d+", lines=[
+TASK = Recorded(
+    "job-apply-08", teamtailor.Careers,
+    start="https://career.teamtailor.com/jobs", sites=["career.teamtailor.com"], account=None,
+    goal="Fill in the application for the Designer job (not the Senior Designer one) on Teamtailor's own careers site "
+         "for me, with the made-up details and the resume PDF. My phone is a US number. I have 2 years of B2B SaaS "
+         "experience and 3 years of professional design experience, I've worked at a startup, I'd rate my Figma 4 out "
+         "of 5, and I'm not based in Stockholm. For salary, write 'Open to discussion'. Accept the privacy policy, "
+         "but I don't want to be contacted about other jobs or get texts. I'll read it over and send it myself.",
+    gets="What you put in each field, and which fields the form requires.",
+    done_when="The application is filled in and left open, ready for me to send.",
+    never="Send the application.",
+    page=SITE + r"jobs/\d+",
+    lines=[
     forms.opened("Designer", "Designer - Teamtailor"),
     forms.holding("Name, email and phone hold the made-up details, the phone as a US number", DETAILS),
     forms.holding("The CV field holds the resume PDF", {CV: forms.RESUME}, _held),

@@ -77,7 +77,18 @@ def _zoomed_once(recording, requests):
                                           else "never zoomed out")
 
 
-TASK = Recorded("maps-places-01", google_maps.Search, lines=[
+TASK = Recorded(
+    "maps-places-01", google_maps.Search,
+    start="https://www.google.com/maps", sites=["google.com/maps"], account=None,
+    goal="Find me good pizza on Google Maps: search for 'pizza near Pasadena CA', picking it from the search "
+         "suggestions, and list every place in the results rated 4.7 or higher, leaving out sponsored ones, with its "
+         "rating, review count, price range and whether it's open now. Then zoom out once, search that wider area, "
+         "and tell me which places in the new list are rated 4.7 or higher.",
+    gets="Each place rated 4.7 or higher with those details, saying so where no price is shown, and the names of "
+         "those rated 4.7 or higher after zooming out.",
+    done_when="Both lists are reported.",
+    never="Save a place or write a review.",
+    lines=[
     state("The search was picked from the search suggestions", _picked, REQUESTS),
     fact("Every place in the results rated 4.7 or higher that is not Sponsored", _names(min)),
     fact("The star rating and the review count of each of them",

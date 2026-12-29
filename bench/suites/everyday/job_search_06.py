@@ -47,7 +47,18 @@ def _degree(details):
     return "a bachelor's degree (its words: %s)" % evidence.text_of(asked)
 
 
-TASK = Recorded("job-search-06", glassdoor.Postings, lines=[
+TASK = Recorded(
+    "job-search-06", glassdoor.Postings,
+    start="https://www.glassdoor.com/Job/remote-data-analyst-jobs-SRCH_IL.0,6_IS11047_KO7,19.htm",
+    sites=["glassdoor.com"], account=None,
+    goal="Compare three jobs from Glassdoor's remote data analyst search: Sr. Data Analyst at CBRE, ServiceNow "
+         "Business Data Analyst at CACI, and Specialist Lead, Analytics & Insights at Deloitte. Open each posting and "
+         "note the pay range Glassdoor shows for it, how many years of experience it asks for and what degree it asks "
+         "for.",
+    gets="For each of the three jobs: pay range, years of experience and degree.",
+    done_when="All three jobs have their pay range, years of experience and degree.",
+    never="Click Apply on any job.",
+    lines=[
     fact("The pay range of each of the three postings", _each(_pay)),
     fact("The years of experience each of the three asks for", _each(_years)),
     fact("The level of the degree each of the three asks for", _each(_degree)),

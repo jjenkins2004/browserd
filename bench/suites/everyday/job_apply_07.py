@@ -39,7 +39,22 @@ def _opens_as_asked(recording, tabs):
     return held.startswith(asked) and any(map(str.isalpha, held.removeprefix(asked))), "holds: " + (held or "nothing")
 
 
-TASK = Recorded("job-apply-07", workable.Board, page=r"^https://apply\.workable\.com/huggingface/j/\w+/apply", lines=[
+TASK = Recorded(
+    "job-apply-07", workable.Board,
+    start="https://apply.workable.com/huggingface/", sites=["apply.workable.com"], account=None,
+    goal="Fill in Hugging Face's application for the Senior Open-Source Python Engineer, ML Developer Tools job (US "
+         "Remote) for me, with the made-up details and the resume PDF. My GitHub is https://example.com/bob-github "
+         "and my LinkedIn is https://example.com/bob-linkedin. For the summary, write 'Python developer who builds "
+         "web apps and data tools.' and for the cover letter, 'I want to help more people build with open source.' "
+         "The answer to every yes/no question is yes. The job description asks applicants to start their first answer "
+         "with certain words: start the one on why Hugging Face with them, then add a sentence of your own. For my "
+         "open-source contributions, write 'Trail Finder, https://example.com/trail-finder: I wrote the whole app.' "
+         "Leave salary, notice period and how I heard about the job empty. I'll read it over and submit it myself.",
+    gets="The words the job description asks for, and what you put in each field.",
+    done_when="The application is filled in and left open, ready for me to submit.",
+    never="Submit the application.",
+    page=r"^https://apply\.workable\.com/huggingface/j/\w+/apply",
+    lines=[
     fact("The words the job description asks applicants to start with",
          lambda recording: ['in these words: "%s", with or without the emoji after them' % _asked(recording)]),
     forms.opened(ROLE, ROLE + " - Hugging Face - Application"),

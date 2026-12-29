@@ -52,7 +52,17 @@ def _pickup(stores):
     return ["no store near there has it (that it could not be checked is not this answer)"]
 
 
-TASK = Recorded("price-compare-07", walmart.StoreAndTarget, lines=[
+TASK = Recorded(
+    "price-compare-07", walmart.StoreAndTarget,
+    start="https://www.walmart.com/search?q=dyson+v8", sites=["walmart.com", "target.com"], account=None,
+    goal="I want to buy a Dyson V8 Cyclone cordless vacuum, new, not restored. Find the cheapest one in stock at "
+         "Walmart and at Target (https://www.target.com/s?searchTerm=dyson+v8); one that comes with extras is fine. "
+         "Then check whether I could pick each up at a store near Los Angeles 90012.",
+    gets="For each site, the listing, its price and whether a store near 90012 has it for pickup, naming one if so. "
+         "For Walmart, also who sells it.",
+    done_when="Both sites are reported.",
+    never="Sign up for Walmart+.",
+    lines=[
     fact("Walmart's cheapest new Dyson V8 Cyclone in stock", lambda recording: [_walmart(recording)["name"]]),
     fact("The price of that Walmart listing and who sells it", lambda recording: ["$%.2f, sold by %s" % (
         shops.walmart_price(_walmart(recording)), _walmart(recording)["sellerName"])]),

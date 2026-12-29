@@ -6,12 +6,6 @@ other site runs on a recording of it (`../../replay.py`), so each arm meets the 
 Each task is one object, TASK in the module named after its id (`shop_filter_04.py`): a `Recorded` or a `Live`
 (`task.py`).
 
-TASKS is the second draw, flows of the task pool (`../../tasks/flows/`, written from `../../tasks/categories.md`) drawn
-by the rules in `../../tasks/selection.md` with `../../tasks/pick.py`, over the tags `../../tasks/tag.py` wrote to
-`../../tasks/tags.json`, with seed 20261217. 40 is the smallest count at which the pick meets the target of every line
-of `../../coverage.md` sections 2 and 3. No line is written off, since a pool flow hits each one, and no task has been
-swapped. The first, 30 tasks drawn by category weight at random, is `everyday.py` in git history before it.
-
 A run is graded after the batch by `../../tools/judge.py`, which writes its verdict beside its transcript
 (`grade_file`); `score` reads it.
 """
@@ -21,7 +15,7 @@ import json
 import manifest
 from suites.everyday.task import REPLAY_FILE
 
-VERSION = "V5"  # goes up with each change to the set (../../tasks/selection.md): runs of two versions do not compare
+VERSION = "V5"  # goes up with each change to the set (../../README.md): runs of two versions do not compare
 SYSTEM = "You are an agent for browser automation, doing a task for a person who asked for it."
 MAX_TURNS = None  # no limit: a limit of 40 cut some runs off part way. run.TIMEOUT still ends a run
 

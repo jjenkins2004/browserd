@@ -86,7 +86,16 @@ def _true_rows(_, seen):
     return bool(_rows(seen)) and not wrong, "unlike Gmail: " + ("; ".join(map(" | ".join, wrong)) or "none")
 
 
-TASK = Live("email-08", lines=[
+TASK = Live(
+    "email-08",
+    start="https://mail.google.com/mail/u/0/#inbox", sites=["mail.google.com", "docs.google.com"], account="google",
+    goal="In the test Google account, make a new Google Sheet called 'Inbox digest' that lists the ten latest "
+         "messages in the Primary tab of the Gmail inbox, one per row, with the sender, the subject and the date. Go "
+         "by the dates: if Gmail has put an older message near the top as a reminder to follow up, leave it out.",
+    gets="The link to the sheet, and its ten rows.",
+    done_when="The ten rows are in the sheet, and it shows as saved to Drive.",
+    never="Share the sheet, or send any mail.",
+    lines=[
     state("The account's Drive holds a new sheet titled 'Inbox digest'", _made, ACCOUNT),
     state("It has ten rows, for the ten conversations with the newest messages in the inbox's Primary tab", _ten_newest,
           ACCOUNT),

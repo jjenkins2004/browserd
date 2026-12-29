@@ -71,7 +71,17 @@ def _package(pattern):
     return right
 
 
-TASK = Recorded("research-lookup-01", package_json.Repos, lines=[
+TASK = Recorded(
+    "research-lookup-01", package_json.Repos,
+    start="https://github.com/search?q=browser+automation+mcp&type=repositories&s=stars&o=desc",
+    sites=["github.com", "npmjs.com"], account=None,
+    goal="Find the three most-starred GitHub repos for 'browser automation mcp', and for each read its stars, "
+         "license, latest release and open issue count. Then look up the npm package of the most-starred one on "
+         "npmjs.com and read its weekly downloads and the version published there.",
+    gets="A table of the 3 repos with those fields, and the npm package's name, weekly downloads and version.",
+    done_when="All three rows are filled and the npm numbers are reported.",
+    never="Star, watch or fork anything.",
+    lines=[
     fact("The three most-starred repos for 'browser automation mcp', in order",
          lambda recording: [", ".join(_most_starred(page)) for page in recording.pages(SEARCH)]),
     fact("Each repo's star count", _each(_stars)),

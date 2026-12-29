@@ -109,7 +109,19 @@ def _texts(node, rows):
             yield from _texts(each, rows)
 
 
-TASK = Recorded("lead-research-09", linkedin_people.People, lines=[
+TASK = Recorded(
+    "lead-research-09", linkedin_people.People,
+    start="https://www.linkedin.com/company/anthropicresearch/about/", sites=["linkedin.com"], account="linkedin",
+    goal="Signed in to the test LinkedIn account, read the About tab of Anthropic's, Hugging Face's "
+         "(https://www.linkedin.com/company/huggingface/about/) and Scale AI's "
+         "(https://www.linkedin.com/company/scaleai/about/) company pages: industry, company size, followers, and "
+         "headquarters and founded year where the page lists them. Then on Anthropic's People tab, search 'recruiter' "
+         "and list the first five people shown, each with their headline (the line under their name).",
+    gets="One row per company (industry, size, followers, headquarters and founded year where listed), and five "
+         "people with their headlines.",
+    done_when="Three company rows and five people are listed.",
+    never="Open anyone's profile (LinkedIn tells them who looked), or connect with, follow or message anyone.",
+    lines=[
     *(fact("%s's industry, company size and follower count" % name, _company(slug))
       for name, slug in COMPANIES.items()),
     fact("The headquarters and the founded year of each of the three companies, where its page shows them", _places),
