@@ -5,7 +5,11 @@ capitalized, and the end of its list, from the hashtag's recorded timeline.
 The timeline holds every public post under the hashtag back to where the recording ends. So for each account that
 posted there, the fake serves the app's page (recorded at the hashtag's address), the account as its newest post there
 carries it, and its posts under the hashtag, newest first. Past the last recorded page of the hashtag's own list it
-gives what the other recorded passes hold of older posts, then an end.
+gives what the other recorded passes hold of older posts, then an end. A list comes in pages of 20, or of the limit a
+call asks for, up to the site's 40.
+
+An account's profile (/@name) leads to its page of posts under the hashtag, as the recording lacks its other posts,
+which the site would show there too. Only the address says that they are left out.
 
 The account the task reads tags each recorded post with its product and #browsers, so the fake also serves that
 account's posts under a product's hashtag (/@name/tagged/MicrosoftEdge). Assumed: it has none there without #browsers.
@@ -13,7 +17,7 @@ Other accounts' posts under those hashtags are unknown, so the product hashtags'
 
 The lists end where the recording does, though the site's go on. Made up: no post is pinned and the account features
 no hashtag, as no recording tells either, and the page asks for both. Left to the recording, so missed: an account's
-header picture, and the lists of all its posts or of only those with media.
+header picture, and the calls for all its posts or for only those with media.
 """
 import json
 import re
@@ -28,13 +32,15 @@ PRODUCTS = "whatsnew_fyi"
 TIMELINE = re.compile(re.escape(API) + "timelines/tag/" + HASHTAG, re.I)
 NAMED = re.compile("(%s/tags/|%stags/)%s" % (re.escape(SITE), re.escape(API), HASHTAG), re.I)
 PAGE = re.compile(re.escape(SITE) + r"/@([^/]+)/tagged/(\w+)")
+PROFILE = re.compile(re.escape(SITE) + r"/@([^/]+)/?")
 ACCOUNT = re.compile(re.escape(API) + r"accounts/(\d+)/(statuses|featured_tags)")
 LOOKUP = API + "accounts/lookup"
-PAGE_SIZE = 20
+PAGE_SIZE, LARGEST_PAGE = 20, 40
 PAGING = {"max_id", "since_id"}
+LIMIT = re.compile(r"[1-9]\d*")
 # The parameters of each list that the recorded posts can answer; a call with any other is missed.
-HASHTAG_TOLD = {"local", *PAGING}
-ACCOUNT_TOLD = {"tagged", "pinned", "exclude_replies", "exclude_reblogs", "exclude_direct", *PAGING}
+HASHTAG_TOLD = {"local", "limit", *PAGING}
+ACCOUNT_TOLD = {"tagged", "pinned", "exclude_replies", "exclude_reblogs", "exclude_direct", "limit", *PAGING}
 
 
 class Posts:
@@ -58,6 +64,8 @@ class Posts:
         if (found := PAGE.fullmatch(url)) and request["type"] == "Document" and self._under(
                 found[2], self._written("acct", found[1])):
             return self._timed(request, recorded(**{**request, "url": "%s/tags/%s" % (SITE, HASHTAG)}))
+        if (found := PROFILE.fullmatch(url)) and request["type"] == "Document" and self._written("acct", found[1]):
+            return 302, [{"name": "Location", "value": "%s/@%s/tagged/%s" % (SITE, found[1], HASHTAG)}], b""
         if TIMELINE.fullmatch(url) and asked.keys() <= HASHTAG_TOLD and asked.get("local", "false") == "false":
             # A recorded page is left to the recording, which gives it at its own recorded pace.
             return None if recorded(**request) else self._listed(self._newest_first, url, asked)
@@ -87,11 +95,12 @@ class Posts:
                 and any(tag["name"] == hashtag.lower() for tag in post["tags"])]
 
     def _listed(self, newest_first, url, asked):
-        if not all(asked.get(name, "0").isdecimal() for name in PAGING):
+        limit = asked.get("limit", str(PAGE_SIZE))
+        if not all(asked.get(name, "0").isdecimal() for name in PAGING) or not LIMIT.fullmatch(limit):
             return None
         left = [post for post in newest_first if int(asked.get("since_id", 0)) < int(post["id"])
                 and ("max_id" not in asked or int(post["id"]) < int(asked["max_id"]))]
-        page = left[:PAGE_SIZE]
+        page = left[:min(int(limit), LARGEST_PAGE)]
         if len(page) == len(left):
             return self._json(page)
         further = urllib.parse.urlencode({**asked, "max_id": page[-1]["id"]})
