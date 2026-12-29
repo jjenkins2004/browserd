@@ -1,10 +1,10 @@
-"""Each profile's Chrome, offline: what pages open put back, its downloads, making and deleting profiles, and quitting.
-"""
+"""Each profile's Chrome, offline: what pages open put back, its downloads, making and deleting profiles, and quitting."""
 
-import socket
+import contextlib
 import os
 import re
 import shutil
+import socket
 import tempfile
 import threading
 import time
@@ -21,10 +21,6 @@ from harness import Clock, FakeDevtools, STAND_IN, check, chrome_folder, refusal
 
 
 class FakeEvents:
-    """The connection opens.watch reads: one old target, then the events given, then a closed websocket. Every tab is
-    in window 7, but for those in popups, in window 8, and every window is minimized until setWindowBounds says
-    otherwise."""
-
     pid = 4242
 
     def __init__(self, events):
@@ -58,17 +54,16 @@ def created(target, opener: "str | None" = "T1", kind="page"):
     return {"method": "Target.targetCreated", "params": {"targetInfo": info}}
 
 
-def focus_offline():
-    """opens: what a tab a page opened did on screen put back, a window the user opened shown, show and window, on a
-    Clock."""
+@contextlib.contextmanager
+def desktop():
     saved = (system.front, system.bring, system.happened, system.minimize, opens.time)
     fronts, brought, minimized, record = [], [], [], []
-    opens._shown.clear()  # what an earlier group's show left, stamped on another clock
-    opens._opened.clear()  # and the tabs an earlier group's opens.tab opened
+    opens._shown.clear()  # an earlier group's, stamped on another clock
+    opens._opened.clear()
     system.front = lambda: fronts.pop(0) if fronts else 77
     system.bring = lambda pid: brought.append(pid) or True
     clock = opens.time = Clock()
-    # What the OS told of up to now: Windows tells of each as it happens.
+    # Up to now only: Windows tells of each as it happens.
     system.happened = lambda pid, since: [entry[1:] for entry in record if since <= entry[0] <= clock.monotonic()]
     system.minimize = minimized.append
 
@@ -86,6 +81,15 @@ def focus_offline():
         return browser, lines
 
     try:
+        yield kept, fronts, brought, minimized
+    finally:
+        system.front, system.bring, system.happened, system.minimize, opens.time = saved
+        opens._shown.clear()
+        opens._opened.clear()
+
+
+def focus_put_back_offline():
+    with desktop() as (kept, _, brought, minimized):
         browser, lines = kept([created("P1")], [77, 77, FakeEvents.pid])
         check("a tab a page opened that takes the focus later gives it back to the app that had it, as on a Mac",
               brought == [77] and lines == ["gave the focus back to pid 77, after a page opened "
@@ -125,6 +129,10 @@ def focus_offline():
         opens._opened.clear()
         check("but a link in a tab opens opened, in a window on screen, which takes the focus alone, has it given back",
               brought == [77] and lines[0].startswith("gave the focus back to pid 77"), repr((brought, lines)))
+
+
+def focus_beside_offline():
+    with desktop() as (kept, fronts, brought, minimized):
         browser, lines = kept([created("P1")], [77], [(-0.03, "shown", 508, None)], "normal")
         check("a link's tab, in its opener's window, minimizes no window another tab showed",
               browser.state == "normal" and lines == [], repr((browser.calls, lines)))
@@ -156,6 +164,9 @@ def focus_offline():
         check("a tab that never takes the focus or shows a window leaves both alone", brought == [] and minimized == [],
               repr(brought))
 
+
+def focus_windows_offline():
+    with desktop() as (kept, _, brought, _):
         browser, lines = kept([created("N1", opener=None)], [FakeEvents.pid])
         check("a window the user opened, as with Ctrl+N, which a Chrome started minimized opens minimized, is "
               "un-minimized", browser.state == "normal" and lines == [
@@ -187,19 +198,12 @@ def focus_offline():
               "screen first", made == "W1" and browser.calls[-1] == ("Target.createTarget", {
                   "url": "https://example.com/w", "newWindow": True, "windowState": "minimized",
                   "browserContextId": "C1"}), repr(browser.calls[-1]))
-    finally:
-        system.front, system.bring, system.happened, system.minimize, opens.time = saved
-        opens._shown.clear()
-        opens._opened.clear()
 
 
 class FakeDownloads:
-    """The connection a downloads.Watcher holds: it hands out the events in `events`, and those a check adds, one per
-    wait, and sets `drained` once it has none left, so the Watcher has taken in each it handed out."""
-
     def __init__(self, events=()):
         self.events = list(events)
-        self.drained = threading.Event()
+        self.drained = threading.Event()  # set once asked for more than it has, so its reader has taken in every one
         self._lock = threading.Lock()
 
     def add(self, *events):
@@ -239,8 +243,6 @@ def browser_begin(guid, frame, name):
 
 
 class FakeFolder:
-    """A profile's downloads.Folder: what it heard of each download, set by a check."""
-
     def __init__(self, folder="/d/School"):
         self.heard = {}  # guid -> {frame, name, state, path}
         self.folder = folder
@@ -254,9 +256,6 @@ class FakeFolder:
 
 
 class FolderConnection:
-    """The connection a downloads.Folder holds: it records what it is asked, hands out `events`, setting `drained` once
-    it has none left, and raises WebSocketError, as a dropped connection does, once `drop` is set."""
-
     def __init__(self, events=(), refuse=False):
         self.events, self.asked, self.drop, self.closed, self.refuse = list(events), [], False, False, refuse
         self.drained = threading.Event()
@@ -280,12 +279,18 @@ class FolderConnection:
         self.closed = True
 
 
-def downloads_offline():
-    """downloads.Folder and downloads.Watcher against stand-in connections, and steps.run reporting what they took."""
+@contextlib.contextmanager
+def scratch_folder():
     workdir = tempfile.mkdtemp(prefix="browser-downloads-")
-    retry = downloads.RETRY
     try:
-        downloads.RETRY = 0.05  # a tenth: its tries again come a tenth as far apart
+        yield workdir
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+@mock.patch.object(downloads, "RETRY", 0.05)
+def downloads_folder_offline():
+    with scratch_folder() as workdir:
         target = os.path.join(workdir, "downloads", "School")
         made, running = [], [True]
 
@@ -318,6 +323,11 @@ def downloads_offline():
         folder.join(3)
         check("and it ends once the Chrome has quit", not folder.is_alive() and not folder.alive() and not folder.ready(0))
 
+
+@mock.patch.object(downloads, "RETRY", 0.05)
+def downloads_refused_offline():
+    with scratch_folder() as workdir:
+        target = os.path.join(workdir, "downloads", "School")
         refusing, lines = [], []
         saved_log, mcp.log = mcp.log, lines.append
         try:
@@ -348,16 +358,15 @@ def downloads_offline():
         stopping[0] = True
         folder.join(3)
         check("until the server stops", not folder.is_alive())
-    finally:
-        downloads.RETRY = retry
-        shutil.rmtree(workdir, ignore_errors=True)
 
+
+def downloads_taken_offline():
     heard = FakeFolder()
     heard.heard["G1"] = {"frame": "T1", "name": "note.txt", "state": "completed", "path": "/d/School/note.txt"}
     heard.heard["G2"] = {"frame": "T2", "name": "theirs.txt", "state": "completed", "path": "/d/School/theirs.txt"}
     connection = FakeDownloads([will_begin("G1", "note.txt"), will_begin("G2", "theirs.txt", "S2")])
     watcher = downloads.Watcher("T1", lambda: connection, lambda: heard)
-    clock = downloads.time = Clock()  # a take's waits, and BEHIND from when the Watcher's thread heard an end, take none
+    clock = downloads.time = Clock()  # so a take's waits, and BEHIND, take none
     try:
         watcher.start_listening()
         connection.drained.wait(2)
@@ -396,8 +405,24 @@ def downloads_offline():
     finally:
         watcher.stop()
         downloads.time = time
-    workdir = tempfile.mkdtemp(prefix="browser-downloads-")
+
+    heard = FakeFolder()
+    heard.heard["G4"] = {"frame": "P2", "name": "popped.pdf", "state": "completed", "path": "/d/School/popped.pdf"}
+    heard.heard["G5"] = {"frame": "X1", "name": "theirs.pdf", "state": "completed", "path": "/d/School/theirs.pdf"}
+    connection = FakeDownloads([created("P1", "T1"), created("P2", "P1"), created("X1", "X0")])
+    watcher = downloads.Watcher("T1", lambda: connection, lambda: heard)
+    watcher.start_listening()
     try:
+        connection.drained.wait(2)
+        got = watcher.take(2)
+        check("a download begun in a page the tab opened, or one that page opened, is the tab's; another tab's popup's is not",
+              got == [{"name": "popped.pdf", "state": "completed", "path": "/d/School/popped.pdf"}], repr(got))
+    finally:
+        watcher.stop()
+
+
+def downloads_unheard_offline():
+    with scratch_folder() as workdir:
         with open(os.path.join(workdir, "unnamed.pdf"), "w") as handle:
             handle.write("x")
         heard = FakeFolder(workdir)
@@ -414,21 +439,7 @@ def downloads_offline():
         check("a download Chrome completed without naming its path is the Folder's file of that name, when it is there",
               got == [{"name": "unnamed.pdf", "state": "completed", "path": os.path.join(workdir, "unnamed.pdf")},
                       {"name": "gone.pdf", "state": "completed", "path": None}], repr(got))
-    finally:
-        shutil.rmtree(workdir, ignore_errors=True)
-    heard = FakeFolder()
-    heard.heard["G4"] = {"frame": "P2", "name": "popped.pdf", "state": "completed", "path": "/d/School/popped.pdf"}
-    heard.heard["G5"] = {"frame": "X1", "name": "theirs.pdf", "state": "completed", "path": "/d/School/theirs.pdf"}
-    connection = FakeDownloads([created("P1", "T1"), created("P2", "P1"), created("X1", "X0")])
-    watcher = downloads.Watcher("T1", lambda: connection, lambda: heard)
-    watcher.start_listening()
-    try:
-        connection.drained.wait(2)
-        got = watcher.take(2)
-        check("a download begun in a page the tab opened, or one that page opened, is the tab's; another tab's popup's is not",
-              got == [{"name": "popped.pdf", "state": "completed", "path": "/d/School/popped.pdf"}], repr(got))
-    finally:
-        watcher.stop()
+
     connection = FakeDownloads([will_begin("G7", "note.txt"), page_progress("G7", "completed")])
     watcher = downloads.Watcher("T1", lambda: connection)
     watcher.start_listening()
@@ -449,6 +460,8 @@ def downloads_offline():
     check("a watcher that cannot reach the tab ends at once, and takes nothing",
           time.monotonic() - started < 1 and watcher.take(0) == [] and not watcher.is_alive())
 
+
+def downloads_reported_offline():
     class Taken:
         def __init__(self, *takes):
             self.takes = list(takes)
@@ -456,8 +469,7 @@ def downloads_offline():
         def take(self, wait):
             return self.takes.pop(0) if self.takes else []
 
-    workdir = tempfile.mkdtemp(prefix="browser-downloads-")
-    try:
+    with scratch_folder() as workdir:
         called = record.Call(os.path.join(workdir, "log.jsonl"), workdir, "k3f9", 1, "queue")
         fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False),
                              ([{"type": "text", "text": "Successfully clicked on the element"}], False)])
@@ -476,12 +488,9 @@ def downloads_offline():
                                    watcher=Taken([{"name": "note.txt", "state": "completed", "path": None}]))["content"])
         check("one no Folder heard says it went where Chrome's own settings say",
               report.endswith("--- downloaded note.txt, where Chrome's own download settings say"), report)
-    finally:
-        shutil.rmtree(workdir, ignore_errors=True)
 
 
 def quitting():
-    """A Chrome that drops the connection as it quits, against a stand-in cdp.Browser and cdp.owner."""
     saved = (cdp.Browser, cdp.owner)
 
     class Drops:
@@ -504,7 +513,6 @@ def quitting():
 
 
 def profiles_offline():
-    """profiles.make and State over a stand-in Google folder, with ports this check holds itself."""
     saved = (profiles.GOOGLE, profiles.FIRST_PORT, profiles.LAST_PORT, cdp.owner, cdp.port_of)
     workdir = tempfile.mkdtemp(prefix="browser-profiles-")
     held = socket.socket()
@@ -575,3 +583,8 @@ def profiles_offline():
         profiles.GOOGLE, profiles.FIRST_PORT, profiles.LAST_PORT, cdp.owner, cdp.port_of = saved
         held.close()
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+GROUPS = (focus_put_back_offline, focus_beside_offline, focus_windows_offline, downloads_folder_offline,
+          downloads_refused_offline, downloads_taken_offline, downloads_unheard_offline, downloads_reported_offline,
+          profiles_offline, quitting)

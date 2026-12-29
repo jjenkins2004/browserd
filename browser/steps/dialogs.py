@@ -1,7 +1,5 @@
-"""Answering a tab's dialog from the server's own connection, the moment a step opens it.
-
-README.md, "Agent Gotchas & Invariants", says when steps.run does this and why.
-"""
+"""Answers a tab's dialog over a connection of browserd's own, the moment a step opens it.
+README.md, "Agent Gotchas & Invariants", says when and why."""
 
 import json
 import threading
@@ -9,30 +7,21 @@ import threading
 from ..chrome import cdp
 from ..protocol.ws import WebSocketError
 
-LATE = 5.0  # seconds a dialog may open after the step before its handle_dialog, like an alert a script delays
+LATE = 5.0  # seconds a dialog may still open after the step before its handle_dialog, like an alert a script delays
 READY_WAIT = 10.0
 POLL = 0.5
 
 
 class Answerer(threading.Thread):
-    """Listens for a tab's next dialog and answers it as the handle_dialog step after the running step asks."""
-
     def __init__(self, target, handle, connect):
-        """
-        Args:
-            target (str): the tab's target id.
-            handle (dict): the handle_dialog step: its action, and promptText for a prompt.
-            connect (callable): opens a proven connection to the tab's Chrome, a cdp.Browser.
-        """
         super().__init__(daemon=True)
         self._target, self._handle = target, handle
         self._connect = connect
         self._stopping = threading.Event()  # not _stop, which Thread itself uses before Python 3.13
         self._ready = threading.Event()
-        self.opened = None  # the Page.javascriptDialogOpening of the dialog it answered
+        self.opened = None
 
     def start_listening(self):
-        """Start, and return once it hears the tab's dialogs, or has failed to."""
         self.start()
         self._ready.wait(READY_WAIT)
 
@@ -65,11 +54,6 @@ class Answerer(threading.Thread):
         self._stopping.set()
 
     def answered(self, late):
-        """The handle_dialog step's report once a dialog was answered; None when none opened.
-
-        Args:
-            late (float): seconds to wait after the step for a dialog that opens late.
-        """
         self.join(late)
         self.stop()
         self.join()

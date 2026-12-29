@@ -123,7 +123,7 @@ What happens when an agent acts:
 
     the agent's MCP client
       -> browser/cli/relay.py    `browserd mcp`: passes messages to the server, and starts it if it is not running
-      -> browser/server.py       the one server, port 9230; tools.py holds the tools agents see
+      -> browser/server.py       the one server, port 9230; tools.py and queue_tools.py hold the tools agents see
       -> browser/tabs/           checks that the tab is this agent's, and runs the tab's own chrome-devtools-mcp
       -> browser/chrome/         the profile's Chrome: started, proved to be the right one, kept off your screen
       -> browser/steps/          `queue`: runs a list of steps, stops at the first that fails, writes the report

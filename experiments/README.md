@@ -17,7 +17,7 @@ releases), and nothing in `browser/` imports from here. The benchmark is not an 
 - **Didn't work:** without `hover` on an element, the one Slack task, whose buttons show only under the pointer, took
   17.7 replies, not 9.7, in part for that. Scripts that read too little caused 3 of the 8 failed runs.
 - **Now in:** `519fa7e` (on `main`): `click_at` in `browser/steps/pointer.py`, `selectAll` in
-  `browser/tabs/patch_devtools.mjs`, `STEPS_HELP` in `browser/tools.py`.
+  `browser/tabs/patch_devtools.mjs`, `STEPS_HELP` in `browser/queue_tools.py`.
 - **Reopen if:** more tasks show controls only under the pointer: try `hover` again. To explain the saving, test
   list, Meta+A and sentence one at a time.
 - **Full write-up:** `git show ec9178d:experiments/findings/sixteen-steps.md`. Raw data: `../browserd-bench/results/`
@@ -66,7 +66,7 @@ releases), and nothing in `browser/` imports from here. The benchmark is not an 
   about the same (81 and 82). `evaluate_script` and `navigate_page` stayed because agents on real sites use each in
   about two sessions of three, not because of a test. The menu that shows only on hover was missed in every run of every
   step list tried.
-- **Now in:** `519fa7e` (on `main`): `KEYS` in `browser/steps/pointer.py`, `LEFT_OUT` in `browser/steps/steps.py`.
+- **Now in:** `519fa7e` (on `main`): `KEYS` in `browser/steps/pointer.py`, `LEFT_OUT` in `browser/steps/plan.py`.
 - **Reopen if:** a step is to be added or dropped. To bring the test back:
   `git checkout 7220009 -- experiments/range tests/throwaway.py`.
 - **Full write-up:** `git show 7220009:experiments/range/README.md`. Raw data: its 168 runs were deleted on 2026-12-29.
@@ -81,7 +81,7 @@ releases), and nothing in `browser/` imports from here. The benchmark is not an 
 - **Didn't work:** three steps for one job (`wait`, `wait_for`, `expect`): 4 of 6 dashboard plans waited for a "Loading"
   text the task never mentions, 0 of 6 once `expect` was alone. A rule alone ("a timeout only for work you have seen
   still going"): all 8 agents asked why they broke it said it was in front of them and they had not applied it.
-- **Now in:** `expect` in `browser/steps/checked.py`, `STEPS_HELP` in `browser/tools.py` (`f9994a3`, `68647f3`).
+- **Now in:** `expect` in `browser/steps/checked.py`, `STEPS_HELP` in `browser/queue_tools.py` (`f9994a3`, `68647f3`).
 - **Reopen if:** that text is rewritten, or benchmark agents start to pad checks with timeouts.
 - **Full write-up:** `git show ec9178d:experiments/steps/README.md`, the method only; to rerun, take the folder from
   `7220009`, which keeps those instruction files out. Raw data: `../browserd-bench/steps/`, kept.
@@ -199,7 +199,7 @@ releases), and nothing in `browser/` imports from here. The benchmark is not an 
 - **Not tested:** targets under 16 px in enough runs to rank the sizes; tabs in a window browserd did not open.
 - **Didn't work:** one `fill_form` call for all the fills (it changed dialog handling and which step fails); Chrome's
   flags against background throttling (fills about 20% faster, but every background tab at full speed).
-- **Now in:** `browser/steps/steps.py` (`VIEW_MOST` b5019bd, `_Fills` 8b8695b), `browser/steps/screenshot.py` (`scale`
+- **Now in:** `browser/steps/view.py` (`VIEW_MOST` b5019bd), `browser/steps/checked.py` (`Fills` 8b8695b), `browser/steps/screenshot.py` (`scale`
   814c57b), `browser/chrome/opens.py` (`PLACEHOLDER` 69ef04c).
 - **Reopen if:** newer models aim or read differently, or chrome-devtools-mcp lists such a tab.
 - **Full write-up:** `git show ec9178d:experiments/findings/benchmark.md`. Raw data: transcripts deleted 2026-12-29.
@@ -214,7 +214,7 @@ releases), and nothing in `browser/` imports from here. The benchmark is not an 
 - **Didn't work:** cutting three sentences, two of which reviewers who saw only the text called jargon. Agents then
   called step names, such as `navigate_page`, as if they were tools: 7 and 9 times in 48 runs, against 1. Two of the
   three put back, and a new one saying it outright, brought it to 1.
-- **Now in:** `QUEUE_HELP` in `browser/tools.py`, from `cd12cb0`; `browser/README.md` names the lines that must stay.
+- **Now in:** `QUEUE_HELP` in `browser/queue_tools.py`, from `cd12cb0`; `browser/README.md` names the lines that must stay.
 - **Reopen if:** agents call step names as tools again, or a new model does its thinking before it has seen a page.
 - **Full write-up:** `git show ec9178d:experiments/findings/queue-descriptions.md`, short version in
   [findings/](findings/queue-descriptions.md). Raw data: runs deleted 2026-12-29; texts and reviews in the main

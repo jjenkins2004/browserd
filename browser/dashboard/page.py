@@ -1,9 +1,5 @@
-"""The browserd page, the dashboard, on ports.PAGE (9231 unless browserd setup chose another): every profile, its Chrome, its sessions and their tabs, and the buttons
-that make or delete a profile, open or quit its Chrome, show or close a tab, and close sessions.
-
-One page, ui/page.html with ui/'s parts put in, that polls GET /state and POSTs its buttons. README.md, "Agent Gotchas &
-Invariants", says what each request must carry and why the page has a port of its own.
-"""
+"""The browserd page's server: the page itself, GET /state and a POST per action. README.md, "Agent Gotchas &
+Invariants", says what each request must carry and why the page has a port of its own."""
 
 import json
 import os
@@ -21,37 +17,26 @@ from ..protocol.ws import WebSocketError
 
 PORT = ports.PAGE
 UI = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ui")
-# The page's parts, each ui/<part>.js, put into ui/page.html's one script in this order.
 PARTS = ("base", "header", "needs", "profile_tab", "profile", "session", "tab", "by_hand", "new_profile", "page")
 TOKEN = "X-Browserd-Token"
 MAX_BODY = 64 << 10
-CLOSED_SHOWN = 10  # closed sessions /state sends per profile, newest first
-# The page runs only its own inline script and talks only to itself, and no other page may frame it and steer a click.
+CLOSED_SHOWN = 10
+# unsafe-inline since the page is one inline script; frame-ancestors since a page framing it could steer a click.
 POLICY = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; "
           "frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 
 
 class Refused(Exception):
-    """A button's request the page cannot carry out, in words for the page."""
+    pass
 
 
 class Page(mcp.Exclusive):
     daemon_threads = True
 
     def __init__(self, host, port, state, reserved, chromes, tabs, workers):
-        """
-        Args:
-            host (str): address to bind; only 127.0.0.1 is meant.
-            port (int): port to bind; 0 picks a free one.
-            state (State): the profiles, sessions and tabs shown and changed.
-            reserved (tuple[int, ...]): ports the server holds, which no profile's Chrome may take.
-            chromes (Chromes): starts a profile's Chrome for Open Chrome, and quits it for Quit Chrome and Delete profile.
-            tabs (Tabs): lists each profile's tabs, and shows, closes and hands them over.
-            workers (Workers): each tab's Worker, dropped when the page closes its tab.
-        """
         self.state, self.reserved, self.chromes = state, reserved, chromes
         self.tabs, self.workers = tabs, workers
-        self.token = secrets.token_urlsafe(24)  # written into the page it serves; every other request carries it
+        self.token = secrets.token_urlsafe(24)
         super().__init__((host, port), Handler)
         bound = self.server_address[1]
         self.hosts = {"%s:%d" % (host, bound), "localhost:%d" % bound}
@@ -64,22 +49,11 @@ class Page(mcp.Exclusive):
         super().handle_error(request, client_address)
 
     def snapshot(self):
-        """What GET /state answers, from one Tabs.listing per profile, which also keeps state.db in step with each
-        Chrome:
-
-        profiles: each {name, folder, port; pid, or None when its Chrome is not running or the OS cannot say; error,
-            None unless its Chrome's tabs could not be listed; sessions, its open ones, each {id, label, last_call,
-            state (active or paused), tabs}; by_hand, its tabs no open session owns; closed, its last CLOSED_SHOWN
-            closed sessions, which no part of the page draws}. A tab is {id, title, url}, with needs_input {note, since} when
-            its agent marked it.
-        folders: profiles.free_folders, the folders a new profile may take over.
-        """
         known, now, needs = self.state.profiles(), time.time(), self.state.needs_input()
         return {"profiles": [self._shown(profile, now, needs) for profile in known],
                 "folders": profiles.free_folders(known)}
 
     def _shown(self, profile, now, needs):
-        """One profile of GET /state's answer, as snapshot gives it."""
         shown = {"name": profile.name, "folder": profile.folder, "port": profile.port, "pid": _running(profile),
                  "error": None, "sessions": [], "by_hand": []}
         try:
@@ -93,8 +67,8 @@ class Page(mcp.Exclusive):
             if row.id in needs:
                 note, since = needs[row.id]
                 tab["needs_input"] = {"note": note, "since": since}
-            # A tab of a session closed as it opened (a tab_open or popup under way) is shown with those by hand, so
-            # it can still be closed.
+            # A tab whose session closed as it opened (a tab_open or popup under way) is shown with those by hand, so it
+            # can still be closed.
             by_session.get(row.session, shown["by_hand"]).append(tab)
         for session in here:
             shown["sessions"].append({"id": session.id, "label": session.label, "last_call": session.last_call,
@@ -105,7 +79,6 @@ class Page(mcp.Exclusive):
         return shown
 
     def _session(self, body):
-        """The open session a request names."""
         given = body.get("session")
         session = self.state.session(given) if sessions.is_id(given) else None
         if session is None or session.closed is not None:
@@ -118,7 +91,6 @@ class Page(mcp.Exclusive):
         mcp.log("the page closed session %s (%s)" % (session.id, session.label))
 
     def _profile(self, body):
-        """The profile a request names, whatever its case."""
         name = body.get("profile")
         profile = self.state.profile(name) if isinstance(name, str) else None
         if profile is None:
@@ -126,7 +98,6 @@ class Page(mcp.Exclusive):
         return profile
 
     def act(self, path, body):
-        """Do what a POST asks, and return its answer, or None for a path not served here."""
         if path == "/profiles":
             folder = body.get("folder") or None
             made = profiles.make(self.state, body.get("name"), folder, self.reserved)
@@ -142,7 +113,7 @@ class Page(mcp.Exclusive):
             tabs = [row.id for row in self.state.open_tabs(profile.name)]
             self.chromes.quit(profile)
             for tab in tabs:
-                self.workers.drop(tab)  # its chrome-devtools-mcp was pointed at the Chrome that quit
+                self.workers.drop(tab)
             mcp.log("the page quit the %s Chrome" % profile.name)
             return {"quit": profile.name}
         if path == "/delete-profile":
@@ -184,7 +155,6 @@ class Page(mcp.Exclusive):
 
 
 def assemble():
-    """What GET / answers: ui/page.html with page.css and the scripts of PARTS put in, read again on every load."""
     def read(name):
         with open(os.path.join(UI, name), encoding="utf-8") as handle:
             return handle.read()
@@ -203,7 +173,7 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, format, *args):
-        pass  # the page polls every 2s; only what it changes is logged, by Page.act
+        pass  # the page polls every 2s
 
     def _send(self, status, body, kind="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -223,7 +193,6 @@ class Handler(BaseHTTPRequestHandler):
         self._send(status, {"error": text})
 
     def _from_page(self, page, post, token=True):
-        """Whether the request is the page's own (README.md says what that takes); if not, it is refused here."""
         origin = self.headers.get("Origin")
         foreign = origin not in page.origins if origin is not None else post
         if self.headers.get("Host") not in page.hosts or foreign:

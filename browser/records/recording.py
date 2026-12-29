@@ -1,9 +1,5 @@
-"""One action step's recording: what the page did from the step's start until the next action step starts or
-recorder.AFTER seconds after the step ends, and the page field of its step line, built from it (page). The recorder
-fills a Recording as it hears the tab; nothing here talks to Chrome.
-
-README.md says what the page field holds.
-"""
+"""One action step's Recording, which the recorder fills, and page, which builds the step line's page field from it as
+README.md says. No I/O. Times are seconds since the epoch, but world.js's and settle.py's ms."""
 
 import concurrent.futures
 import statistics
@@ -13,21 +9,18 @@ import urllib.parse
 if typing.TYPE_CHECKING:
     from .settle import Settled
 
-REQUESTS_MOST = 400  # request entries a step line holds; the rest are counted in dropped
-ELEMENTS_MOST = 400  # element entries, across every document
+REQUESTS_MOST = 400
+ELEMENTS_MOST = 400
 NAVIGATIONS_MOST = 100
 ANIMATIONS_MOST = 100
-BUCKET = 50  # ms a count of changed elements covers
-BUCKETS_MOST = 1200  # buckets a document's count holds: a minute
-# world.js's kinds of change: one of these, or ATTRIBUTE plus the attribute name's place in the read's names; UNSHOWN
-# more if the change shows nothing on the page (world.js says which do).
+BUCKET = 50  # ms
+BUCKETS_MOST = 1200  # a minute
+# As world.js numbers the kinds of change: ATTRIBUTE plus the attribute name's place in the read's names; UNSHOWN more
+# if the change shows nothing on the page.
 ADDED, REMOVED, CHILDREN, TEXT, STYLE, ATTRIBUTE = range(6)
 UNSHOWN = 1 << 16
-URL_MOST = 100  # characters of a url kept: host and path, never the query or fragment
-# A Recording's lists of dicts, whose times (at, opened, closed) and frame ids page turns as the step line has them.
+URL_MOST = 100  # characters
 LISTS = ("tabs", "dialogs", "downloads")
-# What each value in a row of the step line's longest lists holds, as its columns field says; a row stops at its last
-# value that is not null.
 COLUMNS = {
     "requests": ["type", "method", "url", "frame", "sent", "response", "status", "done", "error", "messages",
                  "redirects"],
@@ -37,9 +30,6 @@ COLUMNS = {
 
 
 class Request:
-    """One request, from when it was sent until it finished, failed or its document went, as long as recordings need it.
-    Times are seconds since the epoch; url is already cut; document is the loader id of the document that sent it."""
-
     __slots__ = ("type", "method", "url", "frame", "document", "sent", "response", "done", "status", "error",
                  "redirects")
 
@@ -54,9 +44,6 @@ class Request:
 
 
 class Navigation:
-    """One navigation of a frame: a new document (start, commit, dom, load, paint, status, error) or, with same set, a
-    move within one (start alone). Times are seconds since the epoch; url is already cut."""
-
     __slots__ = ("frame", "url", "start", "commit", "dom", "load", "paint", "status", "error", "same")
 
     def __init__(self, frame, url=None, same=None):
@@ -74,10 +61,6 @@ class Navigation:
 
 
 class Frame:
-    """What the recorder knows of one frame now: its document's loader id and url (cut), its parent's frame id, its site
-    (scheme and registrable domain, or None for a document that takes its parent's, as about:blank does), the ad tag
-    Chrome gave it, whether it is gone, and the session it is reached through."""
-
     __slots__ = ("document", "url", "parent", "site", "ad", "gone", "session")
 
     def __init__(self):
@@ -91,36 +74,23 @@ class Frame:
 
 
 class Recording:
-    """What the page did after one action step, filled in by the recorder's thread. page is a Future the recorder sets
-    to the step line's page field once it builds it."""
-
     def __init__(self, began):
-        """
-        Args:
-            began (float): when the step began, in seconds since the epoch.
-        """
         self.began = began
-        self.ended: float | None = None  # when the step ended, once told
-        self.until: float | None = None  # when the recording closed
-        self.by: str | None = None  # what closed it: step, time or end
-        # The window's state as the step began: normal, minimized, maximized or fullscreen.
+        self.ended: float | None = None
+        self.until: float | None = None
+        self.by: str | None = None
         self.window: str | None = None
-        # The main frame's documents' visibility histories ([time in ms since the epoch, state]), joined, as read
-        # before the step began.
         self.visibility = []
-        self.requests = {}  # the recorder's key -> Request, in the order heard
-        self.messages = {}  # the recorder's key -> websocket or event stream messages that arrived while it was open
+        self.requests = {}
+        self.messages = {}
         self.navigations = []
-        self.tabs, self.dialogs, self.downloads = [], [], []  # dicts of times and a frame id, as LISTS says
+        self.tabs, self.dialogs, self.downloads = [], [], []
         self.notes = []
-        self.settled: "Settled | None" = None  # the wait's verdict, once the step's wait for the page to settle ended
-        self.page: concurrent.futures.Future[dict] = concurrent.futures.Future()  # its page field, set once built
+        self.settled: "Settled | None" = None
+        self.page: concurrent.futures.Future[dict] = concurrent.futures.Future()
 
 
 def cut(url):
-    """A url as the step line holds it, cut to URL_MOST characters: host and path, never user, query or fragment; the
-    scheme too for one with no host or of about:, chrome:, chrome-extension: or file:, and blob: before the cut url
-    inside a blob: url; a data: url's media type alone, and a javascript: url's scheme alone."""
     if not url:
         return ""
     if url.startswith("data:"):
@@ -140,30 +110,19 @@ def cut(url):
 
 
 def site(url, registered):
-    """A frame's site from its url and Chrome's domainAndRegistry: scheme and registrable domain (the host where Chrome
-    gives none, as for an IP address or localhost). None for about: documents, which are their parent's; a document of
-    another scheme, like data:, is its scheme's."""
     try:
         parts = urllib.parse.urlsplit(url or "")
     except ValueError:
         return url
     if parts.scheme in ("", "about"):
-        return None
+        return None  # an about: document's site is its parent's
     if parts.scheme in ("http", "https"):
+        # Chrome gives no registrable domain for an IP address or localhost.
         return "%s://%s" % (parts.scheme, registered or parts.hostname or "")
     return parts.scheme + ":"
 
 
 def page(recording, main, frames, reads):
-    """The page field of a recording's step line, once it has closed.
-
-    Args:
-        recording (Recording): closed: until and by are set.
-        main (str): the tab's main frame id.
-        frames (dict): frame id -> Frame, as the recorder knows them now.
-        reads (list[dict]): what the isolated world in each document read (world.js's read, joined over reads), each
-            with frame, its frame id, and at, when it was last read, in seconds since the epoch.
-    """
     began, until = recording.began, recording.until
     table = _Frames(main, frames)
 
@@ -245,7 +204,6 @@ def _navigation(navigation, ms, until, table):
 
 
 def _row(*values):
-    """A row of COLUMNS, without its trailing nulls."""
     values = list(values)
     while values and values[-1] is None:
         values.pop()
@@ -253,7 +211,6 @@ def _row(*values):
 
 
 def _request(request, messages, ms, until, table):
-    """A request's row: a time after the recording closed is null, as is the status or error that came with it."""
     answered = request.response is not None and request.response <= until
     done = request.done is not None and request.done <= until
     return _row(request.type, request.method, request.url, table.index(request.frame) if request.frame else 0,
@@ -269,7 +226,6 @@ def _animation(entry, read, ms, table):
 
 
 def _visibility(histories, began):
-    """document.visibilityState in the main frame's document as the step began, from its world's histories, or None."""
     found = None
     for history in histories:
         for at, state in history:
@@ -279,7 +235,6 @@ def _visibility(histories, began):
 
 
 def _lost(read, began, table):
-    """A note when a document's ring dropped changes made after the step began."""
     if read["complete"] and read["complete"] > began:
         return ["the page changed too often for the recorder's ring: changes in frame %d before %d ms are missing"
                 % (table.index(read["frame"]), read["complete"] - began)]
@@ -287,23 +242,15 @@ def _lost(read, began, table):
 
 
 class _Changes:
-    """One element's changes in one recording."""
-
     def __init__(self):
         self.times, self.kinds, self.style = [], [], 0
         self.added = self.removed = 0
-        self.unshown = 0  # of its changes, those that showed nothing on the page
-        self.folded = 0  # elements added into it in the recording, whose entries it took
-        self.built = None  # when the last of those was added
+        self.unshown = 0
+        self.folded = 0
+        self.built = None
 
 
 def _changes(reads, began, until, table):
-    """(the changes list, how many element rows were dropped) from the documents' reads, between began and until (ms
-    since the epoch): per document, a group as README.md's page field gives it.
-
-    An element added into an element added in the same recording, with no change since but elements added into it,
-    is folded into the outermost such element: n counts them, built is when the last was added. So a page's first parse
-    is one entry, its html element's."""
     groups, entries = [], []
     for read in reads:
         changed, buckets = _tally(read, began, until)
@@ -311,7 +258,7 @@ def _changes(reads, began, until, table):
         if not changed and not began <= read_at < until:
             continue
         meta = {int(element): value for element, value in read["elements"].items() if value}
-        into = {}  # folded element -> the element it was folded into
+        into = {}
         for element in sorted(changed, reverse=True):  # later ids first: an element is numbered before what goes in it
             changes, parent = changed[element], (meta.get(element) or [None, 0])[1]
             if not (changes.added == 1 and not changes.removed and not changes.style
@@ -335,7 +282,7 @@ def _changes(reads, began, until, table):
     entries.sort(key=lambda entry: entry[0])
     for _, group, element, changes, meta in entries[:ELEMENTS_MOST]:
         kinds = None
-        if changes.kinds:  # many elements share one set, as a list's items do their attribute names
+        if changes.kinds:
             sets = group.setdefault("kinds", [])
             if changes.kinds not in sets:
                 sets.append(changes.kinds)
@@ -345,8 +292,6 @@ def _changes(reads, began, until, table):
 
 
 def _tally(read, began, until):
-    """(element -> its _Changes, bucket -> the elements changed in it) from one read's events between began and
-    until."""
     events, changed, buckets = read["events"], {}, {}
     for at in range(0, len(events), 3):
         time, element, kind = events[at:at + 3]
@@ -374,11 +319,6 @@ def _tally(read, began, until):
 
 
 def _element(element, changes, meta, kinds, began):
-    """An element's row: how is added, removed, added and removed, or changed; kinds, the place in its document's kinds
-    of the set of kinds of change it had (children, text and attribute names); style, how many times its style
-    attribute changed; first and last, ms after the step began; gaps, the shortest and median ms between its changes;
-    n, the elements inside it as it was added or removed, or those folded into it if more; built, when the last of
-    those was added; unshown, how many of its changes showed nothing on the page."""
     tag, _, size = meta or ["?", 0, 0]
     how = (["added"] if changes.added else []) + (["removed"] if changes.removed else [])
     times = changes.times
@@ -391,8 +331,6 @@ def _element(element, changes, meta, kinds, began):
 
 
 class _Frames:
-    """The frames a step line names, by their place in its frames list: 0 is always the main frame."""
-
     def __init__(self, main, frames):
         self._frames, self._order, self._at = frames, [main], {main: 0}
 
@@ -403,9 +341,6 @@ class _Frames:
         return self._at[frame]
 
     def listed(self):
-        """Each frame named: its url, its parent's place (every frame but the tab's main frame and a followed tab's),
-        cross when its site is not the main frame's, ad when Chrome tagged it an ad (root or child), gone when it has
-        been removed, or was inside a followed tab as the wait on it ended."""
         listed, top = [], self._site(self._order[0])
         at = 0
         while at < len(self._order):  # naming a parent adds it to the list
@@ -424,7 +359,6 @@ class _Frames:
         return listed
 
     def _site(self, frame_id):
-        """A frame's site, its nearest ancestor's for one that takes its parent's."""
         seen = set()
         while frame_id and frame_id not in seen:
             seen.add(frame_id)

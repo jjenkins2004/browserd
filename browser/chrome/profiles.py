@@ -1,6 +1,5 @@
 """Profiles: each one Chrome, with a folder and a debugging port of its own; what a new profile is given, and what
-deleting one does.
-"""
+deleting one does."""
 
 import os
 import re
@@ -14,9 +13,8 @@ from .. import system
 from ..protocol import mcp
 from . import cdp
 
-GOOGLE = system.CHROME_DATA  # the folder holding Chrome's own folder: ../system/README.md says where on each OS
-# Every profile's folder is GOOGLE/Chrome-*, beside Chrome's own GOOGLE/Chrome, where Chrome refuses a debugging port; a
-# new one is Chrome-<profile name>.
+GOOGLE = system.CHROME_DATA
+# Every profile's folder is beside Chrome's own, GOOGLE/Chrome, where Chrome refuses a debugging port.
 PREFIX = "Chrome-"
 FIRST_PORT, LAST_PORT = 9223, 9299
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9-]{0,23}")
@@ -25,13 +23,13 @@ NAME_RULE = "a profile's name is a letter, then up to 23 letters, digits or dash
 # their case.
 DEVICES = re.compile(r"(con|prn|aux|nul|com[1-9]|lpt[1-9])", re.IGNORECASE)
 
-_making = threading.Lock()  # the page and the MCP server answer on threads; two makes at once would pick the same port
+_making = threading.Lock()  # two makes at once would pick the same port
 
 
 class Profile(NamedTuple):
     name: str
-    folder: str  # the Chrome's --user-data-dir
-    port: int  # its --remote-debugging-port
+    folder: str
+    port: int
 
     @property
     def endpoint(self):
@@ -39,15 +37,10 @@ class Profile(NamedTuple):
 
 
 class ProfileError(Exception):
-    """A new profile, or a delete, refused, in words for the page or an agent."""
+    pass
 
 
 def free_folders(profiles):
-    """The names of the Chrome-* folders in GOOGLE that no profile uses: the ones a new profile may take over.
-
-    Args:
-        profiles (list[Profile]): every profile there is.
-    """
     taken = {profile.folder.lower() for profile in profiles}
     try:
         names = sorted(os.listdir(GOOGLE))
@@ -73,7 +66,6 @@ def _free(port):
 
 
 def _port(profiles, reserved, running):
-    """The port a new profile's Chrome gets."""
     taken = {profile.port for profile in profiles} | set(reserved)
     if running is not None and running not in taken:
         return running
@@ -84,15 +76,6 @@ def _port(profiles, reserved, running):
 
 
 def make(state, name, folder=None, reserved=()):
-    """Add a profile, and return it.
-
-    Args:
-        state (State): where profiles are kept.
-        name (str): the new profile's name; NAME_RULE says what it may be.
-        folder (str | None): None makes a new folder, Chrome-<name>; otherwise the name of one of free_folders, taken
-            over with its logins.
-        reserved (tuple[int, ...]): the ports the server itself holds.
-    """
     if not isinstance(name, str) or not NAME.fullmatch(name):
         raise ProfileError(NAME_RULE)
     if DEVICES.fullmatch(name):
@@ -134,35 +117,17 @@ def make(state, name, folder=None, reserved=()):
 
 
 def delete(state, chromes, tabs, workers, name, *, close_sessions):
-    """Remove a profile, quit its Chrome, and close its open sessions and every tab of it. Returns the profile removed.
-
-    In this order:
-    - removed from state.db first, so no session_start or tab_open finds it meanwhile;
-    - refused, and put back, while it has an open session and close_sessions is False;
-    - its Chrome quit, so a queue running on one of its tabs fails at once rather than holding that tab's Worker;
-      refused, and put back, when that Chrome is still running after;
-    - then its open sessions and every tab of it closed.
-    Its folder is kept, logins and all, and so becomes one of free_folders (an empty one is removed); its sessions' and
-    tabs' rows, logs and outputs are kept.
-
-    Args:
-        state (State): where profiles are kept.
-        chromes (Chromes): quits the profile's Chrome.
-        tabs (Tabs): closes its sessions.
-        workers (Workers): each tab's Worker, dropped as its tab is closed.
-        name (str): the profile's name, whatever its case.
-        close_sessions (bool): False refuses, changing nothing, while the profile has an open session.
-    """
     profile = state.profile(name) if isinstance(name, str) else None
     if profile is None:
         raise ProfileError("there is no profile named %r" % name)
+    # Removed before its sessions are listed, so no session_start or tab_open finds it meanwhile; put back if refused.
     state.remove_profile(profile.name)
     try:
-        # Listed once it is removed, so a session_start from now on finds no profile.
         here = [session for session in state.open_sessions() if session.profile.lower() == profile.name.lower()]
         if here and not close_sessions:
             raise ProfileError("the %s profile has open sessions (%s); only the user closes a session, on the browserd "
                                "page" % (profile.name, ", ".join(session.id for session in here)))
+        # Before its tabs are closed, so a queue running on one fails at once rather than holding that tab's Worker.
         chromes.quit(profile)
     except (cdp.CdpError, ProfileError):
         state.add_profile(profile)

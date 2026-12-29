@@ -1,13 +1,7 @@
-"""Checks for the connection to a profile's Chrome: the websocket, the proof the port is it, and launch.
+"""The connection to a profile's Chrome, with no Chrome: the websocket, the proof the port is the profile's, launch, and
+each OS's way to the folder's owner."""
 
-README.md says what the groups need and touch. None needs Chrome:
-check_server.py's live group checks the connection to a real one.
-
-    python3 tests/check_browser.py [--list] [GROUP ...]    (py -3 tests\\check_browser.py on Windows)
-
-With no GROUP every group runs; --list names them all.
-"""
-
+import contextlib
 import json
 import os
 import shutil
@@ -20,16 +14,14 @@ import threading
 import time
 from unittest import mock
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
 from browser import system
 from browser.chrome import cdp, launch
 from browser.chrome.profiles import Profile
 from browser.protocol.ws import TEXT, WebSocket, WebSocketError
-from harness import Clock, check, chosen, refusal, run_group, totals
+from harness import Clock, check, refusal
+
 
 def paired():
-    """Two WebSockets over a socketpair, with the handshake skipped."""
     left, right = socket.socketpair()
     out = []
     for raw in (left, right):
@@ -41,7 +33,7 @@ def paired():
 
 
 def roundtrip(sender, reader, message):
-    """Send from one end while the other reads, so a big frame cannot deadlock."""
+    # Read on a thread as it is sent, or a big frame would deadlock.
     out = []
     thread = threading.Thread(target=lambda: out.append(reader.recv()))
     thread.start()
@@ -115,10 +107,6 @@ def framing():
 
 
 class Machine:
-    """The OS as a check wants it: which pids listen on the port, each process's command line, and which holds the
-    folder, so each way the connection goes wrong runs without Chrome, on any OS. owning_mac and owning_windows check
-    how each OS finds the folder's owner."""
-
     def __init__(self, owner=None, listening=(), processes=None, answer=None, hidden=0):
         self.owner = owner
         self.listening = list(listening)
@@ -153,8 +141,6 @@ class Machine:
 
 
 class Answering:
-    """A browser's DevTools socket, stood in for: it answers SystemInfo.getProcessInfo as the browser process pid."""
-
     def __init__(self, pid):
         self.pid, self.asked, self.closed = pid, [], False
 
@@ -183,7 +169,6 @@ def profile_list(folder, names):
 
 
 def refusal_error(run):
-    """The CdpError run raises, or None."""
     try:
         run()
     except cdp.CdpError as exc:
@@ -191,26 +176,40 @@ def refusal_error(run):
     return None
 
 
-def connecting():
-    """require and launch against a stand-in OS, then against the real one's ports."""
+@contextlib.contextmanager
+def school_folder():
     saved = ([getattr(system, name) for name in STANDS_IN], cdp._get, launch._open)
     workdir = tempfile.mkdtemp(prefix="browser-connect-")
     try:
         folder = os.path.join(workdir, "Chrome-School")
-        profile = Profile("School", folder, 9223)
-        require = lambda: cdp.require(profile)
         os.makedirs(folder)
         profile_list(folder, ["Default"])
-        school = "%s --remote-debugging-port=9223 --user-data-dir=%s --profile-directory=Default %s" % (
-            cdp.CHROME, folder, cdp.INPUT_FLAG)
-        portless = school.replace(" --remote-debugging-port=9223", "")
+        yield workdir, Profile("School", folder, 9223)
+    finally:
+        for name, value in zip(STANDS_IN, saved[0]):
+            setattr(system, name, value)
+        cdp._get, launch._open, launch.time = saved[1], saved[2], time
+        shutil.rmtree(workdir, ignore_errors=True)
 
-        def machine(**state):
-            m = Machine(**state)
-            for name in STANDS_IN:
-                setattr(system, name, getattr(m, name))
-            cdp._get = m.get
-            return m
+
+def machine(**state):
+    m = Machine(**state)
+    for name in STANDS_IN:
+        setattr(system, name, getattr(m, name))
+    cdp._get = m.get
+    return m
+
+
+def running(folder):
+    return "%s --remote-debugging-port=9223 --user-data-dir=%s --profile-directory=Default %s" % (
+        cdp.CHROME, folder, cdp.INPUT_FLAG)
+
+
+def connecting_require():
+    with school_folder() as (workdir, profile):
+        require = lambda: cdp.require(profile)
+        school = running(profile.folder)
+        portless = school.replace(" --remote-debugging-port=9223", "")
 
         machine(owner=501, listening=[501], processes={501: school}, answer=VERSION)
         said = refusal(require)
@@ -229,6 +228,19 @@ def connecting():
         said = refusal(require)
         check("the School Chrome without its port is named, with wait and how to quit it", "pid 501" in said
               and "wait" in said and system.quit_hint(501) in said, said)
+
+        for label, reply in (("a JSON object without a DevTools socket", {"Browser": "x"}), ("a bare JSON number", 7)):
+            machine(owner=501, listening=[501], processes={501: school}, answer=reply)
+            check("an answer that is %s is refused" % label, "not DevTools" in refusal(require))
+        machine(owner=501, listening=[501], processes={501: school})
+        check("a failed DevTools answer reaches require's caller as a CdpError", "did not answer" in refusal(require))
+
+
+def connecting_others():
+    with school_folder() as (_, profile):
+        folder, require = profile.folder, lambda: cdp.require(profile)
+        school = running(folder)
+        portless = school.replace(" --remote-debugging-port=9223", "")
 
         machine(listening=[777], processes={777: OTHER}, answer=VERSION)
         said = refusal(require)
@@ -266,15 +278,8 @@ def connecting():
         said = refusal(require)
         check("a port the OS cannot read is a CdpError, never an empty port", "Operation not permitted" in said, said)
 
-        for label, reply in (("a JSON object without a DevTools socket", {"Browser": "x"}), ("a bare JSON number", 7)):
-            machine(owner=501, listening=[501], processes={501: school}, answer=reply)
-            check("an answer that is %s is refused" % label, "not DevTools" in refusal(require))
-        machine(owner=501, listening=[501], processes={501: school})
-        check("a failed DevTools answer reaches require's caller as a CdpError", "did not answer" in refusal(require))
-
         machine(listening=[777], processes={777: OTHER}, answer=VERSION)
         check("Browser refuses what require refuses", "pid 777" in refusal(lambda: cdp.Browser(profile)))
-        # The browser that answers has to be the folder's owner, asked over DevTools itself.
         machine(owner=501, listening=[501], processes={501: school}, answer=VERSION)
         other, owner = Answering(778), Answering(501)
         answering = [other, owner]
@@ -286,6 +291,12 @@ def connecting():
             check("and one that answers as the owner is taken, as that pid", cdp.Browser(profile).pid == 501)
         finally:
             cdp.WebSocket = WebSocket
+
+
+def connecting_local_state():
+    with school_folder() as (_, profile):
+        folder, require = profile.folder, lambda: cdp.require(profile)
+        school = running(folder)
 
         machine(owner=501, listening=[501], processes={501: school}, answer=VERSION)
         profile_list(folder, ["Default", "Profile 1"])
@@ -308,19 +319,27 @@ def connecting():
         profile_list(folder, ["Default", "Café"])
         said = refusal(require)
         check("a Local State is read as UTF-8, whatever the OS's code page", "Café" in said, said)
-        profile_list(folder, ["Default"])
 
+
+def opening(started, school):
+    def starting(m, comes_up=True, exits=None):
+        def start(profile, flags=()):
+            started.append(True)
+            if comes_up:
+                m.owner, m.listening, m.processes[501], m.hidden = 501, [501], school, 2  # the port opens on the third look
+            return None if exits is None else FakeChrome(exits)
+        del started[:]
+        launch._open = start
+    return starting
+
+
+def connecting_launch():
+    with school_folder() as (_, profile):
+        folder, require, school = profile.folder, lambda: cdp.require(profile), running(profile.folder)
+        portless = school.replace(" --remote-debugging-port=9223", "")
         started = []
-        clock = launch.time = Clock()  # launch's looks for the port, a quarter second apart, take no time
-
-        def starting(m, comes_up=True, exits=None):
-            def start(profile, flags=()):
-                started.append(True)
-                if comes_up:
-                    m.owner, m.listening, m.processes[501], m.hidden = 501, [501], school, 2  # the port opens on the third look
-                return None if exits is None else FakeChrome(exits)
-            del started[:]
-            launch._open = start
+        starting = opening(started, school)
+        launch.time = Clock()  # its looks for the port, a quarter second apart, take no time
 
         local_state = os.path.join(folder, "Local State")
         with open(local_state, "w", encoding="utf-8") as handle:  # as a Chrome left it, with a restart pending
@@ -353,6 +372,14 @@ def connecting():
         starting(machine(owner=501, processes={501: portless}, answer=VERSION))
         said = refusal(lambda: launch.launch(profile))
         check("launch refuses a School Chrome running without its port, and starts nothing", "pid 501" in said and not started, said)
+
+
+def connecting_launch_waits():
+    with school_folder() as (workdir, profile):
+        folder, school, started = profile.folder, running(profile.folder), []
+        starting = opening(started, school)
+        clock = launch.time = Clock()  # its looks for the port, a quarter second apart, take no time
+
         starting(machine(answer=VERSION), comes_up=False)
         began = clock.time()
         said = refusal(lambda: launch.launch(profile, wait=0.5))
@@ -389,12 +416,11 @@ def connecting():
         launch._open = will_not_start
         check("launch passes on why Chrome would not start",
               "Unable to find application" in refusal(lambda: launch.launch(profile, wait=0.5)))
-        launch._open, launch.time = saved[2], time
 
-        # The real OS, against ports this check holds itself.
-        for name, value in zip(STANDS_IN, saved[0]):
-            setattr(system, name, value)
-        cdp._get = saved[1]
+
+def connecting_ports():
+    with school_folder() as (_, profile):
+        require = lambda: cdp.require(profile)
         server = socket.socket()
         server.bind(("127.0.0.1", 0))
         server.listen(1)
@@ -440,6 +466,10 @@ def connecting():
         finally:
             server.close()
 
+
+def connecting_two_on_port():
+    with school_folder() as (_, profile):
+        require = lambda: cdp.require(profile)
         decoy = socket.socket(socket.AF_INET6)
         child = None
         try:
@@ -459,16 +489,9 @@ def connecting():
                 child.kill()
                 child.wait()
             decoy.close()
-    finally:
-        for name, value in zip(STANDS_IN, saved[0]):
-            setattr(system, name, value)
-        cdp._get, launch._open, launch.time = saved[1], saved[2], time
-        shutil.rmtree(workdir, ignore_errors=True)
 
 
 class FakeChrome:
-    """What launch_chrome hands back on Windows: a Popen, here one that has exited with code."""
-
     def __init__(self, code):
         self.code = code
 
@@ -477,7 +500,6 @@ class FakeChrome:
 
 
 def lock(folder, pid):
-    """Chrome's SingletonLock on a Mac, naming pid as the folder's owner; None removes it."""
     path = os.path.join(folder, "SingletonLock")
     if os.path.lexists(path):
         os.remove(path)
@@ -486,7 +508,6 @@ def lock(folder, pid):
 
 
 def owning_mac(folder, profile):
-    """macOS: the folder's owner is whoever holds its SingletonLock, as ps shows it; lsof that fails; open -g."""
     from browser.system import macos
     saved = (macos._run, subprocess.run)
     try:
@@ -558,8 +579,8 @@ def owning_mac(folder, profile):
         macos._run, subprocess.run = saved
 
 
-# A stand-in for Chrome's hold on a folder: a message-only window of Chrome's class, titled with the folder, in a
-# process of its own. It prints once the window is up, and closes when its stdin does.
+# Chrome's hold on a folder: a message-only window of Chrome's class, titled with the folder. It prints once the window is
+# up, and closes when its stdin does.
 MESSAGE_WINDOW = r"""
 import ctypes, sys
 from ctypes import wintypes
@@ -588,8 +609,6 @@ sys.stdin.read()
 
 
 def owning_windows(folder, profile):
-    """Windows: the folder's owner is the process of the Chrome_MessageWindow titled with it, when that process runs
-    Chrome's own image and is no helper of it; a pid it cannot read; how Chrome is started."""
     from browser.system import windows
     saved = (windows.CHROME, subprocess.Popen)
 
@@ -668,8 +687,6 @@ def owning_windows(folder, profile):
 
 
 def owning():
-    """How the OS finds a folder's owner, and how Chrome is started: owning_mac or owning_windows, on a folder of its
-    own."""
     workdir = tempfile.mkdtemp(prefix="browser-owning-")
     try:
         folder = os.path.join(workdir, "Chrome-School")
@@ -679,12 +696,5 @@ def owning():
         shutil.rmtree(workdir, ignore_errors=True)
 
 
-GROUPS = {"framing": framing, "connecting": connecting, "owning": owning}
-
-
-if __name__ == "__main__":
-    for index, name in enumerate(chosen(sys.argv[1:], list(GROUPS), {})):
-        if index:
-            print()
-        run_group(name, GROUPS[name])
-    sys.exit(totals())
+GROUPS = (framing, connecting_require, connecting_others, connecting_local_state, connecting_launch, connecting_launch_waits,
+          connecting_ports, connecting_two_on_port, owning)

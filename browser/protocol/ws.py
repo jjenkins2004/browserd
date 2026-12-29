@@ -1,10 +1,5 @@
-"""A websocket client small enough to read in one sitting.
-
-Chrome DevTools needs a websocket for everything except a handful of HTTP
-endpoints, and this repository installs nothing, so this is RFC 6455 cut down to
-what one local, trusted, text-only connection needs: no TLS, no extensions, no
-compression, no server role.
-"""
+"""A websocket client for Chrome DevTools, written here as browserd installs no Python package: RFC 6455 cut down to one
+local, trusted, text-only connection."""
 
 import base64
 import hashlib
@@ -37,8 +32,6 @@ class WebSocket:
         self._closed = False
         self._handshake(parts)
 
-    # -- setting up --------------------------------------------------------
-
     def _handshake(self, parts):
         key = base64.b64encode(os.urandom(16)).decode()
         path = parts.path or "/"
@@ -66,8 +59,6 @@ class WebSocket:
                 return
         raise WebSocketError("the server sent no accept key")
 
-    # -- reading and writing bytes -----------------------------------------
-
     def _read_until(self, marker):
         while marker not in self._buffer:
             self._fill()
@@ -88,8 +79,6 @@ class WebSocket:
             self._fill()
         out, self._buffer = self._buffer[:count], self._buffer[count:]
         return out
-
-    # -- frames ------------------------------------------------------------
 
     def _send_frame(self, opcode, payload):
         if self._closed:
@@ -127,13 +116,10 @@ class WebSocket:
             payload = bytes(payload[i] ^ mask[i & 3] for i in range(size))
         return final, opcode, payload
 
-    # -- messages ----------------------------------------------------------
-
     def send(self, text):
         self._send_frame(TEXT, text.encode("utf-8"))
 
     def recv(self):
-        """The next whole text message. Pings are answered, control frames skipped."""
         parts = []
         while True:
             final, opcode, payload = self._read_frame()

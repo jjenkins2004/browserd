@@ -1,14 +1,14 @@
-"""The browserd page: GET /state and its buttons.
-"""
+"""The browserd page: GET /state and its buttons, over HTTP against a stand-in Chrome."""
 
+import contextlib
 import http.client
-import http.server
 import json
 import os
 import shutil
 import tempfile
 import threading
 import time
+import types
 
 from browser import system
 from browser.chrome import cdp, profiles
@@ -18,9 +18,8 @@ from browser.tabs.tabs import Tabs
 from harness import FakeChrome, SERVE_POLL, check, chrome_folder, open_session, unsynced
 
 
-def page_offline():
-    """The page's requests: what each must carry, the profile its button makes, and its tabs shown, closed and handed
-    over, its sessions closed, its Chrome quit, and the profile deleted, in a stand-in Chrome."""
+@contextlib.contextmanager
+def dashboard():
     saved = (profiles.GOOGLE, profiles.FIRST_PORT)
     workdir = tempfile.mkdtemp(prefix="browser-page-")
     state = unsynced(State(os.path.join(workdir, "state.db")))
@@ -66,6 +65,19 @@ def page_offline():
         profiles.GOOGLE = os.path.join(workdir, "Google")
         chrome_folder(profiles.GOOGLE, "Chrome-School")
         profiles.FIRST_PORT = profiles.LAST_PORT - 40
+        yield types.SimpleNamespace(state=state, windows=windows, dropped=dropped, chrome=chrome, tabs=tabs, board=board,
+                                    ask=ask, own=own)
+    finally:
+        profiles.GOOGLE, profiles.FIRST_PORT = saved
+        board.shutdown()
+        board.server_close()
+        state.close()
+        shutil.rmtree(workdir, ignore_errors=True)
+
+
+def page_requests_offline():
+    with dashboard() as on:
+        state, windows, board, ask, own = on.state, on.windows, on.board, on.ask, on.own
         status, raw, response = ask("GET", "/")
         check("the page is served with its token written in", status == 200 and board.token.encode() in raw
               and b"__TOKEN__" not in raw, repr(status))
@@ -101,6 +113,12 @@ def page_offline():
         status, raw, _ = ask("POST", "/open", {"profile": "Jobs"}, **own)
         check("and passes on why Chrome refused", status == 400 and "refused" in json.loads(raw)["error"], raw.decode())
 
+
+def page_sessions_offline():
+    with dashboard() as on:
+        state, dropped, chrome, tabs, board, ask, own = (on.state, on.dropped, on.chrome, on.tabs, on.board, on.ask,
+                                                         on.own)
+        ask("POST", "/profiles", {"name": "Jobs", "folder": "Chrome-School"}, **own)
         jobs = state.profile("Jobs")
         working, idle = open_session(state, "apply acme", jobs), open_session(state, "old run", jobs)
         state.touch(idle.id, time.time() - 31 * 60)
@@ -148,6 +166,13 @@ def page_offline():
         check("and state lists both sessions as closed, the last closed first",
               shown["sessions"] == [] and [s["id"] for s in shown["closed"]] == [working.id, idle.id], repr(shown))
 
+
+def page_profiles_offline():
+    with dashboard() as on:
+        state, windows, dropped, chrome, tabs, board, ask, own = (on.state, on.windows, on.dropped, on.chrome, on.tabs,
+                                                                  on.board, on.ask, on.own)
+        made = json.loads(ask("POST", "/profiles", {"name": "Jobs", "folder": "Chrome-School"}, **own)[1])
+        jobs = state.profile("Jobs")
         last = open_session(state, "last run", jobs)
         kept, _ = tabs.open(last, "https://example.com/c")
         status, raw, _ = ask("POST", "/quit-chrome", {"profile": "jobs"}, **own)
@@ -175,9 +200,6 @@ def page_offline():
         shown = json.loads(ask("GET", "/state", **{page.TOKEN: board.token})[1])
         check("and keeps its folder, for a new profile to take over",
               os.path.isdir(made["folder"]) and shown == {"profiles": [], "folders": ["Chrome-School"]}, repr(shown))
-    finally:
-        profiles.GOOGLE, profiles.FIRST_PORT = saved
-        board.shutdown()
-        board.server_close()
-        state.close()
-        shutil.rmtree(workdir, ignore_errors=True)
+
+
+GROUPS = (page_requests_offline, page_sessions_offline, page_profiles_offline)

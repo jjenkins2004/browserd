@@ -1,5 +1,4 @@
-"""Start a profile's Chrome, or say why it cannot be started. chromes.Chromes.ensure calls it before each tab_open and
-Open Chrome; README.md names its other callers."""
+"""Start a profile's Chrome, or say why it cannot be started. README.md names its callers besides chromes.Chromes."""
 
 import json
 import os
@@ -12,8 +11,6 @@ IN_USE = 21  # chrome.exe's exit code when another Chrome holds the folder under
 
 
 def _open(profile, flags=()):
-    """Start the profile's Chrome off the user's focus, with no window (the switch for it is in system.CHROME_FLAGS):
-    README.md, "Agent Gotchas & Invariants". The Popen of it, or None where the OS hands Chrome off (macOS's open)."""
     try:
         return system.launch_chrome([
             "--remote-debugging-port=%d" % profile.port,
@@ -30,14 +27,14 @@ def _open(profile, flags=()):
 
 
 def _drop_restart(folder):
-    """Forget a restart a Chrome left pending in the folder's Local State, which would start a Chrome browserd never
-    launched at the next quit: README.md, "Agent Gotchas & Invariants"."""
     path = os.path.join(folder, "Local State")
     try:
         with open(path, encoding="utf-8") as handle:
             state = json.load(handle)
     except FileNotFoundError:
         return  # a new folder's Chrome has not written it yet
+    # A restart left pending would start a Chrome browserd never launched at the next quit: README.md, "Agent Gotchas &
+    # Invariants".
     if state.pop("restart", None) is not None:
         with open(path + ".tmp", "w", encoding="utf-8") as handle:
             json.dump(state, handle)
@@ -45,13 +42,6 @@ def _drop_restart(folder):
 
 
 def launch(profile, wait=15.0, flags=()):
-    """Start a profile's Chrome unless it is already up, and return a line saying which.
-
-    Args:
-        profile (Profile): whose Chrome.
-        wait (float): seconds to let a freshly started Chrome open its port.
-        flags (tuple): switches to start it with besides launch's own, like the checks' --headless; never a profile's.
-    """
     # Checked first: Chrome would quietly make an empty Chrome profile in a missing folder. An empty folder is a new
     # profile's, which its Chrome fills.
     if not os.path.isdir(profile.folder):
@@ -59,9 +49,7 @@ def launch(profile, wait=15.0, flags=()):
     if os.listdir(profile.folder):
         cdp.check_folder(profile.folder)
     if cdp.listener(profile.port) is not None or cdp.owner(profile.folder) is not None:
-        # Something is already up, so starting another would help nothing: it is the
-        # profile's Chrome with its port and cdp.INPUT_FLAG, or require says what it is instead.
-        cdp.require(profile)
+        cdp.require(profile)  # raises unless what is up is the profile's own Chrome, with its port and cdp.INPUT_FLAG
         return "already running: %s" % profile.endpoint
     _drop_restart(profile.folder)  # no Chrome holds the folder, so its Local State is ours to change
     started = _open(profile, flags)

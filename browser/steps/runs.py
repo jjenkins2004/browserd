@@ -1,39 +1,18 @@
-"""A queue's steps on a thread of their own, so a call answers within ANSWER_WAIT however long they take: a run still
-going by then answers with its id and its report so far, and queue_wait and queue_cancel reach it by that id.
-README.md, "Agent Gotchas & Invariants", says why ANSWER_WAIT.
-"""
+"""A queue's steps on a thread of their own, so a call answers within ANSWER_WAIT however long they take; queue_wait and
+queue_cancel reach a run still going by its id. README.md, "Agent Gotchas & Invariants", says why ANSWER_WAIT."""
 
 import threading
 import time
 
 from . import steps
 
-ANSWER_WAIT = 50.0  # seconds a call waits for a run to end before answering with its report so far
-STOP_WAIT = 5.0  # seconds queue_cancel gives the step running to end before it stops the tab's chrome-devtools-mcp
-RUNNING = "--- still running: "  # how the report of a run still going begins
+ANSWER_WAIT = 50.0  # seconds
+STOP_WAIT = 5.0  # seconds
+RUNNING = "--- still running: "
 
 
 class Run:
-    """One queue's steps, run on a thread of their own, and the report they have made so far.
-
-    steps.run tells it the report so far as each step begins (begin), and begins no step once cancelled is set. answer
-    gives an agent the report: the whole result when the run ends before any answer said it was still running; after
-    one did, only what the steps did since the last answer. A run that ends after such an answer writes its whole
-    report to the session's log (record.Call.ran).
-    """
-
     def __init__(self, session, tab, planned, call, work, touch, stop):
-        """
-        Args:
-            session (str): the id of the session whose queue it is.
-            tab (str): the tab its steps run on.
-            planned (list[dict]): the steps, as checked.
-            call (record.Call): the queue's record; its tab and number make the run's id, like k3f9-007.
-            work (callable): work(run) runs the steps, passing run to steps.run as progress, and returns its MCP
-                result; it holds the tab's lock while it runs.
-            touch (callable): marks the session as at work, as each step begins, so it never counts as paused.
-            stop (callable): stops the tab's chrome-devtools-mcp, for cancel.
-        """
         self.id = "%s-%03d" % (tab, call.number)
         self.session, self.tab, self.call = session, tab, call
         self.cancelled = threading.Event()
@@ -41,9 +20,9 @@ class Run:
         self._lock, self._ended = threading.Lock(), threading.Event()
         self._result = self._error = None
         self._lines, self._images, self._running = [], [], None  # as of the step that began last
-        self._returned = 0  # the number of the step that returned last
+        self._returned = 0
         self.stopped = False  # cancel stopped the tab's chrome-devtools-mcp under the step running
-        self._given_lines = self._given_images = 0  # how much of _lines and _images answers have given
+        self._given_lines = self._given_images = 0
         self.shown = False  # an answer said it was still running, so the agent holds its id
         self._spent = False  # an answer gave its end
 
@@ -58,25 +37,21 @@ class Run:
         with self._lock:
             self._result, self._error, shown = result, error, self.shown
             self._ended.set()
-        if shown:
+        if shown:  # the call was logged as still running, so the whole report goes to the session's log here
             self.call.ran("error: %s" % error if result is None else result["content"][0]["text"])
 
     def begin(self, number, report, images):
-        """Step number begins, with report and images as the steps before it left them; from steps.run."""
         self._touch()
         with self._lock:
             self._lines, self._images, self._running = list(report), list(images), (number, time.monotonic())
 
     def returned(self, number):
-        """Step number has returned, though the run may still be reporting it; from steps.run."""
         self._returned = number
 
     def going(self):
         return not self._ended.is_set()
 
     def answer(self, wait):
-        """The MCP result an agent gets after waiting up to wait seconds for the run to end; raises the error that
-        ended it, as the call would have."""
         self._ended.wait(max(0.0, wait))
         with self._lock:
             if self._ended.is_set():
@@ -85,9 +60,8 @@ class Run:
             return self._so_far()
 
     def cancel(self):
-        """Begin no further step, and stop the tab's chrome-devtools-mcp when the step running has not returned after
-        STOP_WAIT, so that it fails at once."""
         self.cancelled.set()
+        # A step that has returned is only being reported.
         if not self._ended.wait(STOP_WAIT) and self._running is not None and self._running[0] != self._returned:
             self.stopped = True
             self._stop()
@@ -130,14 +104,11 @@ class Run:
 
 
 class Runs:
-    """The runs going, and those an answer said were still running, by id; at most one going on a tab."""
-
     def __init__(self):
         self._lock = threading.Lock()
         self._runs = {}
 
     def start(self, run):
-        """Start run, or start nothing and return the id of the run already going on its tab."""
         with self._lock:
             going = next((other.id for other in self._runs.values() if other.tab == run.tab and other.going()), None)
             if going is None:
@@ -151,11 +122,9 @@ class Runs:
             return self._runs.get(run_id)
 
     def answer(self, run, began):
-        """run.answer for a call that began at time.monotonic() began, so it answers ANSWER_WAIT after that at most;
-        the run is forgotten once that gave its whole result, since no answer named its id."""
         try:
             return run.answer(ANSWER_WAIT - (time.monotonic() - began))
         finally:
-            if not run.shown:
+            if not run.shown:  # no answer gave its id, so no call can ask for it again
                 with self._lock:
                     self._runs.pop(run.id, None)

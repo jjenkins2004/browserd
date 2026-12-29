@@ -10,9 +10,12 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 ## Directory Layout
 
     steps/
-      steps.py       a queue: load, check, run; view, a snapshot cut to what an agent reads
+      plan.py        what a queue may hold: load, describe and check its steps
+      steps.py       run, which sends a queue's steps to the tab in turn, and the report they make
+      view.py        a snapshot read into elements, and cut to what an agent reads
+      names.py       which control a step's name means
       runs.py        Run, a queue's steps on a thread of their own, and Runs, by id, for queue_wait and queue_cancel
-      checked.py     the checked steps; fill_refused and read_fills, which judge a fill before it runs
+      checked.py     the checked steps; fill_refused and Fills, which judge a fill before it runs
       pointer.py     click_at, move_at: mouse input over browserd's own connection
       hit.py         what a press lands on, and whether it carries the words the step's on names; fit, which a step's
                      name is matched by too
@@ -21,17 +24,17 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
 
 ## Core Abstractions & Shared Pieces
 
-- **A queue** is `load` (the steps, or a file of them) → `check` (every step, before any runs) → `run`, which hands
-  each step to `_step` and passes its reply through `view` and `_capped`, one report section per step and one line of
-  the session's log (`record.Call.step`); a step neither in `READS` nor named by `READ_PREFIXES` is an action: it opens
-  a recording of what the page does after it, for its line, and once it has acted waits until the page has settled
-  from it (`Recorder.settle`, `../records/README.md`); `_waited` gives the report's line for what that wait saw.
-  Every file a step saves (a screenshot without a filePath, given one by
+- **A queue** is `plan.load` (the steps, or a file of them) → `plan.check` (every step, before any runs) →
+  `steps.run`, which hands each step to `_step` and passes its reply through `view.view` and `_capped`, one report
+  section per step and one line of the session's log (`record.Call.step`); a step neither in `READS` nor named by
+  `READ_PREFIXES` is an action: it opens a recording of what the page does after it, for its line, and once it has acted
+  waits until the page has settled from it (`Recorder.settle`, `../records/README.md`); `_waited` gives the report's
+  line for what that wait saw. Every file a step saves (a screenshot without a filePath, given one by
   `_placed`, a whole snapshot, a reply too long for the report) is a new file from `record.Call.save`, named by an
   id. A queue stops at the first failed step, or before a step once its run is cancelled; its report then names the
   steps not run and ends with where the page now is saved, unless queue_cancel stopped the step's
-  chrome-devtools-mcp, and after a refused press a screenshot of the page (`_after_stop` says why). `run`'s docstring
-  says how a stopped queue is marked.
+  chrome-devtools-mcp, and after a refused press a screenshot of the page (`_after_stop` says why). The report's
+  first line then begins with `STOPPED`, so no agent takes a stopped queue for a finished one.
 - **browserd's own steps.** `checked.py` and `pointer.py` each give `STEPS`, `KEYS` (the arguments each step takes),
   `problem` (what `check` refuses), `describe` (their lines of the `steps` argument's description) and `run`; `check`
   and `_step` look a step up in `STEPS`. A new step needs all five.
@@ -68,20 +71,24 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
   the screenshot did not show (one at opacity 0) stops the press. `on: ""` presses what has no words, and checks
   nothing. Keys are never checked.
 - **A step may give name instead of uid** when its chrome-devtools-mcp tool needs a uid (`click`, `fill`,
-  `upload_file`; `_named_tool`): `_step` finds the control in snapshots taken up to `NAME_WAIT`, preferring one inside
-  a popup open over the page (`POPUPS`; `_names` says which are open), and runs the step on its uid (`_named` says which
-  control fits and when the snapshots stop).
-- **Every snapshot a report holds is a view** (`_view`'s docstring; `view`'s says which urls it cuts), or with
-  `full: true` its lines as written; either is cut at `VIEW_MOST`. The whole snapshot is saved in the session's
-  outputs folder, and the header names the file.
+  `upload_file`; `_named_tool`): `names.named` finds the control in snapshots taken up to `NAME_WAIT`, preferring one
+  inside a popup open over the page (`POPUPS`; `_named_nodes` says which are open), and `_step` runs the step on its
+  uid. The control whose name is those words fits best, then one whose name begins with them, then one that carries
+  them further in (`hit.fit`); a text box's value counts only when no control's name fits. When several fit equally
+  well the step fails, so it never acts on a guess.
+- **Every snapshot a report holds is a view** (`view.view`), the lines that carry words and every control, each indented
+  under the kept lines it sits under, or with `full: true` its lines as written; either is cut at `VIEW_MOST`. In a view
+  a native select or a date or time input is one line unless `under` names it, a run of one-word texts always is, and a
+  url over `URL_MOST`, but for the page's own, ends at its ? or #. The whole snapshot is saved in the session's outputs
+  folder, and the header names the file.
 - **A step that begins a download says where it went**, since chrome-devtools-mcp's reply never does (an agent told
   nothing failed WebGames' combination lock hunting for the file): `run` waits up to `DOWNLOAD_WAIT` after each step
   while a download the tab's `downloads.Watcher` heard is still in progress (`../chrome/`).
 - **chrome-devtools-mcp's words are replaced where they mislead.** `run` gives `LOST_PAGE` for its "No page found",
   and adds why to a click or fill whose element "did not become interactive" (`_not_interactive`).
-- **Text agents read repeats some of these numbers and lines.** `../tools.py`'s `QUEUE_HELP` and `STEPS_HELP` say
+- **Text agents read repeats some of these numbers and lines.** `../queue_tools.py`'s `QUEUE_HELP` and `STEPS_HELP` say
   10,000 characters (`VIEW_MOST`), 300 characters (`URL_MOST`), 5s (`dialogs.LATE`, `NAME_WAIT`, `settle.CAP`), 1s
   (`NAME_STILL`) and 100 characters (where chrome-devtools-mcp's `fill` sets a value by script), name the steps that
   only read (`READS`), and describe the report's lines;
-  `../../tests/checks/steps.py` matches those lines word for word, and `queue_steps` acts on `LOST_PAGE`. Change them
+  `../../tests/checks/` matches those lines word for word, and `queue_steps` acts on `LOST_PAGE`. Change them
   together.

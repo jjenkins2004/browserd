@@ -1,7 +1,5 @@
-"""browserd start, stop and restart: run the browser MCP server in the background; stop it and every profile's Chrome
-with it; or restart the server alone. browserd status and version say whether it runs, and which browserd this is;
-browserd setup chooses its ports, with ports, browserd uninstall removes an installed browserd, with installs, and
-browserd mcp relays an agent's MCP over stdio to it, with relay."""
+"""The browserd command: starts, stops and restarts the browser MCP server in the background, and says whether it runs;
+setup chooses its ports (ports), uninstall removes an install (installs), mcp relays an agent's MCP (relay)."""
 
 import json
 import os
@@ -22,13 +20,12 @@ from ..records.state import State
 START_WAIT = 40.0
 STOP_WAIT = 25.0
 LOCK_FILE = os.path.join(server.RUN, "start.lock")
-# The same on macOS and Windows; install.sh, install.ps1, Formula/browserd.rb and README.md print CONNECT too.
+# install.sh, install.ps1, Formula/browserd.rb and README.md print CONNECT too.
 CONNECT = "claude mcp add --scope user browserd -- browserd mcp"
 DISCONNECT = "claude mcp remove --scope user browserd"
 
 
 def answering():
-    """The serverInfo name of whatever answers MCP on the server's port, or None when nothing does."""
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
         "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "start", "version": "1"}}}).encode()
     try:
@@ -54,7 +51,7 @@ def _pid():
 
 
 def _is_server(pid):
-    """Whether pid is a running browser MCP server. A stale pid file can name a pid reused by anything."""
+    # A stale pid file can name a pid reused by anything.
     try:
         return "-m browser.server" in system.command(pid)
     except system.Unanswered as exc:
@@ -71,8 +68,8 @@ def _log_since(offset):
 
 
 def _locked(run):
-    """Run run holding start.lock: two browserd starts at once would otherwise both find nothing up and both start a
-    server, and a start during a restart would find the old one answering as it stops."""
+    # Two starts at once would both find nothing up and both start a server, and a start during a restart would find the
+    # old one answering as it stops.
     os.makedirs(server.RUN, exist_ok=True)
     with open(LOCK_FILE, "a+") as lock:
         system.lock(lock)
@@ -80,24 +77,19 @@ def _locked(run):
 
 
 def start():
-    """Start the server unless it is already up, and return a line saying which."""
     return _locked(_start)
 
 
 def _home(path):
-    """path with the user's home folder written ~, for showing."""
     home = os.path.expanduser("~")
     return "~" + path[len(home):] if path == home or path.startswith(home + os.sep) else path
 
 
 def _url(port, path):
-    """http://127.0.0.1:<port><path>, its port picked out."""
     return "http://%s:%s%s" % (server.HOST, colors.paint(str(port), "bold", "cyan"), path)
 
 
 def _block(said, pid=None, mcp_port=None, page_port=None):
-    """What start, status and setup say: said ("running", ...) and the pid, then where agents and the dashboard reach
-    the server, the running one's ports unless others are given, and its records folder."""
     good = said != "not running"
     mark = colors.paint("\u25cf " if good else "\u25cb ", "green" if good else "yellow") if colors.OUT else ""
     head = mark + colors.paint(said, "green" if good else "yellow", "bold")
@@ -140,7 +132,6 @@ def _start():
 
 
 def _stop(restart):
-    """Ask the running server to stop, or restart, and wait for it to exit; False when no server was running."""
     pid = _pid()
     if pid is None or not _is_server(pid):
         if answering() == server.NAME:
@@ -160,8 +151,6 @@ def _stop(restart):
 
 
 def stop():
-    """Stop the server, which quits every profile's Chrome and closes every session, and return a line saying what
-    happened."""
     if not _locked(lambda: _stop(restart=False)):
         return colors.paint("not running", "yellow")
     return _STOPPED
@@ -171,8 +160,6 @@ _STOPPED = colors.paint("stopped", "green", "bold") + " the browser MCP server a
 
 
 def restart():
-    """Restart the server alone, leaving every profile's Chrome and every session as they are, and return a line
-    saying what happened."""
     def run():
         was_running = _stop(restart=True)
         said = colors.paint("restarted", "green", "bold") + ", every Chrome and session kept" if was_running else "was not running"
@@ -181,8 +168,6 @@ def restart():
 
 
 def status():
-    """What browserd status says: whether the server runs, on which ports (the ones start serves on, when it does not),
-    and where it keeps its records."""
     if answering() != server.NAME:
         return _block("not running")
     return _block("running", _pid() or "unknown")
@@ -193,8 +178,6 @@ def version():
 
 
 def uninstall():
-    """Once the user says yes, stop the server and remove this installed browserd, and return what was done; the
-    records folder and every profile's Chrome folder stay."""
     install = installs.find(paths.ROOT)
     print("browserd uninstall stops browserd, which quits every profile's Chrome and closes every session, and removes:")
     for line in install.removes():
@@ -217,8 +200,6 @@ def uninstall():
 
 
 def setup():
-    """Ask for the MCP and dashboard ports, Enter keeping each, save them, restart a running server on them, and return
-    how an agent connects."""
     mcp_now, page_now = ports.load()
     running = answering() == server.NAME
     taken = _profile_ports()
@@ -246,7 +227,6 @@ def setup():
 
 
 def _profile_ports():
-    """{port: whose it is} for every profile's Chrome, since a profile's port is never one of browserd's."""
     if not os.path.exists(server.STATE_FILE):
         return {}
     state = State(server.STATE_FILE)
@@ -257,8 +237,6 @@ def _profile_ports():
 
 
 def _ask(label, now, taken, running):
-    """Ask for one port until the answer is one browserd may serve on, and return it; Enter, or no terminal to answer
-    in, keeps now."""
     while True:
         try:
             answer = input("%s %s: " % (label, colors.paint("[%d]" % now, "dim"))).strip()
@@ -276,8 +254,6 @@ def _ask(label, now, taken, running):
 
 
 def _held(port, taken, running):
-    """Why port is someone else's (a profile's Chrome, the other port, another program listening), or None. The running
-    server may keep its own ports."""
     if port in taken:
         return "%d is %s; pick another" % (port, taken[port])
     own = _pid() if running else None
@@ -302,7 +278,6 @@ def _program(pid):
 
 
 def usage(err=False):
-    """browserd's help, its commands picked out for stdout, or stderr when err."""
     commands = [
         ("setup", "choose the ports, and get the command that connects Claude Code"),
         ("start", "start the server in the background; each profile's Chrome starts on its first use"),

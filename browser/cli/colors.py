@@ -1,6 +1,5 @@
-"""Colors for browserd's command: ANSI codes, written only to a terminal, never with NO_COLOR set or TERM=dumb, and on
-Windows only once system.ansi has turned them on in the console. Piped output stays plain, which the installers read.
-"""
+"""Colors for browserd's command: written only to a terminal, never with NO_COLOR set or TERM=dumb. Piped output stays
+plain, since the installers read it."""
 
 import os
 import sys
@@ -20,7 +19,6 @@ ERR = _on(sys.stderr)
 
 
 def paint(text, *styles, err=False):
-    """text in styles (names of _CODES), for stdout, or stderr when err; text as it is when that stream shows none."""
     if not styles or not (ERR if err else OUT):
         return text
     return "\033[%sm%s\033[0m" % (";".join(_CODES[style] for style in styles), text)

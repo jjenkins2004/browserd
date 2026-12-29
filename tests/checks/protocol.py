@@ -1,5 +1,4 @@
-"""MCP over HTTP: the JSON-RPC the server answers, and how a tool's error comes back.
-"""
+"""MCP over HTTP: the JSON-RPC the server answers, and how a tool's error comes back."""
 
 import contextlib
 import io
@@ -9,7 +8,8 @@ from browser.protocol import mcp
 from harness import call, check, initialize, post, rpc, serving
 
 
-def protocol():
+@contextlib.contextmanager
+def four_tools():
     def crash(arguments):
         raise RuntimeError("boom")
 
@@ -25,6 +25,14 @@ def protocol():
          "run": lambda a: {"content": [{"type": "text", "text": "partly"}], "isError": True}},
     ])
     try:
+        yield httpd
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def protocol_sessions():
+    with four_tools() as httpd:
         status, answer = rpc(httpd, "initialize", {"protocolVersion": "2025-03-26", "capabilities": {}})
         result = (answer or {}).get("result", {})
         check("initialize answers with the client's protocol version and a tools capability",
@@ -47,6 +55,10 @@ def protocol():
         status, answer = post(httpd, ping, {mcp.SESSION: None})
         check("a request with no session id is answered as plain JSON", answer == {"jsonrpc": "2.0", "id": 4, "result": {}},
               repr(answer))
+
+
+def protocol_messages():
+    with four_tools() as httpd:
         logged, errors, saved_log = [], io.StringIO(), mcp.log
         mcp.log = logged.append
         try:
@@ -73,6 +85,9 @@ def protocol():
         check("tools/list gives each tool's name, description and schema, and nothing else",
               [t["name"] for t in listed] == ["echo", "refuse", "crash", "whole"] and set(listed[0]) == {"name", "description", "inputSchema"})
 
+
+def protocol_calls():
+    with four_tools() as httpd:
         check("a tool's text comes back", call(httpd, "echo", say="hi") == ("echo hi", False))
         check("a tool can return a whole result, error flag included", call(httpd, "whole") == ("partly", True))
         logged, saved_log = [], mcp.log
@@ -94,6 +109,9 @@ def protocol():
         check("a tool that crashes is an error result, not a dropped connection", is_error and "boom" in text, text)
         check("the server still answers after a crash", call(httpd, "echo", say="again") == ("echo again", False))
 
+
+def protocol_refusals():
+    with four_tools() as httpd:
         status, answer = rpc(httpd, "tools/call", {"name": "nope"})
         check("an unknown tool is a JSON-RPC error", status == 200 and (answer or {}).get("error", {}).get("code") == -32602)
         status, answer = rpc(httpd, "tools/call", {"name": ["echo"]})
@@ -121,6 +139,6 @@ def protocol():
         status, _ = post(httpd, b"", method="GET")
         check("GET is not offered", status == 405)
         check("the server still answers after refusals", rpc(httpd, "ping")[0] == 200)
-    finally:
-        httpd.shutdown()
-        httpd.server_close()
+
+
+GROUPS = (protocol_sessions, protocol_messages, protocol_calls, protocol_refusals)

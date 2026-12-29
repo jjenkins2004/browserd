@@ -1,8 +1,5 @@
-"""A queue's pointer steps, click_at and move_at: real mouse input browserd sends the tab over its own connection, at a
-viewport screenshot's CSS pixels, as a hand moves, presses and lets go.
-
-README.md, "Agent Gotchas & Invariants", says how a handle_dialog step answers a dialog a step opens.
-"""
+"""The pointer steps, click_at and move_at: real mouse input browserd sends the tab over its own connection, at the CSS
+pixels of a viewport screenshot."""
 
 import contextlib
 import time
@@ -11,27 +8,25 @@ from ..chrome import cdp
 from ..protocol.ws import WebSocketError
 from . import hit
 
-BUTTONS = {"left": 1, "right": 2, "middle": 4}  # CDP's buttons bit for each
+BUTTONS = {"left": 1, "right": 2, "middle": 4}  # CDP's bit for each
 MOST_COUNT = 3  # a triple click selects a paragraph; no page counts further
 MOST_HOLD = 10
-# Seconds a step waits for the page to take its input: a dialog it opens holds the input until answered (measured: it
-# waited out the whole 20s cdp.CALL_WAIT).
+# Seconds: a dialog the input opens holds it until answered (measured: it waited out the whole 20s cdp.CALL_WAIT).
 DIALOG_WAIT = 5.0
 KEYS = {"click_at": {"tool", "x", "y", "on", "to_x", "to_y", "count", "button", "hold"}, "move_at": {"tool", "x", "y"}}
 STEPS = tuple(KEYS)
-REFUSED = "Not pressed: "  # how a refused press's reply begins: Missed's message
+REFUSED = "Not pressed: "  # steps.run knows a refused press by it
 
 
 class Missed(cdp.CdpError):
-    """A press not sent: what is at the point does not carry the words its on names, or could not be read."""
+    pass
 
 
 class Busy(cdp.CdpError):
-    """Input sent that the page had not yet taken: it lands once the page is free."""
+    pass
 
 
 def problem(step):
-    """Why a pointer step cannot run as written, or None. The queue asks this of each one before any step runs."""
     tool = step["tool"]
     extra = set(step) - KEYS[tool]
     if extra:
@@ -61,7 +56,6 @@ def _point(step, *keys):
 
 
 def describe():
-    """The pointer steps, in steps.describe's one-line-per-tool format."""
     return "\n".join([
         "  click_at(x: number, y: number, on: string, to_x?: number, to_y?: number, count?: integer, button?: string, "
         "hold?: number) - Click at a point's CSS coordinates in a viewport screenshot; on names what it presses (Pixels, "
@@ -89,13 +83,6 @@ def _events(step):
 
 
 def run(step, target, connect):
-    """(content, failed) for one pointer step: a line for each mouse event sent, or why one was not.
-
-    Args:
-        step (dict): a pointer step that problem has passed.
-        target (str | None): the tab's target id, which the input is sent to.
-        connect (callable | None): opens a proven connection to the tab's Chrome, a cdp.Browser.
-    """
     if target is None or connect is None:
         return _said("this queue was not given the tab's target id, so no input was sent"), True
     events, lines = _events(step), []
@@ -135,17 +122,13 @@ def _blocked(dialog):
 
 
 def _send(browser, target, event, on):
-    """Send one mouse event to the tab, and return (dialog, said): dialog is the {type, message} of a dialog the step
-    opened that kept the page from taking the input in time, or None; said is the event's line, or none when the dialog
-    was open before it could be sent, as after a hold. Raises Missed (nothing sent); CdpError (nothing sent) when a
-    dialog the step did not open holds the page; Busy when the page has not taken the input after DIALOG_WAIT and no
-    dialog opened."""
     # A session for each event, so a dialog an earlier one opened is not taken for this one's.
     session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
     try:
         browser.call("Page.enable", session, DIALOG_WAIT)  # Page.javascriptDialogOpening, should the input open one
     except cdp.Late:  # a dialog open already holds it, and would drop the input unseen
         try:
+            # On any session: one an earlier event of this step opened, as after a hold.
             return browser.wait_for("Page.javascriptDialogOpening", timeout=0), []
         except cdp.CdpError:
             raise cdp.CdpError("the page did not answer in %gs, as when a dialog is open on it: answer it with a "
@@ -162,8 +145,6 @@ def _send(browser, target, event, on):
 
 
 def _landed(browser, session, x, y, on):
-    """What a press at (x, y) lands on, read just before it goes out, for its report. Raises Missed, so nothing is sent,
-    when on is not "" and what is there does not carry its words, or could not be read."""
     try:
         what = hit.read(browser, session, x, y)
     except cdp.CdpError as exc:

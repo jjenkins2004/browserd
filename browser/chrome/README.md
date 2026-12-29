@@ -19,14 +19,14 @@ it first.
 
 - **`cdp.Browser(profile)`** is the one way to talk to a profile's Chrome, and it calls `require` first. A `CdpError`'s
   message is written for an agent or the browserd page to read.
-- **A connection per listener.** Code that listens for events opens a `cdp.Browser` of its own; its docstring says
-  why.
+- **A connection per listener.** Code that listens for events opens a `cdp.Browser` of its own: a `Browser` has no
+  lock, and keeps the events it reads while it waits for an answer.
 - **Threads.** This code runs on the MCP server's and the browserd page's request threads, on one `opens.watch` thread
   and one `downloads.Folder` thread per running Chrome, and on one `downloads.Watcher` thread per tab with a process.
   So `Chromes` takes a lock per Chrome folder to start or quit it, `opens.tab` one to open the placeholder, and
   `profiles.make` one to pick a port.
-- **`launch.launch`** is also called by the checks' throwaway Chrome (`../../tests/throwaway.py`) and
-  `check_browser.py`, so a switch every profile's Chrome needs goes in `launch._open`.
+- **`launch.launch`** is also called by the checks (`../../tests/`), so a switch every profile's Chrome needs goes in
+  `launch._open`.
 - **Downloads**: a Chrome's `downloads.Folder` (started by `Chromes`) sets where it saves and hears where each file
   went; each tab's `downloads.Watcher` (started by its `Worker`, `../tabs/`) hears what the tab begins and asks the
   Folder; `steps.run` reports it after each step (`../steps/`).
@@ -57,7 +57,8 @@ it first.
   (`system.launch_chrome`). On a Mac, Chrome raises itself over the app in front when it
   shows a window, which macOS allows at launch, even under `open -g`, and afterwards only once Chrome has been in front;
   so Show brings it forward through the OS (`system.bring`). Chrome still shows a tab a page opens (a `target=_blank`
-  link, `window.open`), and `opens.from_page` puts back what it did on screen.
+  link, `window.open`), and `opens.from_page` puts back what it did on screen (on Windows after at most 75ms on screen
+  and 22ms in front, measured).
 - **On a Mac a profile's Chrome quits when the user quits it, and on every OS it stays quit.** `--no-startup-window`
   beside a debugging port makes Chrome hold itself open until DevTools' `Browser.close` or a signal, so on a Mac, where
   Cmd+Q and the Dock's Quit are how the user quits it, it starts with `--silent-launch` instead. Every profile's Chrome
@@ -67,7 +68,7 @@ it first.
   (`restart.last.session.on.shutdown`), and a Chrome that ended without clearing it would restart itself once more at
   the quit after its next start, so `launch` clears it first.
 - **Only `check_server.py --headed` puts windows on screen.** The offline checks hold `opens.py`, `launch.py` and the
-  OS's window code to what they ask of Chrome and the OS (`focus_offline`, `owning_windows`, `owning_mac`), but the
+  OS's window code to what they ask of Chrome and the OS (the `focus_` groups, `owning_windows`, `owning_mac`), but the
   live checks run headless by default, so whether a real Chrome then shows a window or takes the focus is seen only
   headed. Ask the user for that run (`../../tests/README.md`).
 - **Every profile's Chrome starts with `--allow-pre-commit-input` (`cdp.INPUT_FLAG`).** Without it Chrome holds a
@@ -80,5 +81,10 @@ it first.
   in a Chrome with no page of its Chrome profile open, first opens `opens.PLACEHOLDER` in a window and puts the tab
   beside it.
 - **Nothing but a profile's `downloads.Folder` calls `Browser.setDownloadBehavior`.** Chrome keeps one download
-  behaviour per browser, the last setter's, so any other setter undoes the Folder's (its docstring says how it keeps
-  it).
+  behaviour per browser, the last setter's, so any other setter undoes the Folder's (chrome-devtools-mcp sets none: its
+  Puppeteer does only when given `downloadBehavior`). Once the setter's connection closes, Chrome goes back to its own
+  settings (measured): it saves in the user's Downloads, opens a Save As window no tool can answer when the profile asks
+  where to save each file, and holds back all but the first of several files a page begins at once, for good (measured).
+  So the Folder keeps its connection open, and sets the behaviour again on a new one when it drops; a download begun
+  while browserd restarts goes where Chrome's own settings say. Only the setter's connection hears
+  `Browser.downloadProgress`, which names where each file went, so each tab's Watcher asks the Folder.

@@ -16,8 +16,8 @@ for chrome-devtools-mcp (pinned in `../package.json`; `npm ci`).
 
 ## Directory Layout
 
-A folder per domain; each folder, and tools.py and server.py, imports only those above it in this list. A bare
-"README.md" in a module's docstring means the nearest one up the tree.
+A folder per domain; each folder, and tools.py, queue_tools.py and server.py, imports only those above it in this list.
+A bare "README.md" in a module's docstring or comment means the nearest one up the tree.
 
     browser/
       system/        what differs by OS, behind one set of names; its own README
@@ -35,7 +35,8 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
         page.py      the browserd page's server: GET /, GET /state, a POST per action
         ui/          the browserd page itself; its own README
         preview/     every state of ui/'s parts from made-up data, never installed; its own README
-      tools.py       the tools agents call, their descriptions, and the queue's body
+      tools.py       the tools agents call, but the queue's, and their descriptions
+      queue_tools.py queue, queue_wait and queue_cancel, their descriptions, and the queue's body
       server.py      the server process (`python -m browser.server`): serves the tools and the browserd page
       cli/
         service.py   the browserd command; its help lists its commands
@@ -44,8 +45,10 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
 
 ## Core Abstractions & Shared Pieces
 
-- **A tool** is a dict that `mcp.Server` serves (its `__init__` gives the shape). tools.py wraps every tool in
-  `_refusing`, and every tool that takes a session in `_in_session` too; their docstrings say why.
+- **A tool** is a dict that `mcp.Server` serves: `name`, `description`, `inputSchema`, and `run(arguments)`, which returns
+  a str, list or dict and may raise `ToolError`. Every tool is wrapped in `tools.refusing`, which gives the agent a
+  `CdpError` or `ProfileError` as a readable refusal, and every tool that takes a session in `tools.in_session` too,
+  which finds the open session and marks it called as the call starts and ends.
 - **A queue call** checks its tab id and that the tab is the session's, opens a `record.Call` numbered on its tab
   (`State.next_call`), loads and checks its steps (`steps/`), proves the tab still open (`Tabs.target`), and runs the
   steps on the tab's `Worker` (`tabs/`) with `steps.run`, on a thread of their own (`steps/runs.py`), or is refused
@@ -62,8 +65,8 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
 - **The ports** change only through `browserd setup` (`service.setup`). browserd never edits an agent's settings. An
   agent registered with `service.CONNECT` runs `browserd mcp` (`cli/relay.py`), which reads the port for every message,
   so only an agent connected over HTTP needs the new port.
-- **The browserd page.** `page.Page` serves it on a thread of the server's own; `Page.snapshot`'s docstring says what
-  `GET /state` answers, `Page.act` what each POST does, and `dashboard/ui/README.md` the browserd page itself.
+- **The browserd page.** `page.Page` serves it on a thread of the server's own; `Page.act` is what each
+  POST does, and `dashboard/ui/README.md` says what `GET /state` answers and how the browserd page itself works.
 - **`browserd uninstall`**: `service.uninstall` and `installs.py` say what it removes and keeps.
 - **Server lifecycle**: `server.serve` starts the server in the order its comments explain; both ports are bound
   exclusively (`mcp.Exclusive`), so a second server fails before it writes server.pid. A session counts as paused after
@@ -76,7 +79,7 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
 
 ## Agent Gotchas & Invariants (⚠️)
 
-- **Every folder's `__init__.py` is empty but system/'s**, which holds its names.
+- **Every folder's `__init__.py` is empty but system/'s**, which gives its names (`system/README.md` lists them).
 - **No agent ends a session.** An agent would end one while its task still needed it, so only the user closes one,
   on the browserd page (Close session, or Delete profile for every session of its profile) or with `browserd stop`.
   No tool closes one, and `profile_delete` is refused while its profile has one open. Sessions of one profile share
@@ -89,8 +92,8 @@ A folder per domain; each folder, and tools.py and server.py, imports only those
   which every POST must carry; `GET /state` and every POST must also carry `X-Browserd-Token`, written into the
   browserd page as it is served and new each start. A web page cannot read the token, since the browserd page sends no
   CORS headers.
-- **Claude Code cuts a tool's description at about 2,000 characters.** `tools.QUEUE_HELP` stays under it (a check
-  holds it there); `tools.STEPS_HELP` and the step catalog, `steps.describe`, make up the `steps` argument's
+- **Claude Code cuts a tool's description at about 2,000 characters.** `queue_tools.QUEUE_HELP` stays under it (a check
+  holds it there); `queue_tools.STEPS_HELP` and the step catalog, `plan.describe`, make up the `steps` argument's
   description, which Claude Code passes whole. `QUEUE_HELP` must still say the catalog's tools run only as steps:
   without its "Never pass pageId", "every tool a step may name" and "never tools to call by themselves" lines, agents
   call a step's name, like `navigate_page`, as a top-level tool (`../experiments/findings/queue-descriptions.md`, "What

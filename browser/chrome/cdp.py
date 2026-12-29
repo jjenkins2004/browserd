@@ -1,9 +1,5 @@
-"""A profile's Chrome: which process it is, and one websocket to it.
-
-`require` is the proof that what answers on a profile's port is that profile's Chrome, and every connection goes
-through it. README.md says what it checks and why. A profile here is anything with a name, folder, port and
-endpoint, as profiles.Profile has.
-"""
+"""A profile's Chrome: the proof of which process it is (`require`; README.md says what it checks and why), and one
+websocket to it (`Browser`). A profile here is anything with a name, folder, port and endpoint."""
 
 import http.client
 import json
@@ -17,14 +13,14 @@ from ..protocol.ws import Timeout, WebSocket
 
 CHROME = system.CHROME
 PROFILE = "Default"  # the one Chrome profile in every profile's folder
-# Lets key presses and clicks reach a page before it first draws; README.md, "Agent Gotchas & Invariants", says why.
+# Without it a background tab drops every key press and click: README.md, "Agent Gotchas & Invariants".
 INPUT_FLAG = "--allow-pre-commit-input"
 # Every address asked here is 127.0.0.1, which a proxy the OS is set to use must never see.
 LOCAL = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
-CALL_WAIT = 20.0  # seconds a command waits for its answer
-LOCAL_STATE_TRIES = 5  # reads of a Chrome folder's Local State before it counts as unreadable
+CALL_WAIT = 20.0  # seconds
+LOCAL_STATE_TRIES = 5
 
 
 class CdpError(Exception):
@@ -32,19 +28,17 @@ class CdpError(Exception):
 
 
 class Late(CdpError):
-    """A command Chrome did not answer in time."""
+    pass
 
 
 class NotRunning(CdpError):
-    """A profile's Chrome that is not running at all."""
+    pass
 
 
 def _asked(ask, *args):
-    """What the OS answers, with its failure to answer a CdpError: a process list that could not be read is never
-    read as an empty one."""
     try:
         return ask(*args)
-    except system.Unanswered as exc:
+    except system.Unanswered as exc:  # a process list that could not be read is never taken for an empty one
         raise CdpError(str(exc))
 
 
@@ -58,12 +52,10 @@ def _get(profile, path):
 
 
 def command(pid):
-    """The command line pid was started with, or "" once it has exited."""
     return _asked(system.command, pid)
 
 
 def _shown(pid):
-    """pid's command line for an error message, which one that cannot be read must not stop."""
     try:
         return command(pid)[:200] or "(it has exited)"
     except CdpError as exc:
@@ -71,7 +63,6 @@ def _shown(pid):
 
 
 def listener(port):
-    """The pid listening on a port, or None."""
     pids = _asked(system.listeners, port)
     if len(pids) > 1:
         raise CdpError("port %d is held by more than one process (pids %s), so which one answers cannot be told. "
@@ -80,27 +71,16 @@ def listener(port):
 
 
 def owner(folder):
-    """The pid of the Chrome that has a folder open, with or without its port, or None.
-
-    Args:
-        folder (str): the Chrome's --user-data-dir.
-    """
     return _asked(system.chrome_owner, folder)
 
 
 def port_of(pid):
-    """The --remote-debugging-port a Chrome's command line gives, or None.
-
-    Args:
-        pid (int): the Chrome's pid, as owner gives it.
-    """
     port = _asked(system.switches, pid).get("remote-debugging-port", "")
     return int(port) if port.isdigit() else None
 
 
 def _local_state(path):
-    """Local State's text. Chrome saves it by replacing the file, which on Windows leaves it gone or locked for a
-    moment."""
+    # Chrome saves Local State by replacing the file, which on Windows leaves it gone or locked for a moment.
     for _ in range(LOCAL_STATE_TRIES - 1):
         try:
             with open(path, encoding="utf-8") as handle:
@@ -112,11 +92,6 @@ def _local_state(path):
 
 
 def check_folder(folder):
-    """Raise unless a Chrome folder holds no Chrome profile but PROFILE.
-
-    Args:
-        folder (str): the Chrome's --user-data-dir.
-    """
     path = os.path.join(folder, "Local State")
     try:
         # A new folder's Chrome lists no Chrome profile until its first tab loads one.
@@ -131,12 +106,6 @@ def check_folder(folder):
 
 
 def require(profile):
-    """A profile's Chrome's /json/version. NotRunning when nothing listens on its port and no Chrome holds its folder;
-    otherwise a CdpError that says what is wrong and what to do.
-
-    Args:
-        profile (Profile): whose Chrome must be what answers on its port.
-    """
     pid = listener(profile.port)
     running = owner(profile.folder)
     if pid is None and running is None:
@@ -173,19 +142,12 @@ def require(profile):
 
 
 class Browser:
-    """A profile's browser-wide connection. Commands carry a session id to reach a tab. Not shared: it has no lock, and
-    keeps the events it reads while it waits for an answer, so code that listens for events opens one of its own."""
-
     def __init__(self, profile):
-        """
-        Args:
-            profile (Profile): whose Chrome to connect to, once require proves it.
-        """
         self.profile = profile
         self._ws = WebSocket(require(profile)["webSocketDebuggerUrl"], CALL_WAIT)
         self._last = 0
         self._events = []
-        self._unanswered = set()  # ids of commands whose answers are no longer waited for
+        self._unanswered = set()
         # The OS may not show every process's port (lsof sees only this user's, and Windows lets a process bind the port on
         # another address beside Chrome's), so the browser that answered says which process it is.
         answered = [p["id"] for p in self.call("SystemInfo.getProcessInfo")["processInfo"] if p.get("type") == "browser"]
@@ -197,14 +159,6 @@ class Browser:
         self.pid = answered[0]
 
     def call(self, method, session=None, wait=None, nudge=None, **params):
-        """A command's result.
-
-        Args:
-            wait (float | None): seconds to wait for its answer, in place of CALL_WAIT.
-            nudge (float | None): send the command again each time this many seconds pass without an answer, and take
-                the first answer to any of them. Page.captureScreenshot of a tab Chrome is not drawing, as a background
-                tab on Windows, can wait for a frame that never comes until another capture asks for one.
-        """
         sent = []
 
         def send():
@@ -219,7 +173,7 @@ class Browser:
         send()
         while True:
             left = deadline - time.monotonic()
-            # Whatever a wait_for or next_event before it left, the socket waits no longer than the next nudge.
+            # Set for every read: a wait_for or next_event before this leaves its own timeout on the socket.
             self._ws.settimeout(max(0.01, min(left, nudge) if nudge else left))
             try:
                 answer = json.loads(self._ws.recv())
@@ -228,6 +182,8 @@ class Browser:
                     self._unanswered.update(sent)
                     raise Late("%s did not answer in time" % method)
                 if nudge:
+                    # Page.captureScreenshot of a tab Chrome is not drawing, as a background tab on Windows, can wait
+                    # for a frame that never comes until another capture asks for one.
                     send()
                 continue
             if answer.get("id") in self._unanswered:
@@ -242,9 +198,6 @@ class Browser:
             return answer.get("result", {})
 
     def wait_for(self, event, session=None, timeout=20.0):
-        """The params of the first `event` (on session, if given): one already read and kept, else one read within
-        timeout seconds (each read's timeout is at least 0.5s, so it can end up to 0.5s late); CdpError if none comes. Events read
-        meanwhile are kept for later calls. timeout 0 checks only the events already kept."""
         for n, message in enumerate(self._events):
             if message.get("method") == event and (session is None or message.get("sessionId") == session):
                 return self._events.pop(n).get("params", {})
@@ -261,8 +214,6 @@ class Browser:
         raise CdpError("%s never arrived" % event)
 
     def next_event(self, timeout):
-        """The next event heard on this connection, or None when none comes within timeout seconds; timeout 0 gives
-        only an event already read and kept."""
         if self._events:
             return self._events.pop(0)
         if not timeout:
@@ -274,7 +225,6 @@ class Browser:
             return None
 
     def put_back(self, events):
-        """Keep events next_event gave, to give them again first."""
         self._events[:0] = events
 
     def close(self):

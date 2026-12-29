@@ -1,7 +1,5 @@
-"""Windows, through ctypes: Chrome's message window, the TCP table, process command lines, the foreground window,
-msvcrt locks and named events. The package's __init__.py lists what each name is; README.md has what each OS does and
-the rules the rest of browserd keeps.
-"""
+"""Windows, through ctypes: Chrome's message window, the TCP table, process command lines, the foreground window, msvcrt
+locks and named events. README.md says what each name is, and has the rules for folders, paths and Chrome's lockfile."""
 
 import collections
 import ctypes
@@ -98,7 +96,7 @@ _SHGetKnownFolderPath = _declare(_shell32.SHGetKnownFolderPath, ctypes.c_long, c
                                  wintypes.HANDLE, ctypes.POINTER(ctypes.c_wchar_p))
 _CoTaskMemFree = _declare(_ole32.CoTaskMemFree, None, ctypes.c_void_p)
 
-_QUERY_LIMITED = 0x1000  # PROCESS_QUERY_LIMITED_INFORMATION: enough for the image and command line of this user's processes
+_QUERY_LIMITED = 0x1000  # PROCESS_QUERY_LIMITED_INFORMATION, enough to read an image and a command line
 _TERMINATE = 0x0001
 _STILL_ACTIVE = 259
 _INVALID_PARAMETER = 87  # OpenProcess on a pid no process has
@@ -107,7 +105,7 @@ _INFO_LENGTH_MISMATCH = 0xC0000004
 _HWND_MESSAGE = wintypes.HWND(-3)
 _HWND_BROADCAST = wintypes.HWND(0xFFFF)
 _WM_SETTINGCHANGE, _SMTO_ABORTIFHUNG = 0x001A, 0x0002
-_VIRTUAL_TERMINAL = 0x0004  # ENABLE_VIRTUAL_TERMINAL_PROCESSING: the console reads ANSI codes
+_VIRTUAL_TERMINAL = 0x0004  # ENABLE_VIRTUAL_TERMINAL_PROCESSING
 _TCP_LISTENERS = 3  # TCP_TABLE_OWNER_PID_LISTENER
 _EVENT_MODIFY_STATE = 0x0002
 _DETACHED_PROCESS, _NEW_GROUP, _NO_WINDOW, _BREAKAWAY = 0x00000008, 0x00000200, 0x08000000, 0x01000000
@@ -115,7 +113,6 @@ _ACCESS_DENIED = 5
 
 
 def _known_folder(guid, fallback):
-    """A known folder's path (a Desktop OneDrive has moved, say), or fallback."""
     raw = bytes.fromhex(guid.replace("-", ""))
     # A GUID's first three fields are little-endian in memory.
     packed = raw[3::-1] + raw[5:3:-1] + raw[7:5:-1] + raw[8:]
@@ -129,7 +126,6 @@ def _known_folder(guid, fallback):
 
 
 def _find_chrome():
-    """Chrome's binary: BROWSERD_CHROME when set, else where Windows says Chrome is installed, else its usual place."""
     given = os.environ.get("BROWSERD_CHROME")
     if given:
         return os.path.realpath(given)
@@ -151,16 +147,16 @@ def _find_chrome():
 
 NAME = "Windows"
 CHROME = _find_chrome()
-# Scrollbars that overlay the page, as a Mac's do: Windows' own take 15px of the viewport, and a background tab's
-# viewport flips between the two widths as it is laid out, which moves every point read off a screenshot.
-# --no-startup-window: Chrome starts with no window and, beside the debugging port, keeps running after its last
-# window closes.
+# OverlayScrollbar: Windows' own scrollbars take 15px of the viewport, and a background tab's viewport flips between the
+# two widths as it is laid out, which moves every point read off a screenshot. Beside a debugging port,
+# --no-startup-window also keeps Chrome running after its last window closes.
 CHROME_FLAGS = ["--enable-features=OverlayScrollbar", "--no-startup-window"]
 BACKGROUND_WINDOWS = False  # Chrome shows a background window on screen first, then minimizes it (measured)
-# Resolved, so every profile's folder, made in it, is given in one spelling: README.md says why.
+# Resolved, so every profile's folder in it is given in one spelling: README.md says why.
 CHROME_DATA = os.path.realpath(os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"),
                                             "Google"))
 DATA = os.path.join(os.environ.get("LOCALAPPDATA") or os.path.expanduser(r"~\AppData\Local"), "browserd")
+# Asked of Windows, since OneDrive may have moved it.
 DESKTOP = _known_folder("B4BFCC3A-DB2C-424C-B029-7FE99A87C641", os.path.expanduser(r"~\Desktop"))
 EXTRA_ROOTS = []
 COMMAND_KEY = "Control"
@@ -172,8 +168,6 @@ def _same_file(a, b):
 
 
 class _Process:
-    """An open handle to a process, or None in place of one that has exited."""
-
     def __init__(self, handle):
         self.handle = handle
 
@@ -184,7 +178,7 @@ class _Process:
             error = ctypes.get_last_error()
             if error == _INVALID_PARAMETER:
                 return None
-            # Never "exited": a process of another user, or an elevated one, cannot be read, and must not pass for gone.
+            # A process of another user, or an elevated one, cannot be read, and must not pass for gone.
             raise Unanswered("could not read pid %d: %s" % (pid, ctypes.WinError(error).strerror))
         process = cls(handle)
         code = wintypes.DWORD()
@@ -229,7 +223,6 @@ def command(pid):
 
 
 def _arguments(line):
-    """A command line split as Windows splits it for a program: CommandLineToArgvW."""
     if not line:
         return []
     count = ctypes.c_int()
@@ -247,8 +240,7 @@ def switches(pid):
 
 
 def _switches(words):
-    # Chromium's own reading on Windows: a switch starts --, - or /, its name is lowercased, the last of a name wins,
-    # and a bare -- ends them.
+    # Chromium's own reading on Windows: - or / starts a switch too, names are lowercased, and the last of a name wins.
     found = {}
     for word in words[1:]:
         if word == "--":
@@ -289,10 +281,8 @@ def listeners(port):
 
 
 def chrome_owner(folder):
-    # Chrome's own proof that it holds a folder is a message-only window of class Chrome_MessageWindow titled with the
-    # folder, exactly as it was given but whatever its case: a second Chrome given the folder finds it and hands its
-    # launch over. Every folder asked about here is given in one spelling, and Chrome's lockfile in it is never opened
-    # (README.md).
+    # Chrome's own proof that it holds a folder is a message-only window titled with the folder as spelled at launch, so
+    # folder must come in that one spelling. Never open Chrome's lockfile instead: that makes a starting Chrome fail.
     folder = folder.rstrip("\\/") or folder
     window, found = None, []
     while True:
@@ -316,10 +306,9 @@ def chrome_owner(folder):
 
 
 def launch_chrome(args):
-    # SW_SHOWMINNOACTIVE: Chrome opens the windows opens.window asks for, and the user's Ctrl+N ones, in the show state
-    # it was started with, so they open minimized, never on screen first (measured with --no-startup-window:
-    # the first window, a second, and one after all had closed). opens._by_user un-minimizes the user's.
-    # DETACHED_PROCESS and a group of its own keep Chrome running past the server.
+    # Chrome opens every window, the user's Ctrl+N ones too, in the show state it was started with, so none shows on
+    # screen first (measured with --no-startup-window); opens._by_user un-minimizes the user's. Detached and in a group
+    # of its own, Chrome runs on past the server.
     startup = subprocess.STARTUPINFO(dwFlags=subprocess.STARTF_USESHOWWINDOW, wShowWindow=7)  # SW_SHOWMINNOACTIVE
     try:
         return _spawn([CHROME, *args], _DETACHED_PROCESS | _NEW_GROUP, startupinfo=startup, stdin=subprocess.DEVNULL,
@@ -329,8 +318,8 @@ def launch_chrome(args):
 
 
 def _spawn(argv, flags, **popen):
-    # Out of the job this process runs in, when the job allows it: a terminal's job may end everything in it as the
-    # terminal closes. A job that allows no breakaway refuses the flag, and the process then stays in the job.
+    # Out of this process's job, since a terminal's job may end everything in it as the terminal closes. A job that
+    # allows no breakaway refuses the flag, and the process then stays in it.
     try:
         return subprocess.Popen(argv, creationflags=flags | _BREAKAWAY, **popen)
     except OSError as exc:
@@ -366,7 +355,6 @@ def front():
 
 
 def _top_window(pid):
-    """The pid's topmost window a user sees: visible, with a title, and owned by no other window."""
     found = []
 
     def each(window, _):
@@ -388,8 +376,8 @@ def bring(pid):
         _ShowWindow(window, 9)  # SW_RESTORE
     if _SetForegroundWindow(window) and front() == pid:
         return True
-    # Windows lets only the app in front give the focus away. A thread sharing input with the app in front may, and
-    # failing that, SwitchToThisWindow is what Alt+Tab calls. No key is pressed: a stray Alt would reach the app in front.
+    # Windows lets only the app in front give the focus away, or a thread sharing input with it; failing that,
+    # SwitchToThisWindow is what Alt+Tab calls. Press no key to get it: a stray Alt would reach the app in front.
     ours, theirs = _GetCurrentThreadId(), _GetWindowThreadProcessId(_GetForegroundWindow(), None)
     joined = theirs and theirs != ours and _AttachThreadInput(ours, theirs, True)
     try:
@@ -404,9 +392,8 @@ def bring(pid):
     return front() == pid
 
 
-# Every top-level window that took the focus, was un-minimized or was shown, newest last, as (when, kind, pid, window,
-# the pid that had the focus before a "front"): Windows tells of these as they happen, 10 to 55ms before Chrome tells of the tab
-# that did it (measured), so happened can say what a tab did after the fact.
+# What top-level windows did, newest last: (when, kind, pid, window, the pid that had the focus before a "front"). Kept
+# because Windows tells of it 10 to 55ms before Chrome tells of the tab that did it (measured).
 _HISTORY = collections.deque(maxlen=4096)
 _watching = threading.Lock()
 _watcher = []
@@ -454,7 +441,7 @@ def minimize(window):
 
 
 def lock(handle):
-    # msvcrt's own blocking lock gives up after 10s; browserd start holds this one longer, so it is asked for until it is had.
+    # msvcrt's own blocking lock gives up after 10s, and browserd start can hold this one longer.
     handle.seek(0)
     while True:
         try:
@@ -465,8 +452,8 @@ def lock(handle):
 
 
 def spawn_detached(argv, **popen):
-    # A console of its own, never shown, so no window pops up for it or its children; a group of its own, so a Ctrl+C
-    # where browserd start ran does not reach it.
+    # A console never shown, so no window pops up for it or its children; a group of its own, so a Ctrl+C where browserd
+    # start ran does not reach it.
     return _spawn(argv, _NO_WINDOW | _NEW_GROUP, **popen)
 
 
@@ -474,8 +461,8 @@ def hidden():
     return {"creationflags": _NO_WINDOW}
 
 
-# Run by a process of its own: rd through \\?\ reaches node_modules' paths past 260 characters, as install.ps1's
-# Remove-Tree does, and is asked again until the folder is gone, since it is held until browserd has exited.
+# rd through \\?\ reaches node_modules' paths past 260 characters, as install.ps1's Remove-Tree does; asked again, since
+# the folder is held until browserd has exited.
 _REMOVE_LATER = r"""
 import os, subprocess, sys, time
 folder = sys.argv[1]
@@ -490,8 +477,8 @@ for attempt in range(60):
 
 
 def remove_own_folder(folder):
-    # This process works in the folder, and cmd is still reading browserd.cmd and the bin shim there, so a process of
-    # its own, working elsewhere, removes it once they have let it go.
+    # This process works in the folder, and cmd is still reading browserd.cmd and the bin shim there, so another
+    # process, which must work elsewhere, removes it once they have let it go.
     try:
         spawn_detached([sys.executable, "-c", _REMOVE_LATER, folder], cwd=tempfile.gettempdir(),
                        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, close_fds=True)
@@ -501,7 +488,7 @@ def remove_own_folder(folder):
 
 
 def drop_from_user_path(folder):
-    # Read and written unexpanded, so the PATH's %VARIABLES% stay as they are, as install.ps1 does.
+    # Read and written unexpanded, as install.ps1 does, so the PATH's %VARIABLES% stay as they are.
     wanted = os.path.normcase(os.path.normpath(folder))
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0,
@@ -517,14 +504,14 @@ def drop_from_user_path(folder):
             winreg.SetValueEx(key, "Path", 0, kind, ";".join(kept))
     except OSError as exc:
         raise Unanswered("could not change the user's PATH (%s)" % exc)
-    # Explorer, and each terminal opened from it after, reads the PATH again once told the environment changed.
+    # Explorer, and each terminal opened from it, reads the PATH again once told the environment changed.
     _SendMessageTimeoutW(_HWND_BROADCAST, _WM_SETTINGCHANGE, 0, "Environment", _SMTO_ABORTIFHUNG, 5000,
                          ctypes.byref(ctypes.c_size_t()))
     return True
 
 
 def ansi(stream):
-    # Windows 10's console reads ANSI codes once asked to; one that will not, or a stream that is no console, shows none.
+    # Windows 10's console reads ANSI codes once asked to.
     try:
         handle = msvcrt.get_osfhandle(stream.fileno())
     except (OSError, ValueError):
@@ -536,14 +523,14 @@ def ansi(stream):
 
 
 def _events(run):
-    # Named after the server's records folder, not its code's, so two checkouts never stop each other and an installed
-    # copy's new version stops the old one it replaced; in the session's own namespace (Local\), and made with the
-    # default security, which lets only this user open them.
+    # Named after the records folder, not the code's, so two checkouts never stop each other and an installed copy's new
+    # version stops the old one it replaced. In the session's own namespace (Local\), with the default security, which
+    # lets only this user open them.
     tag = hashlib.sha1(os.path.normcase(os.path.realpath(run)).encode("utf-8")).hexdigest()[:12]
     return {"stop": "Local\\browserd-%s-stop" % tag, "restart": "Local\\browserd-%s-restart" % tag}
 
 
-_held = []  # the events the server waits on, kept open for its life
+_held = []  # the server's events, kept open for its life
 
 
 def listen_for_stop(run, on_request):
@@ -554,7 +541,7 @@ def listen_for_stop(run, on_request):
         handle = _CreateEventW(None, False, False, name)  # auto-reset, not set
         if not handle:
             raise Unanswered("could not make the event %s: %s" % (name, ctypes.WinError(ctypes.get_last_error()).strerror))
-        _ResetEvent(handle)  # one left set by a server before this one is no request of this one's
+        _ResetEvent(handle)  # one left set was a request of the server before this one
         kinds.append(kind)
         handles.append(handle)
     _held.extend(handles)
@@ -588,8 +575,8 @@ def quit_hint(pid):
 
 
 def remote_path(path):
-    # Opening \\host\share, or just resolving it, sends the user's credentials to that host; \\?\ and \\.\ reach devices.
-    # Only a path on a drive letter is ever opened.
+    # Only a path on a drive letter is ever opened: just resolving \\host\share sends the user's credentials to that
+    # host, and \\?\ and \\.\ reach devices.
     drive = ntpath.splitdrive(path)[0]
     return bool(drive) and not re.fullmatch(r"[A-Za-z]:", drive) or path[:2] in ("\\\\", "//", "\\/", "/\\")
 
@@ -602,5 +589,5 @@ def python_problem():
 
 
 def bind_exclusive(sock):
-    """Bind no port another socket holds, and let none bind beside it: on Windows, SO_REUSEADDR would allow both."""
+    # Without it, a second socket that sets SO_REUSEADDR could bind the same port beside this one.
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)

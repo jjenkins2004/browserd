@@ -2,20 +2,18 @@
 
 ## Module TL;DR
 
-The checks for `../browser/`. `check_browser.py` checks the connection to a profile's Chrome (the websocket's framing,
-`require` and `launch`, each OS's owner and launch) with no Chrome, on ports, processes and folders of its own;
-`check_server.py` checks the rest. Each component is checked against stand-ins, offline, and only what needs a real
-Chrome or chrome-devtools-mcp is checked live, once, on the throwaway Chrome. Each script's docstring gives its command
-line. Measured on Windows, `check_browser.py` takes about 0.6s, `check_server.py` about 3s offline and 21s with its
-live groups but `recorder_live` and `wait_live`, whose waits add at least 15s and 5s.
+The checks for `../browser/`, run by `python3 tests/check_server.py [--headed] [--list] [NAME ...]` (`py -3` on
+Windows). Each component is checked against stand-ins, offline, and only what needs a real Chrome or
+chrome-devtools-mcp is checked live, once, on the throwaway Chrome. Measured on Windows, the offline groups take about
+3s and `connection.py`'s 0.6s more, and 21s with the live groups but `recorder_live` and `wait_live`, whose waits add at
+least 15s and 5s.
 
 ## Directory Layout
 
     tests/
-      check_browser.py  its own groups
-      check_server.py   checks/'s groups, by name: OFFLINE, then LIVE on the throwaway Chrome
-      checks/           a module per area of ../browser/; live.py, every live group
-      harness.py        what the scripts and checks/ share: check and its tallies, run_group, timing, chosen, parallel,
+      check_server.py   the one runner: every offline group, then the live ones on the throwaway Chrome
+      checks/           a file per area of ../browser/; live_queue.py, the queue's live checks, live.py, the others'
+      harness.py        what the files of checks/ share: check and its tallies, run_group, timing, chosen, parallel,
                         Clock, the stand-ins
       throwaway.py      the throwaway Chrome, on a new folder and a free port
       popups.py         on Windows, fails the checks when a window comes on screen or takes the focus; also a
@@ -23,12 +21,19 @@ live groups but `recorder_live` and `wait_live`, whose waits add at least 15s an
 
 ## Core Abstractions & Shared Pieces
 
-- **A group** is a function that runs a set of checks, registered by name in `check_server.py`'s `OFFLINE` or `LIVE`
-  (its name, less `_offline`) or `check_browser.py`'s `GROUPS`; a live one is given the throwaway Chrome's profile and
-  a state.db holding it. A group's docstring says what it checks, and against what, where its name does not.
+- **A group** is a function that runs the checks of one topic, making its own stand-ins, so it runs and reads alone.
+  Each file of checks/ ends with `GROUPS`, its offline groups, or `LIVE`, its live ones, in the order they run;
+  `check_server.py` runs the files in the order of its `FILES`, so a new file goes there. A live group is given the
+  throwaway Chrome's profile and a state.db holding it, and stays whole where its checks follow one page through several
+  states.
+- **A NAME on the command line** picks a group (its function's name, less `_offline`), every group of a file
+  (`records.py`; `records` is one group), every offline group whose name begins with it and an underscore (`focus`), `offline` or
+  `live:all`. With none, every group runs. The throwaway Chrome starts only for a live group.
 - **Offline groups run one after another in one process**, so one that stands in for a module's globals (its clock,
   its connection, the OS) puts them back as it ends, in a `finally` or through `mock.patch`. A stand-in more than one
-  module of checks/ uses lives in `harness.py`; the rest live beside their group.
+  file of checks/ uses lives in `harness.py`; the rest live beside their groups.
+- **`queue_live` runs its blocks at once** (`harness.parallel`): each opens and closes what it uses, and a module's
+  global it changes must be one no other block reads.
 - **The live groups** run on `throwaway.chrome()`, which `check_server.py` adopts as the server would
   (`Chromes.adopt`), so what its pages open is put back.
 
@@ -41,11 +46,11 @@ live groups but `recorder_live` and `wait_live`, whose waits add at least 15s an
   (`../browser/chrome/README.md`).
 - **No offline check waits more than a moment on a real clock**: a wait or a retry runs on `harness.Clock`, or a
   module's waits are cut for the check.
-- **The speed limits a busy machine has made a live check miss go through `harness.timing`** (its docstring); the
-  other limits are still `check`s.
+- **The speed limits a busy machine has made a live check miss go through `harness.timing`**, which prints SLOW and
+  fails nothing; the other limits are still `check`s.
 - **What a live group needs**: an installed Chrome, else every live group skips; for `queue_live`, `runtime_live`,
   `recorder_live` and `wait_live`, `npm ci` done and Node at `devtools.NODE_LEAST` or later, else each skips
-  (`live._cannot_run`).
+  (`harness.cannot_run`).
 - **Never against the real browserd**: `browserd start`, `stop`, `restart`, `status` and `version` are checked against
   stand-ins and a records folder of the checks' own, and `mcp` against a stand-in server with its start stood in;
   `setup` and `uninstall` are not checked.

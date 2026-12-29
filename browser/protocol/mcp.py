@@ -1,11 +1,5 @@
-"""MCP over HTTP: one JSON-RPC message per POST, answered as plain JSON.
-
-Only the slice Claude Code uses is here: initialize, ping, tools/list, tools/call and
-notifications. There is no standing event stream (GET answers 405); the one exception to plain JSON
-is the first answer to a session id this process did not give, an event stream that also says the
-tool list changed.
-README.md, "Agent Gotchas & Invariants", says why, and why a request carrying an Origin header is refused.
-"""
+"""MCP over HTTP, only the slice Claude Code uses: one JSON-RPC message per POST, answered as plain JSON, or as an event
+stream when it must also say the tool list changed. README.md, "Agent Gotchas & Invariants", says why."""
 
 import json
 import secrets
@@ -26,7 +20,7 @@ FALLBACK_VERSION = "2025-06-18"
 
 
 class ToolError(Exception):
-    """A refusal the agent should read: answered as an error result, not a protocol error."""
+    pass
 
 
 def log(line):
@@ -42,7 +36,6 @@ def _content(result):
 
 
 class Exclusive(ThreadingHTTPServer):
-    """A server no other may bind beside: a second browserd's bind fails, as README.md's lifecycle needs."""
     allow_reuse_address = system.REUSE_ADDRESS
 
     def server_bind(self):
@@ -62,18 +55,9 @@ class Server(Exclusive):
         super().handle_error(request, client_address)
 
     def __init__(self, host, port, tools, name, version="1"):
-        """
-        Args:
-            host (str): address to bind; only 127.0.0.1 is meant.
-            port (int): port to bind; 0 picks a free one.
-            tools (list[dict]): each has name, description, inputSchema, and run(arguments) -> str | list | dict, which
-                may raise ToolError.
-            name (str): serverInfo name, which browserd start reads to tell this server from another program.
-            version (str): serverInfo version.
-        """
         self.tools = {tool["name"]: tool for tool in tools}
-        self.info = {"name": name, "version": version}
-        self.sessions = set()  # the session ids this process gave, or has told its tool list changed
+        self.info = {"name": name, "version": version}  # browserd start tells this server from another program by name
+        self.sessions = set()
         super().__init__((host, port), Handler)
         self.hosts = {"%s:%d" % (host, self.server_address[1]), "localhost:%d" % self.server_address[1]}
 
@@ -122,8 +106,8 @@ class Server(Exclusive):
             log(traceback.format_exc().rstrip())
             result = {"content": _content("internal error in %s: %s" % (tool["name"], traceback.format_exc(limit=1).strip())),
                       "isError": True}
-        # One line, since calls run at once. A call refused before its session's log records it, as one with no open
-        # session is, has only this line, so a refused call's line also holds what it was given.
+        # One line, since calls run at once. A call refused before its session's log records it, as with no open
+        # session, is written nowhere else, so a refused call's line also holds what it was given.
         log("%s %s %.1fs" % (tool["name"], "failed" if result.get("isError") else "ok", time.monotonic() - began)
             + ("" if refused is None else "; refused: %s; given %s" % (refused, json.dumps(arguments, ensure_ascii=False))))
         return result
@@ -140,7 +124,6 @@ class Handler(BaseHTTPRequestHandler):
                     "application/json" if body is not None else None, session)
 
     def _send_events(self, messages):
-        """Answer with an event stream holding messages, in order, as a Streamable HTTP server may."""
         data = "".join("event: message\ndata: %s\n\n" % json.dumps(message) for message in messages)
         self._write(200, data.encode(), "text/event-stream")
 

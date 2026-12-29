@@ -43,6 +43,13 @@ needs list, the strip and the panel and starts the poll; `refresh()` gets `/stat
 (`{panel, tab}`) per profile, made once and changed in place, and `showChosen` shows the profile the hash names
 (`#Jobs`; `#+new` is the New profile form, which the header's button opens), else the first.
 
+**`GET /state`** answers `{profiles, folders}` (`Page.snapshot`); `folders` are those a new profile may take over. A
+profile is `{name, folder, port, pid, error, sessions, by_hand, closed}`: `pid` is null when its Chrome is not running
+or the OS cannot say, `error` null unless its Chrome's tabs could not be listed. `sessions` are its open ones, each
+`{id, label, last_call, state, tabs}` with `state` `active` or `paused`; `by_hand`, its tabs no open session owns;
+`closed`, its last `page.CLOSED_SHOWN` closed sessions, newest first, each `{id, label, closed}`, which no part draws.
+A tab is `{id, title, url}`, and `needs_input` when its agent marked it (Gotchas).
+
 **A stories file** calls `stories(part, about, {name: story})` once. A story is `{about, render}`, where `render()`
 returns the element or elements to draw, or, in `page.stories.js` only, `{about, state}`, where `state()` returns
 what `/state` answers (`null`: the server is not answering) and the whole page is started on it. `about` says

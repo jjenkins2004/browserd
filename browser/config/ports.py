@@ -1,22 +1,18 @@
-"""The two ports browserd serves on: the MCP server's, which agents connect to, and the dashboard's (page.py). 9230 and
-9231 unless browserd setup saved others in the records folder's ports.json, which each server and command reads as it
-starts.
-"""
+"""The two ports browserd serves on, the MCP server's and the dashboard's: 9230 and 9231, unless browserd setup saved
+others in the records folder's ports.json, which each server and command reads as it starts."""
 
 import json
 import os
 
 from . import paths
 
-HOST = "127.0.0.1"  # both servers listen on this machine alone
+HOST = "127.0.0.1"
 MCP_DEFAULT, PAGE_DEFAULT = 9230, 9231
 LEAST, MOST = 1024, 65535  # below 1024 a port needs administrator rights on a Mac
 FILE = os.path.join(paths.RUN, "ports.json")
 
 
 def load():
-    """The saved ports, (mcp, page): the defaults when none are saved, or when ports.json does not hold two different
-    ports browserd may use."""
     try:
         with open(FILE) as handle:
             saved = json.load(handle)
@@ -29,7 +25,6 @@ def load():
 
 
 def problem(port):
-    """Why port can be no port of browserd's, or None."""
     if not isinstance(port, int) or isinstance(port, bool) or not LEAST <= port <= MOST:
         return "a port is a whole number from %d to %d" % (LEAST, MOST)
     return None
