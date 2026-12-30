@@ -8,22 +8,23 @@ With three changes that make each look cheaper (`../2026-12-29-three-changes/`),
 
 ### 2. Verdict
 
-- **Two are worth taking on, "tighter paragraph" (at most one look at the end of a call, whole reads only of a page not
-  yet read) and "search first" (start with `find`); neither is proven.** They cost 9.83 and 9.80 cents a run against
-  10.23 without them, about 4% less (95% ranges -1.29 to +0.47 and -1.35 to +0.31). Tested on Sonnet 5.6 only, 12
-  recorded tasks, 3 runs each. Every run of every idea passed.
-- **Both save on page text, so together they may save little more than one alone.** Their habits differ: the tighter
+- **None is taken.** The best two, "tighter paragraph" (at most one look at the end of a call, whole reads only of a
+  page not yet read) and "search first" (start with `find`), cost 9.83 and 9.80 cents a run against 10.23 without them,
+  about 4% less (95% ranges -1.29 to +0.47 and -1.35 to +0.31). All of that comes from two of the 12 tasks, where most
+  of the other ideas were cheaper too, so the runs they are compared with may just have been dear ones. The owner thinks
+  it likely luck and chose not to tune further. Tested on Sonnet 5.6 only, 3 runs each. Every run of every idea passed.
+- **Both cut page text, so together they may save little more than one alone.** Their habits differ: the tighter
   paragraph cut text and a picture in one call by a third (1.6 to 1.1 a run). Search first cut the characters of page
   reads by 21% and first reads of a page made whole from 2.4 to 1.8, but agents took 0.7 more pictures a run.
-- **The other three are dropped on their averages;** 3 runs a task can't tell ideas 3 and 4 from the two kept. Better
-  examples cut as much page text as search first, and more requests and pictures ate it (10.16 cents). Telling the agent
-  to stop once it has the answer showed no saving (10.21, range -1.24 to +1.32). Printing only what changed came out
-  dearer (11.04, -0.31 to +2.02): agents read whole pages more often, not less.
+- **The other three did worse on average;** 3 runs a task can't tell ideas 3 and 4 from the best two. Better examples
+  cut as much page text as search first, and more requests and pictures ate it (10.16 cents). Telling the agent to stop
+  once it has the answer showed no saving (10.21, range -1.24 to +1.32). Printing only what changed came out dearer
+  (11.04, -0.31 to +2.02): agents read whole pages more often, not less.
 - **Chosen, not measured:** five ideas out of many, and one wording of each.
 
 ### 3. Open
 
-- The two together, in one paragraph.
+- The two together, in one paragraph, if this is taken up again.
 - Whether either saving is real. The best of five looks better than it is, and 3 runs a task can show only a gap of
   about 1 cent or more, even over all 33 recorded tasks.
 - The gap to Sonnet 5.5: 8.9 cents on equal terms, against 10.2. Either of the two best ideas, if its saving is real,
@@ -45,8 +46,8 @@ pushed, not merged.
 
 - Runs: `results/2026-12-29_17-59-38_3fc8cdb` and the five after it (idea 5 has two), at benchmark commit `8898746`.
 - `analysis-2026-12-29/three-tests/ideas/`: `compare5.py` prints the table below, `behaviour.py` the ranges of each
-  habit and what agents did with idea 5. They import `compare.py` from `three-tests/`, `base.py` from
-  `analysis-2026-12-29/old-model-gap/` and `looks.py` from `../new-models/`.
+  habit and what agents did with idea 5, `two_tasks.py` round 2's cents. They import `compare.py` from `three-tests/`,
+  `base.py` from `analysis-2026-12-29/old-model-gap/` and `looks.py` from `../new-models/`.
 - Both are in the data folder; it and the rerun steps are in `../2026-12-29-three-changes/`, section 4.
 
 ### 5. Process
@@ -84,3 +85,16 @@ on all recorded ones.
 - **Left out on the owner's word:** a sentence telling agents to read a filled form whole. A reviewer had asked for it
   in each idea.
 - **Judged by** the benchmark's grader. **Cost:** 18.38 dollars at list prices.
+
+**Round 2, 2026-12-29: where the savings came from.** The same runs, read again when the owner asked how idea 1 could
+save anything.
+
+- **Two tasks hold all of it.** Without `job-apply-08` and `listings-filter-07`, idea 1's change is 0.00 cents (95%
+  range -0.86 to +0.77) and idea 2's +0.13 (-0.37 to +0.62).
+- **Most ideas were cheaper on those two,** all five on `listings-filter-07` and four of five on `job-apply-08`, idea 3
+  among them, which saved nothing overall. So the three changes' own runs there may just have been dear ones.
+- **Idea 1's text** fell by 2,769 characters a run, 1,407 of them in whole reads of a page already read (3,572 to
+  2,165), which is what its "whole only on a page you haven't read" is about.
+- **The owner's call:** most of this is likely luck, and going on might be over-optimizing. All five stay on
+  `new-model-ideas`.
+- **Cost:** none, no new runs.

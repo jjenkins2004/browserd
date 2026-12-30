@@ -14,7 +14,9 @@ still as accurate? Until now every saving was a replay of stored runs.
   about what it did with Sonnet 5.5, which had none of the three; by replay, with the shorter print, half-size pictures
   and today's prompt, it would have cost about 13% less than this
   ([`old-model-gap.md`](../new-models/findings/old-model-gap.md)). Three runs a task. The 12 are 10 drawn at random and
-  two forms picked because a look had caught mistakes there.
+  two forms picked because a look had caught mistakes there. **On the 7 live tasks** the three passed 21 of 21, as
+  today's browserd had on 2026-12-26. On the six whose cost was read they cost about 18% less, an estimate across two
+  versions of the benchmark (round 5).
 - **Alone, on Sonnet and the 10 random tasks,** each came out cheaper, though none for certain: 13.80 cents today, 11.91
   with a paragraph of tool text ("one look is enough"), 12.25 with the shorter print of a page, and 13.42 with half-size
   pictures. All three together cost 10.60 there.
@@ -23,15 +25,15 @@ still as accurate? Until now every saving was a replay of stored runs.
   they typed with a picture alone (2 of 49 calls on Sonnet, today 2 of 54; none of 51 on Opus, today 5 of 51), where
   "one look is enough" brought 20 of 39. They still take both in one call 1.6 and 2.3 times a run, before 2.6 and 3.2.
 - **Chosen, not measured:** 0.5 as the picture scale; in the print, a repeated name goes only if it has 20 characters or
-  more and was said within 14 lines, 3 address-only matches are shown, and 20 headings under a cut. Nothing is merged.
+  more and was said within 14 lines, 3 address-only matches are shown, and 20 headings under a cut. The owner called the
+  three final on 2026-12-29. Nothing is merged.
 
 ### 3. Open
 
 - Speed. On round 4's 21 tasks, run side by side, both took 49.5 seconds a run (change 0.0, -6.7 to +7.2). The Mac was
   overloaded in most of round 3, so those times say nothing. The two forms on Sonnet ran before that: 37 seconds today,
   30 with the three.
-- Haiku 5.5, which fails most, and the 7 live tasks (Google's apps among them, where half-size pictures and aims by
-  pixel matter most). They have run none of this.
+- Haiku 5.5, which fails most, has run none of this, and Opus 5.6 none of the live tasks.
 - `maps-places-01`, the one task of 33 that got dearer (16.5 to 22.9 cents) and failed once (round 4).
 - Whole-page reads, which five ideas tried to bring down: `../2026-12-29-five-ideas/`.
 - Why agents still take both looks in one call, and whether another wording stops it without bringing back checks by
@@ -56,17 +58,20 @@ Raw data, in the data folder (`$BROWSERD_BENCH_DATA`, or `browserd-bench` beside
 - `results/2026-12-29_12-26-35_ec9178d` (today), `2026-12-29_12-26-47_2086da6`, `2026-12-29_12-49-27_aab66c3`,
   `2026-12-29_12-50-04_c3c427d`; for the three together `2026-12-29_14-36-24_24c095f`, `14-41-13` and `14-41-56`
   (Sonnet), `17-00-18` (Sonnet, round 4's 21 tasks), `14-59-01` (Opus), and today's browserd beside them
-  `14-36-10_ec9178d` (the two forms, Sonnet), `17-00-02` (round 4's 21 tasks) and `14-58-10` (Opus).
+  `14-36-10_ec9178d` (the two forms, Sonnet), `17-00-02` (round 4's 21 tasks) and `14-58-10` (Opus). Round 5's 7 live
+  tasks are `2026-12-29_21-17-19_24c095f`, compared with `2026-12-26_00-59-18_ec9178d`.
 - `analysis-2026-12-29/three-tests/`: `setup.py` makes four checkouts of the benchmark, each with its own ports, served
   worktree and signed-out profile, so batches run side by side. `start.py` runs them two at a time and stops one when
   memory runs low. `grader.py` lets the grader read both prints of a page. `compare.py` prints the first table below,
   `draw.py` drew the tasks. `rule/why.py` woke the agents of round 2, with `ask.py` and `stub.py` from
   `../ask-the-agents/` (`../new-models/`'s); their answers are in `rule/why/`. `print/`, `half/` and `rule/` hold each
   change's `findings.md` and scripts, `all/` the tables of round 3 and its checks (`checks.py`, `doubles.py`).
+  `live_parts.py` prints round 5's cents by part.
 
 To rerun: `python3 setup.py`, then `python3 start.py claude-sonnet-5-6 3 <tasks> A=ec9178d B=<commit> ...`, then
-`python3 compare.py <folders>`. Batches compare only at the same benchmark commit (here `8898746`, V5): from `6cc1cda`
-on, a run's prompt names another folder.
+`python3 compare.py <folders>`. Run the live tasks one version at a time (`A=` alone), as all checkouts share the one
+Chrome signed in to the test accounts. Batches compare only at the same benchmark commit (here `8898746`, V5): from
+`6cc1cda` on, a run's prompt names another folder.
 
 ### 5. Process
 
@@ -218,3 +223,33 @@ tasks alone was within 2 points of the change on all of them.
   again to do so, and the task allows one zoom. Nothing in the transcripts ties this to the print or the pictures,
   though three runs cannot rule it out.
 - **Judged by** the benchmark's grader. **Cost:** 18.77 dollars at list prices.
+
+**Round 5, 2026-12-29: the 7 live tasks, Sonnet 5.6, the three together only.** The owner had kept the live tasks for
+the end, to run once the changes were final, and wanted today's browserd not run again, as it has a stored batch of them
+from 2026-12-26. All seven work in the test Google account: Sheets, Forms, Gmail, Calendar and Drive.
+
+- **21 of 21 passed,** every line of every task met, as in the stored batch.
+- **Cost,** over the six tasks whose transcripts are read (`account-chores-04`'s are not, only its grades), 18 runs a
+  side:
+
+| A run's mean, 6 tasks | Today, 2026-12-26 | All three | Change |
+|---|---|---|---|
+| Cents | 13.09 | 9.94 | -3.15 |
+| of it: page text | 4.61 | 3.62 | -0.99 |
+| pictures | 2.33 | 1.16 | -1.18 |
+| output | 2.61 | 2.56 | -0.05 |
+| first request, read again each turn | 2.08 | 1.23 | -0.85 |
+| everything else | 1.47 | 1.38 | -0.09 |
+
+- **The two batches are of two versions of the benchmark,** V4 and V5, which are not meant to be compared. V5 took the
+  owner's own instructions out of every prompt, so the first request is 2,752 tokens shorter, though the three add about
+  315 to it. With the first request left out the change is -2.30 (95% range over tasks -4.32 to -0.51, sign-flip p
+  0.09). The three's own tokens there cost about 0.07 cents (round 4's tasks), so their saving is about 2.2 of the 12.2
+  cents today's browserd would have cost on V5, or 18%.
+- **Five of the six tasks got cheaper.** `email-03` did not (14.2 to 14.4, or 0.8 dearer without the first request).
+- **Half-size pictures did no harm in Google's apps,** Sheets among them, which draws its cells on a canvas: agents took
+  0.3 full-size pictures a run, before 3.1, and fewer steps failed (0.39 a run, before 0.67). They read the page's text
+  more often, 5.7 times against 4.4, in shorter reads.
+- **Left out:** two finished runs of today's browserd and part of a third, started by mistake and set aside in
+  `results/_invalid/`.
+- **Judged by** the benchmark's grader. **Cost:** 1.79 dollars at list prices for the 18 runs above.

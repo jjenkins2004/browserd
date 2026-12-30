@@ -12,10 +12,10 @@ recordings) lives outside the repo, since it holds the user's own browsing.
     experiments/
       2026-12-29-five-ideas/
                   five ways to stop Sonnet 5.6 reading whole pages so often, each run alone on top of the three changes:
-                  two wordings of the tool text save about 4%, not proven
+                  none taken, as the best two saved about 4%, all of it on two tasks
       2026-12-29-three-changes/
                   a shorter print of a page, half-size pictures and one paragraph of tool text, run alone and together
-                  on the everyday benchmark: cost and passes against today's browserd
+                  on the everyday benchmark, its live tasks included: cost and passes against today's browserd
       adaptive-wait/
                   limits on browserd's wait that fit the connection: recorded waits rewritten as on slower internet and
                   an overloaded computer, and formulas scored on them
