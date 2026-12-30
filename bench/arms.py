@@ -14,7 +14,7 @@ import abort
 import paths
 import procs
 from browser import system
-from browser.chrome import cdp, launch, opens, profiles
+from browser.chrome import cdp, launch, profiles
 from suites import testbed
 from suites.everyday import task as everyday_task
 from tools import replaychrome
@@ -165,8 +165,8 @@ def _opened(profile):
     pid = cdp.owner(chrome.folder)
     abort.note(abort.CHROME, pid)
     try:
-        with contextlib.closing(cdp.Browser(chrome)) as browser:
-            opens.window(browser, "about:blank")
+        with testbed.connected(chrome.port) as call:
+            testbed.size(call)
         yield chrome.port
     finally:
         system.kill_chrome(pid)  # asks it to quit, so it saves what it holds
@@ -226,6 +226,8 @@ def keep_chromes(arm):
         folder = testbed.chrome_folder(profile)
         testbed.preload_pages(folder)
         _kept.enter_context(replaychrome.chrome(port, headless=False, profile=folder, reach=arm["reach"]))
+        with testbed.connected(port) as call:
+            testbed.size(call)
     for port, profile in arm["folders"].items():
         try:
             await_sign_in(port, SIGN_IN)

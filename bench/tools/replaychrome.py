@@ -50,6 +50,7 @@ from browser.chrome import cdp  # noqa: E402
 from connection import Chrome  # noqa: E402
 
 PORT = 9342
+HEADLESS = "--headless=new"
 SETTLE = 3  # seconds the command gives a loaded page to fetch what it loads late
 # Chrome reaches no name or address but 127.0.0.1, where replay.py's own server hands it a tab's page, and WebRTC sends
 # nothing. What replay.py answers needs no more than that, so this stops only what it leaves alone: a page on
@@ -127,26 +128,44 @@ class Page:
 
 def _hold(profile, folder, *flags):
     signal.signal(signal.SIGTERM, signal.default_int_handler)  # raises KeyboardInterrupt
-    process = subprocess.Popen([system.CHROME, "--user-data-dir=" + profile, *flags],
-                               stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               **procs.TREE)
+    args = ["--user-data-dir=" + profile, *flags]
+    process = None
     with contextlib.suppress(KeyboardInterrupt):
+        if HEADLESS in flags:
+            process = subprocess.Popen([system.CHROME, *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                       stderr=subprocess.DEVNULL, **procs.TREE)
+        else:
+            # Not as above: on a Mac that Chrome takes the front as it starts and at each tab a tool shows (measured).
+            system.launch_chrome(args)
         sys.stdin.read()
-    process.terminate()
-    with contextlib.suppress(subprocess.TimeoutExpired):
-        process.wait(5)  # stop_tree then takes 3 s to kill one that hangs, before the 10 s abort.close() gives this
-    procs.stop_tree(process.pid)  # what is left of it: helpers, or a hung Chrome
-    process.wait(10)
+    if process:
+        process.terminate()
+        with contextlib.suppress(subprocess.TimeoutExpired):
+            process.wait(5)  # stop_tree then takes 3 s to kill one that hangs, before the 10 s abort.close() gives this
+        procs.stop_tree(process.pid)  # what is left of it: helpers, or a hung Chrome
+        process.wait(10)
+    elif pid := _until(lambda: cdp.owner(profile), 6):  # it may still be starting
+        system.kill_chrome(pid)
+        _until(lambda: not procs.births([pid]), 3)  # 9 s in all: abort.close() gives this 10
+        procs.kill_tree(pid)  # what is left of it: helpers, or a hung Chrome
     if folder:
         shutil.rmtree(folder, ignore_errors=True)
 
 
+def _until(found, seconds):
+    end = time.monotonic() + seconds
+    while not (value := found()) and time.monotonic() < end:
+        time.sleep(0.1)
+    return value
+
+
 @contextlib.contextmanager
 def chrome(port, headless=True, profile=None, reach=()):
-    """A Chrome with no network and its DevTools on port, headless or in a window of its own. Yields its new folder, a
-    Path. However the block or the caller's process ends, the Chrome is stopped and the folder removed. Given profile,
-    a Chrome folder that holds an extension signed in to its own service, the Chrome runs on that folder, which is
-    kept and yielded, and still reaches the hosts of reach (--host-resolver-rules patterns, like *.example.com)."""
+    """A Chrome with no network and its DevTools on port, headless or with no window yet (../suites/testbed.py's size
+    opens one). Yields its new folder, a Path. However the block or the caller's process ends, the Chrome is stopped and
+    the folder removed. Given profile, a Chrome folder that holds an extension signed in to its own service, the Chrome
+    runs on that folder, which is kept and yielded, and still reaches the hosts of reach (--host-resolver-rules
+    patterns, like *.example.com)."""
     with socket.socket() as probe:
         if probe.connect_ex(("127.0.0.1", port)) == 0:
             raise RuntimeError("port %d is taken" % port)
@@ -159,9 +178,10 @@ def chrome(port, headless=True, profile=None, reach=()):
         abort.CHROME,
         [sys.executable, "-c", "import sys, replaychrome; replaychrome._hold(*sys.argv[1:])",
          str(profile or Path(folder, "profile")), folder,
-         *(["--headless=new"] if headless else []), "--remote-debugging-port=%d" % port, "--user-agent=" + AGENT,
-         "--no-first-run", "--no-default-browser-check", "--mute-audio", *own,
-         OFFLINE[0] + "".join(" , EXCLUDE " + host for host in reach), *OFFLINE[1:], "about:blank"],
+         *([HEADLESS, "about:blank"] if headless else system.CHROME_FLAGS),
+         "--remote-debugging-port=%d" % port, "--user-agent=" + AGENT, "--no-first-run",
+         "--no-default-browser-check", "--mute-audio", *own,
+         OFFLINE[0] + "".join(" , EXCLUDE " + host for host in reach), *OFFLINE[1:]],
         cwd=Path(__file__).parent, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
     try:
         for _ in range(200):

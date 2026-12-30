@@ -49,6 +49,8 @@ SAVED = pathlib.Path(__file__).with_name("testbed_tabs.js")
 PAGE = [1200, 836]  # a page's innerWidth and innerHeight, which everyday's sites are recorded and replayed at
 # The window, in DIP, whose pages are PAGE: Chrome's own bars take 87.
 WINDOW = {"left": 22, "top": 52, "right": 1222, "bottom": 975, "maximized": False}
+# Where size opens a window, past the screen's bottom right corner: a Mac keeps 40 px of it on screen (measured).
+AWAY = {"left": 20000, "top": 20000}
 # What a tab's first step fails with when a run beside this one closes a tab while the new tab's chrome-devtools-mcp
 # starts: it lists every page, and Puppeteer keeps the closed one without its frame.
 CLOSED_BESIDE = "Requesting main frame too early"
@@ -168,17 +170,14 @@ def connected(port, timeout=300):
 
 def size(call):
     """Leave the Chrome one blank tab, its page PAGE in size as those of its later tabs are then too; RuntimeError
-    unless it takes that size. The tab a Chrome starts with is closed: Chrome's warning about a flag it was started
-    with (replaychrome's --host-resolver-rules) is a bar on that tab alone, which makes its page 56 px shorter than
-    any other in the window (measured)."""
+    unless it takes that size."""
     started = [info["targetId"] for info in call("Target.getTargets")["targetInfos"] if info["type"] == "page"]
-    target = call("Target.createTarget", url="about:blank")["targetId"]
+    # A new window, as making a minimized one normal may be what brings a Mac's Chrome forward (a guess).
+    target = call("Target.createTarget", url="about:blank", newWindow=True, background=True, **AWAY)["targetId"]
     for other in started:
         with contextlib.suppress(RuntimeError):  # one closed meanwhile
             call("Target.closeTarget", targetId=other)
     window = call("Browser.getWindowForTarget", targetId=target)["windowId"]
-    # A window browserd opened is minimized, and keeps its size until it is made normal.
-    call("Browser.setWindowBounds", windowId=window, bounds={"windowState": "normal"})
     call("Browser.setContentsSize", windowId=window, width=PAGE[0], height=PAGE[1])
     _await_page(call, target, 10)
 
@@ -214,7 +213,7 @@ def focused(port):
 @contextlib.contextmanager
 def shown(port, focus=True):
     """Give the Chrome on port, a profile's, to a server that works in every tab of it, while the block runs: one blank
-    tab at PAGE in a window on screen as it begins, focused() meanwhile if focus, and one blank tab again as it ends, in
+    tab at PAGE in a normal window as it begins, focused() meanwhile if focus, and one blank tab again as it ends, in
     place of any still open, so that the page browserd opens there for the next run is PAGE too. Yields the run's owns,
     for collect: every tab but a blank one that its first call opens, which keeps the window open while collect closes
     the run's. Before, the window closed with the run's last tab and a blank tab was opened at once. In one live run of
@@ -228,7 +227,7 @@ def shown(port, focus=True):
         def owns(target):
             if not kept:
                 with connected(port) as call:
-                    kept.append(call("Target.createTarget", url="about:blank")["targetId"])
+                    kept.append(call("Target.createTarget", url="about:blank", background=True)["targetId"])
             return target != kept[0]
 
         yield owns

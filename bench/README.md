@@ -42,6 +42,7 @@ site, follow `../.claude/skills/benchmark-task/SKILL.md`.
       state.py        a results folder: its plan, its pins, and which runs are done, cut off or to do
       checks.py       whether the Mac and the connection are fit, before a batch and all through it
       abort.py        what a batch started, and the one function that closes it all
+      front.js        gives a Mac's front, and so the keyboard, back to the app in use when a batch's Chrome takes it
       claude.py       which Claude Code the bench calls, its environment, the folder it starts in and what it must pass
       arms.py         ARMS, the browser tools measured, and what gets one ready, its Claude extension included
       report.py       a folder's scores.json and its table; compare.py, whether browserd got cheaper or faster
@@ -193,5 +194,8 @@ site, follow `../.claude/skills/benchmark-task/SKILL.md`.
   script.google.com as a web app that runs as that account and only it can open, its `/exec` URL in the data folder's
   `testbed-google-reset.txt`. A run that leaves a Form needs the Forms permission, granted once by running a function in
   the script editor. The refusal of an old version says how to deploy the new one.
+- **The Mac stays usable while a batch runs.** A visible Chrome started as a child process takes the keyboard from the
+  app in use, so the bench starts its own in the background (`system.launch_chrome`) and opens their windows past the
+  screen's bottom right corner (`testbed.size`). `front.js` gives the front back when one takes it even so.
 - **Never run a module of `suites/` as a script:** it needs both the repo and `bench/` on the import path, which
   `paths.py` and the tools put there.

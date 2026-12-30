@@ -22,6 +22,7 @@ import procs
 import report
 import run
 import state
+from browser import system
 from browser.chrome import cdp
 from browser.protocol.ws import WebSocketError
 from suites import everyday, testbed
@@ -221,6 +222,9 @@ def measure(batch, carry_on, folder=None, redo=(), new=False):
             carry_on = [*carry_on, "--runs", str(max(batch.plan.values()))]
     if work := folder is None or redo or state.left(folder, batch.plan):
         refuse_if_changed(folder, batch)
+        if checks.MAC:  # here, as abort.close() ends it after each of --quick's two sides
+            abort.start("front.js", ["/usr/bin/osascript", "-l", "JavaScript", str(paths.BENCH / "front.js"),
+                                     str(abort.LEDGER)], stdin=subprocess.DEVNULL)
         fit(batch)
         refuse_if_changed(folder, batch)  # the Claude extension may have updated itself meanwhile
     if folder is None:
@@ -265,6 +269,9 @@ def run_missing(batch, folder, carry_on):
             except FAULTS as exc:  # the others need no account, and may as well be done meanwhile
                 print("NO LIVE TASKS THIS TIME, as Google's account needs you: %s" % exc, flush=True)
                 left = [pair for pair in left if pair[0] not in live]
+                # Still in the ledger, it would lose the front to front.js while someone signs in.
+                if pid := cdp.owner(testbed.chrome_folder(TESTBED)):
+                    system.kill_chrome(pid)
         run.batch(folder, batch.arm, left, batch.model, len(arms.ARMS[batch.arm].get("chromes", ())) or WIDTH)
     except (Exception, SystemExit) as exc:  # whatever it is, all that the batch opened has to be closed
         abort.abort("%s: %s" % (type(exc).__name__, exc))
