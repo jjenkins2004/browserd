@@ -40,8 +40,8 @@ def dashboard():
     class Dropped:
         tabs = []
 
-        def drop(self, tab):
-            self.tabs.append(tab)
+        def drop(self, *tabs):
+            self.tabs.extend(tabs)
 
     windows, dropped, chrome = Windows(), Dropped(), FakeChrome()
     tabs = Tabs(state, chrome.connect)

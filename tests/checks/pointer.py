@@ -6,7 +6,7 @@ from unittest import mock
 
 from browser.chrome import cdp
 from browser.steps import hit, plan, pointer, screenshot, steps
-from checks.steps import folder, recorded
+from checks.steps import folder, recorded, run_queue
 from harness import FakeDevtools, check, refusal, text_of
 
 
@@ -186,7 +186,7 @@ def pointer_unanswered():
 def pointer_in_a_queue():
     with folder() as workdir:
         fake = FakeDevtools([])
-        result = steps.run(fake, 7, [{"tool": "move_at", "x": 5, "y": 6}], recorded(workdir), target="P4",
+        result = run_queue(fake, 7, [{"tool": "move_at", "x": 5, "y": 6}], recorded(workdir), target="P4",
                            connect=lambda: Hand())
         check("a queue's pointer step never reaches chrome-devtools-mcp", fake.calls == [] and not text_of(result["content"]).startswith(steps.STOPPED),
               repr(result))
@@ -199,7 +199,7 @@ def pointer_in_a_queue():
 
         called = recorded(workdir)
         with mock.patch.object(screenshot, "viewport", viewport):
-            result = steps.run(FakeDevtools([]), 7, [{"tool": "click_at", "x": 5, "y": 6, "on": "Buy"}],
+            result = run_queue(FakeDevtools([]), 7, [{"tool": "click_at", "x": 5, "y": 6, "on": "Buy"}],
                                called, target="P6", connect=lambda: Hand())
         report = text_of(result["content"])
         check("a queue stopped by a refused press ends with a screenshot of the page now at SHOT_SCALE, after the line "
@@ -263,7 +263,7 @@ def hit_by_the_pages_words():
 
 def hit_carries():
     def carries(said, on):
-        return hit.carries(hit.What("text", said, [said], False, None), on)
+        return hit.carries(hit.What("text", said, [said]), on)
 
     check("on is carried by a name holding its words, whole, in order, case aside",
           carries("Bold (Ctrl+B)", "bold") and carries("Clicks so far: 12", "so far") and carries("CAFÉ", "café"))

@@ -5,7 +5,7 @@ import json
 from unittest import mock
 
 from browser.steps import checked, hit, names, steps, view
-from checks.steps import folder, recorded
+from checks.steps import folder, recorded, run_queue
 from harness import Clock, FakeDevtools, check, text_of
 
 
@@ -51,7 +51,7 @@ def queueing():
         def run(planned, snapshots, answers=1):
             fake = Named([([{"type": "text", "text": "Successfully clicked on the element"}], False)] * answers,
                          snapshots)
-            report = text_of(steps.run(fake, 7, planned, recorded(workdir))["content"])
+            report = text_of(run_queue(fake, 7, planned, recorded(workdir))["content"])
             return fake, report
 
         yield run, clock

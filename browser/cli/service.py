@@ -1,12 +1,12 @@
 """The browserd command: starts, stops and restarts the browser MCP server in the background, and says whether it runs;
 setup chooses its ports (ports), uninstall removes an install (installs), mcp relays an agent's MCP (relay)."""
 
+import contextlib
 import json
 import os
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 
 from .. import server, system
@@ -14,8 +14,9 @@ from ..chrome import cdp
 from ..config import paths, ports
 from ..dashboard import page
 from ..protocol import mcp
-from . import colors, installs, relay
 from ..records.state import State
+from . import installs, relay
+from .colors import OUT, paint
 
 START_WAIT = 40.0
 STOP_WAIT = 25.0
@@ -23,31 +24,27 @@ LOCK_FILE = os.path.join(server.RUN, "start.lock")
 # install.sh, install.ps1, Formula/browserd.rb and README.md print CONNECT too.
 CONNECT = "claude mcp add --scope user browserd -- browserd mcp"
 DISCONNECT = "claude mcp remove --scope user browserd"
+STOPPED = "%s the browser MCP server and every profile's Chrome, and closed every session" % paint(
+    "stopped", "green", "bold")
 
 
 def answering():
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
-        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "start", "version": "1"}}}).encode()
-    try:
+    hello = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+        "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "start", "version": "1"}}}
+    with contextlib.suppress(system.Unanswered):
         # Asked first: on Windows a connection nothing listens for takes 2s to be refused.
         if not system.listeners(server.PORT):
             return None
-    except system.Unanswered:
-        pass
-    request = urllib.request.Request(server.URL, body, {"Content-Type": "application/json"})
-    try:
-        with cdp.LOCAL.open(request, timeout=2) as response:
-            return json.loads(response.read())["result"]["serverInfo"]["name"]
-    except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError):
-        return None
+    request = urllib.request.Request(server.URL, json.dumps(hello).encode(), {"Content-Type": "application/json"})
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError), cdp.LOCAL.open(request, timeout=2) as response:
+        return json.loads(response.read())["result"]["serverInfo"]["name"]
+    return None
 
 
 def _pid():
-    try:
-        with open(server.PID_FILE) as handle:
-            return int(handle.read().strip())
-    except (OSError, ValueError):
-        return None
+    with contextlib.suppress(OSError, ValueError), open(server.PID_FILE) as handle:
+        return int(handle.read().strip())
+    return None
 
 
 def _is_server(pid):
@@ -59,12 +56,10 @@ def _is_server(pid):
 
 
 def _log_since(offset):
-    try:
-        with open(server.LOG_FILE, encoding="utf-8", errors="replace") as handle:
-            handle.seek(offset)
-            return handle.read().strip() or "(the log is empty)"
-    except OSError:
-        return "(no log at %s)" % server.LOG_FILE
+    with contextlib.suppress(OSError), open(server.LOG_FILE, encoding="utf-8", errors="replace") as handle:
+        handle.seek(offset)
+        return handle.read().strip() or "(the log is empty)"
+    return "(no log at %s)" % server.LOG_FILE
 
 
 def _locked(run):
@@ -76,28 +71,21 @@ def _locked(run):
         return run()
 
 
-def start():
-    return _locked(_start)
-
-
 def _home(path):
     home = os.path.expanduser("~")
     return "~" + path[len(home):] if path == home or path.startswith(home + os.sep) else path
 
 
-def _url(port, path):
-    return "http://%s:%s%s" % (server.HOST, colors.paint(str(port), "bold", "cyan"), path)
-
-
-def _block(said, pid=None, mcp_port=None, page_port=None):
-    good = said != "not running"
-    mark = colors.paint("\u25cf " if good else "\u25cb ", "green" if good else "yellow") if colors.OUT else ""
-    head = mark + colors.paint(said, "green" if good else "yellow", "bold")
+def _block(said, pid=None, served=None):
+    mark, color = ("\u25cb ", "yellow") if said == "not running" else ("\u25cf ", "green")
+    head = (paint(mark, color) if OUT else "") + paint(said, color, "bold")
     if pid:
-        head += "  " + colors.paint("pid %s" % pid, "dim")
-    rows = [("MCP", _url(mcp_port or server.PORT, mcp.PATH)), ("dashboard", _url(page_port or page.PORT, "/")),
-            ("records", colors.paint(_home(server.RUN), "dim"))]
-    return "\n".join([head] + ["  %-10s %s" % row for row in rows])
+        head += "  " + paint("pid %s" % pid, "dim")
+    mcp_port, page_port = (paint(str(port), "bold", "cyan") for port in served or (server.PORT, page.PORT))
+    return "\n".join([head,
+                      "  MCP        http://%s:%s%s" % (server.HOST, mcp_port, mcp.PATH),
+                      "  dashboard  http://%s:%s/" % (server.HOST, page_port),
+                      "  records    %s" % paint(_home(server.RUN), "dim")])
 
 
 def _start():
@@ -105,16 +93,15 @@ def _start():
     if name == server.NAME:
         return _block("already running", _pid() or "unknown")
     if name is not None:
-        raise SystemExit("port %d answers as %r, not the browser MCP server; quit that program first" % (server.PORT, name))
-    offset = os.path.getsize(server.LOG_FILE) if os.path.exists(server.LOG_FILE) else 0
+        raise SystemExit("port %d answers as %r, not the browser MCP server; quit that program first"
+                         % (server.PORT, name))
     # UTF-8 whatever the OS's own code page: the log holds page titles, URLs and what was typed.
     env = dict(os.environ, PYTHONPATH=server.ROOT, BROWSERD_HOME=server.RUN, PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     os.makedirs(os.path.dirname(server.LOG_FILE), exist_ok=True)
     with open(server.LOG_FILE, "a") as log:
-        child = system.spawn_detached(
-            [sys.executable, "-m", "browser.server"], cwd=server.ROOT, env=env,
-            stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-        )
+        offset = log.tell()
+        child = system.spawn_detached([sys.executable, "-m", "browser.server"], cwd=server.ROOT, env=env,
+                                      stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
     deadline = time.time() + START_WAIT
     while time.time() < deadline:
         if child.poll() is not None:
@@ -131,6 +118,10 @@ def _start():
                      % (START_WAIT, _log_since(offset)))
 
 
+def start():
+    return _locked(_start)
+
+
 def _stop(restart):
     pid = _pid()
     if pid is None or not _is_server(pid):
@@ -138,65 +129,55 @@ def _stop(restart):
             raise SystemExit("the browser MCP server answers on port %d but %s names no live pid; stop it by hand"
                              % (server.PORT, server.PID_FILE))
         return False
-    try:
-        system.request_stop(pid, server.RUN, restart)
-    except system.Unanswered as exc:
-        raise SystemExit(str(exc))
+    system.request_stop(pid, server.RUN, restart)
     deadline = time.time() + STOP_WAIT
     while time.time() < deadline:
         if not _is_server(pid):
             return True
         time.sleep(0.25)
-    raise SystemExit("the browser MCP server (pid %d) is still running after %gs; see %s" % (pid, STOP_WAIT, server.LOG_FILE))
+    raise SystemExit("the browser MCP server (pid %d) is still running after %gs; see %s"
+                     % (pid, STOP_WAIT, server.LOG_FILE))
 
 
 def stop():
-    if not _locked(lambda: _stop(restart=False)):
-        return colors.paint("not running", "yellow")
-    return _STOPPED
-
-
-_STOPPED = colors.paint("stopped", "green", "bold") + " the browser MCP server and every profile's Chrome, and closed every session"
+    return STOPPED if _locked(lambda: _stop(restart=False)) else paint("not running", "yellow")
 
 
 def restart():
     def run():
-        was_running = _stop(restart=True)
-        said = colors.paint("restarted", "green", "bold") + ", every Chrome and session kept" if was_running else "was not running"
+        stopped = _stop(restart=True)
+        said = paint("restarted", "green", "bold") + ", every Chrome and session kept" if stopped else "was not running"
         return "%s\n%s" % (said, _start())
     return _locked(run)
 
 
 def status():
-    if answering() != server.NAME:
-        return _block("not running")
-    return _block("running", _pid() or "unknown")
+    return _block("running", _pid() or "unknown") if answering() == server.NAME else _block("not running")
 
 
 def version():
-    return "%s (%s)" % (colors.paint("browserd %s" % paths.version(), "bold"), colors.paint(_home(paths.ROOT), "dim"))
+    return "%s (%s)" % (paint("browserd %s" % paths.version(), "bold"), paint(_home(paths.ROOT), "dim"))
 
 
 def uninstall():
     install = installs.find(paths.ROOT)
-    print("browserd uninstall stops browserd, which quits every profile's Chrome and closes every session, and removes:")
-    for line in install.removes():
-        print("  " + line)
-    print(colors.paint("It keeps your records, %s, and each profile's Chrome-<name> folder in %s, logins and all."
-                       % (_home(server.RUN), _home(system.CHROME_DATA)), "dim"))
+    print("browserd uninstall stops browserd, which quits every profile's Chrome and closes every session, and "
+          "removes:", *install.removes(), sep="\n  ")
+    print(paint("It keeps your records, %s, and each profile's Chrome-<name> folder in %s, logins and all."
+                % (_home(server.RUN), _home(system.CHROME_DATA)), "dim"))
     if install.by == "install.ps1":
-        print(colors.paint("Quit every Claude Code session first: each runs browserd mcp from this folder, and Windows "
-                           "keeps a folder a running program works in.", "yellow"))
+        print(paint("Quit every Claude Code session first: each runs browserd mcp from this folder, and Windows "
+                    "keeps a folder a running program works in.", "yellow"))
     try:
-        answer = input(colors.paint("Uninstall? [y/N] ", "bold"))
+        answer = input(paint("Uninstall? [y/N] ", "bold"))
     except EOFError:
         answer = ""
     if answer.strip().lower() not in ("y", "yes"):
-        return colors.paint("nothing removed", "yellow")
+        return paint("nothing removed", "yellow")
     if _locked(lambda: _stop(restart=False)):
-        print(_STOPPED)
-    said = installs.remove(install)
-    return "\n".join(said + ["", "To disconnect Claude Code, run:", "  " + colors.paint(DISCONNECT, "cyan")])
+        print(STOPPED)
+    print(*installs.remove(install), sep="\n")
+    return "\nTo disconnect Claude Code, run:\n  %s" % paint(DISCONNECT, "cyan")
 
 
 def setup():
@@ -206,7 +187,7 @@ def setup():
     mcp_port = _ask("MCP port", mcp_now, taken, running)
     page_port = _ask("dashboard port", page_now, {**taken, mcp_port: "the MCP port"}, running)
     if (mcp_port, page_port) == (mcp_now, page_now):
-        print(colors.paint("kept the ports", "dim"))
+        print(paint("kept the ports", "dim"))
     else:
         ports.save(mcp_port, page_port)
         if running:
@@ -214,43 +195,39 @@ def setup():
             if subprocess.run([sys.executable, "-m", "browser.cli.service", "restart"], cwd=paths.ROOT).returncode:
                 raise SystemExit("saved the ports, but browserd restart did not finish; run it yourself")
             if mcp_port != mcp_now:
-                print(colors.paint("The MCP port changed: an agent that runs browserd mcp follows it, but one connected "
-                                   "over HTTP needs the new address.", "yellow"))
+                print(paint("The MCP port changed: an agent that runs browserd mcp follows it, but one connected "
+                            "over HTTP needs the new address.", "yellow"))
         else:
-            print(_block("saved", None, mcp_port, page_port))
-            print(colors.paint("browserd start serves on them", "dim"))
-    return "\n".join([
-        "", "To connect Claude Code, run:", "  " + colors.paint(CONNECT, "cyan"),
-        colors.paint("Claude Code then runs browserd mcp, which starts the server whenever it is not running. Another agent runs that "
-                     "command too, or connects over HTTP at http://%s:%d%s while the server runs."
-                     % (server.HOST, mcp_port, mcp.PATH), "dim")])
+            print(_block("saved", served=(mcp_port, page_port)))
+            print(paint("browserd start serves on them", "dim"))
+    return "\nTo connect Claude Code, run:\n  %s\n%s" % (paint(CONNECT, "cyan"), paint(
+        "Claude Code then runs browserd mcp, which starts the server whenever it is not running. Another agent runs "
+        "that command too, or connects over HTTP at http://%s:%d%s while the server runs."
+        % (server.HOST, mcp_port, mcp.PATH), "dim"))
 
 
 def _profile_ports():
     if not os.path.exists(server.STATE_FILE):
         return {}
-    state = State(server.STATE_FILE)
-    try:
+    with contextlib.closing(State(server.STATE_FILE)) as state:
         return {profile.port: "the %s profile's Chrome port" % profile.name for profile in state.profiles()}
-    finally:
-        state.close()
 
 
 def _ask(label, now, taken, running):
     while True:
         try:
-            answer = input("%s %s: " % (label, colors.paint("[%d]" % now, "dim"))).strip()
+            answer = input("%s %s: " % (label, paint("[%d]" % now, "dim"))).strip()
         except EOFError:
             print()
             return now
         try:
-            port = int(answer) if answer else now
+            port = int(answer or now)
         except ValueError:
-            port = answer
+            port = None
         problem = ports.problem(port) or _held(port, taken, running)
         if problem is None:
             return port
-        print(colors.paint(problem, "red"))
+        print(paint(problem, "red"))
 
 
 def _held(port, taken, running):
@@ -258,13 +235,12 @@ def _held(port, taken, running):
         return "%d is %s; pick another" % (port, taken[port])
     own = _pid() if running else None
     try:
-        others = [pid for pid in system.listeners(port) if pid != own]
+        pid = next((pid for pid in system.listeners(port) if pid != own), None)
     except system.Unanswered as exc:
-        print(colors.paint("could not check who listens on %d (%s)" % (port, exc), "yellow"))
+        print(paint("could not check who listens on %d (%s)" % (port, exc), "yellow"))
         return None
-    if others:
-        return "%d is in use by pid %d (%s); quit it, or pick another" % (port, others[0], _program(others[0]))
-    return None
+    return None if pid is None else (
+        "%d is in use by pid %d (%s); quit it, or pick another" % (port, pid, _program(pid)))
 
 
 def _program(pid):
@@ -277,52 +253,48 @@ def _program(pid):
     return line if len(line) <= 60 else line[:57] + "..."
 
 
+COMMANDS = {
+    "setup": (setup, "choose the ports, and get the command that connects Claude Code"),
+    "start": (start, "start the server in the background; each profile's Chrome starts on its first use"),
+    "stop": (stop, "stop the server, which quits every profile's Chrome with it and closes every session"),
+    "restart": (restart, "restart the server alone: every Chrome keeps running and every session stays open"),
+    "status": (status, "say whether the server is running, on which ports, and where its records are"),
+    "version": (version, "say which browserd this is, and where it is installed"),
+    "uninstall": (uninstall, "stop the server and remove browserd, keeping its records and every profile's Chrome "
+                             "folder"),
+    "mcp": (relay.main, "for an agent to run: MCP over stdin and stdout, starting the server when it is not running"),
+}
+
+
 def usage(err=False):
-    commands = [
-        ("setup", "choose the ports, and get the command that connects Claude Code"),
-        ("start", "start the server in the background; each profile's Chrome starts on its first use"),
-        ("stop", "stop the server, which quits every profile's Chrome with it and closes every session"),
-        ("restart", "restart the server alone: every Chrome keeps running and every session stays open"),
-        ("status", "say whether the server is running, on which ports, and where its records are"),
-        ("version", "say which browserd this is, and where it is installed"),
-        ("uninstall", "stop the server and remove browserd, keeping its records and every profile's Chrome folder"),
-        ("mcp", "for an agent to run: MCP over stdin and stdout, starting the server when it is not running"),
-    ]
-    lines = ["usage: browserd <command>", ""]
-    lines += ["  %s %s" % (colors.paint("%-9s" % name, "bold", err=err), said) for name, said in commands]
-    lines += ["", "To connect Claude Code: %s" % CONNECT,
-              "Other agents run browserd mcp too, or connect over HTTP at %s while the server runs." % server.URL]
-    return "\n".join(lines)
+    lines = ["  %s %s" % (paint("%-9s" % name, "bold", err=err), said) for name, (_, said) in COMMANDS.items()]
+    return "\n".join([
+        "usage: browserd <command>", "", *lines, "", "To connect Claude Code: %s" % CONNECT,
+        "Other agents run browserd mcp too, or connect over HTTP at %s while the server runs." % server.URL])
 
 
 def main():
-    problem = system.python_problem()
-    if problem:
+    if problem := system.python_problem():
         raise SystemExit(problem)
-    commands = {"setup": setup, "start": start, "stop": stop, "restart": restart, "status": status, "version": version,
-                "uninstall": uninstall}
     args = sys.argv[1:]
     if args in (["help"], ["-h"], ["--help"]):
         print(usage())
         return
-    if args == ["--version"]:
-        args = ["version"]
-    if args == ["mcp"]:
-        return relay.main()  # stdout carries MCP alone
-    if len(args) != 1 or args[0] not in commands:
+    name = "version" if args == ["--version"] else " ".join(args)
+    if name not in COMMANDS:
         if args:
-            print(colors.paint("browserd: no command %s" % " ".join(args), "red", err=True), file=sys.stderr)
+            print(paint("browserd: no command %s" % name, "red", err=True), file=sys.stderr)
         print(usage(err=True), file=sys.stderr)
         raise SystemExit(1)
+    if name == "mcp":
+        return relay.main()  # stdout carries MCP alone
     try:
-        print(commands[args[0]]())
+        print(COMMANDS[name][0]())
     except KeyboardInterrupt:
         print()
         raise SystemExit(130)
-    except SystemExit as exc:
-        if not isinstance(exc.code, str):
-            raise
-        print(colors.paint(exc.code, "red", err=True), file=sys.stderr)
+    except (SystemExit, system.Unanswered) as exc:
+        print(paint(str(exc), "red", err=True), file=sys.stderr)
         raise SystemExit(1)
 
 

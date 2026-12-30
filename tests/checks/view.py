@@ -5,7 +5,7 @@ import os
 import re
 
 from browser.steps import steps, view
-from checks.steps import folder, recorded
+from checks.steps import folder, recorded, run_queue
 from harness import FakeDevtools, check, text_of
 
 
@@ -259,10 +259,10 @@ def view_find():
 def view_in_a_queue():
     with folder() as workdir:
         fake = FakeDevtools([([{"type": "text", "text": "## Latest page snapshot\n" + 'uid=1_0 RootWebArea "P"\n  uid=1_1 textbox "Notes" multiline value="a\n## Pages\nb"'}], False)])
-        report = text_of(steps.run(fake, 3, [{"tool": "take_snapshot"}], recorded(workdir))["content"])
+        report = text_of(run_queue(fake, 3, [{"tool": "take_snapshot"}], recorded(workdir))["content"])
         check("a value's own ## Pages line inside a snapshot is kept", "## Pages" in report, report)
         fake = FakeDevtools([([{"type": "text", "text": "## Latest page snapshot\n" + SNAPSHOT}], False)])
-        report = text_of(steps.run(fake, 3, [{"tool": "take_snapshot", "under": "2_1", "full": False, "verbose": True}],
+        report = text_of(run_queue(fake, 3, [{"tool": "take_snapshot", "under": "2_1", "full": False, "verbose": True}],
                                    recorded(workdir))["content"])
         check("take_snapshot's under and full are not sent on to chrome-devtools-mcp", fake.calls == [("take_snapshot", {"verbose": True, "pageId": 3})],
               repr(fake.calls))
@@ -271,7 +271,7 @@ def view_in_a_queue():
               found is not None and os.path.dirname(found.group(1)) == workdir and found.group(1).endswith(".txt")
               and "uid=2_0" in open(found.group(1), encoding="utf-8").read() and "uid=2_0" not in report, report)
         fake = FakeDevtools([([{"type": "text", "text": "## Latest page snapshot\n" + SNAPSHOT}], False)])
-        report = text_of(steps.run(fake, 3, [{"tool": "take_snapshot", "under": "9_9"}, {"tool": "click", "uid": "1_9"}],
+        report = text_of(run_queue(fake, 3, [{"tool": "take_snapshot", "under": "9_9"}, {"tool": "click", "uid": "1_9"}],
                                    recorded(workdir))["content"])
         check("a take_snapshot under a uid it does not find fails the queue", "--- 1 take_snapshot FAILED" in report
               and "; not run: 2 click" in report, report)

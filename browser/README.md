@@ -26,6 +26,7 @@ A bare "README.md" in a module's docstring or comment means the nearest one up t
         ws.py        a websocket client for one local, trusted, text-only connection
         mcp.py       MCP over HTTP: one JSON-RPC message per POST, tool dispatch; log, which writes one line of the
                      server's log
+        web.py       what both web servers share: the port held alone, the checks of a request's body, the answers
       chrome/        each profile's Chrome; its own README
       records/       state.db, each session's log and the files saved for its agent, and what a page did after
                      each step that acts on it; its own README
@@ -36,7 +37,7 @@ A bare "README.md" in a module's docstring or comment means the nearest one up t
         ui/          the browserd page itself; its own README
         preview/     every state of ui/'s parts from made-up data, never installed; its own README
       tools.py       the tools agents call, but the queue's, and their descriptions
-      queue_tools.py queue, queue_wait and queue_cancel, their descriptions, and the queue's body
+      queue_tools.py queue, queue_wait and queue_cancel, their descriptions, and what a call of each does
       server.py      the server process (`python -m browser.server`): serves the tools and the browserd page
       cli/
         service.py   the browserd command; its help lists its commands
@@ -45,15 +46,15 @@ A bare "README.md" in a module's docstring or comment means the nearest one up t
 
 ## Core Abstractions & Shared Pieces
 
-- **A tool** is a dict that `mcp.Server` serves: `name`, `description`, `inputSchema`, and `run(arguments)`, which returns
-  a str, list or dict and may raise `ToolError`. Every tool is wrapped in `tools.refusing`, which gives the agent a
-  `CdpError` or `ProfileError` as a readable refusal, and every tool that takes a session in `tools.in_session` too,
-  which finds the open session and marks it called as the call starts and ends.
+- **A tool** is a dict that `mcp.Server` serves: `name`, `description`, `inputSchema`, and `run(arguments)`, which
+  returns a str, list or dict and may raise `ToolError`. Every tool is made by `tools.tool`, whose `run` gives the agent
+  a `CdpError`, `ProfileError` or `StepError` as a readable refusal, and every tool that takes a session by
+  `tools.session_tool`, which finds the open session and marks it called as the call starts and ends.
 - **A queue call** checks its tab id and that the tab is the session's, opens a `record.Call` numbered on its tab
   (`State.next_call`), loads and checks its steps (`steps/`), proves the tab still open (`Tabs.target`), and runs the
   steps on the tab's `Worker` (`tabs/`) with `steps.run`, on a thread of their own (`steps/runs.py`), or is refused
-  while a run is going on that tab (`Runs.start`); `queue_steps`' comments, and `steps/runs.py`'s `Run`, say what is
-  recorded when.
+  while a run is going on that tab (`Runs.start`); the comments of `queue_call` in `queue_tools.py`, and
+  `steps/runs.py`'s `Run`, say what is recorded when.
   `tab_open` given steps runs them the same way on its new tab.
 - **`state.State`** is state.db's one SQLite connection, shared by the server's threads; a `Profile` is a profile's
   row (`chrome/profiles.py` makes and deletes one), a `Session` one agent's task on one profile (`tabs/sessions.py` has
@@ -65,11 +66,11 @@ A bare "README.md" in a module's docstring or comment means the nearest one up t
 - **The ports** change only through `browserd setup` (`service.setup`). browserd never edits an agent's settings. An
   agent registered with `service.CONNECT` runs `browserd mcp` (`cli/relay.py`), which reads the port for every message,
   so only an agent connected over HTTP needs the new port.
-- **The browserd page.** `page.Page` serves it on a thread of the server's own; `Page.act` is what each
-  POST does, and `dashboard/ui/README.md` says what `GET /state` answers and how the browserd page itself works.
+- **The browserd page.** `page.Page` serves it on a thread of the server's own; `page.ACTIONS` names the method each
+  POST runs, and `dashboard/ui/README.md` says what `GET /state` answers and how the browserd page itself works.
 - **`browserd uninstall`**: `service.uninstall` and `installs.py` say what it removes and keeps.
 - **Server lifecycle**: `server.serve` starts the server in the order its comments explain; both ports are bound
-  exclusively (`mcp.Exclusive`), so a second server fails before it writes server.pid. A session counts as paused after
+  exclusively (`web.Server`), so a second server fails before it writes server.pid. A session counts as paused after
   `sessions.PAUSE_AFTER` without a call or a step of its runs beginning, and another thread, every `server.PAUSE_POLL`,
   stops its tabs' chrome-devtools-mcp processes. No Chrome starts with the server, and one quitting leaves it up. A
   stop (`browserd stop`, Ctrl+C, and on a Mac SIGTERM) stops every tab's process, quits every running Chrome

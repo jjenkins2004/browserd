@@ -7,6 +7,7 @@ import re
 import tempfile
 import threading
 import time
+import types
 from unittest import mock
 
 from browser.chrome import cdp
@@ -22,6 +23,19 @@ def folder():
 
 def recorded(workdir):
     return record.Call(os.path.join(workdir, "log.jsonl"), workdir, "k3f9", 1, "queue")
+
+
+def unreachable():
+    raise cdp.CdpError("no Chrome is behind this check, so no input was sent")
+
+
+def run_queue(devtools, page_id, planned, call, restarted=False, target="T1", connect=unreachable, watcher=None,
+              progress=None, recorder=None):
+    worker = types.SimpleNamespace(page_id=page_id, target_id=target, connect=connect, watcher=watcher,
+                                   recorder=recorder)
+    progress = progress or types.SimpleNamespace(cancelled=threading.Event(), stopped=False, begin=lambda *_: None,
+                                                 returned=lambda _: None)
+    return steps.run(devtools, worker, planned, call, progress, restarted)
 
 
 class Unready(FakeDevtools):
@@ -82,7 +96,7 @@ def queue_reports():
         planned = [{"tool": "fill", "uid": "1_2", "value": "x"}, {"tool": "take_screenshot", "fullPage": True},
                    {"tool": "click", "uid": "9_9"}, {"tool": "fill", "uid": "1_3", "value": "y"}]
         called = record.Call(os.path.join(workdir, "run.jsonl"), workdir, "k3f9", 4, "queue")
-        result = steps.run(fake, 7, planned, called)
+        result = run_queue(fake, 7, planned, called)
         content = result["content"]
         report = text_of(content)
         check("a queue that stopped at a failure says so in its first line, and is not an error result, so its "
@@ -139,24 +153,24 @@ def queue_places_screenshots():
 def queue_cuts_replies():
     with folder() as workdir:
         long = "x" * (steps.REPLY_MOST + 10)
-        report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": long}], False)]), 3, [{"tool": "evaluate_script"}],
+        report = text_of(run_queue(FakeDevtools([([{"type": "text", "text": long}], False)]), 3, [{"tool": "evaluate_script"}],
                                    recorded(workdir))["content"])
         found = re.search(r"\(10 characters more; the whole reply is saved to (\S+)\)$", report)
         check("a step's reply longer than REPLY_MOST is cut, and the whole of it saved",
               found is not None and os.path.dirname(found.group(1)) == workdir
               and open(found.group(1), encoding="utf-8").read() == long + "\n", report[-200:])
-        report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": long + " cut \ud83d"}], False)]), 3,
+        report = text_of(run_queue(FakeDevtools([([{"type": "text", "text": long + " cut \ud83d"}], False)]), 3,
                                    [{"tool": "evaluate_script"}], recorded(workdir))["content"])
         found = re.search(r"the whole reply is saved to (\S+)\)$", report)
         check("and a long reply holding a lone surrogate is saved with it escaped",
               found is not None and open(found.group(1), encoding="utf-8").read() == long + " cut \\ud83d\n", report[-200:])
         lines = "\n".join("line %05d %s" % (n, "y" * 80) for n in range(1000))
-        report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": lines}], False)]), 3, [{"tool": "evaluate_script"}],
+        report = text_of(run_queue(FakeDevtools([([{"type": "text", "text": lines}], False)]), 3, [{"tool": "evaluate_script"}],
                                    recorded(workdir))["content"])
         kept = report.split("\n--- (")[0].split("\n")[-1]
         check("a reply of many lines is cut after a whole line", re.fullmatch(r"line \d{5} y{80}", kept) is not None, kept)
         long_json = "Script ran on page and returned:\n```json\n" + "x" * (steps.REPLY_MOST + 10) + "\n```"
-        report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": long_json}], False)]), 3,
+        report = text_of(run_queue(FakeDevtools([([{"type": "text", "text": long_json}], False)]), 3,
                                    [{"tool": "evaluate_script"}], recorded(workdir))["content"])
         check("a long one-line script result is cut mid-line, not dropped", report.count("x") >= steps.REPLY_MOST - 100,
               repr(len(report)))
@@ -165,7 +179,7 @@ def queue_cuts_replies():
             def text(self, tool, arguments, wait=None):
                 return "## Latest page snapshot\n" + "\n".join('uid=1_%d button "Button %d"' % (n, n) for n in range(2000))
 
-        report = text_of(steps.run(LongPage([([{"type": "text", "text": "Error: Element uid 9_9 not found"}], True)]), 3,
+        report = text_of(run_queue(LongPage([([{"type": "text", "text": "Error: Element uid 9_9 not found"}], True)]), 3,
                                    [{"tool": "click", "uid": "9_9"}], recorded(workdir))["content"])
         check("a stopped queue's report holds none of a long page now, only where it is saved",
               "Button 1999" not in report and "the page now is saved whole to %s" % os.path.join(workdir, "") in report
@@ -180,17 +194,17 @@ def queue_meets_dialogs():
         fake = FakeDevtools([([{"type": "text", "text": "Error: Failed to interact with the element with uid 1_1.\n" + dialog}], True),
                              ([{"type": "text", "text": "Successfully accepted the dialog\n## Pages\n1: Other tab (https://example.com) [selected]\n2: Mine\n"
                                                         "Note: the previously selected page was closed. Page 3 is now selected."}], False)])
-        result = steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "accept"}], called)
+        result = run_queue(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "accept"}], called)
         report = text_of(result["content"])
         check("a click that opened a dialog counts as done, so the handle_dialog after it runs",
               not report.startswith(steps.STOPPED) and "--- 1 click ok" in report and "--- 2 handle_dialog ok" in report, report)
         check("and chrome-devtools-mcp's list of every page, and its note on which it selected, are left out of a report",
               "Other tab" not in report and "previously selected" not in report, report)
         fake = FakeDevtools([([{"type": "text", "text": "Error: A dialog is open (alert: Heads up.).\n" + dialog}], True)])
-        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}], called)["content"])
+        report = text_of(run_queue(fake, 7, [{"tool": "click", "uid": "1_1"}], called)["content"])
         check("a step refused because a dialog was already open still fails", "--- 1 click FAILED" in report, report)
         blocked = Blocked()
-        report = text_of(steps.run(blocked, 7, [{"tool": "expect", "uid": "1_1", "value": "x"}], called)["content"])
+        report = text_of(run_queue(blocked, 7, [{"tool": "expect", "uid": "1_1", "value": "x"}], called)["content"])
         check("a checked step a dialog stopped still fails, since its read-back never ran", "--- 1 expect FAILED" in report, report)
 
 
@@ -199,21 +213,21 @@ def queue_loses_its_page():
         called = recorded(workdir)
         lost = ("Note: the browser was restarted or reconnected since the last call. Page ids have changed. Call "
                 "list_pages to see open pages.\nError: No page found")
-        report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": lost}], True)]), 7,
+        report = text_of(run_queue(FakeDevtools([([{"type": "text", "text": lost}], True)]), 7,
                                    [{"tool": "click", "uid": "1_1"}], called)["content"])
         check("a step whose page chrome-devtools-mcp lost says what the next queue does, never to call list_pages, "
               "and only once", "--- 1 click FAILED" in report and report.count(steps.LOST_PAGE) == 1
               and "list_pages" not in report, report)
-        report = text_of(steps.run(Lost([]), 7, [{"tool": "move_at", "x": 1, "y": 1}], called)["content"])
+        report = text_of(run_queue(Lost([]), 7, [{"tool": "move_at", "x": 1, "y": 1}], called)["content"])
         check("and so does a queue whose page only the snapshot after a failed step finds lost",
               "--- the page now: no snapshot (%s)" % steps.LOST_PAGE in report, report)
         own = "Error: No page found for /jobs/123"
-        report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": own}], True)]), 7,
+        report = text_of(run_queue(FakeDevtools([([{"type": "text", "text": own}], True)]), 7,
                                    [{"tool": "evaluate_script", "function": "() => go()"}], called)["content"])
         check("but a page's own error that begins the same way is left as it is",
               own in report and steps.LOST_PAGE not in report, report)
         fake = FakeDevtools([cdp.CdpError("chrome-devtools-mcp exited during tools/call; see x.log")])
-        report = text_of(steps.run(fake, 1, [{"tool": "click", "uid": "1_1"}], called, restarted=True)["content"])
+        report = text_of(run_queue(fake, 1, [{"tool": "click", "uid": "1_1"}], called, restarted=True)["content"])
         check("a process that dies mid-step is a failed step, not a crash", "--- 1 click FAILED" in report and "exited" in report, report)
         check("a queue on a restarted process says old uids are gone", steps.RESTARTED in report, report)
 
@@ -247,7 +261,7 @@ def queue_explains_not_interactive():
                 ("a disabled control is said to be one", {"kind": "disabled"}, {"tool": "click", "uid": "4_19"},
                  "uid 4_19 is disabled: do first what enables it")):
             fake = Unready([([{"type": "text", "text": unready}], True)], found)
-            report = text_of(steps.run(fake, 7, [step], called)["content"])
+            report = text_of(run_queue(fake, 7, [step], called)["content"])
             looked = [arguments["args"] for _, arguments in fake.calls
                       if arguments.get("function") == steps.NOT_INTERACTIVE_JS]
             check("an element that never became interactive is looked at, and why said: " + label,
@@ -262,7 +276,7 @@ def queue_shortens_navigations():
         fake = FakeDevtools([([{"type": "text", "text": "Pressed.\nPage navigated to %s." % url}], False) for url in navigations[:3]]
                             + [([{"type": "text", "text": "Successfully navigated to %s." % navigations[3]}], False),
                                ([{"type": "text", "text": "Clicked.\nPage navigated to %s." % navigations[4]}], False)])
-        report = text_of(steps.run(fake, 7, [{"tool": "press_key", "key": "ArrowDown"}] * 3
+        report = text_of(run_queue(fake, 7, [{"tool": "press_key", "key": "ArrowDown"}] * 3
                                    + [{"tool": "navigate_page", "url": navigations[3]}, {"tool": "click", "uid": "1_1"}],
                                    called)["content"])
         check("a navigation with a query, on the scheme, host and path the one before it named, is cut to its query and "
@@ -277,7 +291,7 @@ def queue_types_tabs():
         called = recorded(workdir)
         typed = lambda said: ([{"type": "text", "text": 'Typed text "%s"' % said}], False)
         fake = FakeDevtools([typed("a + Tab"), typed(" + Tab"), typed("b\nc + Tab"), typed("d + Enter")])
-        report = text_of(steps.run(fake, 7, [{"tool": "type_text", "text": "a\t\tb\nc\td", "submitKey": "Enter"}],
+        report = text_of(run_queue(fake, 7, [{"tool": "type_text", "text": "a\t\tb\nc\td", "submitKey": "Enter"}],
                                    called)["content"])
         check("a type_text whose text holds tabs is one step, each part between them typed by a type_text whose "
               "submitKey is Tab, the last part given the step's own",
@@ -287,7 +301,7 @@ def queue_types_tabs():
                   'Typed text "a + Tab"\nTyped text " + Tab"\nTyped text "b\nc + Tab"\nTyped text "d + Enter"'),
               repr(fake.calls) + report)
         fake = FakeDevtools([typed("a + Tab"), ([{"type": "text", "text": "Error: no page"}], True)])
-        report = text_of(steps.run(fake, 7, [{"tool": "type_text", "text": "a\tb\tc"}], called)["content"])
+        report = text_of(run_queue(fake, 7, [{"tool": "type_text", "text": "a\tb\tc"}], called)["content"])
         check("a part that fails stops the step there, saying how many parts went in",
               report.startswith(steps.STOPPED) and "--- 1 type_text FAILED" in report and "Error: no page\n(typed the "
               "first 1 of the text's 3 parts between tabs, each followed by Tab; the next failed)" in report
@@ -301,7 +315,7 @@ def queue_tells_of_its_waits():
         shot = ([{"type": "text", "text": '## Latest page snapshot\nuid=2_0 RootWebArea "Next"'}], False)
         busy = settle.Settled("quiet", 1.0, "new tab", tab=True)
         waits, fake = Waits((busy, "https://shop.example/next")), FakeDevtools([clicked, shot, shot])
-        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True},
+        report = text_of(run_queue(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True},
                                              {"tool": "take_snapshot"}], called, recorder=waits)["content"])
         check("an action step waits once it has acted, and a step that only reads does not",
               len(waits.settled) == 1 and fake.calls[0] == ("click", {"uid": "1_1", "pageId": 7}), repr(fake.calls))
@@ -315,7 +329,7 @@ def queue_tells_of_its_waits():
         verdicts = [settle.Settled("cap", 1.0, "2 requests open"), settle.Settled("dialog", 1.0, "dialog"),
                     settle.Settled("quiet", 1.0, "quiet"), settle.Settled("end", None, "the recorder lost the tab: gone")]
         waits = Waits(*[(verdict, None) for verdict in verdicts])
-        report = text_of(steps.run(FakeDevtools([clicked] * 4), 7, [{"tool": "click", "uid": "1_%d" % at}
+        report = text_of(run_queue(FakeDevtools([clicked] * 4), 7, [{"tool": "click", "uid": "1_%d" % at}
                                                                     for at in range(4)], called, recorder=waits)["content"])
         check("a wait cut short at its cap, a dialog, and a wait never run each have a line, a quiet page none",
               "\n--- browserd stopped waiting 5s after this step, with the page still busy (2 requests open)\n" in report
@@ -325,13 +339,13 @@ def queue_tells_of_its_waits():
                   "gone)"), report)
 
         fake = FakeDevtools([clicked])
-        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True}], called,
+        report = text_of(run_queue(fake, 7, [{"tool": "click", "uid": "1_1", "includeSnapshot": True}], called,
                                    recorder=Waits((settle.Settled("dialog", 1.0, "dialog"), None)))["content"])
         check("no snapshot is taken after a wait a dialog ended, as chrome-devtools-mcp would refuse it",
               [tool for tool, _ in fake.calls] == ["click"] and "--- 1 click ok" in report
               and "a dialog opened" in report, report)
         unclicked = ([{"type": "text", "text": "Error: Element uid 1_1 not found"}], True)
-        report = text_of(steps.run(FakeDevtools([unclicked]), 7, [{"tool": "click", "uid": "1_1"}], called,
+        report = text_of(run_queue(FakeDevtools([unclicked]), 7, [{"tool": "click", "uid": "1_1"}], called,
                                    recorder=Waits((settle.Settled("cap", 1.0, "2 requests open"), None)))["content"])
         check("a failed step has no line from its wait", "click FAILED" in report and "stopped waiting" not in report,
               report)
@@ -347,11 +361,11 @@ def queue_gives_timeouts():
                 return super().call(tool, arguments, wait)
 
         fake = Waited([([{"type": "text", "text": "Found"}], False)])
-        steps.run(fake, 7, [{"tool": "navigate_page", "url": "https://example.com/", "timeout": 40000}], called)
+        run_queue(fake, 7, [{"tool": "navigate_page", "url": "https://example.com/", "timeout": 40000}], called)
         check("a chrome-devtools-mcp step keeps its own timeout, and is waited on up to STEP_MOST",
               fake.calls[0][1]["timeout"] == 40000 and fake.waited == steps.STEP_MOST, repr(fake.calls[0]))
         fake = FakeDevtools([([{"type": "text", "text": "Successfully navigated"}], False)] * 2)
-        steps.run(fake, 7, [{"tool": "navigate_page", "url": "https://example.com/"},
+        run_queue(fake, 7, [{"tool": "navigate_page", "url": "https://example.com/"},
                             {"tool": "navigate_page", "type": "reload", "timeout": 5000}], called)
         check("a navigate_page that names no timeout is given NAVIGATE_TIMEOUT, and one that names its own keeps it",
               [arguments.get("timeout") for tool, arguments in fake.calls if tool == "navigate_page"]
@@ -363,7 +377,7 @@ def queue_cancelled():
         called = recorded(workdir)
         progress = Cancelled()
         fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False)] * 3)
-        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "click", "uid": "1_2"},
+        report = text_of(run_queue(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "click", "uid": "1_2"},
                                              {"tool": "click", "uid": "1_3"}], called, progress=progress)["content"])
         check("a queue whose run is cancelled begins no further step, and says so first, naming the steps not run",
               report.startswith("--- stopped before step 2: queue_cancel stopped the run; not run: 2 click, 3 click")
@@ -373,7 +387,7 @@ def queue_cancelled():
         progress.stopped = True  # as queue_cancel sets it, then stops chrome-devtools-mcp under the step running
         exited = cdp.CdpError("chrome-devtools-mcp exited during tools/call; see /logs/devtools-t.log")
         fake = FakeDevtools([exited])
-        report = text_of(steps.run(fake, 7, [{"tool": "evaluate_script", "function": "() => 1"},
+        report = text_of(run_queue(fake, 7, [{"tool": "evaluate_script", "function": "() => 1"},
                                              {"tool": "click", "uid": "1_1"}], called, progress=progress)["content"])
         check("a step queue_cancel stopped is reported as stopped, with what that means for the tab in place of its "
               "own text, and no page now to read",
@@ -383,7 +397,7 @@ def queue_cancelled():
               and [tool for tool, _ in fake.calls] == ["evaluate_script"], report)
         progress = Cancelled()
         progress.stopped = True
-        report = text_of(steps.run(FakeDevtools([]), 7, [{"tool": "move_at", "x": 1, "y": 1}], called,
+        report = text_of(run_queue(FakeDevtools([]), 7, [{"tool": "move_at", "x": 1, "y": 1}], called,
                                    progress=progress)["content"])
         check("but a pointer step, which never reaches chrome-devtools-mcp, keeps its own text",
               "--- 1 move_at stopped by queue_cancel " in report and "no input was sent" in report
@@ -403,7 +417,7 @@ def cancel_after_a_step_returned():
     stopped = []
     with mock.patch.object(runs, "STOP_WAIT", 0.05):
         run = runs.Run("s", "t", [{"tool": "click"}], Call(), work, lambda: None, lambda: stopped.append(1))
-        run.start()
+        runs.Runs().start(run)
         time.sleep(0.05)
         run.cancel()
     check("queue_cancel leaves the tab's chrome-devtools-mcp running when the step running has returned, however "

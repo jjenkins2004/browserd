@@ -16,14 +16,14 @@ from unittest import mock
 
 from browser import server
 from browser.chrome import cdp, downloads
+from browser.config import paths
 from browser.records import record
 from browser.steps import checked, names, plan, pointer, screenshot
 from browser.steps.runs import Runs
 from browser.tabs.devtools import Devtools
 from browser.tabs.tabs import Tabs
 from browser.tabs.worker import Workers, returned
-from browser.queue_tools import queue_tool
-from browser.tools import tab_tools
+from browser.queue_tools import session_tools
 import popups
 from harness import (EVENT_WAIT, call, cannot_run, check, logged, parallel, remove_strays, rpc, serving, text_of, timing,
                      uid)
@@ -317,6 +317,7 @@ def keys_live(served, open_tab):
 
 
 @mock.patch.object(downloads, "POLL", EVENT_WAIT)
+@mock.patch.object(paths, "RUN", paths.RUN)  # only so it is put back
 def queue_live(profile, state):
     if cannot_run("queue"):
         return
@@ -331,9 +332,8 @@ def queue_live(profile, state):
     # As the server has it, so the download checks show chrome-devtools-mcp leaves them in the profile's folder.
     folder = live_folder(profile, os.path.join(workdir, "downloads"))
     tabs, workers = Tabs(state, cdp.Browser), Workers(workdir, downloads_of=lambda profile: folder)
-    root = os.path.join(workdir, "records")
-    httpd = serving(tab_tools(state, tabs, workers, home=root)
-                    + [queue_tool(state, tabs, workers, allowed, Runs(), root)], server.NAME)
+    root = paths.RUN = os.path.join(workdir, "records")
+    httpd = serving(session_tools(state, tabs, workers, allowed, Runs()), server.NAME)
     try:
         served = Queuing(profile, state, httpd, tabs, workers, folder, root)
         parallel(*(served.block(run) for run in (forms_live, pointer_live, checked_live, confirm_live, names_live,

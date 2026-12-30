@@ -9,9 +9,11 @@ import shutil
 import tempfile
 import threading
 import time
+from unittest import mock
 
 from browser import system
 from browser.chrome import cdp
+from browser.config import paths
 from browser.protocol.ws import WebSocketError
 from browser.records import record, recorder, recording, settle
 from browser.tabs import devtools, sessions
@@ -19,7 +21,7 @@ from browser.records.state import Session, Tab
 from browser.steps.runs import Runs
 from browser.tabs.tabs import Tabs
 from browser.tabs.worker import Workers
-from browser.queue_tools import queue_tool
+from browser.queue_tools import session_tools
 from harness import FakeChrome, call, check, logged, open_session, serving, stand_in_state
 
 
@@ -126,15 +128,17 @@ def records_offline():
         shutil.rmtree(root, ignore_errors=True)
 
 
+@mock.patch.object(paths, "RUN", paths.RUN)  # only so it is put back
 def recording_offline():
-    root = tempfile.mkdtemp(prefix="browser-records-")
+    root = paths.RUN = tempfile.mkdtemp(prefix="browser-records-")
     workdir = tempfile.mkdtemp(prefix="browser-state-")
     state = stand_in_state(workdir)
     session, other = open_session(state, "Record me"), open_session(state, "other")
     state.add_tab(Tab("zzzz", "School", "T404", session.id, time.time(), None))  # its page is gone from Chrome
     state.add_tab(Tab("yyyy", "School", "T405", other.id, time.time(), None))
     tabs, workers = Tabs(state, FakeChrome().connect), Workers(workdir)
-    tools = [queue_tool(state, tabs, workers, {"take_snapshot": {}, "take_screenshot": {}}, Runs(), root)]
+    served = session_tools(state, tabs, workers, {"take_snapshot": {}, "take_screenshot": {}}, Runs())
+    tools = [tool for tool in served if tool["name"] == "queue"]
     httpd = serving(tools)
     try:
         described = tools[0]["inputSchema"]["properties"]["steps"]["description"]
@@ -142,7 +146,7 @@ def recording_offline():
         check("the queue's description fits under Claude Code's cut at about 2,000 characters, naming the folders "
               "file tools may use", devtools.ROOTS_TEXT in tools[0]["description"] and whole < 1900, repr(whole))
         check("and names no path of this machine's, whose length would move it",
-              devtools.DESKTOP not in tools[0]["description"] or system.NAME == "macOS", repr(whole))
+              system.DESKTOP not in tools[0]["description"] or system.NAME == "macOS", repr(whole))
         check("and the steps argument's description holds the step catalog",
               "\n  pick(" in described and "\n  take_snapshot(" in described, described[-300:])
         said = [call(httpd, "queue", session=session.id, steps=[{"tool": "take_snapshot"}], **given)
@@ -329,7 +333,7 @@ def replace(made, loader, frame="MAIN"):
 
 
 def waited_on(made):
-    return {hop.key for hop in made._settling._hops if settle._open_until(hop) == math.inf}
+    return {hop.key for hop in made._settling._hops if hop.end == math.inf}
 
 
 def key(request_id):
@@ -570,11 +574,11 @@ def settle_recorder_offline():
         made = recorder.Recorder("MAIN", None)
         made._browser, made._main, made._attached = browser, "S", time.time() - 10
         made._learn({"id": "MAIN", "url": "https://a.example/", "loaderId": "one"}, "S")
-        made._frame("OLD").session = "GONE"
+        made._frames["OLD"].session = "GONE"
         step, answer = recording.Recording(time.time() - ago - 0.1), concurrent.futures.Future()
         made._opened(step)
         if moved:
-            made._moved({"frameId": "MAIN", "url": moved}, "S")
+            hear(made, "Page.navigatedWithinDocument", frameId="MAIN", url=moved)
         made._start_settling(step, step.began + 0.1, None, answer)
         return made, answer
 

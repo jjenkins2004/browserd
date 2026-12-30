@@ -2,6 +2,7 @@
 and fit, how well a text carries the words a press's on, or a step's name, gives."""
 
 import collections
+import functools
 import json
 import re
 import unicodedata
@@ -26,10 +27,11 @@ HOLDERS = {"menu", "menubar", "listbox", "toolbar", "tablist", "tree", "treegrid
 # (the Google editors' title is the value of textbox "Rename").
 TEXT_BOXES = {"textbox", "searchbox", "combobox"}
 
-# words: the names and text any of which on may match, where name is what a report shows. frame: the origin of a frame
-# from another site, whose content Chrome keeps in another process, which no read reaches into.
-What = collections.namedtuple("What", "role name words control frame value", defaults=("",))
-NOTHING = What(None, "", [], False, None)
+# words: the names and text any of which on may match, where name is what a report shows. role: "text" for words no
+# control holds. An iframe from another site is named by its origin, since Chrome keeps its content in another process,
+# which no read reaches into.
+What = collections.namedtuple("What", "role name words value", defaults=("",))
+NOTHING = What(None, "", [])
 SHORT = 80  # characters of an element's text the DOM's words keep; a longer text is a holder's, like a menu's
 PREFIX = 4  # letters from which an on's word may begin a longer word of the name: "Close" passes on "Closer"
 # An element with two of these or more inside holds controls, as a menu or a toolbar does.
@@ -62,43 +64,42 @@ DOM_WORDS = r"""function () {
 
 
 def read(browser, session, x, y):
+    ask = functools.partial(browser.call, session=session, wait=WAIT)
     # DOM.getNodeForLocation takes whole CSS px in the document, so a scrolled page's point is offset by its scroll; it
     # skips a pointer-events: none layer, as the press does.
-    view = browser.call("Page.getLayoutMetrics", session, WAIT)["cssVisualViewport"]
+    view = ask("Page.getLayoutMetrics")["cssVisualViewport"]
     try:
-        hit = browser.call("DOM.getNodeForLocation", session, WAIT, x=round(x + view["pageX"]),
-                           y=round(y + view["pageY"]))
+        hit = ask("DOM.getNodeForLocation", x=round(x + view["pageX"]), y=round(y + view["pageY"]))["backendNodeId"]
     except cdp.CdpError as exc:
         if "No node found" in str(exc):
             return NOTHING
         raise
     # A snapshot's view comes from this tree too, so the names match a view's. read's three calls to it take about 2ms.
-    nodes = browser.call("Accessibility.getPartialAXTree", session, WAIT, backendNodeId=hit["backendNodeId"],
-                         fetchRelatives=True)["nodes"]
+    nodes = ask("Accessibility.getPartialAXTree", backendNodeId=hit, fetchRelatives=True)["nodes"]
     if not nodes:
         return NOTHING
     by_id = {node["nodeId"]: node for node in nodes}
-    first = next((node for node in nodes if node.get("backendDOMNodeId") == hit["backendNodeId"]), nodes[0])
+    first = next((node for node in nodes if node.get("backendDOMNodeId") == hit), nodes[0])
     # The words drawn right in the element hit: a paragraph's, a clickable div's or an SVG text's own text, which the
     # tree gives as text children rather than as the element's name.
-    said = " ".join(_name(node) for node in nodes
+    said = " ".join(_text(node, "name") for node in nodes
                     if node.get("parentId") == first["nodeId"] and _role(node) == "statictext").strip()
-    words, node = ([said] if said else []), first
+    words, node = [said] if said else [], first
     while node is not None and _role(node) not in HOLDERS:
-        name = _name(node)
+        role, name = _role(node), _text(node, "name")
         if name and not node.get("ignored"):
             words.append(name)
-        if _role(node) in CONTROLS:
-            if not words:  # a control the tree names nothing, like a shape thumbnail with only a tooltip
-                words = _dom_words(browser, session, node.get("backendDOMNodeId") or hit["backendNodeId"])
+        if role in CONTROLS:
+            # The DOM's for a control the tree names nothing, like a shape thumbnail with only a tooltip.
+            words = words or _dom_words(ask, node.get("backendDOMNodeId") or hit)
             # The tree gives an input's value no text child, so said lacks it.
-            value = _value(node) if _role(node) in TEXT_BOXES else ""
-            return What(_role(node), name or (words[0] if words else value), words, True, None, value)
+            value = _text(node, "value") if role in TEXT_BOXES else ""
+            return What(role, name or [*words, value][0], words, value)
         node = by_id.get(node.get("parentId"))
     if _role(first) == "iframe":
-        return What("iframe", "", [], False, _origin(browser, session, hit["backendNodeId"]))
-    words = words or _dom_words(browser, session, hit["backendNodeId"])
-    return What(None if first.get("ignored") else _role(first), words[0] if words else "", words, False, None)
+        return What("iframe", _origin(ask, hit), [])
+    words = words or _dom_words(ask, hit)
+    return What("text", words[0], words) if words else What(None if first.get("ignored") else _role(first), "", [])
 
 
 def carries(what, on):
@@ -110,7 +111,7 @@ def fit(said, on):
     need, have = _words(on), _words(said)
     if need:
         at = next((at for at in range(len(have) - len(need) + 1)
-                   if all(_word(have[at + i], want) for i, want in enumerate(need))), -1)
+                   if all(map(_word, have[at:at + len(need)], need))), -1)
         whole = have == need
     else:  # an on with no words, a symbol like +
         want, text = _plain(on), _plain(said)
@@ -120,14 +121,17 @@ def fit(said, on):
 
 
 def described(what):
-    if what.frame is not None:
-        return "a frame from %s, which browserd cannot read into" % what.frame
-    if what.role is None and not what.name:
+    if what.role == "iframe":
+        return "a frame from %s, which browserd cannot read into" % what.name
+    if what.role is None:
         return "nothing browserd could name"
-    name = what.name if len(what.name) <= SHOWN else what.name[:SHOWN - 1].rstrip() + "\u2026"
-    if not name:
+    if not what.name:
         return "%s, which has no words" % (what.role if what.role not in ("generic", "none") else "a part of the page")
-    return '%s "%s"' % (what.role if what.control else "text", name)
+    return '%s "%s"' % (what.role, shown(what.name))
+
+
+def shown(text):
+    return text if len(text) <= SHOWN else text[:SHOWN - 1].rstrip() + "…"
 
 
 def _word(have, want):
@@ -143,27 +147,22 @@ def _words(text):
     return re.findall(r"\w+", _plain(text))
 
 
+def _text(node, key):
+    return str((node.get(key) or {}).get("value") or "").strip()
+
+
 def _role(node):
-    return (node.get("role") or {}).get("value", "").lower()
+    return _text(node, "role").lower()
 
 
-def _name(node):
-    return str((node.get("name") or {}).get("value") or "").strip()
-
-
-def _value(node):
-    return str((node.get("value") or {}).get("value") or "").strip()
-
-
-def _dom_words(browser, session, backend):
-    target = browser.call("DOM.resolveNode", session, WAIT, backendNodeId=backend)["object"]["objectId"]
-    found = browser.call("Runtime.callFunctionOn", session, WAIT, objectId=target, functionDeclaration=DOM_WORDS,
-                         returnByValue=True)
+def _dom_words(ask, backend):
+    target = ask("DOM.resolveNode", backendNodeId=backend)["object"]["objectId"]
+    found = ask("Runtime.callFunctionOn", objectId=target, functionDeclaration=DOM_WORDS, returnByValue=True)
     value = (found.get("result") or {}).get("value")
     return [str(each) for each in value] if isinstance(value, list) else []
 
 
-def _origin(browser, session, backend):
-    attributes = browser.call("DOM.describeNode", session, WAIT, backendNodeId=backend)["node"].get("attributes", [])
+def _origin(ask, backend):
+    attributes = ask("DOM.describeNode", backendNodeId=backend)["node"].get("attributes", [])
     src = dict(zip(attributes[::2], attributes[1::2])).get("src", "")
     return urllib.parse.urlsplit(src).netloc or "another site"

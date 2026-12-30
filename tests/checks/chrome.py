@@ -17,6 +17,7 @@ from browser.records import record
 from browser.steps import steps
 from browser.records.state import State
 from browser.protocol.ws import WebSocketError
+from checks.steps import run_queue
 from harness import Clock, FakeDevtools, STAND_IN, check, chrome_folder, refusal, text_of
 
 
@@ -473,7 +474,7 @@ def downloads_reported_offline():
         called = record.Call(os.path.join(workdir, "log.jsonl"), workdir, "k3f9", 1, "queue")
         fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False),
                              ([{"type": "text", "text": "Successfully clicked on the element"}], False)])
-        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "click", "uid": "1_2"}], called,
+        report = text_of(run_queue(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "click", "uid": "1_2"}], called,
                                    watcher=Taken([{"name": "note.txt", "state": "completed", "path": "/d/note.txt"},
                                                     {"name": "big.zip", "state": "inProgress", "path": None}],
                                                    [{"name": "big.zip", "state": "completed", "path": "/d/big.zip"}]))["content"])
@@ -483,7 +484,7 @@ def downloads_reported_offline():
               is not None, report)
         check("and a later step's report says where one still downloading went",
               report.endswith("--- downloaded big.zip to /d/big.zip"), report)
-        report = text_of(steps.run(FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False)]),
+        report = text_of(run_queue(FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False)]),
                                    7, [{"tool": "click", "uid": "1_1"}], called,
                                    watcher=Taken([{"name": "note.txt", "state": "completed", "path": None}]))["content"])
         check("one no Folder heard says it went where Chrome's own settings say",

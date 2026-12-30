@@ -2,6 +2,7 @@
 Gotchas & Invariants", says who must open them only through these, and why each is opened as it is."""
 
 import collections
+import contextlib
 import threading
 import time
 import urllib.parse
@@ -20,36 +21,33 @@ LOOK_BACK = 0.25
 POLL = 0.01
 
 _placing = {}
-_placing_lock = threading.Lock()
 _shown = {}
 _opened = collections.deque(maxlen=256)
 
 
-def window(browser, url, context=None):
-    params = {"url": url, "newWindow": True, "windowState": "minimized"}
-    if system.BACKGROUND_WINDOWS:
-        params["background"] = True
-    if context:
-        params["browserContextId"] = context
+def _create(browser, **params):
     target = browser.call("Target.createTarget", **params)["targetId"]
     _opened.append(target)
     return target
 
 
+def window(browser, url, context=None):
+    more = {"background": True} if system.BACKGROUND_WINDOWS else {}
+    if context:
+        more["browserContextId"] = context
+    return _create(browser, url=url, newWindow=True, windowState="minimized", **more)
+
+
 def tab(browser, url="about:blank"):
     # A tab Chrome opens in a window of its own fails to pair with chrome-devtools-mcp; README.md, "Agent Gotchas &
     # Invariants".
-    with _placing_lock:
-        placing = _placing.setdefault(browser.profile.folder, threading.Lock())
-    with placing:  # so two tabs opened at once make one placeholder
+    with _placing.setdefault(browser.profile.folder, threading.Lock()):  # so two opened at once make one placeholder
         default = browser.call("Target.getBrowserContexts").get("defaultBrowserContextId")
         infos = browser.call("Target.getTargets")["targetInfos"]
         if not any(info.get("type") == "page" and info.get("browserContextId") == default for info in infos):
             window(browser, PLACEHOLDER)
     # background keeps the tab from being picked in its window, and Chrome from taking the user's focus.
-    target = browser.call("Target.createTarget", url=url, background=True)["targetId"]
-    _opened.append(target)
-    return target
+    return _create(browser, url=url, background=True)
 
 
 def show(browser, target, pick=True):
@@ -64,71 +62,74 @@ def show(browser, target, pick=True):
         _shown[browser.pid] = time.monotonic() + LOOK_BACK
 
 
-def from_page(browser, info, heard):
-    opened = info.get("url") or "a tab"
-    since = max(heard - LOOK_BACK, _shown.get(browser.pid, 0.0))
+def _had_focus(browser, info, since):
     events = system.happened(browser.pid, since)
     # Chrome taking the focus is this tab's doing when the same window was also un-minimized or shown, or when the tab's
     # opener is one window() or tab() opened (an agent's link, in a window already on screen, moves no window).
     # Otherwise it was the user's own click.
     moved = {window for kind, window, _ in events if kind != "front"}
-    took = [before for kind, window, before in events
-            if kind == "front" and (window in moved or info["openerId"] in _opened)]
-    # On a Mac Chrome tells of the tab 10 to 30ms after the click and takes the focus 50 to 90ms after it (measured), and
-    # system.happened keeps nothing, so the app in front now is the one that had the focus.
-    before = took[0] if took else system.front()
+    for kind, window, before in events:
+        if kind == "front" and (window in moved or info["openerId"] in _opened):
+            return before
+    # On a Mac Chrome tells of the tab 10 to 30ms after the click and takes the focus 50 to 90ms after it (measured),
+    # and system.happened keeps nothing, so the app in front now is the one that had the focus.
+    return system.front()
+
+
+def from_page(browser, info, heard):
+    opened = info.get("url") or "a tab"
+    since = max(heard - LOOK_BACK, _shown.get(browser.pid, 0.0))
+    before = _had_focus(browser, info, since)
     if before is None:
         return "could not tell which app had the focus when a page opened %s" % opened
     if before == browser.pid:
         return "left this Chrome as it was: it had the focus when a page opened %s" % opened
+    minimized, gave = _undo(browser, info, since, before)
+    done = ["minimized %d window%s" % (minimized, "" if minimized == 1 else "s")] if minimized else []
+    if gave is not None:
+        done.append("%s the focus back to pid %d" % ("gave" if gave else "could not give", before))
+    return "%s, after a page opened %s" % (" and ".join(done), opened) if done else None
+
+
+def _undo(browser, info, since, before):
     # A shown window can be this tab's only if it is in a window of its own: a link's tab shares its opener's.
     try:
-        popup = (browser.call("Browser.getWindowForTarget", targetId=info["targetId"])["windowId"]
-                 != browser.call("Browser.getWindowForTarget", targetId=info["openerId"])["windowId"])
+        popup = _window_of(browser, info["targetId"])["windowId"] != _window_of(browser, info["openerId"])["windowId"]
     except cdp.CdpError:
         popup = True  # its opener closed
     minimized, gave = [], None
     deadline = time.monotonic() + TAKE_WAIT
     while True:
         for kind, window, _ in system.happened(browser.pid, since):
-            if window in minimized:
+            if window in minimized or kind == "front" or kind == "shown" and not popup:
                 continue
+            minimized.append(window)
             if kind == "restored":
                 # The OS's own, at once: a window Chrome un-minimized for a tab put in it.
-                minimized.append(window)
                 system.minimize(window)
-            elif kind == "shown" and popup:
+            else:
                 # Minimized through Chrome, not the OS: if the OS minimizes a window Chrome is still showing, Chrome
                 # shows it again where a minimized window sits, off every screen and not minimized (measured).
-                minimized.append(window)
-                _minimize(browser, info["targetId"])
+                with contextlib.suppress(cdp.CdpError):  # closed as soon as it opened
+                    _set_minimized(browser, info["targetId"], True)
         if system.front() == browser.pid:
             gave = system.bring(before)
         if time.monotonic() >= deadline:
-            break
+            return len(minimized), gave
         time.sleep(POLL)
-    if not minimized and gave is None:
-        return None
-    done = ["minimized %d window%s" % (len(minimized), "" if len(minimized) == 1 else "s")] if minimized else []
-    if gave is not None:
-        done.append("%s the focus back to pid %d" % ("gave" if gave else "could not give", before))
-    return "%s, after a page opened %s" % (" and ".join(done), opened)
+
+
+def _window_of(browser, target):
+    return browser.call("Browser.getWindowForTarget", targetId=target)
 
 
 def _set_minimized(browser, target, minimized):
-    window = browser.call("Browser.getWindowForTarget", targetId=target)
+    window = _window_of(browser, target)
     if (window["bounds"].get("windowState") == "minimized") == minimized:
         return False
     browser.call("Browser.setWindowBounds", windowId=window["windowId"],
                  bounds={"windowState": "minimized" if minimized else "normal"})
     return True
-
-
-def _minimize(browser, target):
-    try:
-        _set_minimized(browser, target, True)
-    except cdp.CdpError:
-        pass  # closed as soon as it opened
 
 
 def _by_user(browser, info):
@@ -140,14 +141,10 @@ def _by_user(browser, info):
     deadline = time.monotonic() + LOOK_BACK
     while info["targetId"] not in _opened and time.monotonic() < deadline:
         time.sleep(POLL)
-    if info["targetId"] in _opened:
-        return None
-    try:
-        if not _set_minimized(browser, info["targetId"], False):
-            return None
-    except cdp.CdpError:
-        return None  # closed as soon as it opened
-    return "un-minimized the window the user opened on %s" % (info.get("url") or "a tab")
+    with contextlib.suppress(cdp.CdpError):  # closed as soon as it opened
+        if info["targetId"] not in _opened and _set_minimized(browser, info["targetId"], False):
+            return "un-minimized the window the user opened on %s" % (info.get("url") or "a tab")
+    return None
 
 
 def watch(browser):

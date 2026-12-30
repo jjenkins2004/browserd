@@ -5,7 +5,8 @@ import base64
 import contextlib
 
 from ..chrome import cdp
-from ..protocol.ws import WebSocketError
+from ..protocol import mcp
+from . import dialogs
 
 FORMAT, QUALITY = "jpeg", 80  # a quarter of a PNG's bytes, which every later request of a conversation carries again
 ANSWER_WAIT = 5.0  # seconds; a page never answers while a dialog is open
@@ -19,28 +20,21 @@ LONGEST = 2000  # pixels on the image's longer side; Claude Code shrinks a large
 
 
 def drawn(browser, session):
-    try:
+    with contextlib.suppress(cdp.CdpError):
         browser.call("Page.startScreencast", session, **DRAWN)
-    except cdp.CdpError:
-        return False
-    return True
+        return True
+    return False
 
 
 @contextlib.contextmanager
 def drawing(target, connect):
-    browser = None
-    if target and connect is not None:
-        try:
-            browser = connect()
-            session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
-            browser.call("Page.startScreencast", session, **DRAWN)
-        except (cdp.CdpError, WebSocketError, OSError):
-            pass  # the queue runs on a tab Chrome may not draw
-    try:
+    with contextlib.ExitStack() as opened:
+        if target and connect is not None:
+            with contextlib.suppress(*cdp.GONE):  # the queue runs on a tab Chrome may not draw
+                browser = connect()
+                opened.callback(browser.close)
+                drawn(browser, cdp.attach(browser, target))
         yield
-    finally:
-        if browser is not None:
-            browser.close()
 
 
 def taken(step):
@@ -49,51 +43,38 @@ def taken(step):
 
 def viewport(step, target, connect):
     if target is None or connect is None:
-        return _said("this queue was not given the tab's target id, so no screenshot was taken"), True
+        return mcp.said("this queue was not given the tab's target id, so no screenshot was taken"), True
     kind = step.get("format", FORMAT)
     try:
-        browser = connect()
-        try:
-            session = browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
-            data, css, fit = capture(browser, session, kind, step.get("quality", QUALITY), step.get("scale", 1))
-        finally:
-            browser.close()
+        with contextlib.closing(connect()) as browser:
+            data, width, height, fit = capture(browser, cdp.attach(browser, target), step, kind)
         with open(step["filePath"], "wb") as handle:
             handle.write(base64.b64decode(data))
-    except (cdp.CdpError, WebSocketError, OSError) as exc:
-        return _said("could not take the screenshot: %s" % exc), True
-    width, height = round(css["clientWidth"] * fit), round(css["clientHeight"] * fit)
+    except cdp.GONE as exc:
+        return mcp.said("could not take the screenshot: %s" % exc), True
     if fit == 1:
         scale = "one pixel per CSS pixel, so a point's pixel coordinates are its CSS coordinates as they are"
     else:
         scale = ("each pixel %.4g CSS pixels (the viewport is %dx%d), so multiply a point's pixel coordinates by %.4g "
-                 "for its CSS coordinates" % (1 / fit, css["clientWidth"], css["clientHeight"], 1 / fit))
+                 "for its CSS coordinates" % (1 / fit, width, height, 1 / fit))
     text = "Took a screenshot of the viewport, %dx%d px, %s.\nSaved screenshot to %s." % (
-        width, height, scale, step["filePath"])
-    return [{"type": "text", "text": text}, {"type": "image", "data": data, "mimeType": "image/" + kind}], False
+        round(width * fit), round(height * fit), scale, step["filePath"])
+    return mcp.said(text) + [{"type": "image", "data": data, "mimeType": "image/" + kind}], False
 
 
-def capture(browser, session, kind, quality, scale):
-    try:
-        metrics = browser.call("Page.getLayoutMetrics", session, ANSWER_WAIT)
-    except cdp.Late:
-        raise cdp.CdpError("the page did not answer in %gs, as when a dialog is open on it: answer it with a "
-                           "handle_dialog step first" % ANSWER_WAIT)
-    css, device = metrics["cssVisualViewport"], metrics["visualViewport"]
-    if css["clientWidth"] <= 0 or css["clientHeight"] <= 0:
+def capture(browser, session, step, kind):
+    metrics = dialogs.ask(browser, "Page.getLayoutMetrics", session, ANSWER_WAIT)
+    css, device_width = metrics["cssVisualViewport"], metrics["visualViewport"]["clientWidth"]
+    width, height = css["clientWidth"], css["clientHeight"]
+    if width <= 0 or height <= 0:
         raise cdp.CdpError("the tab has no viewport to take a screenshot of")
-    fit = min(1.0, LONGEST / max(css["clientWidth"], css["clientHeight"])) * scale
+    fit = min(1.0, LONGEST / max(width, height)) * step.get("scale", 1)
     # A clip sits in the document, so a scrolled page's starts at its scroll offset. Its scale counts device pixels,
     # so dividing by the device pixel ratio (2 on a Retina Mac) makes one image pixel a CSS pixel.
-    clip = {"x": css["pageX"], "y": css["pageY"], "width": css["clientWidth"], "height": css["clientHeight"],
-            "scale": fit * css["clientWidth"] / device["clientWidth"]}
-    extra = {} if kind == "png" else {"quality": quality}
+    clip = {"x": css["pageX"], "y": css["pageY"], "width": width, "height": height, "scale": fit * width / device_width}
+    quality = {} if kind == "png" else {"quality": step.get("quality", QUALITY)}
     # Asked again, a scaled capture could leave the tab laid out at its scale, moving every point read off a later
     # screenshot (4 of 15 asked again every 1ms). A drawn tab's capture answers, so it is asked once too.
     again = None if drawn(browser, session) or clip["scale"] != 1 else NUDGE
-    data = browser.call("Page.captureScreenshot", session, nudge=again, format=kind, clip=clip, **extra)["data"]
-    return data, css, fit
-
-
-def _said(text):
-    return [{"type": "text", "text": text}]
+    shot = browser.call("Page.captureScreenshot", session, nudge=again, format=kind, clip=clip, **quality)
+    return shot["data"], width, height, fit

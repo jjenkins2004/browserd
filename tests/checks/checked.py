@@ -5,7 +5,7 @@ from unittest import mock
 
 from browser.chrome import cdp
 from browser.steps import checked, steps
-from checks.steps import folder, recorded
+from checks.steps import folder, recorded, run_queue
 from harness import Clock, FakeDevtools, check, text_of
 
 
@@ -257,7 +257,7 @@ def pick_fails():
     near = ["East Los Angeles, California, United States", "Los Angeles, California, United States",
             "Los Angeles County, California, United States"]
     with folder() as workdir, mock.patch.object(checked, "time", Clock()):
-        queue = lambda widget, *planned: steps.run(widget, 7, list(planned), recorded(workdir))
+        queue = lambda widget, *planned: run_queue(widget, 7, list(planned), recorded(workdir))
         widget = Widget(near, in_box=True)
         result = queue(widget, {"tool": "pick", "uid": "1_1", "text": "Los Angeles, Chile", "search": "Los Angeles"},
                        {"tool": "expect", "uid": "1_3", "value": "true"})
@@ -291,7 +291,7 @@ def pick_fails():
 
 def expect_values():
     with folder() as workdir, mock.patch.object(checked, "time", Clock()):
-        queue = lambda widget, *planned: steps.run(widget, 7, list(planned), recorded(workdir))
+        queue = lambda widget, *planned: run_queue(widget, 7, list(planned), recorded(workdir))
         widget = Widget()
         held = [checked.run(widget, 7, {"tool": "expect", "uid": element, "value": value})
                 for element, value in (("1_3", "true"), ("1_4", "true"), ("1_5", "Select"), ("1_2", "Joshua Jenkins"))]
@@ -339,12 +339,12 @@ def fill_refuses():
           and checked._unfillable({"kind": "box"}, "1_4", "x") is None)
     check("fill takes a date or time field given a value Chrome takes",
           all(checked._unfillable({"kind": "date", "type": kind, "takes": True}, "1_4", "x") is None
-              for kind in checked.DATE_VALUES))
+              for kind in checked.DATES))
     check("fill refuses a select's option with spacing its label lacks, which chrome-devtools-mcp would not match",
           checked._unfillable({"kind": "select", "options": ["United States"]}, "1_4", " United  States ") is not None)
 
     with folder() as workdir:
-        queue = lambda widget, *planned: steps.run(widget, 7, list(planned), recorded(workdir))
+        queue = lambda widget, *planned: run_queue(widget, 7, list(planned), recorded(workdir))
         widget = Widget()
         reports = [text_of(queue(widget, {"tool": "fill", "uid": element, "value": "x"})["content"])
                    for element in ("1_9", "1_10")]
@@ -365,36 +365,36 @@ def fills_in_a_row():
         run = [{"tool": "fill", "uid": "1_2", "value": "a"}, {"tool": "fill", "uid": "1_3", "value": "b"},
                {"tool": "fill", "uid": "1_4", "value": "c"}]
         fake = Form([ok, ok, ok, ok])
-        report = text_of(steps.run(fake, 7, run + [{"tool": "click", "uid": "1_5"}],
+        report = text_of(run_queue(fake, 7, run + [{"tool": "click", "uid": "1_5"}],
                                    recorded(workdir))["content"])
         check("fills in a row are read in one call, and each text box is filled without a read of its own",
               [tool for tool, _ in fake.calls] == ["evaluate_script", "fill", "fill", "fill", "click"]
               and fake.calls[0][1]["args"] == ["1_2", "1_3", "1_4"]
               and all("--- %d fill ok" % n in report for n in (1, 2, 3)), repr(fake.calls) + report)
         fake = Form([ok], {"1_3": [{"kind": "box", "disabled": True}]})
-        result = steps.run(fake, 7, run, recorded(workdir))
+        result = run_queue(fake, 7, run, recorded(workdir))
         report = text_of(result["content"])
         check("a fill the one read refuses is read again at its own step, and fails when its own read refuses too",
               [tool for tool, _ in fake.calls] == ["evaluate_script", "fill", "evaluate_script", "take_snapshot"]
               and fake.calls[2][1]["args"] == ["1_3"] and report.startswith(steps.STOPPED) and "--- 2 fill FAILED" in report
               and "element 1_3 is disabled" in report and "; not run: 3 fill" in report, repr(fake.calls) + report)
         fake = Form([ok, ok, ok], {"1_3": [{"kind": "box", "disabled": True}, {"kind": "box"}]})
-        result = steps.run(fake, 7, run, recorded(workdir))
+        result = run_queue(fake, 7, run, recorded(workdir))
         check("and is filled when its own read, after the fills before it, passes",
               [tool for tool, _ in fake.calls] == ["evaluate_script", "fill", "evaluate_script", "fill", "fill"]
               and not text_of(result["content"]).startswith(steps.STOPPED), repr(fake.calls))
         fake = Form([ok, ok, ok], {"1_3": [{"kind": "select", "options": ["b"]}]})
-        steps.run(fake, 7, run, recorded(workdir))
+        run_queue(fake, 7, run, recorded(workdir))
         check("a fill that is not a text box, and each after it, reads its own element, as filling it may change the rest",
               [tool for tool, _ in fake.calls] == ["evaluate_script", "fill", "evaluate_script", "fill", "evaluate_script",
                                                     "fill"], repr(fake.calls))
         fake = Form([ok, ok, ok], {"1_2": [{"kind": "select", "options": ["a"]}]})
-        steps.run(fake, 7, run, recorded(workdir))
+        run_queue(fake, 7, run, recorded(workdir))
         check("a run's first fill is judged by the one read whatever it reads, as that read is as fresh as its own",
               [tool for tool, _ in fake.calls] == ["evaluate_script", "fill", "evaluate_script", "fill", "evaluate_script",
                                                     "fill"], repr(fake.calls))
         fake = FakeDevtools([ok, ok])
-        steps.run(fake, 7, run[:2], recorded(workdir))
+        run_queue(fake, 7, run[:2], recorded(workdir))
         check("when the one read fails, each fill reads its own element", [tool for tool, _ in fake.calls] == [
             "evaluate_script", "evaluate_script", "fill", "evaluate_script", "fill"], repr(fake.calls))
 

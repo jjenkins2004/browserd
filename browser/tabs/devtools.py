@@ -1,6 +1,8 @@
 """One chrome-devtools-mcp process, spoken to as an MCP client over its stdin and stdout. README.md, "Agent Gotchas &
 Invariants", says why each tab has its own."""
 
+import contextlib
+import functools
 import json
 import os
 import queue
@@ -8,17 +10,18 @@ import shutil
 import subprocess
 import tempfile
 import threading
+from typing import Any
 
 from .. import system
 from ..chrome import cdp
 from ..config import paths
 
-ROOT = paths.ROOT
-DESKTOP = system.DESKTOP
-PACKAGE = os.path.join(ROOT, "node_modules", "chrome-devtools-mcp", "build", "src", "bin", "chrome-devtools-mcp.js")
+PACKAGE = os.path.join(paths.ROOT, "node_modules", "chrome-devtools-mcp", "build", "src", "bin",
+                       "chrome-devtools-mcp.js")
 # paths.RUN is inside ROOT in a checkout, but the user's own folder in an installed copy.
-_OWN = [ROOT] + ([] if os.path.normcase(paths.RUN).startswith(os.path.normcase(ROOT) + os.sep) else [paths.RUN])
-FILE_ROOTS = [DESKTOP, *_OWN, *system.EXTRA_ROOTS]
+_INSIDE = os.path.normcase(paths.RUN).startswith(os.path.normcase(paths.ROOT) + os.sep)
+_OWN = [paths.ROOT] if _INSIDE else [paths.ROOT, paths.RUN]
+FILE_ROOTS = [system.DESKTOP, *_OWN, *system.EXTRA_ROOTS]
 # Named without the user's paths, however long: the queue's description holds ROOTS_TEXT, and Claude Code cuts a
 # description at about 2,000 characters.
 _FOLDERS = "browserd's folder" if len(_OWN) == 1 else "browserd's folders"
@@ -26,12 +29,9 @@ ROOTS_TEXT = ("~/Desktop, /tmp, $TMPDIR or %s" % _FOLDERS if system.NAME == "mac
               "your Desktop, the temporary folder (%%TEMP%%) or %s" % _FOLDERS)
 ROOTS_SPELLED = ("%s (%s)" % (ROOTS_TEXT, " and ".join(_OWN)) if system.NAME == "macOS" else
                  "your Desktop (%s), the temporary folder (%s) or %s (%s)"
-                 % (DESKTOP, tempfile.gettempdir(), _FOLDERS, " and ".join(_OWN)))
-FLAGS = [
-    "--no-usage-statistics", "--no-performance-crux",
-    "--no-category-performance", "--no-category-network", "--no-category-emulation",
-    *("--workspace=%s" % root for root in FILE_ROOTS),
-]
+                 % (system.DESKTOP, tempfile.gettempdir(), _FOLDERS, " and ".join(_OWN)))
+FLAGS = ["--no-usage-statistics", "--no-performance-crux", "--no-category-performance", "--no-category-network",
+         "--no-category-emulation", *("--workspace=%s" % root for root in FILE_ROOTS)]
 QUIET = {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1", "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS": "1"}
 CALL_WAIT = 120.0
 START_WAIT = 30.0
@@ -43,31 +43,21 @@ def may_touch(path):
         return False  # decided before any look at the path, which would reach the other machine
     # Resolved as chrome-devtools-mcp does: from this process's working folder, links followed.
     real = os.path.normcase(os.path.realpath(os.path.abspath(path)))
-    for root in FILE_ROOTS + [tempfile.gettempdir()]:  # chrome-devtools-mcp always adds the temporary folder itself
-        root = os.path.normcase(os.path.realpath(root))
-        try:
-            if os.path.commonpath([real, root]) == root:
-                return True
-        except ValueError:
-            continue  # on another drive
-    return False
+    roots = [*FILE_ROOTS, tempfile.gettempdir()]  # chrome-devtools-mcp always adds the temporary folder itself
+    inside = [os.path.join(os.path.normcase(os.path.realpath(root)), "") for root in roots]
+    return os.path.join(real, "").startswith(tuple(inside))
 
 
-_node_checked = {}
-
-
+@functools.cache
 def _node_problem(node):
-    if node not in _node_checked:
-        try:
-            said = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=10,
-                                  **system.hidden()).stdout.strip()
-            found = tuple(int(part) for part in said.lstrip("v").split(".")[:2])
-        except (OSError, subprocess.TimeoutExpired, ValueError):
-            found, said = None, "no version"
-        _node_checked[node] = (None if found and found >= NODE_LEAST else
-                               "node at %s is %s, and chrome-devtools-mcp needs %d.%d or later"
-                               % (node, said, *NODE_LEAST))
-    return _node_checked[node]
+    try:
+        said = subprocess.run([node, "--version"], capture_output=True, text=True, timeout=10,
+                              **system.hidden()).stdout.strip()
+        if tuple(int(part) for part in said.lstrip("v").split(".")[:2]) >= NODE_LEAST:
+            return None
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        said = "no version"
+    return "node at %s is %s, and chrome-devtools-mcp needs %d.%d or later" % (node, said, *NODE_LEAST)
 
 
 class Devtools:
@@ -78,72 +68,61 @@ class Devtools:
         if _node_problem(node):
             raise cdp.CdpError(_node_problem(node))
         if not os.path.exists(PACKAGE):
-            raise cdp.CdpError("chrome-devtools-mcp is not installed; run `npm ci` in %s" % ROOT)
+            raise cdp.CdpError("chrome-devtools-mcp is not installed; run `npm ci` in %s" % paths.ROOT)
         self.log_path = log_path
         with open(log_path, "a", encoding="utf-8") as log:
-            # endpoint is None only to list the tools, which needs no browser.
             # NODE_DEBUG is left out: any namespace would copy what is typed into this log, mcp:log each tool call's
             # arguments, puppeteer:protocol each CDP message.
-            self._process = subprocess.Popen(
-                [node, PACKAGE, *FLAGS, *(["--browser-url=%s" % endpoint] if endpoint else [])], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
+            env = {key: value for key, value in os.environ.items() if key != "NODE_DEBUG"}
+            env |= dict(QUIET, BROWSERD_NO_RUNTIME_ENABLE="%d" % no_runtime_enable, BROWSERD_NO_WAIT="%d" % no_wait)
+            # endpoint is None only to list the tools, which needs no browser.
+            chrome = ["--browser-url=%s" % endpoint] if endpoint else []
+            self._process: Any = subprocess.Popen(
+                [node, PACKAGE, *FLAGS, *chrome], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log,
                 # Node speaks UTF-8 whatever the OS's code page.
-                text=True, encoding="utf-8", errors="replace",
-                env=dict({key: value for key, value in os.environ.items() if key != "NODE_DEBUG"}, **QUIET,
-                         BROWSERD_NO_RUNTIME_ENABLE="1" if no_runtime_enable else "0",
-                         BROWSERD_NO_WAIT="1" if no_wait else "0"),
-                **system.hidden(),
-            )
+                text=True, encoding="utf-8", errors="replace", env=env, **system.hidden())
         self._messages = queue.Queue()
-        self._next_id = 0
+        self._last = 0
         threading.Thread(target=self._read, daemon=True).start()
         try:
             self.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                         "clientInfo": {"name": "browserd", "version": "1"}}, START_WAIT)
-            self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+            self._send(method="notifications/initialized")
         except cdp.CdpError:
             self.close()
             raise
 
     def _read(self):
-        stdout = self._process.stdout
-        assert stdout is not None
-        for line in stdout:
-            try:
+        for line in self._process.stdout:
+            with contextlib.suppress(ValueError):  # not a protocol line
                 self._messages.put(json.loads(line))
-            except ValueError:
-                continue  # not a protocol line
         self._messages.put(None)
 
-    def _send(self, message):
-        stdin = self._process.stdin
-        assert stdin is not None
+    def _send(self, **message):
         try:
-            stdin.write(json.dumps(message) + "\n")
-            stdin.flush()
-        except (BrokenPipeError, ValueError, OSError):
+            self._process.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+            self._process.stdin.flush()
+        except (OSError, ValueError):
             raise cdp.CdpError("chrome-devtools-mcp has exited; see %s" % self.log_path)
 
     def request(self, method, params, wait=CALL_WAIT):
-        self._next_id += 1
-        message_id = self._next_id
-        self._send({"jsonrpc": "2.0", "id": message_id, "method": method, "params": params})
-        while True:
-            try:
-                message = self._messages.get(timeout=wait)
-            except queue.Empty:
-                self.close()
-                raise cdp.CdpError("chrome-devtools-mcp did not answer %s within %gs, so it was stopped" % (method, wait))
-            if message is None:
-                raise cdp.CdpError("chrome-devtools-mcp exited during %s; see %s" % (method, self.log_path))
-            if "method" in message and "id" in message:
-                # It asks nothing of a client that offers no capabilities, but an unanswered request would hang it.
-                self._send({"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32601, "message": "not supported"}})
-                continue
-            if message.get("id") != message_id:
-                continue  # a notification, or the answer to a request that already timed out
-            if "error" in message:
-                raise cdp.CdpError("chrome-devtools-mcp refused %s: %s" % (method, message["error"].get("message")))
-            return message.get("result", {})
+        self._last += 1
+        sent = self._last
+        self._send(id=sent, method=method, params=params)
+        try:
+            for message in iter(lambda: self._messages.get(timeout=wait), None):
+                if "method" in message and "id" in message:
+                    # It asks nothing of a client that offers no capabilities, but an unanswered request would hang it.
+                    self._send(id=message["id"], error={"code": -32601, "message": "not supported"})
+                elif message.get("id") == sent:  # any other is a notification, or answers a request that timed out
+                    if "error" in message:
+                        raise cdp.CdpError("chrome-devtools-mcp refused %s: %s"
+                                           % (method, message["error"].get("message")))
+                    return message.get("result", {})
+        except queue.Empty:
+            self.close()
+            raise cdp.CdpError("chrome-devtools-mcp did not answer %s within %gs, so it was stopped" % (method, wait))
+        raise cdp.CdpError("chrome-devtools-mcp exited during %s; see %s" % (method, self.log_path))
 
     def call(self, tool, arguments, wait=CALL_WAIT):
         result = self.request("tools/call", {"name": tool, "arguments": arguments}, wait)
@@ -160,12 +139,10 @@ class Devtools:
         return self._process.poll() is None
 
     def close(self):
-        if self._process.poll() is not None:
-            return
-        try:
-            if self._process.stdin:
+        if self.alive():
+            try:
                 self._process.stdin.close()
-            self._process.wait(5)
-        except (OSError, subprocess.TimeoutExpired):
-            self._process.kill()
-            self._process.wait()
+                self._process.wait(5)
+            except (OSError, subprocess.TimeoutExpired):
+                self._process.kill()
+                self._process.wait()

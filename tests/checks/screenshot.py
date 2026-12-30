@@ -6,7 +6,7 @@ import os
 
 from browser.chrome import cdp
 from browser.steps import plan, screenshot, steps
-from checks.steps import folder, recorded
+from checks.steps import folder, recorded, run_queue
 from harness import FakeDevtools, check, refusal, text_of
 
 
@@ -109,7 +109,7 @@ def screenshot_in_a_queue():
     with folder() as workdir:
         path = os.path.join(workdir, "001-step1-screenshot.jpeg")
         fake, shots = FakeDevtools([]), Shots()
-        result = steps.run(fake, 7, [{"tool": "take_screenshot", "filePath": path}], recorded(workdir),
+        result = run_queue(fake, 7, [{"tool": "take_screenshot", "filePath": path}], recorded(workdir),
                            target="T1", connect=lambda: shots)
         check("a queue's viewport screenshot never reaches chrome-devtools-mcp, and its image comes back",
               fake.calls == [] and not text_of(result["content"]).startswith(steps.STOPPED) and result["content"][1]["type"] == "image", repr(result))

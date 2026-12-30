@@ -49,7 +49,7 @@ releases), and nothing in `browser/` imports from here. The benchmark is not an 
   recorded pages, a map search was now let go with 8% of its text and a hotel search with 48%, cause unknown.
 - **Didn't work:** Knowing a worker's script by its empty loader id (a paint worklet's, which is answered, has one too).
   Left unfixed: a tab that closes before it loads holds the wait 5 s; after Back the log keeps the load as open.
-- **Now in:** `_target_created`, `_drop_document` and `_over` in `browser/records/recorder.py` (95c1546, 781f012).
+- **Now in:** `on_Target_targetCreated`, `_drop_document` and `_over` in `browser/records/recorder.py` (95c1546, 781f012).
 - **Reopen if:** waits reach 5 s on a request Chrome never ends, or a new Chrome changes what it reports.
 - **Full write-up:** `git show ec9178d:experiments/findings/{web-workers,replaced-pages}.md`. Raw data: none kept;
   the scripts in `experiments/request-ends/` at that commit rerun the local cases, not the recorded pages.
@@ -66,7 +66,7 @@ releases), and nothing in `browser/` imports from here. The benchmark is not an 
   about the same (81 and 82). `evaluate_script` and `navigate_page` stayed because agents on real sites use each in
   about two sessions of three, not because of a test. The menu that shows only on hover was missed in every run of every
   step list tried.
-- **Now in:** `519fa7e` (on `main`): `KEYS` in `browser/steps/pointer.py`, `LEFT_OUT` in `browser/steps/plan.py`.
+- **Now in:** `519fa7e` (on `main`): `STEPS` in `browser/steps/pointer.py`, `LEFT_OUT` in `browser/steps/plan.py`.
 - **Reopen if:** a step is to be added or dropped. To bring the test back:
   `git checkout 7220009 -- experiments/range tests/throwaway.py`.
 - **Full write-up:** `git show 7220009:experiments/range/README.md`. Raw data: its 168 runs were deleted on 2026-12-29.

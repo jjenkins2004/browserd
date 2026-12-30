@@ -1,5 +1,5 @@
-"""The queue's tools: queue, queue_wait and queue_cancel, their descriptions, and the queue's body. session_tools puts them
-with tools.py's session and tab tools, for server.py to serve.
+"""The queue's tools: queue, queue_wait and queue_cancel, and their descriptions. session_tools puts them with
+tools.py's session and tab tools, for server.py to serve.
 """
 
 import os
@@ -10,10 +10,9 @@ from .chrome import cdp
 from .config import paths
 from .protocol import mcp
 from .records import record
-from .steps import plan, runs, steps
+from .steps import plan, steps
 from .steps.runs import ANSWER_WAIT, STOP_WAIT, Run
-from .tabs import devtools
-from .tabs.tabs import NOT_AN_ID, NOT_YOURS, is_id
+from .tabs.devtools import ROOTS_TEXT
 
 # Claude Code cuts a tool's description at about 2,000 characters, so STEPS_HELP holds what would not fit here;
 # README.md, "Agent Gotchas & Invariants", names the lines that must stay.
@@ -111,159 +110,96 @@ def _worker(state, tabs, workers, session, tab):
         target = tabs.target(session, tab)
     except cdp.CdpError:
         # Only a tab found closed loses its process; a passing failure leaves its process and uids alone.
-        if tools._closed(state, tab):
+        if tools.is_closed(state, tab):
             workers.drop(tab)
         raise
     return workers.get(tab, target, tabs.profile(session), state.tab(tab).made)
 
 
-def _recorded(call, run):
-    try:
-        result = run()
-    except Exception as exc:
-        call.answered("error: %s" % exc)
-        raise
-    call.answered(result if isinstance(result, str) else result["content"][0]["text"])
-    return result
+def _run_steps(worker, planned, call, progress):
+    with worker.lock:
+        devtools, _, restarted = worker.ensure()
+        result = steps.run(devtools, worker, planned, call, progress, restarted)
+        report = result["content"][0]["text"]
+        if report.startswith(steps.STOPPED):
+            # The result is not an error, so the server's line for the call says ok; this one says it stopped.
+            mcp.log("queue on tab %s stopped %s" % (worker.tab, report.splitlines()[0][len(steps.STOPPED):]))
+            if steps.LOST_PAGE in report:
+                # It renumbered its pages after reconnecting; the next queue pairs a new process and notes the restart.
+                devtools.close()
+        return result
 
 
-def queue_steps(state, tabs, workers, allowed, runs, home=paths.RUN):
-    def queue(session, arguments, began=None):
-        began = began or time.monotonic()  # tab_open gives its own start: opening the tab counts toward ANSWER_WAIT
-        try:
-            tab = tools.text(arguments, "tab")
-            if not is_id(tab):
-                raise mcp.ToolError(NOT_AN_ID % tab)
-            row = state.tab(tab)
-            if row is None or row.session != session.id:
-                raise mcp.ToolError(NOT_YOURS % tab)
-        except mcp.ToolError as exc:
-            # No tab of this session to number the call on, so it is a call line, never a call on another session's tab.
-            record.called(record.paths(home, session)[0], "queue", arguments, time.monotonic() - began, error=str(exc))
-            raise
-        call = record.Call(*record.paths(home, session), tab, state.next_call(tab), "queue")
-        call.asked(arguments)  # as sent, so a queue refused for its other arguments or its steps is recorded too
-
-        def run():
-            unknown = set(arguments) - {"session", "tab", "steps", "file"}
-            if unknown:
-                raise mcp.ToolError("queue takes session and tab, and steps or file; not %s. A tool list that shows "
-                                    "other arguments is older than this server, and is listed again from your next "
-                                    "turn; if it still shows them, ask the user to reconnect browserd with /mcp"
-                                    % ", ".join(sorted(unknown)))
-            try:
-                planned = plan.load(arguments, call.outputs)
-                if "file" in arguments:
-                    call.loaded(planned)  # the file's steps, which the agent may rewrite
-                plan.check(planned, allowed)
-            except plan.StepError as exc:
-                raise mcp.ToolError(str(exc))
-            worker = _worker(state, tabs, workers, session, tab)
-
-            def work(progress):
-                with worker.lock:
-                    devtools, page_id, restarted = worker.ensure()
-                    result = steps.run(devtools, page_id, planned, call, restarted, worker.target_id,
-                                       worker.connect, worker.watcher, progress, worker.recorder)
-                    report = result["content"][0]["text"]
-                    if report.startswith(steps.STOPPED):
-                        # The result is not an error, so the server's line for the call says ok; this one says it stopped.
-                        mcp.log("queue on tab %s stopped %s" % (tab, report.splitlines()[0][len(steps.STOPPED):]))
-                        if steps.LOST_PAGE in report:
-                            # It renumbered its pages after reconnecting; the next queue pairs a new process and notes the
-                            # restart.
-                            devtools.close()
-                    return result
-
-            started = Run(session.id, tab, planned, call, work, lambda: state.touch(session.id, time.time()),
-                          worker.pause)
-            going = runs.start(started)
-            if going:
-                raise mcp.ToolError("tab %s is still running %s: queue_wait with run %s waits for it, and "
-                                    "queue_cancel stops it" % (tab, going, going))
-            return runs.answer(started, began)
-
-        return _recorded(call, run)
-
-    return queue
-
-
-def run_tools(state, runs, home=paths.RUN):
-    def reached(session, arguments, tool, began):
-        try:
-            given = tools.text(arguments, "run")
-            run = runs.get(given)
-            if run is None or run.session != session.id:
-                raise mcp.ToolError("your session has no run %s: a queue gives a run's id when its steps are still "
-                                    "running after %gs, and browserd forgets its runs when it restarts"
-                                    % (given, ANSWER_WAIT))
-        except mcp.ToolError as exc:
-            record.called(record.paths(home, session)[0], tool, arguments, time.monotonic() - began, error=str(exc))
-            raise
+def session_tools(state, tabs, workers, allowed, runs):
+    def started(session, tab, arguments, call):
+        unknown = set(arguments) - {"session", "tab", "steps", "file"}
+        if unknown:
+            raise mcp.ToolError("queue takes session and tab, and steps or file; not %s. A tool list that shows other "
+                                "arguments is older than this server, and is listed again from your next turn; if it "
+                                "still shows them, ask the user to reconnect browserd with /mcp"
+                                % ", ".join(sorted(unknown)))
+        planned = plan.load(arguments, call.outputs)
+        if "file" in arguments:
+            call.loaded(planned)  # the file's steps, which the agent may rewrite
+        plan.check(planned, allowed)
+        worker = _worker(state, tabs, workers, session, tab)
+        run = Run(session.id, tab, planned, call, lambda progress: _run_steps(worker, planned, call, progress),
+                  lambda: state.touch(session.id, time.time()), worker.pause)
+        going = runs.start(run)
+        if going:
+            raise mcp.ToolError("tab %s is still running %s: queue_wait with run %s waits for it, and queue_cancel "
+                                "stops it" % (tab, going, going))
         return run
 
-    def queue_wait(session, arguments):
-        began = time.monotonic()
-        run = reached(session, arguments, "queue_wait", began)
-        call = record.Call(run.call.log, run.call.outputs, run.tab, state.next_call(run.tab), "queue_wait")
-        call.asked(arguments)
-        return _recorded(call, lambda: runs.answer(run, began))
+    def found(session, arguments):
+        given = tools.text(arguments, "run")
+        run = runs.get(given)
+        if run is None or run.session != session.id:
+            raise mcp.ToolError("your session has no run %s: a queue gives a run's id when its steps are still running "
+                                "after %gs, and browserd forgets its runs when it restarts" % (given, ANSWER_WAIT))
+        return run
 
-    def queue_cancel(session, arguments):
-        began = time.monotonic()
-        run = reached(session, arguments, "queue_cancel", began)
-        call = record.Call(run.call.log, run.call.outputs, run.tab, state.next_call(run.tab), "queue_cancel")
-        call.asked(arguments)
+    def queue_call(name, session, arguments, began=None):
+        began = began or time.monotonic()  # tab_open gives its own start: opening the tab counts toward ANSWER_WAIT
+        log, outputs = record.paths(paths.RUN, session)
+        try:
+            run = None if name == "queue" else found(session, arguments)
+            tab = run.tab if run else tools.own_tab(state, session, arguments)
+        except mcp.ToolError as exc:
+            # No tab of this session to number the call on, so it is a call line, never a call on another session's tab.
+            record.called(log, name, arguments, time.monotonic() - began, error=str(exc))
+            raise
+        call = record.Call(log, outputs, tab, state.next_call(tab), name)
+        call.asked(arguments)  # as sent, so a queue refused for its other arguments or its steps is recorded too
+        try:
+            if run is None:
+                run = started(session, tab, arguments, call)
+            elif name == "queue_cancel":
+                run.cancel()
+            result = runs.answer(run, began)
+        except Exception as exc:
+            call.answered("error: %s" % exc)
+            raise
+        call.answered(result["content"][0]["text"])
+        return result
 
-        def cancel():
-            run.cancel()
-            return runs.answer(run, began)
-
-        return _recorded(call, cancel)
-
-    asked = {"type": "object", "required": ["session", "run"], "additionalProperties": False,
-             "properties": {"session": {"type": "string", "description": "your session id, from session_start"},
-                            "run": {"type": "string", "description": "the run's id, like k3f9-007, from the queue "
-                                                                     "or tab_open that answered it was still running"}}}
-    return [
-        {"name": "queue_wait", "run": tools.refusing(tools.in_session(state, queue_wait)),
-         "description": "Wait up to %gs for a run: the steps of a queue (or tab_open's steps) still running when it "
-                        "answered. Answers once they end, with the rest of their report; else with what they did since "
-                        "the last answer and the step running. Call it again to wait on." % ANSWER_WAIT,
-         "inputSchema": asked},
-        {"name": "queue_cancel", "run": tools.refusing(tools.in_session(state, queue_cancel)),
-         "description": "Stop a run: no further step of it begins, and a step still running after %gs is stopped with "
-                        "its tab's chrome-devtools-mcp, so that tab's element uids are gone; a script stopped that way "
-                        "may go on in the page until it navigates. Answers with the rest of the run's report."
-                        % STOP_WAIT,
-         "inputSchema": asked},
+    saved_in = os.path.join(paths.RUN, "outputs", "<profile>", "<session>-<label>", "")
+    run_id = {"run": {"type": "string", "description": "the run's id, like k3f9-007, from the queue or tab_open that "
+                                                       "answered it was still running"}}
+    return tools.tab_tools(state, tabs, workers, queue_call) + [
+        tools.session_tool(
+            state, "queue", queue_call, QUEUE_HELP % (steps.REPLY_MOST, saved_in, ROOTS_TEXT, ANSWER_WAIT),
+            {"tab": {"type": "string", "description": "a tab id from tab_open or tab_list"}},
+            {"steps": {"type": "array", "items": {"type": "object"},
+                       "description": STEPS_HELP.replace("__KEY__", system.COMMAND_KEY) + plan.describe(allowed)},
+             "file": {"type": "string", "description": "path to a JSON file holding the steps, relative to your "
+                                                       "session's outputs folder or absolute"}}),
+        tools.session_tool(state, "queue_wait", queue_call, (
+            "Wait up to %gs for a run: the steps of a queue (or tab_open's steps) still running when it answered. "
+            "Answers once they end, with the rest of their report; else with what they did since the last answer and "
+            "the step running. Call it again to wait on.") % ANSWER_WAIT, run_id),
+        tools.session_tool(state, "queue_cancel", queue_call, (
+            "Stop a run: no further step of it begins, and a step still running after %gs is stopped with its tab's "
+            "chrome-devtools-mcp, so that tab's element uids are gone; a script stopped that way may go on in the page "
+            "until it navigates. Answers with the rest of the run's report.") % STOP_WAIT, run_id),
     ]
-
-
-def queue_tool(state, tabs, workers, allowed, runs, home=paths.RUN):
-    return {
-        "name": "queue",
-        "run": tools.refusing(tools.in_session(state, queue_steps(state, tabs, workers, allowed, runs, home))),
-        "description": QUEUE_HELP % (steps.REPLY_MOST,
-                                     os.path.join(home, "outputs", "<profile>", "<session>-<label>", ""),
-                                     devtools.ROOTS_TEXT, ANSWER_WAIT),
-        "inputSchema": {
-            "type": "object", "required": ["session", "tab"], "additionalProperties": False,
-            "properties": {
-                "session": {"type": "string", "description": "your session id, from session_start"},
-                "tab": {"type": "string", "description": "a tab id from tab_open or tab_list"},
-                "steps": {"type": "array", "items": {"type": "object"},
-                          "description": STEPS_HELP.replace("__KEY__", system.COMMAND_KEY)
-                                         + plan.describe(allowed)},
-                "file": {"type": "string",
-                         "description": "path to a JSON file holding the steps, relative to your session's outputs "
-                                        "folder or absolute"},
-            },
-        },
-    }
-
-
-def session_tools(state, tabs, workers, allowed, runs, home=paths.RUN):
-    queue = queue_steps(state, tabs, workers, allowed, runs, home)
-    return (tools.tab_tools(state, tabs, workers, queue, home) + [queue_tool(state, tabs, workers, allowed, runs, home)]
-            + run_tools(state, runs, home))

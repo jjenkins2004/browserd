@@ -11,19 +11,12 @@ IN_USE = 21  # chrome.exe's exit code when another Chrome holds the folder under
 
 
 def _open(profile, flags=()):
-    try:
-        return system.launch_chrome([
-            "--remote-debugging-port=%d" % profile.port,
-            "--user-data-dir=%s" % profile.folder,
-            "--profile-directory=%s" % cdp.PROFILE,
-            "--no-first-run", "--no-default-browser-check", cdp.INPUT_FLAG,
-            # README.md, "Agent Gotchas & Invariants", says why. Chrome reads only the last --disable-features, so
-            # another feature joins this one, comma-separated.
-            "--disable-features=SmartRestart",
-            *system.CHROME_FLAGS, *flags,
-        ])
-    except system.Unanswered as exc:
-        raise cdp.CdpError(str(exc))
+    return cdp.asked(system.launch_chrome, [
+        "--remote-debugging-port=%d" % profile.port, "--user-data-dir=%s" % profile.folder,
+        "--profile-directory=%s" % cdp.PROFILE, "--no-first-run", "--no-default-browser-check", cdp.INPUT_FLAG,
+        # README.md, "Agent Gotchas & Invariants", says why. Chrome reads only the last --disable-features, so another
+        # feature joins this one, comma-separated.
+        "--disable-features=SmartRestart", *system.CHROME_FLAGS, *flags])
 
 
 def _drop_restart(folder):
@@ -66,8 +59,7 @@ def launch(profile, wait=15.0, flags=()):
                 raise cdp.CdpError("Chrome would not start on %s: another Chrome has that folder open, given it "
                                    "spelled another way. Quit that Chrome" % profile.folder)
             if time.time() > deadline:
-                raise cdp.CdpError(
-                    "Chrome was started with port %d, but it did not answer within %gs (%s). If a Chrome "
-                    "started (it has no window yet), quit it fully and try again" % (profile.port, wait, exc)
-                )
+                raise cdp.CdpError("Chrome was started with port %d, but it did not answer within %gs (%s). If a "
+                                   "Chrome started (it has no window yet), quit it fully and try again"
+                                   % (profile.port, wait, exc))
         time.sleep(0.25)

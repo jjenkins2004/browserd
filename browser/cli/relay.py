@@ -20,6 +20,10 @@ def _url():
     return "http://%s:%d%s" % (ports.HOST, ports.load()[0], mcp.PATH)
 
 
+def _error(message_id, code, said):
+    return {"jsonrpc": "2.0", "id": message_id, "error": {"code": code, "message": said}}
+
+
 class Relay:
     def __init__(self, out):
         self.out = out
@@ -69,23 +73,21 @@ class Relay:
             print("browserd: %s" % exc, file=sys.stderr, flush=True)
             if not ("method" in message and "id" in message):
                 return  # a notification, or an answer to the server, has no reply to stand in for
-            replies = [{"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32603, "message": "browserd: %s" % exc}}]
+            replies = [_error(message["id"], -32603, "browserd: %s" % exc)]
         for reply in replies:
             self.write(reply)
 
 
 def main():
     relay = Relay(sys.stdout.buffer)
-    for line in sys.stdin.buffer:
-        if not line.strip():
-            continue
+    for line in filter(bytes.strip, sys.stdin.buffer):
         try:
             message = json.loads(line)
         except ValueError:
-            relay.write({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "a line is not JSON"}})
+            relay.write(_error(None, -32700, "a line is not JSON"))
             continue
         if not isinstance(message, dict):
-            relay.write({"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "one message per line"}})
+            relay.write(_error(None, -32600, "one message per line"))
             continue
         # A thread each, so a long queue holds back no other call; not daemons, so answers still on their way when stdin
         # closes are written before this process exits.

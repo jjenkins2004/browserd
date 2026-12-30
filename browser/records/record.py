@@ -22,7 +22,7 @@ def paths(home, session):
 
 
 def write(log, entry):
-    line = json.dumps(dict({"at": round(time.time(), 3)}, **entry), ensure_ascii=False)
+    line = json.dumps({"at": round(time.time(), 3), **entry}, ensure_ascii=False)
     with _writing:
         os.makedirs(os.path.dirname(log), exist_ok=True)
         # A lone surrogate, as a page's text cut inside an emoji holds, goes in as its JSON escape: it can't be UTF-8.
@@ -31,48 +31,45 @@ def write(log, entry):
 
 
 def called(log, tool, arguments, took, **outcome):
-    write(log, dict({"event": "call", "tool": tool, "arguments": arguments, "took": round(took, 3)}, **outcome))
+    write(log, {"event": "call", "tool": tool, "arguments": arguments, "took": round(took, 3), **outcome})
 
 
 class Call:
     def __init__(self, log, outputs, tab, number, tool):
         self.log, self.outputs, self.tab, self.number, self.tool = log, outputs, tab, number, tool
-        self._saved = []
-        self._held = []
+        self._saved, self._held = [], []
         self._holding = threading.Lock()
 
     def asked(self, arguments):
-        self._write({"event": "asked", "tool": self.tool, "arguments": arguments})
+        self._write("asked", tool=self.tool, arguments=arguments)
 
     def loaded(self, steps):
-        self._write({"event": "loaded", "steps": steps})
+        self._write("loaded", steps=steps)
 
     def save(self, extension):
         with _naming:
             os.makedirs(self.outputs, exist_ok=True)
             taken = {name.split(".")[0] for name in os.listdir(self.outputs)}
-            while True:
-                made = "".join(random.choice(LETTERS) for _ in range(ID_LENGTH))
-                if made not in taken:
-                    break
+            while (made := "".join(random.choice(LETTERS) for _ in range(ID_LENGTH))) in taken:
+                pass
             path = os.path.join(self.outputs, made + extension)
             open(path, "x").close()
         self._saved.append(path)
         return path
 
     def step(self, number, step, began, took, outcome, reply, recording=None):
-        self._write({"event": "step", "step": number, "tool": step["tool"],
-                     "arguments": {key: value for key, value in step.items() if key != "tool"},
-                     "began": round(began, 3), "took": round(took, 3), "outcome": outcome, "reply": reply}, recording)
+        arguments = {key: value for key, value in step.items() if key != "tool"}
+        self._write("step", recording, step=number, tool=step["tool"], arguments=arguments, began=round(began, 3),
+                    took=round(took, 3), outcome=outcome, reply=reply)
 
     def answered(self, text):
-        self._write({"event": "answered", "text": text})
+        self._write("answered", text=text)
 
     def ran(self, text):
-        self._write({"event": "ran", "text": text})
+        self._write("ran", text=text)
 
-    def _write(self, entry, recording=None):
-        entry = dict({"tab": self.tab, "call": self.number}, **entry)
+    def _write(self, event, recording=None, **fields):
+        entry = {"tab": self.tab, "call": self.number, "event": event, **fields}
         if self._saved:
             entry["files"], self._saved = self._saved, []
         with self._holding:

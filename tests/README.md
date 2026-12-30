@@ -30,8 +30,9 @@ least 15s and 5s.
   (`records.py`; `records` is one group), every offline group whose name begins with it and an underscore (`focus`), `offline` or
   `live:all`. With none, every group runs. The throwaway Chrome starts only for a live group.
 - **Offline groups run one after another in one process**, so one that stands in for a module's globals (its clock,
-  its connection, the OS) puts them back as it ends, in a `finally` or through `mock.patch`. A stand-in more than one
-  file of checks/ uses lives in `harness.py`; the rest live beside their groups.
+  its connection, the OS) puts them back as it ends, in a `finally` or through `mock.patch`. A stand-in more than one file
+  of checks/ uses lives in `harness.py`, or, for a queue's run, in `checks/steps.py` (`run_queue`); the rest live beside
+  their groups.
 - **`queue_live` runs its blocks at once** (`harness.parallel`): each opens and closes what it uses, and a module's
   global it changes must be one no other block reads.
 - **The live groups** run on `throwaway.chrome()`, which `check_server.py` adopts as the server would

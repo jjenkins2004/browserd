@@ -15,6 +15,7 @@ from unittest import mock
 
 from browser import server, system
 from browser.chrome import cdp, chromes, downloads, opens
+from browser.config import paths
 from browser.protocol.ws import WebSocketError
 from browser.records import recorder, settle
 from browser.steps import plan, view
@@ -22,8 +23,7 @@ from browser.steps.runs import Runs
 from browser.tabs.devtools import Devtools
 from browser.tabs.tabs import Tabs
 from browser.tabs.worker import PAGE_LINE, Workers, returned
-from browser.queue_tools import queue_tool
-from browser.tools import tab_tools
+from browser.queue_tools import session_tools
 import popups
 from harness import (EVENT_WAIT, SERVE_POLL, call, cannot_run, check, logged, open_session, refusal, remove_strays,
                      serving, uid)
@@ -401,6 +401,7 @@ class Recorded(http.server.BaseHTTPRequestHandler):
 
 @mock.patch.object(recorder, "AFTER", 1.0)
 @mock.patch.object(settle, "CAP", 1500)
+@mock.patch.object(paths, "RUN", paths.RUN)  # only so it is put back
 def recorder_live(profile, state):
     if cannot_run("recorder"):
         return
@@ -414,9 +415,8 @@ def recorder_live(profile, state):
     finally:
         devtools.close()
     tabs, workers = Tabs(state, cdp.Browser), Workers(workdir)
-    root = os.path.join(workdir, "records")
-    httpd = serving(tab_tools(state, tabs, workers, home=root)
-                    + [queue_tool(state, tabs, workers, allowed, Runs(), root)], server.NAME)
+    root = paths.RUN = os.path.join(workdir, "records")
+    httpd = serving(session_tools(state, tabs, workers, allowed, Runs()), server.NAME)
     try:
         session = call(httpd, "session_start", profile=profile.name, label="recorder live")[0].split()[1].rstrip(",")
         mine = state.session(session)

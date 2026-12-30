@@ -14,6 +14,7 @@ from unittest import mock
 
 from browser import system
 from browser.chrome import cdp
+from browser.config import paths
 from browser.tabs import sessions, worker
 from browser.chrome.profiles import Profile
 from browser.records import record
@@ -23,7 +24,6 @@ from browser.tabs.worker import Worker, Workers
 from browser.steps import runs
 from browser.steps.runs import Runs
 from browser.queue_tools import session_tools
-from browser.tools import tab_tools
 from harness import (FakeChrome, FakeConnection, STAND_IN, call, check, logged, open_session, refusal, rpc,
                      serving, stand_in_state)
 
@@ -188,9 +188,9 @@ def session_server():
     state = stand_in_state(workdir)
     state.add_profile(Profile("Jobs", "/nowhere/Chrome-Jobs", 9224))
     chrome = FakeChrome()
-    httpd = serving(tab_tools(state, Tabs(state, chrome.connect), Workers(workdir), home=workdir))
+    httpd = serving(session_tools(state, Tabs(state, chrome.connect), Workers(workdir), {}, Runs()))
     try:
-        with mock.patch.object(system, "bring", lambda pid: True):
+        with mock.patch.object(system, "bring", lambda pid: True), mock.patch.object(paths, "RUN", workdir):
             yield workdir, state, httpd
     finally:
         httpd.shutdown()
@@ -400,15 +400,15 @@ def queue_server():
     workers = Workers(workdir, unreachable)
     allowed = {"take_snapshot": {},
                "click": {"inputSchema": {"required": ["uid"], "properties": {"uid": {"type": "string"}}}}}
-    httpd = serving(session_tools(state, tabs, workers, allowed, Runs(), root))
-    saved = (worker.Devtools, Worker._pair, runs.ANSWER_WAIT, runs.STOP_WAIT)
-    worker.Devtools, Worker._pair = Process, lambda self, devtools: 1
+    httpd = serving(session_tools(state, tabs, workers, allowed, Runs()))
+    saved = (worker.Devtools, Worker._pair, runs.ANSWER_WAIT, runs.STOP_WAIT, paths.RUN)
+    worker.Devtools, Worker._pair, paths.RUN = Process, lambda self, devtools: 1, root
     try:
         session = start_session(httpd, "queue tools")
         yield types.SimpleNamespace(workdir=workdir, chrome=chrome, root=root, tabs=tabs, workers=workers, httpd=httpd,
                                     session=session, mine=state.session(session))
     finally:
-        worker.Devtools, Worker._pair, runs.ANSWER_WAIT, runs.STOP_WAIT = saved
+        worker.Devtools, Worker._pair, runs.ANSWER_WAIT, runs.STOP_WAIT, paths.RUN = saved
         Process.wait = 0.0
         httpd.shutdown()
         httpd.server_close()

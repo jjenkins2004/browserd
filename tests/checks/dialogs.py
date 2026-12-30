@@ -5,7 +5,7 @@ from unittest import mock
 
 from browser.chrome import cdp
 from browser.steps import dialogs, steps
-from checks.steps import folder, recorded
+from checks.steps import folder, recorded, run_queue
 from harness import FakeDevtools, check, text_of
 
 
@@ -56,7 +56,7 @@ def dialogs_in_a_queue():
         called = recorded(workdir)
         later = FakeDialogs(opens=5)
         fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False)])
-        result = steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "dismiss"}],
+        result = run_queue(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "dismiss"}],
                            called, target="T1", connect=lambda: later)
         report = text_of(result["content"])
         check("a dialog that opens after its click is done is still answered by the handle_dialog step after it, "
@@ -67,7 +67,7 @@ def dialogs_in_a_queue():
               and ("Page.handleJavaScriptDialog", {"accept": False}) in later.calls, report)
         dialogs.Answerer = lambda target, handle, connect: saved(target, handle, lambda: FakeDialogs(opens=1))
         fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False)])
-        result = steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "accept"}],
+        result = run_queue(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "accept"}],
                            called, target="T1")
         report = text_of(result["content"])
         check("the dialog a handle_dialog step waits on is answered by the queue's own answerer, not chrome-devtools-mcp",
@@ -77,7 +77,7 @@ def dialogs_in_a_queue():
         fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False),
                              ([{"type": "text", "text": "Error: No open dialog found"}], True)])
         with mock.patch.object(dialogs, "LATE", 0.02):
-            result = steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "accept"}],
+            result = run_queue(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "accept"}],
                                called, target="T1")
         check("when no dialog opens, the handle_dialog step goes to chrome-devtools-mcp and fails as it says",
               text_of(result["content"]).startswith(steps.STOPPED) and "No open dialog found" in text_of(result["content"])
@@ -86,14 +86,14 @@ def dialogs_in_a_queue():
         dialogs.Answerer = lambda target, handle, connect: made.append(handle) or saved(target, handle, lambda: FakeDialogs())
         fake = FakeDevtools([([{"type": "text", "text": "ran"}], False),
                              ([{"type": "text", "text": "Successfully accepted the dialog"}], False)])
-        result = steps.run(fake, 7, [{"tool": "evaluate_script", "function": "() => confirm('x')"},
+        result = run_queue(fake, 7, [{"tool": "evaluate_script", "function": "() => confirm('x')"},
                                      {"tool": "handle_dialog", "action": "accept"}], called, target="T1")
         check("no answerer races a tool that answers its own dialogs",
               made == [] and not text_of(result["content"]).startswith(steps.STOPPED) and [tool for tool, _ in fake.calls] == ["evaluate_script", "handle_dialog"],
               text_of(result["content"]))
         dialogs.Answerer = lambda target, handle, connect: saved(target, handle, lambda: FakeDialogs(opens=1))
         fake = FakeDevtools([([{"type": "text", "text": "Error: Element uid 1_1 not found"}], True)])
-        report = text_of(steps.run(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "accept"},
+        report = text_of(run_queue(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "handle_dialog", "action": "accept"},
                                              {"tool": "handle_dialog", "action": "dismiss"}], called, target="T1")["content"])
         check("a dialog answered for a step that then failed is still reported",
               "was accepted as it opened, though its handle_dialog step did not run" in report, report)

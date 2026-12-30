@@ -68,20 +68,21 @@ class State:
         with self._lock:
             self._db.executescript(SCHEMA)
 
-    def _all(self, sql, *args):
+    def _run(self, sql, *args):
         with self._lock:
             return self._db.execute(sql, args).fetchall()
 
-    def _run(self, sql, *args):
-        with self._lock:
-            self._db.execute(sql, args)
+    def _all(self, kind, sql, *args):
+        return [kind(*row) for row in self._run(sql, *args)]
+
+    def _one(self, kind, sql, *args):
+        return next(iter(self._all(kind, sql, *args)), None)
 
     def profiles(self):
-        return [Profile(*row) for row in self._all("SELECT name, folder, port FROM profiles ORDER BY name")]
+        return self._all(Profile, "SELECT name, folder, port FROM profiles ORDER BY name")
 
     def profile(self, name):
-        rows = self._all("SELECT name, folder, port FROM profiles WHERE name = ?", name)
-        return Profile(*rows[0]) if rows else None
+        return self._one(Profile, "SELECT name, folder, port FROM profiles WHERE name = ?", name)
 
     def add_profile(self, profile):
         self._run("INSERT INTO profiles (name, folder, port) VALUES (?, ?, ?)", *profile)
@@ -93,15 +94,14 @@ class State:
         self._run("INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?)", *session)
 
     def session(self, session_id):
-        rows = self._all("SELECT * FROM sessions WHERE id = ?", session_id)
-        return Session(*rows[0]) if rows else None
+        return self._one(Session, "SELECT * FROM sessions WHERE id = ?", session_id)
 
     def open_sessions(self):
-        return [Session(*row) for row in self._all("SELECT * FROM sessions WHERE closed IS NULL ORDER BY started")]
+        return self._all(Session, "SELECT * FROM sessions WHERE closed IS NULL ORDER BY started")
 
     def closed_sessions(self, profile, most):
-        return [Session(*row) for row in self._all("SELECT * FROM sessions WHERE profile = ? AND closed IS NOT NULL "
-                                                   "ORDER BY closed DESC LIMIT ?", profile, most)]
+        return self._all(Session, "SELECT * FROM sessions WHERE profile = ? AND closed IS NOT NULL "
+                                  "ORDER BY closed DESC LIMIT ?", profile, most)
 
     def close_session(self, session_id, when):
         self._run("UPDATE sessions SET closed = ? WHERE id = ? AND closed IS NULL", when, session_id)
@@ -113,19 +113,17 @@ class State:
         self._run("INSERT INTO tabs VALUES (?, ?, ?, ?, ?, ?)", *tab)
 
     def tab(self, tab_id):
-        rows = self._all("SELECT * FROM tabs WHERE id = ?", tab_id)
-        return Tab(*rows[0]) if rows else None
+        return self._one(Tab, "SELECT * FROM tabs WHERE id = ?", tab_id)
 
     def tab_for_target(self, profile, target):
-        rows = self._all("SELECT * FROM tabs WHERE profile = ? AND target = ? ORDER BY made DESC LIMIT 1", profile, target)
-        return Tab(*rows[0]) if rows else None
+        return self._one(Tab, "SELECT * FROM tabs WHERE profile = ? AND target = ? ORDER BY made DESC LIMIT 1", profile,
+                         target)
 
     def open_tabs(self, profile):
-        return [Tab(*row) for row in self._all("SELECT * FROM tabs WHERE profile = ? AND closed IS NULL", profile)]
+        return self._all(Tab, "SELECT * FROM tabs WHERE profile = ? AND closed IS NULL", profile)
 
     def session_tabs(self, session_id):
-        return [Tab(*row) for row in self._all("SELECT * FROM tabs WHERE session = ? AND closed IS NULL ORDER BY made",
-                                               session_id)]
+        return self._all(Tab, "SELECT * FROM tabs WHERE session = ? AND closed IS NULL ORDER BY made", session_id)
 
     def give_tab(self, tab_id, session_id):
         self._run("UPDATE tabs SET session = ? WHERE id = ?", session_id, tab_id)
@@ -150,7 +148,7 @@ class State:
         self._run("DELETE FROM needs_input WHERE tab = ?", tab_id)
 
     def needs_input(self):
-        return {tab: (note, since) for tab, note, since in self._all("SELECT tab, note, since FROM needs_input")}
+        return {tab: (note, since) for tab, note, since in self._run("SELECT tab, note, since FROM needs_input")}
 
     def next_call(self, tab_id):
         with self._lock:

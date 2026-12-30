@@ -4,16 +4,18 @@ folder, or an agent's own registration of browserd."""
 import os
 import shutil
 import subprocess
+from dataclasses import dataclass, field
 
 from .. import system
 
+
+@dataclass
 class Install:
-    def __init__(self, by, folder, commands=(), path_entry=None, brew=None):
-        self.by = by  # "Homebrew", "install.sh" or "install.ps1"
-        self.folder = folder  # removed whole
-        self.commands = list(commands)  # symlinks to the browserd command, outside folder
-        self.path_entry = path_entry  # a folder on the user's PATH that holds browserd's command alone
-        self.brew = brew  # Homebrew's brew, which removes its own
+    by: str  # "Homebrew", "install.sh" or "install.ps1"
+    folder: str  # removed whole
+    commands: list[str] = field(default_factory=list)  # symlinks to the browserd command, outside folder
+    path_entry: str | None = None  # a folder on the user's PATH that holds browserd's command alone
+    brew: str | None = None  # Homebrew's brew, which removes its own
 
     def removes(self):
         lines = ["%s (browserd's code, put there by %s)" % (self.folder, self.by)]
@@ -24,7 +26,8 @@ class Install:
 
 
 def find(root):
-    if os.path.exists(os.path.join(root, ".git")):  # as paths finds a checkout: a folder in a clone, a file in a worktree
+    # As paths finds a checkout: a folder in a clone, a file in a worktree.
+    if os.path.exists(os.path.join(root, ".git")):
         raise SystemExit("this browserd is a git checkout, not an install: run browserd stop, then delete %s yourself"
                          % root)
     keg = os.path.dirname(root)
@@ -46,21 +49,18 @@ def find(root):
 
 def _links_to(target):
     # install.sh puts the link in ~/.local/bin, on the PATH or not, unless BROWSERD_BIN named another folder.
-    found = []
-    for folder in os.environ.get("PATH", "").split(os.pathsep) + [os.path.expanduser("~/.local/bin")]:
-        link = os.path.abspath(os.path.join(folder, "browserd"))
-        if link not in found and os.path.islink(link) and os.path.realpath(link) == os.path.realpath(target):
-            found.append(link)
-    return found
+    folders = os.environ.get("PATH", "").split(os.pathsep) + [os.path.expanduser("~/.local/bin")]
+    links = dict.fromkeys(os.path.abspath(os.path.join(folder, "browserd")) for folder in folders)
+    return [link for link in links if os.path.islink(link) and os.path.realpath(link) == os.path.realpath(target)]
 
 
 def remove(install):
     # The caller stops the server first: it runs from the folder removed here.
-    said = []
     if install.by == "Homebrew":
         if not install.brew or subprocess.run([install.brew, "uninstall", "browserd"]).returncode:
             raise SystemExit("brew uninstall browserd did not finish; run it yourself")
-        return said + ["removed Homebrew's browserd"]
+        return ["removed Homebrew's browserd"]
+    said = []
     for command in install.commands:
         os.remove(command)
         said.append("removed %s" % command)

@@ -1,6 +1,7 @@
 """Where browserd's code is, and where it keeps its records: the folder BROWSERD_HOME names, else .run in a git
 checkout, else, for an installed copy, the user's own folder (system.DATA)."""
 
+import contextlib
 import os
 
 from .. import system
@@ -23,8 +24,6 @@ LOGS = os.path.join(RUN, "logs")
 
 
 def version():
-    try:
-        with open(os.path.join(ROOT, "VERSION")) as handle:
-            return handle.read().strip() or "unknown"
-    except OSError:
-        return "unknown"
+    with contextlib.suppress(OSError), open(os.path.join(ROOT, "VERSION")) as handle:
+        return handle.read().strip() or "unknown"
+    return "unknown"

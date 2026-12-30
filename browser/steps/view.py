@@ -1,11 +1,13 @@
 """A snapshot in a tool's reply, read into elements and cut to a view, the lines an agent reads.
 README.md, "Agent Gotchas & Invariants", says what a view keeps."""
 
+import itertools
 import json
 import re
 
 SNAPSHOT = "## Latest page snapshot"  # chrome-devtools-mcp's header over a snapshot
-VIEW_OPTIONS = ("under", "full", "find", "after")  # take_snapshot's, never sent on to chrome-devtools-mcp
+# take_snapshot's, never sent on to chrome-devtools-mcp.
+VIEW_OPTIONS = {"under": "string", "full": "boolean", "find": "string", "after": "string"}
 # Characters. In two benchmark runs 145 of 537 views were longer, and each later request of a conversation carries
 # every view again. With the cut, agents still found a fact hidden mid-page in 12 of 12 tasks.
 VIEW_MOST = 10000
@@ -20,11 +22,10 @@ ATTRIBUTES = ("atomic|autocomplete|busy|checked|description|details|disableable|
               "expanded|focusable|focused|haspopup|invalid|keyshortcuts|level|live|modal|multiline|multiselectable|"
               "orientation|pressed|readonly|relevant|required|roledescription|selectable|selected|url|value|valuemax|"
               "valuemin|valuetext")
-LINE_UID = re.compile(r"^\s*uid=([^\s.]+)")  # up to a dot: a word run's uid=5_1..25 gives its first
-HEADING = re.compile(r"^\s*uid=\S+ heading ")
-FIND_LEFT_OUT = re.compile(r"^\s*\(\d+ lines? left out by find\)$")  # the line _matching puts between two matches
+LINE_UID = re.compile(r"\s*uid=([^\s.]+)")  # up to a dot: a word run's uid=5_1..25 gives its first
 UID_NUMBER = re.compile(r"(\d+)_(\d+)")  # the number of the snapshot that first saw the element, then its own
-NODE = re.compile(r"( *)uid=(\S+) (\S+)(.*)")
+# An element's line, with the lines after it that are no element's: a name or value can hold line breaks.
+NODE = re.compile(r"^( *)uid=(\S+) (\S+)(.*(?:\n(?! *uid=\S+ \S).*)*)", re.M)
 # A name or value can hold quotes and line breaks, so it ends at the first quote followed by an attribute's name.
 NAME = re.compile(r' "(.*?)"(?= (?:%s)(?:=| |$)|$)' % ATTRIBUTES, re.S)
 ATTRIBUTE = re.compile(r' (%s)(?:="(.*?)")?(?= (?:%s)(?:=| |$)|$)' % (ATTRIBUTES, ATTRIBUTES), re.S)
@@ -39,168 +40,144 @@ CONTROLS = {"button", "checkbox", "ColorWell", "combobox", "Date", "DateTime", "
             "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "searchbox", "slider", "spinbutton",
             "switch", "tab", "textbox", "treeitem"}
 SELECT_LEFT_OFF = {"disableable", "expandable", "focusable", "haspopup"}  # they tell an agent nothing
+NO_ELEMENT = "no element has uid=%s in this snapshot"
 DATE_ROLES = {"Date", "DateTime", "InputTime"}
 
 
+class Node:
+    def __init__(self, found):
+        self.uid, self.role, rest = found.group(2, 3, 4)
+        self.depth, self.line = len(found.group(1)), found.group(0).lstrip(" ")
+        name = NAME.match(rest)
+        self.name = name.group(1) if name and name.group(1).strip() else ""
+        self.attributes = rest[name.end():] if name else rest
+        self.children = []
+
+    def attribute(self, key):
+        # "" for one with no value, like disabled; None when the line lacks it.
+        return next((each.group(2) or "" for each in ATTRIBUTE.finditer(self.attributes) if each.group(1) == key), None)
+
+
+def split(text):
+    lines = text.split("\n")
+    if SNAPSHOT not in lines:
+        return lines, None, []
+    start = lines.index(SNAPSHOT) + 1
+    end = next((at for at in range(start, len(lines)) if lines[at] in AFTER_SNAPSHOT), len(lines))
+    while end > start and not lines[end - 1]:
+        end -= 1  # the blank lines before the next section stay where they are
+    return lines[:start - 1], lines[start:end], lines[end:]
+
+
 def tree(lines):
-    top = {"depth": -1, "children": []}
-    stack, loose, last = [top], [], None
-    for line in lines:
-        found = NODE.fullmatch(line)
-        if not found:
-            if last is None:
-                loose.append(line)  # a note chrome-devtools-mcp puts first
-            else:
-                last["line"] += "\n" + line  # a name or value holding a line break
-                last["rest"] += "\n" + line
-            continue
-        node = {"depth": len(found.group(1)), "uid": found.group(2), "role": found.group(3), "rest": found.group(4),
-                "line": line.lstrip(" "), "children": []}
-        while stack[-1]["depth"] >= node["depth"]:
-            stack.pop()
-        stack[-1]["children"].append(node)
-        stack.append(node)
-        last = node
-    return top["children"], loose
+    top = []
+    levels = [(-1, top)]
+    for found in NODE.finditer("\n".join(lines)):
+        node = Node(found)
+        while levels[-1][0] >= node.depth:
+            levels.pop()
+        levels[-1][1].append(node)
+        levels.append((node.depth, node.children))
+    return top
 
 
-def _find(nodes, uid):
+def walk(nodes):
     for node in nodes:
-        found = node if node["uid"] == uid else _find(node["children"], uid)
-        if found:
-            return found
-    return None
+        yield node
+        yield from walk(node.children)
 
 
-def below(node):
-    for child in node["children"]:
-        yield child
-        yield from below(child)
-
-
-def _own_options(node):
-    # Inside the brackets below is a node; the call, evaluated outside them, is still the function.
-    controls = [below["role"] for below in below(node) if below["role"] in CONTROLS]
+def _options(node):
+    controls = [below.role for below in walk(node.children) if below.role in CONTROLS]
     # A custom widget with options under its combobox also holds a search box or remove buttons, and stays whole.
-    return len(controls) if controls and set(controls) == {"option"} else 0
-
-
-def _carries_words(node):
-    name = NAME.match(node["rest"])
-    return bool(name.group(1).strip() if name else node["rest"].startswith(' "')) or bool(WORDS.search(node["rest"]))
+    return len(controls) if set(controls) == {"option"} else 0
 
 
 def _collapsed(node, options):
-    name = NAME.match(node["rest"])
-    rest = node["rest"][name.end():] if name else node["rest"]
-    value = VALUE.search(rest)
-    parts = ["uid=%s combobox" % node["uid"]] + (['"%s"' % name.group(1)] if name else [])
-    attributes = [found.group(0).strip() for found in ATTRIBUTE.finditer(rest[:value.start()] if value else rest)
-                  if found.group(1) not in SELECT_LEFT_OFF]
-    return " ".join(parts + (['= "%s"' % value.group(1)] if value else []) + attributes + ["(%d options)" % options])
+    value = VALUE.search(node.attributes)
+    attributes = node.attributes[:value.start()] if value else node.attributes
+    kept = [found.group(0) for found in ATTRIBUTE.finditer(attributes) if found.group(1) not in SELECT_LEFT_OFF]
+    return "".join([node.line.removesuffix(node.attributes), ' = "%s"' % value.group(1) if value else "",
+                    *kept, " (%d options)" % options])
 
 
-def _plain_text(node):
-    if node["role"] != "StaticText" or node["children"]:
-        return None
-    name = NAME.match(node["rest"])
-    return name.group(1) if name and name.end() == len(node["rest"]) and re.fullmatch(r"\S+", name.group(1)) else None
+def _is_word(node):
+    return node.role == "StaticText" and not node.children and not node.attributes and re.fullmatch(r"\S+", node.name)
 
 
-def _word_run(nodes, at):
+def _runs(nodes):
     # A canvas app draws each word as a StaticText of its own, their uids counting up by one.
-    run = [nodes[at]]
-    while _plain_text(run[-1]) is not None and at + len(run) < len(nodes):
-        uid, following = UID_NUMBER.fullmatch(run[-1]["uid"]), nodes[at + len(run)]
-        if not uid or following["uid"] != "%s_%d" % (uid.group(1), int(uid.group(2)) + 1) \
-                or _plain_text(following) is None:
-            break
-        run.append(following)
-    return run if len(run) >= WORD_RUN_LEAST else [nodes[at]]
-
-
-def _view(nodes, depth, under, out):
-    at = 0
-    while at < len(nodes):
-        node, run = nodes[at], _word_run(nodes, at)
-        at += len(run)
-        if len(run) > 1:
-            words = " ".join(_plain_text(word) or "" for word in run)
-            out.append('%suid=%s..%s StaticText "%s"' % ("  " * depth, node["uid"], run[-1]["uid"].split("_")[1], words))
-            continue
-        options = _own_options(node) if node["role"] == "combobox" and node["uid"] != under else 0
-        if node["role"] == "InlineTextBox":
-            continue  # a verbose snapshot's copy of the text line above it, under a uid it shares with others
-        if options:
-            out.append("  " * depth + _collapsed(node, options))
-        elif node["role"] in DATE_ROLES and node["uid"] != under:
-            # Its parts and picker button left out: fill cannot take a part (20 of 50 FormFactory runs filled a Month
-            # part, and every such fill failed).
-            out.append("  " * depth + node["line"])
-        elif node["role"] in CONTROLS or _carries_words(node):
-            out.append("  " * depth + node["line"])
-            _view(node["children"], depth + 1, under, out)
-        else:
-            _view(node["children"], depth, under, out)
-    return out
-
-
-def _full(nodes, out):
+    runs, following = [], None
     for node in nodes:
-        out.append(" " * node["depth"] + node["line"])
-        _full(node["children"], out)
-    return out
+        word = UID_NUMBER.fullmatch(node.uid) if _is_word(node) else None
+        if word and node.uid == following:
+            runs[-1].append(node)
+        else:
+            runs.append([node])
+        following = "%s_%d" % (word.group(1), int(word.group(2)) + 1) if word else None
+    for run in runs:
+        yield from [run] if len(run) >= WORD_RUN_LEAST else [[node] for node in run]
+
+
+def _lines(nodes, depth, under):
+    indent = "  " * depth
+    for run in _runs(nodes):
+        node = run[0]
+        if run[1:]:
+            yield '%suid=%s..%s StaticText "%s"' % (indent, node.uid, run[-1].uid.split("_")[1],
+                                                    " ".join(word.name for word in run))
+            continue
+        if node.role == "InlineTextBox":
+            continue  # a verbose snapshot's copy of the text line above it, under a uid it shares with others
+        options = _options(node) if node.role == "combobox" and node.uid != under else 0
+        kept = bool(node.role in CONTROLS or node.name or node.attributes.startswith(' "')
+                    or WORDS.search(node.attributes))
+        if kept:
+            yield indent + (_collapsed(node, options) if options else node.line)
+        # A date's parts and picker button left out: fill cannot take a part (20 of 50 FormFactory runs filled a Month
+        # part, and every such fill failed).
+        if not options and (node.role not in DATE_ROLES or node.uid == under):
+            yield from _lines(node.children, depth + kept, under)
 
 
 def view(text, save, under=None, full=False, find=None, after=None):
-    lines = text.split("\n")
-    span = snapshot_span(lines)
-    if span is None:
+    before, whole, tail = split(text)
+    if whole is None:
         return text, False
-    start, end = span
-    before, whole, tail = lines[:start - 1], lines[start:end], lines[end:]
     path = saved("\n".join(whole), save)
-    nodes, loose = tree(whole)
-    root = nodes[0]["uid"] if nodes else None
-    scope = ""
+
+    def shown(kind, scope, lines):
+        header = "%s (%s%s; saved whole to %s)" % (SNAPSHOT, kind, scope, path)
+        return "\n".join([*before, header, *lines, *tail])
+
+    nodes, kind, scope = tree(whole), "full" if full else "view", ""
+    root = nodes[0].uid if nodes else None
+    kept = list(itertools.takewhile(lambda line: not NODE.match(line), whole))  # a note chrome-devtools-mcp puts first
     if under is not None:
-        found = _find(nodes, under)
-        if found is None:
-            shown = ["%s (view under %s; saved whole to %s)" % (SNAPSHOT, under, path),
-                     "no element has uid=%s in this snapshot" % under]
-            return "\n".join(before + shown + tail), True
-        nodes, loose, scope = [found], [], " under %s" % under
-    kept = loose + (_full(nodes, []) if full else _view(nodes, 0, under, []))
+        nodes, kept, scope = [node for node in walk(nodes) if node.uid == under][:1], [], " under %s" % under
+        if not nodes:
+            return shown("view", scope, [NO_ELEMENT % under]), True
+    kept += [" " * node.depth + node.line for node in walk(nodes)] if full else _lines(nodes, 0, under)
     if find is not None:
         matched = sum(1 for line in kept if re.search(find, line, re.I))
         scope += ", lines matching %s: %d of %d" % (json.dumps(find), matched, len(kept))
-    kind = "full" if full else "view"
     if after is not None:
-        later = _after(kept, after, whole)
-        if later is None:
-            shown = ["%s (%s%s, after %s; saved whole to %s)" % (SNAPSHOT, kind, scope, after, path),
-                     "no element has uid=%s in this snapshot" % after]
-            return "\n".join(before + shown + tail), True
-        kept, scope = later, scope + ", after %s" % after
+        scope += ", after %s" % after
+        # By place, not number: an element keeps the uid of the snapshot that first saw it, so a later one mixes 1_x and
+        # 2_x uids. In the whole snapshot, since a view may leave uid's line out or fold it into a run of words.
+        uids = [_line_uid(line) for line in whole]
+        if after not in uids:
+            return shown(kind, scope, [NO_ELEMENT % after]), True
+        passed = {None, *uids[:uids.index(after) + 1]}
+        kept = [line for line in kept if _line_uid(line) not in passed]
     if find is not None:
-        # Here, not before after: _after keeps only lines with a uid, and would drop the lines _matching adds.
+        # Here, not before after, which keeps only lines with a uid, and would drop the lines _matching adds.
         kept = _matching(kept, find)
     if not full:
         # Cut only now, so find has matched each url whole. The page's own url, on its root's line, stays whole.
         kept = [line if _line_uid(line) == root else _short_url(line) for line in kept]
     asked = {key: value for key, value in (("under", under), ("full", full), ("find", find)) if value}
-    shown = ["%s (%s%s; saved whole to %s)" % (SNAPSHOT, kind, scope, path)] + _cut(kept, asked)
-    return "\n".join(before + shown + tail), False
-
-
-def snapshot_span(lines):
-    if SNAPSHOT not in lines:
-        return None
-    start = lines.index(SNAPSHOT) + 1
-    end = next((at for at in range(start, len(lines)) if lines[at] in AFTER_SNAPSHOT), len(lines))
-    while end > start and not lines[end - 1]:
-        end -= 1  # the blank lines before the next section stay where they are
-    return start, end
+    return shown(kind, scope, _cut(kept, asked)), False
 
 
 def _matching(lines, find):
@@ -220,17 +197,13 @@ def _matching(lines, find):
 
 
 def _short_url(line):
-    node = NODE.match(line)
-    if node is None:
-        return line
-    name = NAME.match(line, node.start(4))
-    url = next((found for found in ATTRIBUTE.finditer(line, name.end() if name else node.start(4))
-                if found.group(1) == "url"), None)
-    if url is None or len(url.group(2) or "") <= URL_MOST:
+    attributes = next((node.attributes for node in tree([line])), "")
+    url = next((found for found in ATTRIBUTE.finditer(attributes) if found.group(1) == "url"), None)
+    cut = re.search(r"[?#]", url.group(2)) if url and len(url.group(2) or "") > URL_MOST else None
+    if not url or not cut:
         return line
     # The path stays, since it holds a document's id.
-    cut = re.search(r"[?#]", url.group(2))
-    return line if cut is None else line[:url.start(2) + cut.end()] + "…" + line[url.end(2):]
+    return line.removesuffix(attributes) + attributes[:url.start(2) + cut.end()] + "…" + attributes[url.end(2):]
 
 
 def _line_uid(line):
@@ -238,40 +211,24 @@ def _line_uid(line):
     return found.group(1) if found else None
 
 
-def _after(lines, uid, whole):
-    # By place, not number: an element keeps the uid of the snapshot that first saw it, so a later one mixes 1_x and 2_x
-    # uids. In the whole snapshot, since a view may leave uid's line out or fold it into a run of words.
-    order = {}
-    for at, found in enumerate(map(_line_uid, whole)):
-        if found:
-            order.setdefault(found, at)
-    if uid not in order:
-        return None
-    return [line for line in lines if order.get(_line_uid(line), -1) > order[uid]]
-
-
 def _cut(lines, asked):
     # The first line, the page's root with its url, always shows and is not counted.
-    if sum(len(line) + 1 for line in lines[1:]) <= VIEW_MOST:
-        return lines
-    size, shown = 0, 1
-    while shown < len(lines) and size + len(lines[shown]) + 1 <= VIEW_MOST:
-        size += len(lines[shown]) + 1
-        shown += 1
+    sizes = itertools.accumulate(len(line) + 1 for line in lines[1:])
+    shown = 1 + sum(1 for size in sizes if size <= VIEW_MOST)
     rest = lines[shown:]
     last = next((uid for uid in map(_line_uid, reversed(lines[:shown])) if uid), None)
-    headings = [line.strip() for line in rest if HEADING.match(line)]
+    headings = [line.strip() for line in rest if re.match(r"\s*uid=\S+ heading ", line)]
     # As after, not under: under a heading gives the heading alone.
-    ways = "from a heading below with its uid as after, or search with find: a regex"
-    ways = "Read on with take_snapshot %s, or %s" % (json.dumps(dict(asked, after=last)), ways) if last else "Read " + ways
-    below = sum(1 for line in rest if not FIND_LEFT_OUT.match(line))  # the page's lines, not _matching's
+    read_on = "Read on with take_snapshot %s, or" % json.dumps(dict(asked, after=last)) if last else "Read"
+    ways = "%s from a heading below with its uid as after, or search with find: a regex" % read_on
+    # Not the lines _matching adds.
+    below = sum(1 for line in rest if not re.match(r"\s*\(\d+ lines? left out by find\)$", line))
     note = ["--- cut: %d more lines below. %s%s" % (below, ways, "; headings below:" if headings else ".")]
     note += headings[:HEADINGS_MOST]
     if len(headings) > HEADINGS_MOST:
         note.append("(and %d more headings)" % (len(headings) - HEADINGS_MOST))
-    if sum(len(line) + 1 for line in rest) <= sum(len(line) + 1 for line in note):
-        return lines  # the note would be as long as what it leaves out
-    return lines[:shown] + note
+    # Nothing is cut when the note would be as long as what it leaves out.
+    return lines[:shown] + note if len("\n".join(rest)) > len("\n".join(note)) else lines
 
 
 def saved(text, save):

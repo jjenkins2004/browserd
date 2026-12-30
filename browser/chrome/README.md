@@ -14,6 +14,8 @@ it first.
       cdp.py        require, the proof; Browser, one browser-wide websocket; owner, listener, check_folder
       chromes.py    Chromes: the server's one keeper of every profile's Chrome
       opens.py      every new window and tab; what a page opens put back; Show
+      listener.py   Listener: a thread that listens to one tab on a connection of its own (downloads.Watcher and
+                    ../steps/dialogs.Answerer)
 
 ## Core Abstractions & Shared Pieces
 

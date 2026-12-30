@@ -24,93 +24,64 @@ class Settled:
 
 
 class _Hop:
-    __slots__ = ("start", "kind", "main", "nav", "key", "response", "done")
-
     def __init__(self, start, kind, main, nav, key):
-        self.start, self.kind, self.main, self.nav, self.key = start, kind, main, nav, key
-        self.response: float | None = None
-        self.done: float | None = None
-
-
-def _open_until(hop):
-    # Not until it finishes: in the everyday run of 2026-12-16, 99% of the 13,170 answered requests that finished did so
-    # within 50 ms of the response, before QUIET ran out, and the 539 that never did (ad trackers, sync streams) held
-    # the wait to its cap.
-    if hop.response is not None:
-        return hop.response
-    return math.inf if hop.done is None else hop.done
+        self.start, self.kind, self.main, self.nav, self.key, self.end = start, kind, main, nav, key, math.inf
 
 
 class Settling:
     def __init__(self, began):
-        self.began = began
-        self.acted: float | None = None
-        self.framed = False
-        self._hops = []
-        self._current = {}
+        self.began, self.acted, self.framed = began, None, False
+        self._hops, self._current = [], {}
         self._navigations = []
-        self._batches = []
-        self._times = {}
-        self._churn = {}
-        self._changes = []
-        self._animations = []
-        self._animations_seen = set()
-        self._dialog = None
-        self._tabs, self._downloads = [], []
+        self._batches, self._times, self._churn = [], {}, {}
+        self._changes, self._animations = [], set()
+        self._dialog, self._tabs, self._downloads = math.inf, [], []
 
     def sent(self, request_id, kind, main, nav, key, at, redirect=False):
-        if redirect and request_id in self._current:
-            ended = self._current.pop(request_id)
-            ended.response = ended.response if ended.response is not None else at
-            ended.done = at
+        if redirect:
+            self.finished(request_id, at)
         if at >= self.began:
             hop = self._current[request_id] = _Hop(at, kind, main, nav, key)
             self._hops.append(hop)
 
     def responded(self, request_id, at):
+        # A request ends at its response, not when it finishes: in the everyday run of 2026-12-16, 99% of the 13,170
+        # answered requests that finished did so within 50 ms of the response, before QUIET ran out, and the 539 that
+        # never did (ad trackers, sync streams) held the wait to its cap.
         hop = self._current.get(request_id)
-        if hop is not None and hop.response is None:
-            hop.response = at
+        if hop is not None and hop.end == math.inf:
+            hop.end = at
 
     def finished(self, request_id, at):
-        hop = self._current.pop(request_id, None)
-        if hop is not None:
-            hop.done = at
+        self.responded(request_id, at)
+        self._current.pop(request_id, None)
 
     def navigated(self, main, phase, at, disposition=None):
-        self._navigations.append((at, phase, disposition, main))
+        if at >= self.began and (phase != "requested" or disposition == "currentTab"):
+            self._navigations.append((at, phase, main))
 
     def changed(self, document, cross, events):
         at, batch = None, {}
-        for place in range(0, len(events), 3):
-            time, element, kind = events[place:place + 3]
+        for time, element, kind in zip(events[::3], events[1::3], events[2::3]):
             if kind in (ADDED, REMOVED) or kind >= UNSHOWN:  # their parent's change names an added or removed element
                 continue
             if time != at:
-                if batch:
-                    self._batches.append((at, cross, batch))
                 at, batch = time, {}
-            batch.setdefault((document, element), set()).add(kind)
-        if batch:
-            self._batches.append((at, cross, batch))
+                self._batches.append((at, cross, batch))
+            batch[document, element] = batch.get((document, element), frozenset()) | {kind}
 
     def animated(self, document, entries):
-        for entry in entries:
-            at, element, kind, duration, delay, iterations = entry
-            # Each read gives them again, and an element's transitions of two properties can start the same ms.
-            seen = (document, *entry)
-            if seen in self._animations_seen:
-                continue
-            self._animations_seen.add(seen)
+        for at, _, kind, duration, delay, iterations in entries:
             # A loop's iterations is "Infinity", and an animation whose timing could not be read has none.
-            if not isinstance(duration, (int, float)) or not isinstance(iterations, (int, float)) or iterations > LOOPS:
-                continue
-            # transitionrun comes as a transition is made, before its delay; animationstart once a delay has passed.
-            waits = delay if kind == "transition" else min(delay, 0)
-            self._animations.append((at, at + waits + duration * iterations))
+            timed = isinstance(duration, (int, float)) and isinstance(iterations, (int, float))
+            if at >= self.began and timed and iterations <= LOOPS:
+                # transitionrun comes as a transition is made, before its delay; animationstart once a delay has passed.
+                waits = delay if kind == "transition" else min(delay, 0)
+                # Into a set, as each read gives them again.
+                self._animations.add((at, at + waits + duration * iterations))
 
     def dialog(self, at):
-        if self._dialog is None and at >= self.began:
+        if at >= self.began and self._dialog == math.inf:
             self._dialog = at
 
     def tab(self, at):
@@ -123,92 +94,73 @@ class Settling:
         self.acted, self.framed = acted, framed
 
     def judge(self, covered, now):
-        acted = self.acted
-        assert acted is not None, "start comes first"
-        cap = acted + CAP
-        requests = self._counted()
+        assert self.acted is not None, "start comes first"
+        requests, navigations = self._request_spans(), self._navigation_spans()
         self._take_batches(requests)
-        navigations = self._navigation_spans()
-        animations = [(start, end) for start, end in self._animations if start >= self.began]
-        t = acted + QUIET
+        spans = [*requests, *navigations, *self._animations]
+        cap = self.acted + CAP
+        t = self.acted + QUIET
         while True:
-            if self._dialog is not None and self._dialog <= min(t, cap):
-                return self._verdict("dialog", max(acted, self._dialog), requests, navigations)
+            if self._dialog <= min(t, cap):
+                return self._report("dialog", max(self.acted, self._dialog), requests, navigations)
             if t > min(cap, covered):
-                if cap <= covered or now >= cap:
-                    return self._verdict("cap", cap, requests, navigations)
-                return None
-            since = t - QUIET
-            held = [end for start, end in navigations if start <= t and end > since]
-            held += [_open_until(hop) for hop in requests if hop.start <= t and _open_until(hop) > since]
-            held += [end for start, end in animations if start <= t and end > since]
-            last = bisect.bisect_right(self._changes, t)
-            if last and self._changes[last - 1] > since:
-                held.append(self._changes[last - 1])
+                return self._report("cap", cap, requests, navigations) if cap <= max(covered, now) else None
+            held = [end for start, end in spans if start <= t and end > t - QUIET]
+            changed = bisect.bisect_right(self._changes, t)
+            if changed and self._changes[changed - 1] > t - QUIET:
+                held.append(self._changes[changed - 1])
             if not held:
-                return self._verdict("quiet", t, requests, navigations)
+                return self._report("quiet", t, requests, navigations)
             t = max(held) + QUIET
 
     def cancel(self, now):
-        requests = self._counted()
-        return self._verdict("cancel", now, requests, self._navigation_spans())
+        return self._report("cancel", now, self._request_spans(), self._navigation_spans())
 
-    def _verdict(self, by, end, requests, navigations):
-        saw, tab = self._report(end, requests, navigations)
-        return Settled(by, end, "dialog" if by == "dialog" else saw, self.acted, self.framed, tab)
-
-    def _counted(self):
-        seen, counted = set(), []
+    def _request_spans(self):
+        seen, spans = set(), []
         for hop in sorted(self._hops, key=lambda hop: hop.start):
-            repeat = hop.key in seen and not hop.nav
+            if hop.kind in COUNTED and (hop.nav or hop.key not in seen) and (hop.main or self.framed):
+                spans.append((hop.start, hop.end))
             seen.add(hop.key)
-            if not repeat and hop.kind in COUNTED and (hop.main is not None or self.framed):
-                counted.append(hop)
-        return counted
+        return spans
+
+    def _navigation_spans(self):
+        spans = []
+        for at, phase, main in self._navigations:
+            if phase in ("requested", "started", "opened"):  # requested too: a form's submit can start later
+                commit, stop = self._first(main, "committed", at), self._first(main, "stopped", at)
+                end = self._first(main, "dcl", commit)
+                if end == math.inf and stop < commit:
+                    end = stop
+                spans.append((at, min(end, self._first(main, "closed", at))))
+        return spans
+
+    def _first(self, main, phase, since):
+        return next((at for at, step, frame in self._navigations
+                     if step == phase and frame == main and at >= since), math.inf)
 
     def _take_batches(self, requests):
         taken = [(at, batch) for at, cross, batch in self._batches if at >= self.began and (self.framed or not cross)]
         self._batches = []
         for at, batch in taken:
-            for element, kinds in batch.items():
-                changed = (element, frozenset(kinds))
-                times = (self._times.get(changed, []) + [at])[-CHURN_COUNT:]
-                self._times[changed] = times
-                if changed in self._churn or len(times) < CHURN_COUNT:
-                    continue
+            for changed in batch.items():
+                times = self._times[changed] = (self._times.get(changed, []) + [at])[-CHURN_COUNT:]
                 fast = all(later - earlier < CHURN_GAP for earlier, later in zip(times, times[1:]))
-                if fast and not any(hop.start <= time < _open_until(hop) for hop in requests for time in times):
+                if changed not in self._churn and len(times) == CHURN_COUNT and fast and not any(
+                        start <= time < end for start, end in requests for time in times):
                     self._churn[changed] = at
         # After the churn, so a batch made the same ms as the one that makes an element churn does not count it.
         for at, batch in taken:
-            if len(batch) >= BATCH_MOST or not all(
-                    self._churn.get((element, frozenset(kinds)), math.inf) <= at for element, kinds in batch.items()):
+            if len(batch) >= BATCH_MOST or any(self._churn.get(changed, math.inf) > at for changed in batch.items()):
                 bisect.insort(self._changes, at)
 
-    def _navigation_spans(self):
-        spans = []
-        for at, phase, disposition, main in self._navigations:
-            # Requested counts too: a form's submit can start later.
-            if at < self.began or not (phase in ("started", "opened")
-                                       or (phase == "requested" and disposition == "currentTab")):
-                continue
-            heard = [(when, step) for when, step, _, frame in self._navigations if frame == main and when >= at]
-            commit = next((when for when, step in heard if step == "committed"), None)
-            stop = next((when for when, step in heard if step == "stopped"), None)
-            closed = next((when for when, step in heard if step == "closed"), math.inf)
-            dom = None if commit is None else next((when for when, step in heard if step == "dcl" and when >= commit),
-                                                   None)
-            end = dom if dom is not None else stop if stop is not None and (commit is None or stop < commit) \
-                else math.inf
-            spans.append((at, min(end, closed)))
-        return spans
-
-    def _report(self, t, requests, navigations):
-        still = sum(1 for hop in requests if hop.start <= t and _open_until(hop) > t)
-        pending = any(start <= t < end for start, end in navigations)
-        churning = sum(1 for at in self._churn.values() if at <= t)
-        tab = any(self.began <= at <= t for at in self._tabs)
-        download = any(self.began <= at <= t for at in self._downloads)
+    def _report(self, by, end, requests, navigations):
+        pending = any(start <= end < until for start, until in navigations)
+        still = sum(start <= end < until for start, until in requests)
+        churning = sum(at <= end for at in self._churn.values())
+        tab = any(self.began <= at <= end for at in self._tabs)
+        download = any(self.began <= at <= end for at in self._downloads)
         parts = [pending and "navigation pending", still and "%d requests open" % still,
                  churning and "%d churning elements" % churning, tab and "new tab", download and "download"]
-        return ", ".join(part for part in parts if part) or "quiet", tab
+        saw = "dialog" if by == "dialog" else ", ".join(part for part in parts if part) or "quiet"
+        return Settled(by, end, saw, self.acted, self.framed, tab)

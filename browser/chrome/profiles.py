@@ -1,6 +1,7 @@
 """Profiles: each one Chrome, with a folder and a debugging port of its own; what a new profile is given, and what
 deleting one does."""
 
+import contextlib
 import os
 import re
 import socket
@@ -52,17 +53,13 @@ def free_folders(profiles):
 
 def _free(port):
     # A bind on 127.0.0.1 alone misses a program holding the port on another address, which cdp.require then refuses.
-    try:
+    with contextlib.suppress(system.Unanswered):  # the bind below still finds a port held on 127.0.0.1
         if system.listeners(port):
             return False
-    except system.Unanswered:
-        pass  # the bind below still finds a port held on 127.0.0.1
-    with socket.socket() as probe:
-        try:
-            probe.bind(("127.0.0.1", port))
-        except OSError:
-            return False
-    return True
+    with socket.socket() as probe, contextlib.suppress(OSError):
+        probe.bind(("127.0.0.1", port))
+        return True
+    return False
 
 
 def _port(profiles, reserved, running):
@@ -84,15 +81,15 @@ def make(state, name, folder=None, reserved=()):
         profiles = state.profiles()
         if any(profile.name.lower() == name.lower() for profile in profiles):
             raise ProfileError("there is a profile named %s already" % name)
-        running = None
+        free, running = free_folders(profiles), None
         if folder is None:
             path = os.path.join(GOOGLE, PREFIX + name)
             if os.path.lexists(path):
-                offered = PREFIX + name in free_folders(profiles)
-                raise ProfileError("%s is there already%s" % (path, "; choose it as a folder to take over instead" if offered else ""))
+                offered = "; choose it as a folder to take over instead" if PREFIX + name in free else ""
+                raise ProfileError("%s is there already%s" % (path, offered))
+        elif folder not in free:
+            raise ProfileError("%r is not a %s<name> folder in %s that no profile uses" % (folder, PREFIX, GOOGLE))
         else:
-            if folder not in free_folders(profiles):
-                raise ProfileError("%r is not a %s<name> folder in %s that no profile uses" % (folder, PREFIX, GOOGLE))
             path = os.path.join(GOOGLE, folder)
             try:
                 cdp.check_folder(path)
@@ -102,13 +99,12 @@ def make(state, name, folder=None, reserved=()):
                 raise ProfileError(str(exc))
         # The port is picked before the folder is made, so running out of ports leaves no empty folder.
         profile = Profile(name, path, _port(profiles, reserved, running))
-        if folder is None:
-            try:
-                os.makedirs(path)
-            except OSError as exc:
-                raise ProfileError("could not make %s: %s" % (path, exc))
         try:
+            if folder is None:
+                os.makedirs(path)
             state.add_profile(profile)
+        except OSError as exc:
+            raise ProfileError("could not make %s: %s" % (path, exc))
         except sqlite3.Error as exc:
             if folder is None:
                 os.rmdir(path)  # left behind, it would refuse this name both as there already and as no Chrome folder
@@ -132,12 +128,10 @@ def delete(state, chromes, tabs, workers, name, *, close_sessions):
     except (cdp.CdpError, ProfileError):
         state.add_profile(profile)
         raise
-    try:
+    with contextlib.suppress(OSError):  # kept, logins and all
         # Empty only if its Chrome never ran: no logins to keep, and left there, make could neither make it new (it is
         # there) nor take it over (no Local State).
         os.rmdir(profile.folder)
-    except OSError:
-        pass  # kept, logins and all
     for session in state.open_sessions():  # again: a session_start that found the profile before it went may add one
         if session.profile.lower() == profile.name.lower():
             for tab in tabs.close_session(session):  # the profile is gone, so each tab is only marked closed

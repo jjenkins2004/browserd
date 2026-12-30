@@ -1,7 +1,8 @@
-"""The tools agents call, but the queue's: session_start, the tab tools, profile_new and profile_delete; and the wrappers
-queue_tools.py shares.
+"""The tools agents call, but the queue's: session_start, the tab tools, profile_new and profile_delete; and what
+queue_tools.py shares: how a tool is declared, and how a call's session and tab are checked.
 """
 
+import contextlib
 import copy
 import os
 import sqlite3
@@ -12,46 +13,29 @@ from .config import paths, ports
 from .dashboard import page
 from .protocol import mcp
 from .records import record
+from .steps import plan
 from .tabs import sessions
 from .records.state import Session
 from .tabs.tabs import NOT_AN_ID, NOT_YOURS, is_id
-from .protocol.ws import WebSocketError
 
 NOTE_MOST = 200  # characters
+SESSION = {"type": "string", "description": "your session id, from session_start"}
 
 
-def _page_url():
-    return "http://%s:%d/" % (ports.HOST, page.PORT)
-
-
-def refusing(run):
-    def wrapped(arguments):
+def tool(name, run, description, required, optional={}):
+    def refusing(arguments):
         try:
             return run(arguments)
-        except (cdp.CdpError, profiles.ProfileError) as exc:
+        except (cdp.CdpError, profiles.ProfileError, plan.StepError) as exc:
             raise mcp.ToolError(str(exc))
-    return wrapped
+
+    return {"name": name, "run": refusing, "description": description,
+            "inputSchema": {"type": "object", "required": list(required), "additionalProperties": False,
+                            "properties": {**required, **optional}}}
 
 
-def text(arguments, key):
-    value = arguments.get(key)
-    if not isinstance(value, str) or not value:
-        raise mcp.ToolError("%s is required, as a string" % key)
-    return value
-
-
-def _line(tab, info):
-    return "%s  %s  %s" % (tab, (info.get("title") or "")[:60], info.get("url", ""))
-
-
-# queue_tools.py uses it too, but without its underscore tab_close's own closed would hide it.
-def _closed(state, tab):
-    row = state.tab(tab)
-    return row is None or row.closed is not None
-
-
-def in_session(state, run):
-    def wrapped(arguments):
+def session_tool(state, name, run, description, required={}, optional={}):
+    def in_session(arguments):
         given = arguments.get("session")
         if not isinstance(given, str) or not given:
             raise mcp.ToolError("session is required: call session_start first, with the profile your instructions "
@@ -66,14 +50,41 @@ def in_session(state, run):
             raise mcp.ToolError("session %s is closed; call session_start for a new one" % given)
         state.touch(given, time.time())
         try:
-            return run(session, arguments)
+            return run(name, session, arguments)
         finally:
             state.touch(given, time.time())  # again, so a session whose call ran long does not count as paused
-    return wrapped
+
+    return tool(name, in_session, description, {"session": SESSION, **required}, optional)
 
 
-def _logged(home, name, run):
-    def wrapped(session, arguments):
+def text(arguments, key):
+    value = arguments.get(key)
+    if not isinstance(value, str) or not value:
+        raise mcp.ToolError("%s is required, as a string" % key)
+    return value
+
+
+def own_tab(state, session, arguments):
+    tab = text(arguments, "tab")
+    if not is_id(tab):
+        raise mcp.ToolError(NOT_AN_ID % tab)
+    row = state.tab(tab)
+    if row is None or row.session != session.id:
+        raise mcp.ToolError(NOT_YOURS % tab)
+    return tab
+
+
+def is_closed(state, tab):
+    row = state.tab(tab)
+    return row is None or row.closed is not None
+
+
+def _line(tab, info):
+    return "%s  %s  %s" % (tab, (info.get("title") or "")[:60], info.get("url", ""))
+
+
+def _logged(run):
+    def wrapped(name, session, arguments):
         # A copy, as sent: plan.load rewrites tab_open's steps in place.
         began, given, outcome = time.monotonic(), copy.deepcopy(arguments), {}
         try:
@@ -84,7 +95,7 @@ def _logged(home, name, run):
             outcome["error"] = str(exc)
             raise
         finally:
-            record.called(record.paths(home, session)[0], name, given, time.monotonic() - began, **outcome)
+            record.called(record.paths(paths.RUN, session)[0], name, given, time.monotonic() - began, **outcome)
     return wrapped
 
 
@@ -103,7 +114,7 @@ paused and its element uids are gone; any call with its id resumes it. A closed 
 again."""
 
 
-def tab_tools(state, tabs, workers, queue=None, home=paths.RUN):
+def tab_tools(state, tabs, workers, queue_call):
     def session_start(arguments):
         name, label = text(arguments, "profile"), arguments.get("label")
         problem = sessions.label_problem(label)
@@ -111,43 +122,40 @@ def tab_tools(state, tabs, workers, queue=None, home=paths.RUN):
             raise mcp.ToolError(problem)
         profile = state.profile(name)
         if profile is None:
-            known = [p.name for p in state.profiles()]
-            raise mcp.ToolError("there is no profile named %r; %s" % (name, "the profiles are %s" % ", ".join(known)
-                                if known else "there are none yet: the user makes them on the browserd page, %s, or asks you to "
-                                "with profile_new"
-                                % _page_url()))
+            known = ", ".join(each.name for each in state.profiles())
+            raise mcp.ToolError("there is no profile named %r; %s" % (name, "the profiles are %s" % known if known else
+                                "there are none yet: the user makes them on the browserd page, http://%s:%d/, or asks "
+                                "you to with profile_new" % (ports.HOST, page.PORT)))
         now = time.time()
         while True:
             session = Session(sessions.new_id(), profile.name, label.strip(), now, now, None)
-            try:
+            with contextlib.suppress(sqlite3.IntegrityError):  # that id was taken; ids are never reused
                 state.add_session(session)
                 break
-            except sqlite3.IntegrityError:
-                continue  # that id was taken; ids are never reused
         mcp.log("session %s started on %s: %s" % (session.id, profile.name, session.label))
         said = ("session %s, on the %s profile. Pass session %s to every other browserd tool; tab_open opens this "
                 "session's first tab." % (session.id, profile.name, session.id))
         # Not through _logged: a refused session_start has no session, so only the server's log has it.
-        record.called(record.paths(home, session)[0], "session_start", arguments, time.time() - now, answer=said)
+        record.called(record.paths(paths.RUN, session)[0], "session_start", arguments, time.time() - now, answer=said)
         return said
 
     def tab_open(session, arguments):
         began = time.monotonic()
         tab, info = tabs.open(session, text(arguments, "url"))
         line = _line(tab, info)
-        if queue is None or arguments.get("steps") is None:
+        if arguments.get("steps") is None:
             return line
         try:
-            result = queue(session, {"session": session.id, "tab": tab, "steps": arguments["steps"]}, began)
-        except (mcp.ToolError, cdp.CdpError, OSError) as exc:
-            return {"content": [{"type": "text", "text": "%s\nthe tab is open, but its steps failed: %s"
-                                 % (line, exc)}], "isError": True}
-        first = result["content"][0]
-        return dict(result, content=[dict(first, text=line + "\n" + first["text"])] + result["content"][1:])
+            asked = {"session": session.id, "tab": tab, "steps": arguments["steps"]}
+            result = queue_call("queue", session, asked, began)
+        except (mcp.ToolError, cdp.CdpError, plan.StepError, OSError) as exc:
+            return {"content": mcp.said("%s\nthe tab is open, but its steps failed: %s" % (line, exc)), "isError": True}
+        report, *images = result["content"]
+        return {"content": mcp.said("%s\n%s" % (line, report["text"])) + images}
 
     def tab_list(session, arguments):
         found, outside = tabs.list(session)
-        workers.drop_closed(lambda tab: _closed(state, tab))
+        workers.drop_closed(lambda tab: is_closed(state, tab))
         lines = [_line(tab, info) for tab, info in found] or ["session %s has no open tabs" % session.id]
         if outside:
             lines.append("(%d tab(s) in another browser context, like Incognito, are not listed and cannot be driven)"
@@ -162,26 +170,20 @@ def tab_tools(state, tabs, workers, queue=None, home=paths.RUN):
         for tab in dict.fromkeys(wanted):
             try:
                 tabs.close(session, tab)
-            except (cdp.CdpError, WebSocketError, OSError) as exc:
-                refused.append("%s: %s" % (tab, exc))
-                if _closed(state, tab):
-                    workers.drop(tab)
-                continue
-            workers.drop(tab)
-            closed.append(tab)
-        said = "closed %s" % ", ".join(closed) if closed else "closed none"
+                closed.append(tab)
+            except cdp.GONE as exc:
+                refused.append("could not close %s: %s" % (tab, exc))
+            if is_closed(state, tab):
+                workers.drop(tab)
+        said = "closed %s" % (", ".join(closed) or "none")
         if refused:  # a ToolError, so the log records what was refused and what was given
-            raise mcp.ToolError("\n".join([said] + ["could not close %s" % why for why in refused]))
+            raise mcp.ToolError("\n".join([said, *refused]))
         return said
 
     def tab_needs_input(session, arguments):
         tab, note, resolved = text(arguments, "tab"), arguments.get("note"), arguments.get("resolved")
         if resolved is True and note is None:
-            if not is_id(tab):
-                raise mcp.ToolError(NOT_AN_ID % tab)
-            row = state.tab(tab)
-            if row is None or row.session != session.id:
-                raise mcp.ToolError(NOT_YOURS % tab)
+            own_tab(state, session, arguments)
             state.clear_needs_input(tab)
             mcp.log("session %s cleared tab %s's mark of needing input" % (session.id, tab))
             return "tab %s no longer needs the user's input" % tab
@@ -197,56 +199,36 @@ def tab_tools(state, tabs, workers, queue=None, home=paths.RUN):
         return ("tab %s is marked as needing the user's input; once you are told it is done, call tab_needs_input "
                 "with resolved: true" % tab)
 
-    session_argument = {"type": "string", "description": "your session id, from session_start"}
-    opening: dict = {"session": session_argument, "url": {"type": "string"}}
-    if queue is not None:
-        opening["steps"] = {"type": "array", "items": {"type": "object"},
-                            "description": "steps to run on the new tab as tab_open returns it, loaded or still "
-                                           "loading, as queue's steps argument takes them, like "
-                                           "[{\"tool\": \"take_snapshot\"}] to read it in this call; the reply is "
-                                           "its tab id, title and URL, then the queue's report"}
     return [
-        {"name": "session_start", "run": refusing(session_start),
-         "description": SESSION_HELP % (sessions.PAUSE_AFTER // 60),
-         "inputSchema": {"type": "object", "required": ["profile", "label"], "additionalProperties": False,
-                         "properties": {
-                             "profile": {"type": "string", "description": "the profile your instructions name"},
-                             "label": {"type": "string",
-                                       "description": "a few words saying what this session is for"}}}},
-        {"name": "tab_open", "run": refusing(in_session(state, _logged(home, "tab_open", tab_open))),
-         "description": "Open a URL in a new background tab of your session's profile's Chrome, starting that Chrome "
-                        "first if it is not running; wait for the tab to load (up to about 30s), and return its tab "
-                        "id, title and URL; a page still loading is returned as it is. The user's focus does not move."
-                        + (" Given steps, it then runs them on the new tab in this same call, as queue would."
-                           if queue else ""),
-         "inputSchema": {"type": "object", "required": ["session", "url"], "additionalProperties": False,
-                         "properties": opening}},
-        {"name": "tab_list", "run": refusing(in_session(state, _logged(home, "tab_list", tab_list))),
-         "description": "Every open tab of your session as: tab id, title, URL. A tab one of its pages opened (a "
-                        "popup, a target=_blank link) is your session's too, and gets its id here.",
-         "inputSchema": {"type": "object", "required": ["session"], "additionalProperties": False,
-                         "properties": {"session": session_argument}}},
-        {"name": "tab_close", "run": refusing(in_session(state, _logged(home, "tab_close", tab_close))),
-         "description": "Close tabs of your session by their tab ids, every one you name in this one call: to close "
-                        "several, list them all in one tab_close, never one call per tab.",
-         "inputSchema": {"type": "object", "required": ["session", "tabs"], "additionalProperties": False,
-                         "properties": {"session": session_argument,
-                                        "tabs": {"type": "array", "items": {"type": "string"}, "minItems": 1,
-                                                 "description": "tab ids from tab_open or tab_list, like "
-                                                                "[\"k3f9\", \"m2x7\"]"}}}},
-        {"name": "tab_needs_input",
-         "run": refusing(in_session(state, _logged(home, "tab_needs_input", tab_needs_input))),
-         "description": "Mark a tab of your session as needing the user's input, with a note saying what they must "
-                        "do in it (sign in, solve a captcha, check a form); the browserd page shows it to them. It "
-                        "does not wait for them. Once you are told it is done, call it with resolved: true "
-                        "to clear the mark; closing the tab clears it too.",
-         "inputSchema": {"type": "object", "required": ["session", "tab"], "additionalProperties": False,
-                         "properties": {"session": session_argument,
-                                        "tab": {"type": "string", "description": "a tab id from tab_open or tab_list"},
-                                        "note": {"type": "string",
-                                                 "description": "what the user must do in the tab, in a sentence"},
-                                        "resolved": {"type": "boolean",
-                                                     "description": "true, without note, clears the mark"}}}},
+        tool("session_start", session_start, SESSION_HELP % (sessions.PAUSE_AFTER // 60),
+             {"profile": {"type": "string", "description": "the profile your instructions name"},
+              "label": {"type": "string", "description": "a few words saying what this session is for"}}),
+        session_tool(state, "tab_open", _logged(tab_open), (
+            "Open a URL in a new background tab of your session's profile's Chrome, starting that Chrome first if it "
+            "is not running; wait for the tab to load (up to about 30s), and return its tab id, title and URL; a page "
+            "still loading is returned as it is. The user's focus does not move. Given steps, it then runs them on the "
+            "new tab in this same call, as queue would."),
+            {"url": {"type": "string"}},
+            {"steps": {"type": "array", "items": {"type": "object"},
+                       "description": "steps to run on the new tab as tab_open returns it, loaded or still loading, as "
+                                      "queue's steps argument takes them, like [{\"tool\": \"take_snapshot\"}] to read "
+                                      "it in this call; the reply is its tab id, title and URL, then the queue's "
+                                      "report"}}),
+        session_tool(state, "tab_list", _logged(tab_list), (
+            "Every open tab of your session as: tab id, title, URL. A tab one of its pages opened (a popup, a "
+            "target=_blank link) is your session's too, and gets its id here.")),
+        session_tool(state, "tab_close", _logged(tab_close), (
+            "Close tabs of your session by their tab ids, every one you name in this one call: to close several, list "
+            "them all in one tab_close, never one call per tab."),
+            {"tabs": {"type": "array", "items": {"type": "string"}, "minItems": 1,
+                      "description": "tab ids from tab_open or tab_list, like [\"k3f9\", \"m2x7\"]"}}),
+        session_tool(state, "tab_needs_input", _logged(tab_needs_input), (
+            "Mark a tab of your session as needing the user's input, with a note saying what they must do in it (sign "
+            "in, solve a captcha, check a form); the browserd page shows it to them. It does not wait for them. Once "
+            "you are told it is done, call it with resolved: true to clear the mark; closing the tab clears it too."),
+            {"tab": {"type": "string", "description": "a tab id from tab_open or tab_list"}},
+            {"note": {"type": "string", "description": "what the user must do in the tab, in a sentence"},
+             "resolved": {"type": "boolean", "description": "true, without note, clears the mark"}}),
     ]
 
 
@@ -263,22 +245,19 @@ def profile_tools(state, chromes, tabs, workers, reserved):
     def profile_delete(arguments):
         gone = profiles.delete(state, chromes, tabs, workers, text(arguments, "name"), close_sessions=False)
         kept = os.path.isdir(gone.folder)
-        mcp.log("profile_delete deleted the profile %s, %s its folder %s" % (gone.name, "keeping" if kept else "removing",
-                                                                            gone.folder))
+        mcp.log("profile_delete deleted the profile %s, %s its folder %s"
+                % (gone.name, "keeping" if kept else "removing", gone.folder))
         return "deleted the profile %s and quit its Chrome; %s" % (
-            gone.name, "its folder, %s, is kept with its logins" % gone.folder if kept else "its folder was empty and is removed")
+            gone.name, "its folder, %s, is kept with its logins" % gone.folder if kept else
+            "its folder was empty and is removed")
 
     return [
-        {"name": "profile_new", "run": refusing(profile_new),
-         "description": "Make a new browserd profile, a Chrome with its own logins, only when the user asks for "
-                        "one. A Chrome-<name> folder no profile uses is taken over with its logins; else a new, empty "
-                        "one is made. Takes no session.",
-         "inputSchema": {"type": "object", "required": ["name"], "additionalProperties": False,
-                         "properties": {"name": {"type": "string", "description": profiles.NAME_RULE}}}},
-        {"name": "profile_delete", "run": refusing(profile_delete),
-         "description": "Delete a browserd profile, only when the user asks: quit its Chrome and remove the "
-                        "profile, keeping its logins. Takes no session, and is refused while the profile has any open "
-                        "session, yours included.",
-         "inputSchema": {"type": "object", "required": ["name"], "additionalProperties": False,
-                         "properties": {"name": {"type": "string"}}}},
+        tool("profile_new", profile_new, (
+            "Make a new browserd profile, a Chrome with its own logins, only when the user asks for one. A "
+            "Chrome-<name> folder no profile uses is taken over with its logins; else a new, empty one is made. Takes "
+            "no session."), {"name": {"type": "string", "description": profiles.NAME_RULE}}),
+        tool("profile_delete", profile_delete, (
+            "Delete a browserd profile, only when the user asks: quit its Chrome and remove the profile, keeping its "
+            "logins. Takes no session, and is refused while the profile has any open session, yours included."),
+            {"name": {"type": "string"}}),
     ]
