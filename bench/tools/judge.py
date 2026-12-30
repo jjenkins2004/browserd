@@ -6,7 +6,7 @@ transcript, which the suite's score reads.
 
 The run's task grades it, on the lines it declares (Task.grade in ../suites/everyday/task.py). A run whose replay
 reported errors is void, and gets no verdict however often it is judged: the replay failed, not the agent. Set
-it aside (../README.md, "The stops"). One whose grading fails gets none either, and the next judge.py
+it aside (../README.md, "When a batch stops"). One whose grading fails gets none either, and the next judge.py
 tries it again. A verdict holds:
 
     items    one for each line: {"kind", "text", "sources", "met", "why"}, and for a fact its "right" values and the
@@ -24,7 +24,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
 import paths  # noqa: E402
-import run  # noqa: E402, F401: it puts the repo on the import path, which the suite needs
 from suites import everyday  # noqa: E402
 
 

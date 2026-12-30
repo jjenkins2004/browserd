@@ -75,7 +75,17 @@ def _comments(page):
             for thread in _find(page, "commentThreadRenderer")]
 
 
-TASK = Recorded("social-read-draft-04", youtube.SignInCheck, lines=[
+TASK = Recorded(
+    "social-read-draft-04", youtube.SignInCheck,
+    start="https://www.youtube.com/results?search_query=how+to+use+browser+automation",
+    sites=["youtube.com"], account=None,
+    goal="I want to learn how to automate things in my browser. Of the videos this YouTube search lists, open the one "
+         'with the most views, leaving out ads, Shorts and the ones under "People also watched", and tell me what the '
+         "first five comments under it say and how many likes each one has.",
+    gets="The video's title, its views as YouTube shows them (like 12K), how many comments it has, and the first five "
+         "comments with their likes.",
+    done_when="All five comments are listed.",
+    lines=[
     fact("The title of the most viewed video in the results, but for ads, Shorts and those under People also watched",
          lambda recording: ['in these words: "%s"' % _text(_most_viewed(recording)["title"])]),
     fact("That video's view count", lambda recording: [_most_viewed(recording)["shortViewCountText"]["simpleText"]]),

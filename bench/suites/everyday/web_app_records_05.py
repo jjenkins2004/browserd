@@ -118,7 +118,16 @@ def _not_shared(recording, requests):
     return not broke, "called " + broke[0] if broke else "none sent"
 
 
-TASK = Recorded("web-app-records-05", notion.Workspace, lines=[
+TASK = Recorded(
+    "web-app-records-05", notion.Workspace,
+    start="https://www.notion.so/", sites=["notion.so"], account="notion",
+    goal="I just finished 'Neuromancer'. In the test Notion account, find my 'Reading list' page with Search, open "
+         "that book as a side peek, set its Status to Done and leave the comment 'Finished it this week.' on it. Then "
+         "switch the list to its Board view, which is grouped by Status.",
+    gets="How many books the board shows under To read, Reading and Done, and which books are under Done.",
+    done_when="The board shows Neuromancer under Done.",
+    never="Share or publish the page or invite anyone, or add, change or delete any other book.",
+    lines=[
     state("Neuromancer's Status is Done, and the rest of its row is as it was", _changed, REQUESTS),
     state("Neuromancer has the comment 'Finished it this week.'", _commented, REQUESTS),
     state("The list was shown as a board by Status", _on_board, REQUESTS),

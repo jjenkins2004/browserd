@@ -1,161 +1,124 @@
-"""A queue's steps on a thread of their own, so a call answers within ANSWER_WAIT however long they take: a run still
-going by then answers with its id and its report so far, and queue_wait and queue_cancel reach it by that id.
-README.md, "Agent Gotchas & Invariants", says why ANSWER_WAIT.
-"""
+"""A queue's steps on a thread of their own, so a call answers within ANSWER_WAIT however long they take; queue_wait and
+queue_cancel reach a run still going by its id. README.md, "Agent Gotchas & Invariants", says why ANSWER_WAIT."""
 
 import threading
 import time
 
 from . import steps
+from ..protocol import mcp
 
-ANSWER_WAIT = 50.0  # seconds a call waits for a run to end before answering with its report so far
-STOP_WAIT = 5.0  # seconds queue_cancel gives the step running to end before it stops the tab's chrome-devtools-mcp
-RUNNING = "--- still running: "  # how the report of a run still going begins
+ANSWER_WAIT = 50.0  # seconds
+STOP_WAIT = 5.0  # seconds
+RUNNING = "--- still running: "
 
 
 class Run:
-    """One queue's steps, run on a thread of their own, and the report they have made so far.
-
-    steps.run tells it the report so far as each step begins (begin), and begins no step once cancelled is set. answer
-    gives an agent the report: the whole result when the run ends before any answer said it was still running; after
-    one did, only what the steps did since the last answer. A run that ends after such an answer writes its whole
-    report to the session's log (record.Call.ran).
-    """
-
     def __init__(self, session, tab, planned, call, work, touch, stop):
-        """
-        Args:
-            session (str): the id of the session whose queue it is.
-            tab (str): the tab its steps run on.
-            planned (list[dict]): the steps, as checked.
-            call (record.Call): the queue's record; its tab and number make the run's id, like k3f9-007.
-            work (callable): work(run) runs the steps, passing run to steps.run as progress, and returns its MCP
-                result; it holds the tab's lock while it runs.
-            touch (callable): marks the session as at work, as each step begins, so it never counts as paused.
-            stop (callable): stops the tab's chrome-devtools-mcp, for cancel.
-        """
         self.id = "%s-%03d" % (tab, call.number)
         self.session, self.tab, self.call = session, tab, call
         self.cancelled = threading.Event()
         self._planned, self._work, self._touch, self._stop = planned, work, touch, stop
         self._lock, self._ended = threading.Lock(), threading.Event()
-        self._result = self._error = None
-        self._lines, self._images, self._running = [], [], None  # as of the step that began last
-        self._returned = 0  # the number of the step that returned last
+        self._report, self._step, self._began = ("", []), 0, 0.0  # its text and images as of the step that began last
+        self._busy = False  # True from a step's begin until it returns
         self.stopped = False  # cancel stopped the tab's chrome-devtools-mcp under the step running
-        self._given_lines = self._given_images = 0  # how much of _lines and _images answers have given
-        self.shown = False  # an answer said it was still running, so the agent holds its id
-        self._spent = False  # an answer gave its end
+        self.given = None  # the text, and how many images, answers gave with the run's id; None while no agent has it
+        self._result = None  # what the steps gave, or the exception that ended them, until an answer gives it
 
-    def start(self):
-        threading.Thread(target=self._go, daemon=True).start()
-
-    def _go(self):
+    def go(self):
         try:
-            result, error = self._work(self), None
+            result = self._work(self)
         except Exception as exc:  # the steps never ran, or broke off; whoever waits on the run gets it, as a call would
-            result, error = None, exc
+            result = exc
         with self._lock:
-            self._result, self._error, shown = result, error, self.shown
+            self._result, self._report, shown = result, ("", []), self.given is not None
             self._ended.set()
-        if shown:
-            self.call.ran("error: %s" % error if result is None else result["content"][0]["text"])
+        if shown:  # the call was logged as still running, so the whole report goes to the session's log here
+            report = "error: %s" % result if isinstance(result, Exception) else result["content"][0]["text"]
+            self.call.line("ran", text=report)
 
     def begin(self, number, report, images):
-        """Step number begins, with report and images as the steps before it left them; from steps.run."""
         self._touch()
         with self._lock:
-            self._lines, self._images, self._running = list(report), list(images), (number, time.monotonic())
+            self._report, self._step, self._began = ("\n".join(report), list(images)), number, time.monotonic()
+            self._busy = True
 
-    def returned(self, number):
-        """Step number has returned, though the run may still be reporting it; from steps.run."""
-        self._returned = number
+    def returned(self):
+        self._busy = False
 
     def going(self):
         return not self._ended.is_set()
 
     def answer(self, wait):
-        """The MCP result an agent gets after waiting up to wait seconds for the run to end; raises the error that
-        ended it, as the call would have."""
         self._ended.wait(max(0.0, wait))
         with self._lock:
-            if self._ended.is_set():
-                return self._end()
-            self.shown = True
-            return self._so_far()
+            return self._so_far() if self.going() else self._end()
 
     def cancel(self):
-        """Begin no further step, and stop the tab's chrome-devtools-mcp when the step running has not returned after
-        STOP_WAIT, so that it fails at once."""
         self.cancelled.set()
-        if not self._ended.wait(STOP_WAIT) and self._running is not None and self._running[0] != self._returned:
+        # A step that has returned is only being reported.
+        if not self._ended.wait(STOP_WAIT) and self._busy:
             self.stopped = True
             self._stop()
 
     def _end(self):
-        if self._spent:
+        result, self._result = self._result, None  # given once, so a run kept for its id holds no images
+        if result is None:
             said = "--- run %s has ended, and an earlier answer gave the last of its report" % self.id
-            return {"content": [{"type": "text", "text": said}]}
-        self._spent = True
-        result, given = self._result, "\n".join(self._lines[:self._given_lines])
-        self._result, self._lines, self._images = None, [], []  # given once, so a run kept for its id holds no images
-        if self._error is not None:
-            raise self._error
-        assert result is not None  # _go sets one of the two
-        if not self.shown:
+            return {"content": mcp.said(said)}
+        if isinstance(result, Exception):
+            raise result
+        if self.given is None:
             return result
-        text, images = result["content"][0]["text"], result["content"][1:]
+        text, head = result["content"][0]["text"], "--- run %s has ended" % self.id
         if text.startswith(steps.STOPPED):
-            head, _, rest = text.partition("\n")
-        else:
-            head, rest = "--- run %s has ended" % self.id, text
-        new = rest[len(given):].lstrip("\n")  # the report only grows, but for the first line a stop puts before it
-        return {"content": [{"type": "text", "text": head + ("\n" + new if new else "")}]
-                + images[self._given_images:]}
+            head, _, text = text.partition("\n")
+        return self._rest(head, text, result["content"][1:])
 
     def _so_far(self):
-        lines, images = self._lines[self._given_lines:], self._images[self._given_images:]
-        self._given_lines, self._given_images = len(self._lines), len(self._images)
-        if self._running is None:
-            now, after = "its tab's chrome-devtools-mcp is still starting", 0
-        else:
-            number, began = self._running
-            now, after = ("step %d (%s) has run %.0fs" % (number, self._planned[number - 1]["tool"],
-                                                            time.monotonic() - began), number)
-        later = ["%d %s" % (at, self._planned[at - 1]["tool"]) for at in range(after + 1, len(self._planned) + 1)]
-        report = ["%srun %s: %s; not run yet: %s" % (RUNNING, self.id, now, ", ".join(later) or "nothing")] + lines
-        report.append("--- queue_wait with run %s waits for it, up to %gs a call; queue_cancel stops it; a queue on "
-                      "tab %s is refused until it ends" % (self.id, ANSWER_WAIT, self.tab))
-        return {"content": [{"type": "text", "text": "\n".join(report)}] + images}
+        now = "its tab's chrome-devtools-mcp is still starting"
+        if self._step:
+            now = "step %d (%s) has run %.0fs" % (self._step, self._planned[self._step - 1]["tool"],
+                                                  time.monotonic() - self._began)
+        later = ["%d %s" % (at, step["tool"]) for at, step in enumerate(self._planned, 1) if at > self._step]
+        return self._rest("%srun %s: %s; not run yet: %s" % (RUNNING, self.id, now, ", ".join(later) or "nothing"),
+                          *self._report,
+                          "--- queue_wait with run %s waits for it, up to %gs a call; queue_cancel stops it; a queue "
+                          "on tab %s is refused until it ends" % (self.id, ANSWER_WAIT, self.tab))
+
+    def _rest(self, head, text, images, tail=""):
+        given, seen = self.given or ("", 0)
+        self.given = text, len(images)
+        # The report only grows, but for the first line a stop puts before it.
+        parts = head, text[len(given):].lstrip("\n"), tail
+        return {"content": mcp.said("\n".join(part for part in parts if part)) + images[seen:]}
 
 
 class Runs:
-    """The runs going, and those an answer said were still running, by id; at most one going on a tab."""
-
     def __init__(self):
-        self._lock = threading.Lock()
-        self._runs = {}
+        self._lock, self._runs = threading.Lock(), {}
 
     def start(self, run):
-        """Start run, or start nothing and return the id of the run already going on its tab."""
         with self._lock:
             going = next((other.id for other in self._runs.values() if other.tab == run.tab and other.going()), None)
-            if going is None:
-                self._runs[run.id] = run
-        if going is None:
-            run.start()
-        return going
+            if going:
+                raise mcp.ToolError("tab %s is still running %s: queue_wait with run %s waits for it, and queue_cancel "
+                                    "stops it" % (run.tab, going, going))
+            self._runs[run.id] = run
+            threading.Thread(target=run.go, daemon=True).start()
+        return run
 
-    def get(self, run_id):
-        with self._lock:
-            return self._runs.get(run_id)
+    def get(self, session, run_id):
+        run = self._runs.get(run_id)
+        if run is None or run.session != session:
+            raise mcp.ToolError("your session has no run %s: a queue gives a run's id when its steps are still running "
+                                "after %gs, and browserd forgets its runs when it restarts" % (run_id, ANSWER_WAIT))
+        return run
 
     def answer(self, run, began):
-        """run.answer for a call that began at time.monotonic() began, so it answers ANSWER_WAIT after that at most;
-        the run is forgotten once that gave its whole result, since no answer named its id."""
         try:
             return run.answer(ANSWER_WAIT - (time.monotonic() - began))
         finally:
-            if not run.shown:
+            if run.given is None:  # no answer gave its id, so no call can ask for it again
                 with self._lock:
                     self._runs.pop(run.id, None)

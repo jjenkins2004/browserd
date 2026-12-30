@@ -2,11 +2,13 @@
 repo; README.md, "Directory Layout", says what the data folder holds."""
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
-ROOT = BENCH.parent  # the browserd checkout this bench is in, whose chrome-devtools-mcp the devtools arm runs
+ROOT = BENCH.parent  # the browserd checkout this bench is in
+sys.path.append(str(ROOT))  # for the bench's and the suites' imports of `browser`
 DATA = Path(os.environ.get("BROWSERD_BENCH_DATA", ROOT.parent / "browserd-bench")).expanduser().resolve()
 RESULTS = DATA / "results"  # a folder for each batch run, and nothing else
 INVALID = DATA / "_invalid"

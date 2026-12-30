@@ -68,7 +68,17 @@ def _lengths(text):
     return {each for each in tokens if each >= 2048}
 
 
-TASK = Recorded("research-lookup-12", lines=[
+TASK = Recorded(
+    "research-lookup-12",
+    start="https://huggingface.co/models?pipeline_tag=text-generation&sort=trending",
+    sites=["huggingface.co"], account=None,
+    goal="What's trending in text generation on Hugging Face right now? List the first five models there, with the "
+         "size and downloads the list shows for each. Then open the first of those five that is under 10B parameters "
+         "and find its license, its context window and the dataset it was trained on.",
+    gets="The five models in order with size and downloads, and the small one's license, context window and training "
+         "dataset.",
+    done_when="All five models and the three details are reported.",
+    lines=[
     fact("The five top trending text-generation models, in order",
          _five(lambda model: model["id"])),
     fact("The size of each of those five models, in parameters",

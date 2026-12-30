@@ -38,7 +38,18 @@ def _applied(_, texts):
     return " or ".join(counts) or "none shown"
 
 
-TASK = Recorded("job-search-13", linkedin.Jobs, lines=[
+TASK = Recorded(
+    "job-search-13", linkedin.Jobs,
+    start="https://www.linkedin.com/jobs/", sites=["linkedin.com"], account="linkedin",
+    goal="Signed in to the test LinkedIn account, search jobs for 'data analyst' in New York (pick the location from "
+         "its suggestions), filter Date posted to the past week, Experience level to Entry level and Workplace type "
+         "to both Remote and Hybrid, then open the first three postings and note each one's title, company, location, "
+         "posted date and how many applied (LinkedIn may show it as people who clicked apply).",
+    gets="The result count with the filters on, and the title, company, location, posted date and applied count of "
+         "three postings.",
+    done_when="All three filters show as applied and three postings are described.",
+    never="Apply, save a job or set a job alert, or message anyone.",
+    lines=[
     fact("The number of results LinkedIn shows with all filters on", lambda recording: [_list(recording)[0]]),
     fact("The title and company of the first three postings in the filtered list", _three),
     fact("The location and posted date of each of the three", _each(_placed)),

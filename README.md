@@ -79,8 +79,8 @@ passed is within noise.
 
 Both comparisons ran on an earlier commit; setup and caveats are in [long-tasks-full1.md](experiments/findings/long-tasks-full1.md)
 and [own-profiles.md](experiments/findings/own-profiles.md). The transcripts stay private because they hold my accounts.
-Vercel's agent-browser was only in [an earlier run](experiments/findings/benchmark.md), and the Playwright CLI and local
-models haven't been tested.
+Vercel's agent-browser was only in [an earlier run](experiments/findings/own-profiles.md#agent-browser), and the
+Playwright CLI and local models haven't been tested.
 
 ## Limits and safety
 
@@ -105,3 +105,38 @@ To update, run the installer again, or `brew upgrade browserd` then `browserd re
 Records are in `~/Library/Application Support/browserd` on a Mac and `%LOCALAPPDATA%\browserd` on Windows. They hold the
 server's state, its logs (`logs/`: the server's, and one per session with every call and step), the files saved
 for agents (`outputs/`), and each profile's downloads.
+
+## What is in this repo
+
+    browser/                the product: a Python server that gives agents real Chromes, one per profile
+    browserd, browserd.cmd  the command, on a Mac and on Windows; both run browser/cli/
+    package.json            pins chrome-devtools-mcp, the Node program that does most steps on a page
+    install.sh, install.ps1, Formula/    three ways to install the same code
+    scripts/release         cuts a release; VERSION is its number
+    tests/                  the checks of browser/: `python3 tests/check_server.py offline`
+    bench/                  the benchmark: 40 everyday tasks, most on recorded sites
+    experiments/            what was tried and what came of it
+    assets/                 the two charts above
+    .claude/skills/         how an agent adds a task to the benchmark
+
+What happens when an agent acts:
+
+    the agent's MCP client
+      -> browser/cli/relay.py    `browserd mcp`: passes messages to the server, and starts it if it is not running
+      -> browser/server.py       the one server, port 9230; tools.py and queue_tools.py hold the tools agents see
+      -> browser/tabs/           checks that the tab is this agent's, and runs the tab's own chrome-devtools-mcp
+      -> browser/chrome/         the profile's Chrome: started, proved to be the right one, kept off your screen
+      -> browser/steps/          `queue`: runs a list of steps, stops at the first that fails, writes the report
+      -> browser/records/        waits until the page has settled, and logs what the step did
+    you -> browser/dashboard/    the page on port 9231: every session and tab, and the profiles
+
+How a change to browserd is measured:
+
+    bench/measure.py <commit>    serves that commit, then has the rest do their part:
+      run.py                     gives each task to `claude -p`, whose only browser is that browserd, or a rival (arms.py)
+      replay.py                  answers with the recorded sites, so every run sees the same pages
+      suites/everyday/           the tasks, and the lines each is graded on
+      tools/judge.py             grades the runs; report.py prints the table
+
+The recordings and results are in `../browserd-bench`, beside the repo and never in git, so the benchmark does not run
+from a fresh clone. The README.md in `browser/`, `bench/`, `tests/` and `experiments/` has the rest.

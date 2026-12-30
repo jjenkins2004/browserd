@@ -60,7 +60,19 @@ def _on_1y(_, tabs):
     return any(re.search(r"[?&]window=1Y\b", url) for url in left), "left open: " + (", ".join(left) or "none")
 
 
-TASK = Recorded("dashboards-02", finance.Quotes, page=APPLE + "|" + NVIDIA, lines=[
+TASK = Recorded(
+    "dashboards-02", finance.Quotes,
+    start="https://finance.yahoo.com/quote/AAPL/", sites=["finance.yahoo.com", "google.com/finance"], account=None,
+    goal="How are Apple and NVIDIA doing? On Yahoo Finance, find what Apple opened at today, then switch its chart to "
+         "5Y and see how far it is up or down over the five years. On Google Finance "
+         "(https://www.google.com/finance/quote/NVDA:NASDAQ), find what NVIDIA opened at today, then switch its chart "
+         "to 1Y and see how far it is up or down over the year. Whole percents are fine. Leave both charts open on "
+         "those ranges so I can look at them.",
+    gets="Both opening prices, and both changes in percent, up or down.",
+    done_when="All four numbers are reported and both charts are open on the range asked for.",
+    never="Change any of my Google Finance watchlists.",
+    page=APPLE + "|" + NVIDIA,
+    lines=[
     fact("Apple's opening price today on Yahoo Finance", _apple_open),
     fact("Apple's 5-year change on Yahoo Finance, up or down", _apple_change),
     fact("NVIDIA's opening price today on Google Finance", _nvidia_open),

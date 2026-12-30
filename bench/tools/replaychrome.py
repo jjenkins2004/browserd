@@ -18,7 +18,7 @@ import it, with bench/tools on the path; it puts bench/ and the repo there:
     print(page.tally["requests"], page.tally["errors"])    # replaying()'s tally, whole once the block ended
 
 days sets the pages' clock that many days further back, as far behind the real one as it will be that many days from
-now: what replay.py leaves on the real clock then stands out, where a fresh recording hides it. Only here do the pages
+now: what a replay leaves on the real clock then stands out, where a fresh recording hides it. Only here do the pages
 also take an earlier day than the recorded one for today, so a request that names today's date is missed: that miss is
 no fault of the recording.
 
@@ -39,17 +39,18 @@ import urllib.request
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(BENCH), str(BENCH.parent)]  # for the imports below, and the repo for replay.py's own
+sys.path.insert(0, str(BENCH))  # bench/, for the imports below
 import manifest  # noqa: E402
 import procs  # noqa: E402
 import replay  # noqa: E402
 from browser import system  # noqa: E402
+from connection import Chrome  # noqa: E402
 
 PORT = 9342
 SETTLE = 3  # seconds the command gives a loaded page to fetch what it loads late
 # Chrome reaches no name or address but 127.0.0.1, where replay.py's own server hands it a tab's page, and WebRTC sends
 # nothing. What replay.py answers needs no more than that, so this stops only what it leaves alone: a page on
-# replay.LIVE, or a GET a replayed page sends as its tab leaves it for one.
+# watching.LIVE, or a GET a replayed page sends as its tab leaves it for one.
 OFFLINE = ("--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
            "--webrtc-ip-handling-policy=disable_non_proxied_udp")
 # The user agent of the Chrome that made the recordings: a headless Chrome's own says it is one, and a site's script may
@@ -175,7 +176,7 @@ def chrome(port, headless=True, profile=None, reach=()):
 @contextlib.contextmanager
 def tab(port, tally):
     """A Page on a new tab of the Chrome on port, INNER in size."""
-    connection = replay._Chrome(port, {})
+    connection = Chrome(port, {})
     try:
         target = connection.call("Target.createTarget", url="about:blank")["targetId"]
         session = connection.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]

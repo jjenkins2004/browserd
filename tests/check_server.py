@@ -1,14 +1,5 @@
-"""Checks for the browser MCP server.
-
-README.md says what the groups need and touch. The live groups
-run on a headless Chrome, which puts no window on screen; --headed runs them on a Chrome with windows, and adds the
-checks of windows and the focus, which put windows on screen for a moment and move the user's focus.
-
-    python3 tests/check_server.py [--headed] [--list] [GROUP ...]    (py -3 tests\\check_server.py on Windows)
-
-With no GROUP every group runs; --list names them all. offline names every group that needs no Chrome, and live:all
-every one that does; the throwaway Chrome starts only when a live group runs.
-"""
+"""Runs the checks: python3 tests/check_server.py [--headed] [--list] [NAME ...] (py -3 on Windows). README.md says what a
+NAME picks, and what the live groups need."""
 
 import os
 import shutil
@@ -21,27 +12,32 @@ import popups
 import throwaway
 from browser.chrome import cdp, chromes
 from browser.protocol import mcp
-from harness import check, chosen, failed, passed, skipped, stand_in_state
-from checks import chrome, cli, dashboard, live, protocol, records, steps, tabs, tools
+from harness import check, chosen, run_group, skipped, stand_in_state, totals
+from checks import (checked, chrome, cli, connection, dashboard, dialogs, live, live_queue, names, plan, pointer, protocol,
+                    records, screenshot, steps, tabs, tools, view)
 
-OFFLINE = {group.__name__.removesuffix("_offline"): group for group in (
-    protocol.protocol, tabs.tabs_offline, chrome.focus_offline, steps.queue_offline, steps.checked_offline,
-    tabs.pairing_offline, tabs.queue_tools_offline, steps.dialogs_offline, chrome.downloads_offline,
-    steps.screenshot_offline, steps.pointer_offline, steps.hit_offline, steps.on_offline, steps.names_offline,
-    steps.limits_offline, steps.wait_offline, records.records_offline, records.recording_offline,
-    records.recorder_offline, records.requests_offline, records.settle_offline,
-    chrome.profiles_offline,
-    tools.profile_tools_offline, dashboard.page_offline, chrome.quitting, cli.service_offline, cli.relay_offline,
-    cli.paths_offline)}
-# Each given the throwaway Chrome's profile and a state.db holding it.
-LIVE = {"live": live.live, "windows_live": live.windows_live, "queue_live": live.queue_live,
-        "runtime_live": live.runtime_live, "downloads_live": lambda profile, state: live.downloads_live(profile),
-        "recorder_live": live.recorder_live, "wait_live": live.wait_live}
+FILES = (connection, protocol, tabs, chrome, plan, view, names, checked, steps, pointer, screenshot, dialogs, records, tools,
+         dashboard, cli, live, live_queue)
+
+
+def named(file, kind):
+    return {group.__name__.removesuffix("_offline"): group for group in getattr(file, kind, ())}
+
+
+OFFLINE = {name: group for file in FILES for name, group in named(file, "GROUPS").items()}
+LIVE = {name: group for file in FILES for name, group in named(file, "LIVE").items()}
+BY_FILE = {file.__name__.removeprefix("checks.") + ".py": [*named(file, "GROUPS"), *named(file, "LIVE")] for file in FILES}
+assert all(BY_FILE.values()), "a file of checks/ names no group"
+assert sum(map(len, BY_FILE.values())) == len({**OFFLINE, **LIVE}), "two groups have one name, so one would never run"
+
+
+def spelled_out(arg):
+    begun = [] if arg in OFFLINE else [name for name in OFFLINE if name.startswith(arg + "_")]
+    return begun or [arg]
 
 
 def live_groups(names, headed):
-    """Run the live groups names gives, in turn, on the throwaway Chrome, with windows when headed."""
-    # On Windows, popups.watch measures every window the live checks open, the Chrome's start and quit included.
+    # Before the Chrome starts, so its start and quit are watched too.
     watch = popups.watch()
     try:
         with throwaway.chrome(headed) as profile:
@@ -54,7 +50,7 @@ def live_groups(names, headed):
                       watch.watches(cdp.owner(profile.folder)))
             workdir = tempfile.mkdtemp(prefix="browser-live-")
             state = stand_in_state(workdir, profile)
-            chromes.Chromes().adopt([profile])  # as the server has it: what each page opens put back
+            chromes.Chromes().adopt([profile])  # as the server does, so what each page opens is put back
             try:
                 for index, name in enumerate(names):
                     if index:
@@ -64,7 +60,7 @@ def live_groups(names, headed):
                         print("skipped the checks of windows and the focus: they need --headed, and put windows on "
                               "screen")
                     else:
-                        LIVE[name](profile, state)
+                        run_group(name, LIVE[name], profile, state)
             finally:
                 state.close()
                 shutil.rmtree(workdir, ignore_errors=True)
@@ -75,16 +71,15 @@ def live_groups(names, headed):
 
 if __name__ == "__main__":
     mcp.log = lambda line: None  # the server's own log lines would bury the results
-    names = chosen(sys.argv[1:], list(OFFLINE) + list(LIVE), {"offline": list(OFFLINE), "live:all": list(LIVE)},
-                   ("--headed",))
+    names = chosen([name for arg in sys.argv[1:] for name in spelled_out(arg)], [*OFFLINE, *LIVE],
+                   {"offline": list(OFFLINE), "live:all": list(LIVE), **BY_FILE}, ("--headed",))
     for index, name in enumerate(names):
         if name in OFFLINE:
             if index:
                 print()
-            OFFLINE[name]()
+            run_group(name, OFFLINE[name])
     if any(name in LIVE for name in names):
         if names[0] in OFFLINE:
             print()
-        live_groups([name for name in names if name in LIVE], "--headed" in sys.argv[1:])
-    print("\n%d passed, %d failed%s" % (len(passed), len(failed), ", skipped: %s" % ", ".join(skipped) if skipped else ""))
-    sys.exit(1 if failed else 0)
+        run_group("the throwaway Chrome", live_groups, [name for name in names if name in LIVE], "--headed" in sys.argv[1:])
+    sys.exit(totals())

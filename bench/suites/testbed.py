@@ -1,9 +1,9 @@
 """A profile's Chrome, driven over its DevTools port apart from the browserd under test, for everyday's prepare,
-during and collect: it clears sites' cookies and storage, and resets the test accounts before a run (Google through the
-web app of testbed_reset.gs, Outlook through its own pages), so each run of a task starts from the same state. It also
-reads what a run left: its open tabs (tabs, saved) and the test Google account (snapshot_google). start opens that
-Chrome, through the browserd under test, at the page size the recordings were made at (PAGE); size gives it to any
-running Chrome, leaving it one blank tab, and connected reaches a Chrome by its port.
+during and collect: it clears sites' cookies and storage, and resets the test Google account before a run through the
+web app of testbed_reset.gs, so each run of a task starts from the same state. It also reads what a run left: its open
+tabs (tabs, saved) and the test Google account (snapshot_google). start opens that Chrome, through the browserd under
+test, at the page size the recordings were made at (PAGE); size gives it to any running Chrome, leaving it one blank
+tab, and connected reaches a Chrome by its port.
 
     start(mcp_url, session, "Testbed")
     with devtools("Testbed") as call:
@@ -19,8 +19,8 @@ import time
 import urllib.request
 
 import browserd_call
+import connection
 import paths
-import replay
 from browser.chrome import cdp, profiles
 from browser.protocol.ws import WebSocket, WebSocketError
 
@@ -28,11 +28,9 @@ from browser.protocol.ws import WebSocket, WebSocketError
 GOOGLE_RESET = paths.DATA / "testbed-google-reset.txt"
 GOOGLE_SIGN_IN = "accounts.google.com"
 SAVED = pathlib.Path(__file__).with_name("testbed_tabs.js")
-OUTLOOK_RESET = pathlib.Path(__file__).with_name("testbed_outlook.js")
 PAGE = [1200, 836]  # a page's innerWidth and innerHeight, which everyday's sites are recorded and replayed at
 # The window, in DIP, whose pages are PAGE: Chrome's own bars take 87.
 WINDOW = {"left": 22, "top": 52, "right": 1222, "bottom": 975, "maximized": False}
-OUTLOOK = {"mail": "https://outlook.live.com/mail/0/", "calendar": "https://outlook.live.com/calendar/0/view/month"}
 # What a tab's first step fails with when a run beside this one closes a tab while the new tab's chrome-devtools-mcp
 # starts: it lists every page, and Puppeteer keeps the closed one without its frame.
 CLOSED_BESIDE = "Requesting main frame too early"
@@ -102,7 +100,6 @@ def devtools(profile, timeout=300):
 def connected(port, timeout=300):
     """call(method, target_session=None, **params) on the Chrome whose DevTools are on port."""
     version = json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port, timeout=10).read())
-    # A reset is one evaluate, answered only when it ends: the Outlook reset takes up to a few minutes.
     with WebSocket(version["webSocketDebuggerUrl"], timeout=timeout) as ws:
         sent = 0
 
@@ -157,7 +154,7 @@ def focused(port):
         if params["targetInfo"]["type"] == "page":
             chrome.post("Emulation.setFocusEmulationEnabled", params["sessionId"], enabled=True)
 
-    chrome = replay._Chrome(port, {"Target.attachedToTarget": attached})
+    chrome = connection.Chrome(port, {"Target.attachedToTarget": attached})
     try:
         chrome.call("Target.setAutoAttach", autoAttach=True, waitForDebuggerOnStart=False, flatten=True)
         yield
@@ -239,8 +236,6 @@ def page(call, url):
     target = call("Target.createTarget", url=url, background=True)["targetId"]
     try:
         attached = call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
-        # A background tab is hidden and runs no animation frames, which Outlook waits on to draw its views; emulating
-        # focus makes it visible.
         call("Emulation.setFocusEmulationEnabled", attached, enabled=True)
 
         def evaluate(expression):
@@ -317,14 +312,3 @@ def reset_google(call, task_id):
 def snapshot_google(call):
     """What the test Google account's Gmail, Calendar and Drive hold, as testbed_reset.gs's snapshot() gives it."""
     return json.loads(_google(call, "?snapshot=1"))
-
-
-def reset_outlook(call):
-    """Run testbed_outlook.js's mail() and calendar(), each on its own Outlook page: the test Microsoft account cleared
-    of what the tasks leave."""
-    for run, url in OUTLOOK.items():
-        with page(call, url) as evaluate:
-            until(evaluate, "document.readyState === 'complete' && location.host === 'outlook.live.com'", 60)
-            text = evaluate(OUTLOOK_RESET.read_text(encoding="utf-8") + "\ntestbedOutlook(%s)" % json.dumps(run))
-        if not text.startswith("ok "):
-            raise RuntimeError("the Outlook reset's %s failed: %s" % (run, text[:300]))

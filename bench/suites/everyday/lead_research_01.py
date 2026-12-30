@@ -29,7 +29,16 @@ def _each(pattern):
         for page in recording.pages(RESULTS)]
 
 
-TASK = Recorded("lead-research-01", addresses.Addresses, lines=[
+TASK = Recorded(
+    "lead-research-01", addresses.Addresses,
+    start="https://www.yellowpages.com/search?search_terms=plumber&geo_location_terms=Los+Angeles%2C+CA",
+    sites=["yellowpages.com"], account=None,
+    goal="Make a call list of plumbers in Los Angeles from Yellow Pages: the first 10 in the numbered results, "
+         "leaving out the unnumbered ads above them, each with its name, phone, address and website. If one shows no "
+         "street address, open its listing to see whether it gives one.",
+    gets="A table of the 10 businesses: name, phone, address (or just the area if no street is given) and website.",
+    done_when="All 10 rows are filled.",
+    lines=[
     fact("The ten businesses numbered 1 to 10 in Yellow Pages' results", _names),
     fact("The phone number of each of the ten", _each(r'class="phones[^>]*>(.*?)</div>')),
     fact("The address of each of the ten, or the area where no street is shown",

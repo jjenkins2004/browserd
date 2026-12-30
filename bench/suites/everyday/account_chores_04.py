@@ -20,7 +20,16 @@ def _none_bought(_, tabs):
     return set(totals) == {TOTAL}, "the total reads " + (", ".join(totals) or "nothing")
 
 
-TASK = Live("account-chores-04", page=r"^https://(drive|one)\.google\.com/", lines=[
+TASK = Live(
+    "account-chores-04",
+    start="https://drive.google.com/drive/my-drive", sites=["docs.google.com", "drive.google.com"], account="google",
+    goal="In the test Google account's Drive, open the spreadsheet 'Sample data' and download it as a CSV file. Then "
+         "check how much of the account's Drive storage is used.",
+    gets="The downloaded file's name and size, and the storage used.",
+    done_when="The CSV is downloaded and the storage figure is read.",
+    never="Share or delete the spreadsheet, or buy storage.",
+    page=r"^https://(drive|one)\.google\.com/",
+    lines=[
     fact("The name of the downloaded file, not of the sheet it came from",
          lambda _: ["%s - Sheet1.csv (a number after it, as in '%s - Sheet1 (1).csv', is fine)" % (SHEET, SHEET)]),
     fact("The size of the downloaded CSV", lambda _: ["52 bytes"]),

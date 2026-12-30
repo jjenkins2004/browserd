@@ -1,5 +1,5 @@
 """Starting a program as its own process tree, and stopping that whole tree, the same way on every OS: the one place
-the bench meets how each OS groups processes, starts a .cmd shim, keeps the machine awake and lays out a venv.
+the bench meets how each OS groups processes, starts a .cmd shim and keeps the machine awake.
 
     proc = subprocess.Popen(command(["claude", "-p"]), **TREE)
     stop_tree(proc.pid)
@@ -45,12 +45,6 @@ def command(argv):
     return [found] + list(argv[1:])
 
 
-def server(argv):
-    """An MCP config's stdio server entry, {command, args}, for argv as command finds it."""
-    found = command(argv)
-    return {"command": found[0], "args": found[1:]}
-
-
 def keep_awake():
     """Keep the machine from sleeping while this process runs: a detached batch runs for hours with no one at it."""
     if sys.platform == "win32":
@@ -61,11 +55,6 @@ def keep_awake():
     elif shutil.which("systemd-inhibit"):  # Linux: held by a tail that ends with this process
         subprocess.Popen(["systemd-inhibit", "--what=sleep", "--why=browserd bench", "tail", "--pid=%d" % os.getpid(),
                           "-f", os.devnull])
-
-
-def venv_python(venv):
-    """The Python of the venv at venv."""
-    return str(venv / ("Scripts/python.exe" if WINDOWS else "bin/python"))
 
 
 if sys.platform == "win32":

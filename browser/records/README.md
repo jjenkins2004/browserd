@@ -14,7 +14,7 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
       record.py     a session's log, JSON lines for each call and step, and the files it saves for its agent
       recorder.py   Recorder: one tab's thread on a connection of its own, filling each action step's Recording
       recording.py  Recording, and page, which builds the step line's page field from it; no I/O
-      settle.py     Settling: the wait after an action step, ../../experiments/wait/rules/design1.ts live; no I/O
+      settle.py     Settling: the wait after an action step; no I/O
       world.js      the script the recorder runs in an isolated world in every frame: a ring of the page's changes
 
 ## Core Abstractions & Shared Pieces
@@ -22,9 +22,13 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
 - **A recording's life.** `Worker.ensure` (`../tabs/`) starts the tab's `Recorder`; `steps.run` (`../steps/`) calls
   `Recorder.open` as each step but those that only read the page (`steps.READS`) begins, which closes the recording
   before, and `Recorder.ended` as it ends; the thread closes a recording `recorder.AFTER` (10) seconds after its step
-  ended unless the next action step began first. `record.Call.step` takes the `Recording` (`record.py`'s docstring
-  says how its line waits for it), so a call's last lines can be written after its reply has gone.
+  ended unless the next action step began first. `record.Call.step` takes the `Recording` and holds the step's line,
+  and the call's lines after it, until it closes, so a call's last lines can be written after its reply has gone.
   `Worker.stop` and `Worker.pause` stop the recorder, which closes its recordings with a note.
+- **The log's lines.** A queue, queue_wait or queue_cancel call on a tab writes a line per event (`record.Call`):
+  `loaded` holds the steps its file held, `ran` the whole report of a run that ended after its call had answered, and
+  `files` on any of them the files saved since the call's line before. Every other call, or one refused before it has a
+  tab, is one `call` line (`record.called`). A `tab_open` given steps logs those first, as a queue call on its new tab.
 - **The wait.** `Recorder.settle`, called once an action step has acted, blocks until the thread's
   `settle.Settling` for the open recording gives a `settle.Settled`. The recorder's handlers feed the Settling the
   requests, main-frame navigations and downloads, dialogs and tabs it hears from the step's start, and each read its
@@ -51,9 +55,11 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
     websocket's or event stream's messages heard while the recording was open.
   - `changes`: per document, `frame`, `doc` (its token), `read` (when it was last read, only if before `until`: its
     later changes are missing), `per_50ms` (elements changed in each 50 ms), `kinds` (sets of kinds of change:
-    `children`, `text` and attribute names) and `elements` (rows; an element's `kinds` is a place in `kinds`, its
-    `unshown` how many of its changes showed nothing on the page, and elements added into an element added in the same
-    recording are folded into it, `recording._changes` says how).
+    `children`, `text` and attribute names) and `elements` (rows; an element's `kinds` is a place in `kinds`, `style`
+    how many times its style attribute changed, `gaps` the shortest and median ms between its changes, `n` the elements
+    inside it as it was added or removed, and `unshown` how many of its changes showed nothing on the page). An element
+    added into one added in the same recording, and since then changed only by elements added into it, is folded into
+    the outermost such element: its `n` counts them if they are more, and `built` is when the last was added.
   - `animations` (rows): CSS animations and transitions that started; `iterations` is `"Infinity"` for a loop.
   - `tabs` the page opened (`at`, `url`, `frame`), `dialogs` (`type`, `opened`, `closed`), `downloads` (`at`, `frame`,
     `url`).
@@ -91,22 +97,28 @@ What browserd keeps: state.db (`state.State`), each session's log of JSON lines 
   `recorder.DIALOG_HOLD` for it to close, then is written without the changes of the tab's own frames.
 - **Times.** Requests and lifecycle times are Chrome's own; dialogs, tabs, downloads and moves within a document are
   from when the recorder heard them, later by however long it was busy.
-- **The wait is design1.ts's rule, its numbers as written, but for a tab the page opens, a request, which holds it until
-  its response or, with none, until it ends (`Recorder._over`), and a navigation, which is not given up when its document
-  request has no response (`settle._open_until` says why for both), a change, which counts only if it shows on the page
-  (`world.js` says which do), an animation, which is not waited for if it runs more than `settle.LOOPS` times, and the
-  cap (`settle.CAP` says why); only how it hears differs.**
-  Elements are told apart by `world.js`'s id, not design1.ts's tag, id and class; a batch of changes is one document's
-  changes in one ms, not one MutationObserver call; open shadow roots count. Whether the step acted in a frame is read
-  from the focus once it acted (`recorder.FRAMED`). Watching starts as the step begins, browserd's own work before the
-  action included (a name's search, a fill's read). Repeated urls are told apart by `hash()`, the url not kept.
-  Navigations, dialogs, tabs and downloads are timed as the recorder hears them, and an animation from `animationstart`
-  or `transitionrun` (`Settling.animated` says how its end is reckoned), not from CDP's `Animation` domain; a
-  pseudo-element's animation has no timing, and a scroll-driven one no duration (design1.ts takes its percentage as ms),
-  so neither is waited for. A tab the page opens before the wait ends holds it until its DOMContentLoaded, and its
-  requests and changes count as the tab's, where design1.ts only reports it; one opened later is only reported. The rule
-  may end the wait only at a time every frame has been read past, so a step returns a read or two after the rule's end,
-  and a page too busy to answer reads waits to the cap.
+- **The wait's rule.** The wait ends at the first moment, `settle.QUIET` (50 ms) or more after the action, whose last
+  50 ms held no counted change and nothing it waits on. A dialog in the tab ends it at once; else it gives up
+  `settle.CAP` ms after the action. Of what began since the step did, it waits on:
+  - a navigation of the main frame (a move within the document too), from when the page asks for it or Chrome begins
+    it until its document's DOMContentLoaded, or until it stops before a document commits;
+  - a fetch, XHR, document, script or stylesheet request of the main frame, until its response or, with none, until it
+    ends (`Recorder._over`); a url asked again since the step began (polling) holds nothing, unless it is a
+    navigation's;
+  - a CSS animation or transition in any frame, cross-site ones too, until its scheduled end, unless it runs more than
+    `settle.LOOPS` times;
+  - a tab the page opened before the wait ended, until its DOMContentLoaded, or until it closes or opens a dialog; its
+    requests and changes count as the tab's own.
+
+  A change counts if it shows on the page (`world.js` says which do), until it is churn: the same kinds of change to
+  the same element `CHURN_COUNT` times, each under `CHURN_GAP` ms apart, with no counted request open. A batch of
+  `BATCH_MOST` elements or more counts even so. When the step acted in a frame (`recorder.FRAMED`, read from the focus
+  once it acted), the frames' requests and the cross-site frames' changes count too.
+- **Where the wait is blunt.** It watches from the step's start, browserd's own work before the action included (a
+  name's search, a fill's read). A pseudo-element's animation has no timing and a scroll-driven one no duration, so
+  neither is waited for. Navigations are timed as the recorder hears them, so the wait's DOMContentLoaded can be later
+  than the log's `dom`. The rule may end the wait only at a time every frame has been read past, so a step returns a
+  read or two later, and a page too busy to answer reads waits to the cap.
 - **Chrome holds a followed tab's setup until its first real document commits** (measured: `Page.enable` or
   `Page.setLifecycleEventsEnabled`), so the thread waits on it up to the wait's cap, and hears nothing else meanwhile;
   whether a tab had loaded before it was heard is read from its `document.readyState`.

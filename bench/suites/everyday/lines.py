@@ -3,7 +3,7 @@ import itertools
 import re
 import typing
 
-REQUESTS, ACCOUNT, PAGE, CALLS = "requests", "account", "page", "calls"
+REQUESTS, ACCOUNT, PAGE = "requests", "account", "page"
 
 
 class Line(typing.NamedTuple):

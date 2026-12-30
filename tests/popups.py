@@ -82,7 +82,6 @@ def _text(get, window):
 
 
 def _parents():
-    """Every running process's parent, {pid: parent pid}."""
     snapshot = _kernel32.CreateToolhelp32Snapshot(0x2, 0)  # TH32CS_SNAPPROCESS
     found, entry = {}, _Entry()
     entry.dwSize = ctypes.sizeof(_Entry)
@@ -97,7 +96,6 @@ def _parents():
 
 
 def _descends(pid, root):
-    """Whether pid is root's, or a child's of root's, however deep."""
     parents, seen = _parents(), set()
     while pid and pid not in seen:
         if pid == root:
@@ -108,8 +106,6 @@ def _descends(pid, root):
 
 
 def on_screen(window):
-    """Whether a top-level window shows on screen: visible, not minimized, not cloaked, bigger than a point, and on a
-    monitor."""
     if not _user32.IsWindowVisible(window) or _user32.IsIconic(window):
         return False
     cloaked = wintypes.DWORD()
@@ -122,20 +118,17 @@ def on_screen(window):
 
 
 def _still(kind, window):
-    """Whether a window still shows on screen ("shown"), or still has the focus ("focus")."""
     if kind == "shown":
         return on_screen(window)
     return (_user32.GetAncestor(_user32.GetForegroundWindow(), _GA_ROOT) or 0) == window
 
 
 class Popup:
-    """One pop-up: a watched window that took the focus ("focus") or came on screen ("shown"), and for how long."""
-
     def __init__(self, at, kind, pid, why, window):
         self.at, self.kind, self.pid, self.why, self.window = at, kind, pid, why, window
         self.title = _text(_user32.GetWindowTextW, window)
         self.window_class = _text(_user32.GetClassNameW, window)
-        self.lasted = None  # seconds it stayed, once it has gone; None while it stays
+        self.lasted = None  # seconds; None while it stays
 
     def __str__(self):
         lasted = "still" if self.lasted is None else "%dms" % round(self.lasted * 1000)
@@ -144,30 +137,22 @@ class Popup:
 
 
 class Watch:
-    """Records every pop-up of a watched window from start() until stop(), and how long each stayed."""
-
     def __init__(self, every_chrome=False):
-        """
-        Args:
-            every_chrome (bool): watch every Chrome started with --remote-debugging-port, not only this process's.
-        """
         self.popups = []
         self._every_chrome = every_chrome
-        self.allowed = []  # (from, to, limit) in seconds since start: a pop-up begun in one is a check's own doing
+        self.allowed = []  # (from, to, limit), seconds since start
         self._began = time.monotonic()
-        self._whys = {}  # pid: why it is watched, or None
-        self._up = {}  # (kind, window): the Popup still up; another of the same window counts once this one has gone
-        self._known = set()  # (kind, window) up as the watch began, the user's: never counted while it stays
+        self._whys = {}
+        self._up = {}
+        self._known = set()  # up as the watch began, so the user's: never counted while it stays
         self._lock = threading.Lock()
         self._stopping = threading.Event()
-        self._hook_thread = None  # the hooks' thread id, once it runs
+        self._hook_thread = None
 
     def watches(self, pid):
-        """Whether the watch counts a process's windows."""
         return self._why(pid) is not None
 
     def _why(self, pid):
-        """Why a process's windows are watched ("debug Chrome", "new process: <image>"), or None."""
         if pid not in self._whys:
             why = None
             try:
@@ -184,7 +169,6 @@ class Watch:
         return self._whys[pid]
 
     def _settle(self):
-        """Mark each pop-up that has gone, and let go of known windows that have, so each may count when it comes back."""
         now = time.monotonic()
         with self._lock:
             for key, popup in list(self._up.items()):
@@ -249,7 +233,6 @@ class Watch:
             _user32.EnumWindows(callback, 0)
 
     def start(self):
-        # Windows on screen as the watch begins are the user's, or were already there: never counted while they stay.
         def baseline(window, _):
             if on_screen(window):
                 self._known.add(("shown", window))
@@ -265,8 +248,7 @@ class Watch:
 
     @contextlib.contextmanager
     def allowing(self, limit):
-        """A block in which a check has a page open a tab or window, which Chrome shows whatever browserd asks: a
-        pop-up begun in it counts only if it lasts longer than limit seconds."""
+        # Chrome shows a tab or window a page opens whatever browserd asks, so one counts only if it outlasts limit.
         began = time.monotonic() - self._began
         try:
             yield
@@ -274,13 +256,11 @@ class Watch:
             self.allowed.append((began, time.monotonic() - self._began + limit, limit))
 
     def lasting(self):
-        """The pop-ups no allowing block allows, oldest first."""
         return [popup for popup in self.popups if not any(
             start <= popup.at <= end and popup.lasted is not None and popup.lasted <= limit
             for start, end, limit in self.allowed)]
 
     def stop(self):
-        """Stop watching, and return every pop-up seen, oldest first."""
         time.sleep(0.1)  # a pop-up under way is seen, and one going is seen go
         self._settle()
         self._stopping.set()
@@ -289,30 +269,21 @@ class Watch:
         return self.popups
 
 
-_current = []  # the Watch watch started last, for allowing
+_current = []
 
 
 def watch():
-    """A started Watch, or None off Windows, where nothing watches."""
     if sys.platform != "win32":
         return None
     _current[:] = [Watch().start()]
     return _current[0]
 
 
-def allowing(limit=0.25):
-    """Watch.allowing on the watch running, or a block that does nothing while none runs. limit's default is over three
-    times the longest measured, a page's popup window: on screen 75ms, then minimized."""
+def allowing(limit=0.25):  # over three times the longest measured, a page's popup window: 75ms on screen
     return _current[0].allowing(limit) if _current else contextlib.nullcontext()
 
 
 def checked(watch, check):
-    """Stop a watch, and check that no window popped up while it ran, but for one an allowing block allows.
-
-    Args:
-        watch (Watch): a started watch.
-        check (callable): check(name, condition, detail), the checks' own.
-    """
     watch.stop()
     _current[:] = []
     for popup in watch.popups:

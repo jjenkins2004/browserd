@@ -8,7 +8,7 @@ changed or half copied, so two measurements do not run on different pages unnoti
 
 The list holds, for each task:
 
-    checksum         of all that replay.py and the tasks' lines read of the recording, whatever its files' order and
+    checksum         of all that a replay and the tasks' lines read of the recording, whatever its files' order and
                      dates
     entries          how many responses were recorded
     first_recorded   the UTC day its recording began
@@ -31,7 +31,7 @@ def _day(seconds):
 
 
 def _row(task):
-    """The recording's row as it is on disk. Raises OSError when a file replay.py would read is not there, ValueError
+    """The recording's row as it is on disk. Raises OSError when a file a replay would read is not there, ValueError
     when clock.json or a line of entries.jsonl is cut short; any other cut raises nothing."""
     folder = RECORDINGS / task
     clock, responses = folder / "clock.json", folder / "entries.jsonl"
@@ -57,7 +57,8 @@ def write(tasks):
     """Put a row for each of tasks (their names) in the list, in place of the one it had. Raises as _row does, the
     list left as it was."""
     rows = {**_listed(), **{task: _row(task) for task in tasks}}
-    LIST.write_text(json.dumps(rows, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    lines = ",\n".join(" %s: %s" % (json.dumps(task), json.dumps(row)) for task, row in sorted(rows.items()))
+    LIST.write_text("{\n%s\n}\n" % lines, encoding="utf-8")
 
 
 def problems(tasks):

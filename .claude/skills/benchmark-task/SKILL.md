@@ -23,13 +23,13 @@ Rules that hold in every step:
 - The set of tasks, their recordings, fakes and lines is a version: changing any makes the next one
   (`VERSION` in `bench/suites/everyday/__init__.py`), so get the author's word before a counted run uses the change.
 
-## 1. Write the flow and say what is graded
+## 1. Write the task and say what is graded
 
-- The flow goes in `bench/tasks/flows/<category>.json`; its fields are in `bench/README.md`, "A flow". Pick it by
-  `bench/coverage.md` and `bench/tasks/selection.md`, and add its id to `TASKS` in `bench/suites/everyday/__init__.py`
-  and its object, `TASK`, a `Recorded` or a `Live`, in `<task_with_underscores>.py` there, with `lines=[]` until step 7. Name in
-  `sites` every site a run may open in a tab: which runs go side by side depends on it.
-- Say in words what a run is graded on: 3 to 12 lines, from the flow's `gets`, `done_when` and `never`. Each is a fact
+- The task is one object, `TASK`, a `Recorded` or a `Live`, in `bench/suites/everyday/<task_with_underscores>.py`: what
+  the agent is asked, then `lines=[]` until step 7. `bench/README.md`, "A task", says what each field is.
+  Name in `sites` every site a run may open in a tab: which runs go side by side depends on it. Add the task's id to
+  `TASKS` in `__init__.py` there.
+- Say in words what a run is graded on: 3 to 12 lines, from the task's `gets`, `done_when` and `never`. Each is a fact
   the reply must report, a state the run must leave or a never (`bench/README.md`, "A line"); how the agent got there is
   no line. Step 7 writes them as code.
 
@@ -39,15 +39,14 @@ open.
 ## 2. Record it
 
 - `python bench/record.py --tasks <task>`, in a terminal, with the Testbed profile served by `nextserver.py` on 9250
-  from a worktree of main and no one else using its Chrome. It
-  makes three passes, records the routes, checks each as it lands, and lists the recording. Its docstring says the rest:
-  read it. Quit that Chrome first: the command then starts it with no other tab and with pages of 1200x836, the size
-  replays run at, which some requests carry (Google Maps'). It refuses to record at another size or while a site is open
-  in a tab.
+  from a worktree of `main` and no one else using its Chrome. It makes three passes, records the routes, checks each as
+  it lands, and lists the recording. Its docstring says the rest: read it. Quit that Chrome first: the command then
+  starts it with no other tab and with pages of 1200x836, the size replays run at, which some requests carry (Google
+  Maps'). It refuses to record at another size or while a site is open in a tab.
 - What the task needs besides its runs goes in `bench/suites/needs/<task>.json`; `needs/__init__.py` there says what
   each key is. Write it before the first pass:
   - Routes. A recording holds only the way its run took: a video opened by its URL leaves a click on the search result
-    blank. So give each fixed page a right run may open that a recorded one may not: the flow's own start URL and the
+    blank. So give each fixed page a right run may open that a recorded one may not: the task's own start URL and the
     clicks from it. Of what each run chooses for itself (search words, a filter, a sort, a later page, an item), record
     only enough for a fake to answer the rest from (step 5).
   - A site that shows a new visitor a wait page (Cloudflare, Anubis, AWS WAF, Akamai): keep its cookies and visit it
@@ -91,7 +90,7 @@ miss, nor a request that names today's date, which misses only because of `--day
 
 | What was missed | What it needs |
 |---|---|
-| The URL or body has a part that is new on every load of the site, or changes with the page's version or the list it came from: a tracing id, a time-taken field, a random form boundary, a counter made from the clock | A matching fix in `bench/replay.py`: a row in `SITES` for one site's, `VOLATILE` or `TIMER` for any site's. Compare the missed request with the recorded one first (a chart stuck on "Loading" is usually this), and check that two recorded requests that differ only in that part (`entries.jsonl`) got the same data (their `body` files in `bodies/`). If their data differs a little, say one has a field the other lacks, the row goes in `LAST`, which leaves the part out only once nothing matches with it in |
+| The URL or body has a part that is new on every load of the site, or changes with the page's version or the list it came from: a tracing id, a time-taken field, a random form boundary, a counter made from the clock | A matching fix in `bench/matching.py`: a row in `SITES` for one site's, `VOLATILE` or `TIMER` for any site's. Compare the missed request with the recorded one first (a chart stuck on "Loading" is usually this), and check that two recorded requests that differ only in that part (`entries.jsonl`) got the same data (their `body` files in `bodies/`). If their data differs a little, say one has a field the other lacks, the row goes in `LAST`, which leaves the part out only once nothing matches with it in |
 | A fixed page that the task itself leads to and nobody recorded: an article, a form, a fixed list | That route recorded (step 2), or the whole task again when its recording is of an earlier day |
 | A recorded page, asked for at another address of it: a slash at the end, other letter case | The task's own fake or, for a task without one, `bench/suites/fakes/addresses.py` (step 6) |
 | A way through the site that each run chooses for itself: its own search words, a filter, a sort, a later page, any item of a list | A fake that answers it from what the recording holds (step 6). One more recorded route covers that route only, and the next run takes another |
@@ -137,9 +136,8 @@ the kinds and `bench/README.md`, "A line", says what each check gets and returns
   it left in the test Google account, declare `ACCOUNT`, the snapshot taken after the run: a task with no replayed site
   has no requests, and a live site's posts are in none. For what a page holds at the end, such as a form's fields,
   declare `PAGE` and give the object's `page` a regex that the page's address matches: the check gets each tab left open
-  there, as `testbed_tabs.js` saved it, and the line is unmet when there is none. Do not declare `CALLS`, the run's
-  browser calls, as no task does now: their wording differs between browserd builds.
-- A missed request showed the run nothing, or `replay.NOT_FOUND` where it asked for a tab's page, so it opened no page
+  there, as `testbed_tabs.js` saved it, and the line is unmet when there is none.
+- A missed request showed the run nothing, or `matching.NOT_FOUND` where it asked for a tab's page, so it opened no page
   and set no filter (`requests.answered` leaves it out), yet the run did send it, so it breaks a never.
 - Whether the reply reports a fact is the model's to say: no pattern on the reply. Say in the right value how loosely it
   may be told. Where an extra row would make the reply wrong, say `exactly these` or `and no others` in it: without

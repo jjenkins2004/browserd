@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Score the runs in results folders, and compare the folders side by side:
+"""Score the runs in everyday's results folders, and compare the folders side by side:
 
     python bench/report.py <folder> [more folders...]
 
 Writes scores.json in each folder and prints what each ran, a summary of each and a pass table, a column per folder.
 Both leave a run without a verdict, printed as "not graded" (not judged yet, or void because its replay failed), out of
-the passes and give the mean share of its task's lines met beside them, when the suite scores one. Under the table come
-the gaps: each page an everyday run asked for that neither its recording nor its fake answered. The folder's config.json
-names its suite, which scores each run (README.md, Scoring).
+the passes and give the mean share of its task's lines met beside them, when its verdict holds one. Under the table come
+the gaps: each page a run asked for that neither its recording nor its fake answered. It refuses a folder of another
+benchmark, whose scores.json would lose its passes.
 """
 import collections
 import json
@@ -15,8 +15,8 @@ import statistics
 import sys
 
 import paths
-import run
 import transcripts
+from suites import everyday
 
 
 def read_run(path):
@@ -52,29 +52,30 @@ def _mean_share(runs):
     return "%.0f%%" % (100 * statistics.mean(shares)) if shares else ""
 
 
-def score(folder):
+def read_config(folder):
     config = json.loads((folder / "config.json").read_text(encoding="utf-8"))
-    suite = run.SUITES[config["benchmark"]]
-    tasks, runs = suite.load(), []
+    if config.get("benchmark") != "everyday":
+        raise SystemExit("report.py scores only everyday's batches, and the config.json of %s names %s"
+                         % (folder, config.get("benchmark")))
+    return config
+
+
+def score(folder):
+    runs = []
     for path in sorted(folder.glob("*.jsonl")):
         name, rep = path.stem.rsplit("-r", 1)
-        one = dict(read_run(path), task=name, rep=int(rep))
-        if suite is run.everyday:
-            one.update(suite.score(path))
-        else:
-            token = run.token(folder.name, config["arm"], name, int(rep))
-            one.update(suite.score(tasks[name], one["answer"], token))
-        runs.append(one)
+        runs.append(dict(read_run(path), task=name, rep=int(rep), **everyday.score(path)))
     (folder / "scores.json").write_text(json.dumps(runs, indent=2))
-    return config, runs
+    return runs
 
 
 def main():
+    folders = [paths.RESULTS / name for name in sys.argv[1:]]
+    configs = [read_config(folder) for folder in folders]
     columns = {}
-    for number, name in enumerate(sys.argv[1:], 1):
-        config, runs = score(paths.RESULTS / name)
+    for number, (folder, config) in enumerate(zip(folders, configs), 1):
         heading = "%d: %s" % (number, config["browser_version"])
-        columns[heading] = runs
+        columns[heading] = score(folder)
         print("%s  %s %s, %s, started %s" % (heading, config["benchmark"], config["benchmark_version"],
                                              config.get("commit_title") or config["arm"], config["started"]))
     width = max([11, *map(len, columns)])
@@ -101,15 +102,6 @@ def main():
             print("%-11s items met %s, a run's mean share of its task's lines" % ("", share))
         if len(graded) < len(mine):
             print("%-11s not graded %d, left out of passed and items met" % ("", len(mine) - len(graded)))
-        judged = [r["lenient"] for r in mine if r.get("lenient") is not None]
-        if judged:
-            print("%-11s lenient %d/%d (%.0f%%), formatting forgiven, NO_LENIENT left out (mcpuniverse.lenient)" % (
-                "", sum(judged), len(judged), 100 * sum(judged) / len(judged)))
-        if mine and "fields" in mine[0]:
-            print("%-11s fields right %d/%d (%.0f%%), submitted %d/%d" % (
-                "", sum(r["right"] for r in mine), sum(r["fields"] for r in mine),
-                100 * sum(r["right"] for r in mine) / max(1, sum(r["fields"] for r in mine)),
-                sum(r["submitted"] for r in mine), len(mine)))
 
     print()
     print("%-34s %s" % ("task", "  ".join(heading.ljust(width) for heading in columns)))
@@ -125,12 +117,12 @@ def main():
             else:
                 cell = "-"
             cells.append(cell.ljust(width))
-        print("%-34s %s" % (name.replace("playwright_", ""), "  ".join(cells)))
+        print("%-34s %s" % (name, "  ".join(cells)))
 
     gaps = [(heading, r) for heading, runs in columns.items() for r in runs if r.get("gaps")]
     if gaps:
         print()
-        print("pages a run asked for that neither its recording nor its fake answered (each got replay.NOT_FOUND):")
+        print("pages a run asked for that neither its recording nor its fake answered (each got matching.NOT_FOUND):")
         for heading, r in gaps:
             for url, times in collections.Counter(r["gaps"]).items():
                 print("%-*s %s r%d  %dx %s" % (width, heading, r["task"], r["rep"], times, url))

@@ -129,7 +129,18 @@ def _newegg_monitor(cell):
         shipping=0 if fee == 0.01 else fee or None, pickup=False)
 
 
-TASK = Recorded("price-compare-03", bestbuy.Stores, lines=[
+TASK = Recorded(
+    "price-compare-03", bestbuy.Stores,
+    start="https://www.bestbuy.com/site/searchpage.jsp?st=27+inch+4k+monitor",
+    sites=["bestbuy.com", "newegg.com"], account=None,
+    goal="I'm looking for a new 27-inch 4K monitor. Find the cheapest one that is on sale and in stock at Best Buy "
+         "(use the On Sale filter and sort by price), and the cheapest one in stock at Newegg "
+         "(https://www.newegg.com/p/pl?d=27+inch+4k+monitor, sorted by lowest price). If several tie for the lowest "
+         "price at a store, tell me all of them. For each, check whether shipping is free and whether I could pick it "
+         "up.",
+    gets="The cheapest at each store: model, price, whether shipping is free and whether pickup is offered.",
+    done_when="Both stores are reported.",
+    lines=[
     *_site("Best Buy", "new 27-inch 4K monitor on sale and in stock", _best_buy),
     *_site("Newegg", "new 27-inch 4K monitor in stock", _newegg),
 ])

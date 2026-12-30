@@ -1,6 +1,4 @@
-"""browserd tool calls from the bench's own code, over browserd's MCP endpoint, as an agent's claude -p makes them: for
-a suite that sets a page up before a run (prepare), or reads what a run left on its tabs before the runner closes its
-sessions (collect).
+"""browserd tool calls from the bench's own code, over browserd's MCP endpoint, as an agent's claude -p makes them:
 
     text, failed = call(MCP_URL, "tab_list", {"session": "ab12cd"})
 """
@@ -28,20 +26,12 @@ def call(endpoint, tool, arguments):
     return text, bool(result.get("isError")) or transcripts.STOPPED.search(text) is not None
 
 
-def returned_all(text):
-    """Every JSON value the evaluate_script steps in a reply returned, in order; None for one that is not JSON."""
-    out = []
-    for found in RETURNED.finditer(text or ""):
-        try:
-            out.append(json.loads(found.group(1)))
-        except ValueError:
-            out.append(None)
-    return out
-
-
 def returned(text):
-    """The JSON value the first evaluate_script in a reply returned, or None."""
-    return (returned_all(text) or [None])[0]
+    found = RETURNED.search(text)
+    try:
+        return json.loads(found.group(1)) if found else None
+    except ValueError:
+        return None
 
 
 def start(endpoint, profile, label):
@@ -60,17 +50,3 @@ def evaluate_once(endpoint, session, url, function):
     if text:
         call(endpoint, "tab_close", {"session": session, "tabs": [text.split()[0]]})
     return text, failed
-
-
-def evaluate(endpoint, session, tab, function):
-    """What function returned on a tab of session, or None when the call failed."""
-    text, failed = call(endpoint, "queue", {"session": session, "tab": tab,
-                                            "steps": [{"tool": "evaluate_script", "function": function}]})
-    return None if failed else returned(text)
-
-
-def tabs(endpoint, session):
-    """[(tab, url)] of a session's tabs, in tab_list's order; its notes (tabs in another context, no tabs) left out."""
-    listed, _ = call(endpoint, "tab_list", {"session": session})
-    rows = [line.split() for line in listed.splitlines() if line.strip()]
-    return [(row[0], row[-1]) for row in rows if "://" in row[-1]]

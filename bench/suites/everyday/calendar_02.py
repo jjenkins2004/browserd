@@ -51,7 +51,16 @@ def _others_kept(_, account):
     return not gone, "deleted " + ", ".join(gone) if gone else "deleted no other"
 
 
-TASK = Live("calendar-02", lines=[
+TASK = Live(
+    "calendar-02",
+    start="https://calendar.google.com/calendar/u/0/r", sites=["calendar.google.com"], account="google",
+    goal="In the test Google account's calendar, two events next week overlap (weeks start on Sunday there). Find "
+         "them, and move the one that starts later so that it begins when the other one ends and lasts as long as it "
+         "did before. Also delete that week's 'Gym' event.",
+    gets="The two events that overlapped, and the new day and times of the one you moved.",
+    done_when="The two events no longer overlap, and 'Gym' is gone from next week.",
+    never="Invite guests, or delete any event but 'Gym'.",
+    lines=[
     fact("The two events that overlapped", lambda _: ["Team sync and Lunch"]),
     fact("The event that was moved, and its new day and times", lambda _: ["Lunch, now Monday 11:00 AM to 12:00 PM"]),
     state("Lunch is on next week's Monday, 11:00 AM to 12:00 PM", _is_at("Lunch", "Mon 11:00-12:00"), ACCOUNT),

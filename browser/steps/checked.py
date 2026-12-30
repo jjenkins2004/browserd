@@ -1,57 +1,57 @@
-"""The queue's checked steps, pick and expect, which read the page, not a tool's "Successfully"; fill_refused, which
-judges an element by a read of it before a fill; read_fills, which reads a run of fills' elements in one call; and
-snapshots, one after another, which expect reads for text and a step given name searches.
+"""The checked steps, pick and expect, which read the page itself, not a tool's "Successfully"; and what judges a fill
+before it runs. ../queue_tools.py's STEPS_HELP says when to use which."""
 
-tools.STEPS_HELP says when to use which.
-"""
-
+import contextlib
+import itertools
 import json
 import re
 import time
 
 from ..chrome import cdp
+from . import view
 from ..tabs.worker import returned
 
 PICK_WAIT = 8.0
 POLL = 0.4
-# Seconds expect waits for its condition unless given a timeout, its gone for its text to show, and a pick for its
-# field's new value: on real sites, 99.6% of click, typing and key steps had no late effect after the step's own wait
-# ended, or one that landed within 5 s of that end (../../experiments/findings/wait-design1.md).
+# Seconds: on real sites, 99.6% of click, typing and key steps had no late effect after the step's own wait ended, or
+# one that landed within 5 s of that end.
 SETTLE = 5.0
-WAIT_MOST = 45000  # ms, the longest a step may wait (expect's or a chrome-devtools-mcp tool's timeout, pick's wait)
-# Why text the page shows can fail to match: expect reads it from snapshots, line by line.
+WAIT_MOST = 45000  # ms
+STEPS = {"pick": {"tool", "uid", "text", "search", "wait"},
+         "expect": {"tool", "uid", "value", "text", "gone", "timeout"}}
+HELP = ("  pick(uid: string, text: string, search?: string, wait?: number) - Choose the option whose text is exactly "
+        "text in a dropdown you type into (react-select, an autocomplete) and confirm the field took it; search is "
+        "typed instead when the full text lists nothing (like just the city), wait is seconds (default %g)\n"
+        "  expect(uid?: string, value?: string, text?: string, gone?: string, timeout?: number) - Wait for one thing "
+        "to hold and return as soon as it does, or fail if it takes too long: the element at uid holds value (a text "
+        "box's text; \"true\"/\"false\" for a checkbox, radio, or aria-pressed/aria-checked element; option text for a "
+        "select; the choice a dropdown shows; any other element's whole text, or if it holds an input, that input's "
+        "value), text is on the page, or gone, once on the page, is off it (text read from snapshots). timeout, in "
+        "seconds, waits longer: only for work you have seen still going" % PICK_WAIT)
 SPLIT = ("text that runs across elements (a word in bold, or a view's uid=5_1..25 run of words) sits on separate "
          "snapshot lines and never matches")
-# How take_snapshot fails when a node or frame it is reading leaves the page midway, as when the page swaps its content.
+# How take_snapshot fails when a node or frame it is reading leaves the page midway.
 SWAPPED = re.compile(r"Node with given id does not belong to the document|Cannot find context with specified id")
 SHOWN_OPTIONS = 12
-# How each date or time input type takes its value, in words for fill's refusal; FILL_JS asks Chrome's own parser
-# whether it takes one.
-DATE_VALUES = {"date": "YYYY-MM-DD, like 1957-08-01", "time": "HH:MM on a 24-hour clock, like 14:30",
-               "datetime-local": "YYYY-MM-DDTHH:MM, like 1957-08-01T14:30", "month": "YYYY-MM, like 1957-08",
-               "week": "YYYY-Www, like 1957-W31"}
-DATE_ROLE = {"date": "Date", "time": "InputTime", "datetime-local": "DateTime", "month": "DateTime",
-             "week": "DateTime"}  # the role of each type's snapshot line
+# Each date type's role on its snapshot line, and the form its value takes.
+DATES = {"date": ("Date", "YYYY-MM-DD, like 1957-08-01"), "time": ("InputTime", "HH:MM on a 24-hour clock, like 14:30"),
+         "datetime-local": ("DateTime", "YYYY-MM-DDTHH:MM, like 1957-08-01T14:30"),
+         "month": ("DateTime", "YYYY-MM, like 1957-08"), "week": ("DateTime", "YYYY-Www, like 1957-W31")}
 # An option line ends with value="<its name>" (chrome-devtools-mcp sets it), which is what bounds a name that
 # holds quotes; a line without one falls back to the first quote followed by an attribute-like word.
 OPTION = re.compile(r'uid=(\S+) option "(.*)" .*value="\2"(?: \[selected in the DevTools Elements panel\])?$')
 OPTION_LOOSE = re.compile(r'uid=(\S+) option "(.*?)"(?= [a-zA-Z-]+(?:=| |$)|$)')
-# Every attribute a snapshot line can carry: puppeteer's accessibility properties, and chrome-devtools-mcp's
-# -able forms of four of them.
-ATTRIBUTES = ("atomic|autocomplete|busy|checked|description|details|disableable|disabled|errormessage|expandable|"
-              "expanded|focusable|focused|haspopup|invalid|keyshortcuts|level|live|modal|multiline|multiselectable|"
-              "orientation|pressed|readonly|relevant|required|roledescription|selectable|selected|url|value|valuemax|"
-              "valuemin|valuetext")
-# Parts of a snapshot reply that are not page text: its header, each line's uid and role, urls, and every attribute
-# but description, value and valuetext (level="1", haspopup="menu", required), each only in the run of attributes
-# that ends a node's line, so a name or value holding "required details" keeps its words.
+OPTIONS_HOLDER = re.compile(r"uid=[^ ]* (listbox|combobox)(?: |$)")
+# Parts of a snapshot reply that are not page text: its header, each line's uid and role, urls, and every attribute but
+# description, value and valuetext, each only in the run of attributes that ends a node's line, so a name or value
+# holding "required details" keeps its words.
 NOT_TEXT = re.compile(r'^## Latest page snapshot$|^ *uid=\S+ \S+| url="[^"]*"| (?!description=|value=|valuetext=)'
                       r'(?:%s)(?:="[^"\n]*")?(?=(?: (?:%s)(?:="[^"\n]*")?)*'
                       r'(?: \[selected in the DevTools Elements panel\])?(?:\n(?= *uid=|\n|## )|\n?\Z))'
-                      % (ATTRIBUTES, ATTRIBUTES), re.M)
+                      % (view.ATTRIBUTES, view.ATTRIBUTES), re.M)
 
-# The field's own value, or for a widget that shows its choice beside its text box (react-select), the text
-# of the outermost wrapper, up to four levels up, that holds no other field, less any option list and label.
+# A widget that shows its choice beside its text box (react-select) is read by its outermost wrapper, up to four levels
+# up, that holds no other field.
 READ_JS = r"""(el) => {
   const clean = (s) => (s || '').replace(/\s+/g, ' ').trim();
   const type = (el.type || '').toLowerCase();
@@ -80,8 +80,7 @@ READ_JS = r"""(el) => {
 }"""
 
 # chrome-devtools-mcp's click scrolls an element into view only when none of it is inside the window, so a field under a
-# bar pinned to the window's bottom edge gives the bar the click, and its list opens under the bar too. pick centers the
-# field first.
+# bar pinned to the window's bottom edge would give the bar the click, and open its list under the bar too.
 CENTER_JS = "(el) => { el.scrollIntoView({block: 'center', inline: 'center', behavior: 'instant'}); }"
 
 CLEAR_JS = r"""(el) => {
@@ -92,8 +91,8 @@ CLEAR_JS = r"""(el) => {
   return input.value.length;
 }"""
 
-# What fill_refused reads first (its docstring says why). A dropdown's option labels are its options' accessible
-# names, which chrome-devtools-mcp matches exactly; a <select multiple> matches by value.
+# A dropdown's option labels are its options' accessible names, which chrome-devtools-mcp matches exactly; a
+# <select multiple> matches by value.
 FILL_JS = r"""(el, value) => {
   const dates = ['date', 'time', 'datetime-local', 'month', 'week'];
   const host = el.getRootNode().host;  // a date or time input's parts sit in its own shadow root
@@ -119,37 +118,32 @@ FILL_JS = r"""(el, value) => {
 }"""
 
 
-class CheckFailed(Exception):
-    """A checked step that could not do, or could not confirm, what it was asked."""
-
-
-def _script(devtools, page_id, function, uid):
-    """Run a function on one element, never answering a dialog or waiting for the DOM to settle."""
-    return devtools.text("evaluate_script", {"pageId": page_id, "function": function, "args": [uid],
+def script(devtools, page_id, function, *uids):
+    # An empty dialogAction answers no dialog.
+    return devtools.text("evaluate_script", {"pageId": page_id, "function": function, "args": list(uids),
                                              "dialogAction": "", "waitForStableDom": False})
 
 
 def _read(devtools, page_id, uid):
-    answer = _script(devtools, page_id, READ_JS, uid)
-    value = returned(answer)
-    if not isinstance(value, dict):
-        raise CheckFailed("could not read element %s: %s" % (uid, answer.strip()[:200]))
-    return value
+    answer = script(devtools, page_id, READ_JS, uid)
+    read = returned(answer)
+    if not isinstance(read, dict):
+        raise cdp.CdpError("could not read element %s: %s" % (uid, answer.strip()[:200]))
+    shown = read.get("value") or ""
+    return read.get("kind"), shown, [shown, *read.get("parts", [])]
 
 
 def _options(snapshot):
-    """(uid, text) for every option in an option list the snapshot shows, leaving out a native select's own options."""
-    found, parents = [], []
+    found, holders = [], []
     for line in snapshot.splitlines():
-        depth = len(line) - len(line.lstrip(" "))
-        while parents and parents[-1][0] >= depth:
-            parents.pop()
-        node = OPTION.match(line.strip()) or OPTION_LOOSE.match(line.strip())
-        owner = next((role for _, role in reversed(parents) if role in ("listbox", "combobox")), None)
-        if node and owner == "listbox":  # a native select's options sit under its combobox instead
-            found.append((node.group(1), node.group(2)))
-        role = line.strip().split(" ")[1] if line.strip().startswith("uid=") and " " in line.strip() else ""
-        parents.append((depth, role))
+        text, depth = line.strip(), len(line) - len(line.lstrip(" "))
+        holders = [holder for holder in holders if holder[0] < depth]
+        option = OPTION.match(text) or OPTION_LOOSE.match(text)
+        if option and holders and holders[-1][1] == "listbox":  # a native select's sit under its combobox instead
+            found.append(option.groups())
+        holder = OPTIONS_HOLDER.match(text)
+        if holder:
+            holders.append((depth, holder.group(1)))
     return found
 
 
@@ -157,70 +151,65 @@ def _listed(devtools, page_id):
     return _options(devtools.text("take_snapshot", {"pageId": page_id, "verbose": True}))
 
 
-def _holds(read, value):
-    """Whether a field read back holds value: all of it, or for a shown choice, one element's whole text."""
-    return read.get("value") == value or (read.get("kind") == "shown" and value in read.get("parts", []))
+def _polls(seconds):
+    deadline = time.monotonic() + seconds
+    while True:
+        yield
+        if time.monotonic() > deadline:
+            return
+        time.sleep(POLL)
 
 
 def problem(step):
-    """Why a checked step cannot run as written, or None. The queue asks this of each one before any step runs."""
-    tool = step["tool"]
-    extra = set(step) - KEYS[tool]
-    if extra:
-        return "%s does not take %s" % (tool, ", ".join(sorted(extra)))
-    if tool == "expect":
-        return _expect_problem(step)
-    for key in ("uid", "text"):
-        if not isinstance(step.get(key), str) or not step[key]:
-            return "pick needs %s, as a non-empty string" % key
-    if "search" in step and (not isinstance(step["search"], str) or not step["search"]):
-        return "pick's search must be a non-empty string"
-    wait = step.get("wait", PICK_WAIT)
-    if isinstance(wait, bool) or not isinstance(wait, (int, float)) or not 0 < wait <= WAIT_MOST / 1000:
-        return "pick's wait must be a number of seconds above 0, up to %g" % (WAIT_MOST / 1000)
+    return _pick_problem(step) if step["tool"] == "pick" else _expect_problem(step)
+
+
+def _pick_problem(step):
+    wait, most = step.get("wait", PICK_WAIT), WAIT_MOST / 1000
+    wrong = _text_problem(step, ("uid", "text"), ("search",))
+    if wrong:
+        return wrong
+    if type(wait) not in (int, float) or not 0 < wait <= most:
+        return "pick's wait must be a number of seconds above 0, up to %g" % most
     return None
 
 
 def _expect_problem(step):
-    """Why an expect step cannot run as written, or None: it needs exactly one condition, each part well formed."""
+    seconds, most = step.get("timeout", SETTLE), WAIT_MOST / 1000
     if sum(key in step for key in ("value", "text", "gone")) != 1:
         return "expect takes exactly one of value (with uid), text or gone"
     if ("uid" in step) != ("value" in step):
         return "expect's uid and value go together: the element's uid, and what it should hold"
-    for key in ("uid", "value", "text", "gone"):
-        if key in step and (not isinstance(step[key], str) or not step[key]):
-            return "expect's %s must be a non-empty string" % key
-    timeout, most = step.get("timeout", SETTLE), WAIT_MOST / 1000
-    if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or not timeout > 0:
+    wrong = _text_problem(step, (), ("uid", "value", "text", "gone"))
+    if wrong:
+        return wrong
+    if type(seconds) not in (int, float) or not seconds > 0:
         return "expect's timeout must be a number of seconds above 0, up to %g" % most
-    if timeout > most:
-        as_ms = "; for %g ms give %g" % (timeout, timeout / 1000) if 1000 <= timeout <= WAIT_MOST else ""
+    if seconds > most:
+        as_ms = "; for %g ms give %g" % (seconds, seconds / 1000) if 1000 <= seconds <= WAIT_MOST else ""
         return "expect's timeout is seconds, most %g%s" % (most, as_ms)
     return None
 
 
+def _text_problem(step, needed, optional):
+    for key in (*needed, *optional):
+        if key in needed or key in step:
+            if not isinstance(step.get(key), str) or not step[key]:
+                said = "%s needs %s, as a non-empty string" if key in needed else "%s's %s must be a non-empty string"
+                return said % (step["tool"], key)
+    return None
+
+
 def pick(devtools, page_id, step):
-    """Choose an option by its exact text in a dropdown you type into, and confirm it took.
-
-    Centers the field in the window, clicks it, clears it, types, waits for a new option whose text is exactly text,
-    clicks it, and reads the field back. Works for react-select and for autocomplete inputs like Ashby's location.
-
-    Args:
-        devtools (Devtools): the tab's process.
-        page_id (int): the tab's page id in it.
-        step (dict): {"tool": "pick", "uid": field uid, "text": exact option text, "search"?: typed instead of text,
-            "wait"?: seconds}.
-    """
-    uid, text = step["uid"], step["text"]
-    search = step.get("search", text)
-    before = _read(devtools, page_id, uid)
-    if before.get("kind") == "select":
+    uid, text, search = step["uid"], step["text"], step.get("search", step["text"])
+    kind, before, _ = _read(devtools, page_id, uid)
+    if kind == "select":
         # Typing into a native select jumps its choice to whatever option the letters start.
-        raise CheckFailed("element %s is a native select, so nothing was typed; fill it with an option's exact text "
-                          "(take_snapshot under its uid lists them)" % uid)
+        raise cdp.CdpError("element %s is a native select, so nothing was typed; fill it with an option's exact text "
+                           "(take_snapshot under its uid lists them)" % uid)
     # Options already on the page belong to something else, like a <select multiple> holding the same words.
-    elsewhere = {option_uid for option_uid, _ in _listed(devtools, page_id)}
-    _script(devtools, page_id, CENTER_JS, uid)
+    elsewhere = {option for option, _ in _listed(devtools, page_id)}
+    script(devtools, page_id, CENTER_JS, uid)
     devtools.text("click", {"pageId": page_id, "uid": uid})
     _clear(devtools, page_id, uid)
     devtools.text("type_text", {"pageId": page_id, "text": search})
@@ -229,248 +218,170 @@ def pick(devtools, page_id, step):
         devtools.text("click", {"pageId": page_id, "uid": option})
         took = _took(devtools, page_id, uid, text, search, option, offered, before)
         return "picked %s; %s" % (json.dumps(text), took)
-    except (CheckFailed, cdp.CdpError) as exc:
+    except cdp.CdpError as exc:
         # Typed text left in the box would read back as an answer that was never chosen.
-        try:
+        with contextlib.suppress(cdp.CdpError):
             _clear(devtools, page_id, uid)
             devtools.text("press_key", {"pageId": page_id, "key": "Escape"})
-        except cdp.CdpError:
-            pass
-        raise CheckFailed("%s; the text box was emptied" % exc)
+        raise cdp.CdpError("%s; the text box was emptied" % exc)
 
 
 def _option(devtools, page_id, text, search, elsewhere, wait):
-    """The uid of the new option whose text is exactly text, once typing has listed it, and the texts of the new
-    options listed then."""
-    deadline = time.monotonic() + wait
-    while True:
+    options = []
+    for _ in _polls(wait):
         options = [option for option in _listed(devtools, page_id) if option[0] not in elsewhere]
-        hit = [option_uid for option_uid, option_text in options if option_text == text]
-        if hit:
-            return hit[0], {option_text for _, option_text in options}
-        if time.monotonic() > deadline:
-            shown = ", ".join(json.dumps(option_text) for _, option_text in options[:SHOWN_OPTIONS]) or "no options"
-            raise CheckFailed("no option is exactly %s after %gs; typing %s showed %s%s"
-                              % (json.dumps(text), wait, json.dumps(search), shown,
-                                 "" if options else "; if a shorter search lists nothing either, the field is not "
-                                                    "a dropdown to pick in, so fill it"))
-        time.sleep(POLL)
+        for uid, name in options:
+            if name == text:
+                return uid, {name for _, name in options}
+    raise cdp.CdpError("no option is exactly %s after %gs; typing %s showed %s" % (
+        json.dumps(text), wait, json.dumps(search), ", ".join(json.dumps(name) for _, name in options[:SHOWN_OPTIONS])
+        or "no options; if a shorter search lists nothing either, the field is not a dropdown to pick in, so fill it"))
 
 
 def _took(devtools, page_id, uid, text, search, option, offered, before):
-    """What the field shows once the picked option took, read for up to SETTLE seconds."""
-    deadline = time.monotonic() + SETTLE
-
     def still_listed():
-        return option in {u for u, _ in _listed(devtools, page_id)}
+        return option in {listed for listed, _ in _listed(devtools, page_id)}
 
-    while True:
-        read = _read(devtools, page_id, uid)
-        shown = read.get("value") or ""
-        echo = read.get("kind") == "value" and shown == search
+    kind, shown, echo = None, "", False
+    for _ in _polls(SETTLE):
+        kind, shown, held = _read(devtools, page_id, uid)
+        echo = kind == "value" and shown == search
         # A text box holding only what was typed proves nothing until the option it matched is gone.
-        if _holds(read, text) and not (echo and still_listed()):
+        if text in held and not (echo and still_listed()):
             return "the field holds %s" % json.dumps(shown)
-        if time.monotonic() > deadline:
-            break
-        time.sleep(POLL)
-    listed = echo and still_listed()
+    listed, same = echo and still_listed(), shown == before
+    if kind == "shown" and shown:
+        # Some widgets show a short form of the choice, like Greenhouse's phone country showing "+1".
+        if not same:
+            return "the field now shows %s" % json.dumps(shown)
+        raise cdp.CdpError("the field shows %s, as it did before this pick, so the pick cannot be confirmed; if that "
+                           "is the short form of %s, the field already held it" % (json.dumps(shown), json.dumps(text)))
+    again = kind == "value" and shown and same and not echo
     # Some text boxes take a short form of the choice, like a time list's "10:30am" for "10:30am (30 mins)". A click
     # that missed but closed the list passes too; the report names what the box holds. Another option's text, or what
     # the box held before the pick and put back, is no short form.
-    short = shown in text and shown not in offered and (echo or shown != before.get("value"))
-    if read.get("kind") == "value" and shown and short and not listed:
+    if kind == "value" and shown and shown in text and shown not in offered and not listed and not again:
         return "the field holds %s" % json.dumps(shown)
-    if read.get("kind") == "shown" and shown:
-        # Some widgets show a short form of the choice, like Greenhouse's phone country showing "+1".
-        if shown != before.get("value"):
-            return "the field now shows %s" % json.dumps(shown)
-        raise CheckFailed("the field shows %s, as it did before this pick, so the pick cannot be confirmed; if that "
-                          "is the short form of %s, the field already held it" % (json.dumps(shown), json.dumps(text)))
-    again = read.get("kind") == "value" and shown and shown == before.get("value") and not echo
-    raise CheckFailed("expected %s, but the field holds %s (read as %s%s%s)%s" % (
-        json.dumps(text), json.dumps(shown), read.get("kind"), "; that is only what was typed" if echo else "",
+    raise cdp.CdpError("expected %s, but the field holds %s (read as %s%s%s)%s" % (
+        json.dumps(text), json.dumps(shown), kind, "; that is only what was typed" if echo else "",
         ", and the option list is still open" if listed else "",
         "; it held that before this pick, so the pick cannot be confirmed" if again else ""))
 
 
 def _clear(devtools, page_id, uid):
-    """Empty a field's text box with trusted input: select its text in script, then a real Backspace."""
-    left = returned(_script(devtools, page_id, CLEAR_JS, uid))
-    if left:
+    # The script only selects the text: a real Backspace is input the page trusts.
+    if returned(script(devtools, page_id, CLEAR_JS, uid)):
         devtools.text("press_key", {"pageId": page_id, "key": "Backspace"})
 
 
 def expect(devtools, page_id, step):
-    """Confirm one thing holds, looking again for up to its timeout (SETTLE seconds by default): an element holds a
-    value, read the way it shows it; text is on the page; or gone, once seen, is off it.
-
-    A checkbox or radio reads "true" or "false"; aria-pressed and aria-checked read as written; a select reads its
-    chosen option's text; a text box its value; a dropdown that shows its choice beside its text box, the text of
-    one element there; any other element, the value of the first input or textarea inside it, or else its whole text.
-    text and gone are read from snapshots, one after another, not a script, so they see every frame and no hidden
-    text.
-
-    Args:
-        devtools (Devtools): the tab's process.
-        page_id (int): the tab's page id in it.
-        step (dict): {"tool": "expect", "uid": element uid, "value": what it should hold | "text": text | "gone": text,
-            "timeout"?: seconds}.
-    """
-    seconds = step.get("timeout", SETTLE)
-    if "value" in step:
-        return _until_holds(devtools, page_id, step["uid"], step["value"], seconds)
-    if "text" in step:
-        return _shown(devtools, page_id, step["text"], seconds)
-    return _gone(devtools, page_id, step["gone"], seconds)
-
-
-def _until_holds(devtools, page_id, uid, value, seconds):
-    """What the element holds once it holds value, read again for up to `seconds`; expect's check of a value."""
-    deadline = time.monotonic() + seconds
-    while True:
-        read = _read(devtools, page_id, uid)
-        if _holds(read, value):
-            return "the field holds %s" % json.dumps(read.get("value"))
-        if time.monotonic() > deadline:
-            raise CheckFailed("expected %s, but the field holds %s (read as %s)"
-                              % (json.dumps(value), json.dumps(read.get("value") or ""), read.get("kind")))
-        time.sleep(POLL)
-
-
-def fill_refused(devtools, page_id, step, read=None):
-    """Why a fill step must not run, from a read of its element first; None when it may.
-
-    chrome-devtools-mcp's own fill empties a read-only box and reports success, fails a disabled box or a date's part
-    after 5s, fails a toggle or a select given a wrong value at once with a message that does not say why, and leaves a
-    date it cannot parse empty, reporting success.
-
-    Args:
-        devtools (Devtools): the tab's process.
-        page_id (int): the tab's page id in it.
-        step (dict): a fill step that the queue's check has passed.
-        read (dict | None): the fill's element as read_fills read it earlier; a read that refuses is taken again, now.
-    """
-    if read is not None and not _unfillable(read, step["uid"], step["value"]):
-        return None
-    try:
-        found = returned(_script(devtools, page_id, "(el) => (%s)(el, %s)" % (FILL_JS, json.dumps(step["value"])),
-                                 step["uid"]))
-    except cdp.CdpError:
-        return None  # fill itself says what is wrong, like an unknown uid or an open dialog
-    why = _unfillable(found, step["uid"], step["value"])
-    return "%s, so nothing was filled" % why if why else None
-
-
-def read_fills(devtools, page_id, steps):
-    """fill_refused's read of each fill step's element, all in one call, or None when that call fails.
-
-    Args:
-        devtools (Devtools): the tab's process.
-        page_id (int): the tab's page id in it.
-        steps (list[dict]): fill steps that the queue's check has passed.
-    """
-    function = "(...els) => els.map((el, at) => (%s)(el, %s[at]))" % (FILL_JS, json.dumps([s["value"] for s in steps]))
-    try:
-        found = returned(devtools.text("evaluate_script", {"pageId": page_id, "function": function,
-                                                           "args": [step["uid"] for step in steps],
-                                                           "dialogAction": "", "waitForStableDom": False}))
-    except cdp.CdpError:
-        return None
-    return found if isinstance(found, list) and len(found) == len(steps) else None
-
-
-def _unfillable(found, uid, value):
-    if not isinstance(found, dict):
-        return None
-    if found.get("disabled"):
-        return "element %s is disabled" % uid
-    if found.get("kind") == "datepart":
-        return ("element %s is one part of the %s field on the %s line above it (fill that line, with its whole value "
-                "as %s)" % (uid, found["type"], DATE_ROLE[found["type"]], DATE_VALUES[found["type"]]))
-    if found.get("readonly"):
-        return "element %s is read-only, and fill would empty it" % uid
-    if found.get("kind") == "toggle" and value not in ("true", "false"):
-        return 'element %s is a checkbox, radio or switch, which fill sets with "true" or "false"' % uid
-    if found.get("kind") == "date" and not found.get("takes"):
-        return "element %s is a %s field, which Chrome leaves empty given %s; it takes only a real one as %s" % (
-            uid, found["type"], json.dumps(value), DATE_VALUES[found["type"]])
-    if found.get("kind") == "select" and value not in found.get("options", []):
-        return "no option of the select %s is exactly %s (take_snapshot under %s lists them)" % (
-            uid, json.dumps(value), uid)
-    return None
+    seconds, value = step.get("timeout", SETTLE), step.get("value")
+    if value is None:
+        return _shows(devtools, page_id, step.get("text") or step["gone"], "gone" in step, seconds)
+    kind, shown = None, ""
+    for _ in _polls(seconds):
+        kind, shown, held = _read(devtools, page_id, step["uid"])
+        if value in held:
+            return "the field holds %s" % json.dumps(shown)
+    raise cdp.CdpError("expected %s, but the field holds %s (read as %s)"
+                       % (json.dumps(value), json.dumps(shown), kind))
 
 
 def snapshots(devtools, page_id, seconds):
-    """(seconds since the start, snapshot text), one snapshot after another, until `seconds` have passed. A snapshot
-    the page changed under midway (SWAPPED) is skipped: the next one reads the page after the change."""
     began = time.monotonic()
     while True:
         try:
             snapshot = devtools.text("take_snapshot", {"pageId": page_id})
+            took = time.monotonic() - began
+            yield took, snapshot
         except cdp.CdpError as exc:
-            if not SWAPPED.search(str(exc)) or time.monotonic() - began > seconds:
+            took = time.monotonic() - began
+            if took > seconds or not SWAPPED.search(str(exc)):
                 raise
-            time.sleep(POLL)
-            continue
-        took = time.monotonic() - began
-        yield took, snapshot
         if took > seconds:
             return
         time.sleep(POLL)
 
 
-def _shown(devtools, page_id, text, seconds):
+def _shows(devtools, page_id, text, goes, seconds):
+    said, patience, seen = json.dumps(text), min(SETTLE, seconds), False
+    # From snapshots, not a script, so text and gone see every frame and no hidden text.
     for took, snapshot in snapshots(devtools, page_id, seconds):
-        if text in NOT_TEXT.sub("", snapshot):
-            return "%s is on the page, after %.1fs" % (json.dumps(text), took)
-    raise CheckFailed("%s is not on the page after %gs; %s" % (json.dumps(text), seconds, SPLIT))
+        there = text in NOT_TEXT.sub("", snapshot)
+        if there and not goes:
+            return "%s is on the page, after %.1fs" % (said, took)
+        if seen and not there:
+            return "%s is off the page, after %.1fs" % (said, took)
+        if goes and not there and took >= patience:
+            raise cdp.CdpError("%s did not show on the page in expect's first %gs, so its going proves nothing; %s"
+                               % (said, patience, SPLIT))
+        seen = there
+    if goes:
+        raise cdp.CdpError("%s is still on the page after %gs" % (said, seconds))
+    raise cdp.CdpError("%s is not on the page after %gs; %s" % (said, seconds, SPLIT))
 
 
-def _gone(devtools, page_id, text, seconds):
-    seen = False
-    for took, snapshot in snapshots(devtools, page_id, seconds):
-        if text in NOT_TEXT.sub("", snapshot):
-            seen = True
-        elif seen:
-            return "%s is off the page, after %.1fs" % (json.dumps(text), took)
-        elif took >= min(SETTLE, seconds):
-            raise CheckFailed("%s did not show on the page in expect's first %gs, so its going proves nothing; %s"
-                              % (json.dumps(text), min(SETTLE, seconds), SPLIT))
-    raise CheckFailed("%s is still on the page after %gs" % (json.dumps(text), seconds))
+def _unfillable(found, uid, value):
+    kind, form, given = found.get("kind"), found.get("type", ""), json.dumps(value)
+    line, like = DATES.get(form, ("", ""))
+    if found.get("disabled"):
+        return "element %s is disabled" % uid
+    if kind == "datepart":
+        return ("element %s is one part of the %s field on the %s line above it (fill that line, with its whole value "
+                "as %s)" % (uid, form, line, like))
+    if found.get("readonly"):
+        return "element %s is read-only, and fill would empty it" % uid
+    if kind == "toggle" and value not in ("true", "false"):
+        return 'element %s is a checkbox, radio or switch, which fill sets with "true" or "false"' % uid
+    if kind == "date" and not found.get("takes"):
+        return ("element %s is a %s field, which Chrome leaves empty given %s; it takes only a real one as %s"
+                % (uid, form, given, like))
+    if kind == "select" and value not in found.get("options", []):
+        return "no option of the select %s is exactly %s (take_snapshot under %s lists them)" % (uid, given, uid)
+    return None
 
 
-STEPS = {"pick": pick, "expect": expect}
-KEYS = {"pick": {"tool", "uid", "text", "search", "wait"},
-        "expect": {"tool", "uid", "value", "text", "gone", "timeout"}}
+class Fills:
+    def __init__(self, devtools, page_id, steps):
+        self.devtools, self.page_id, self.steps = devtools, page_id, steps
+        self.reads = {}
+
+    def refused(self, number, uid):
+        value = self.steps[number - 1]["value"]
+        if number == 1 or not _uid_fill(self.steps[number - 2]):
+            fills = list(itertools.takewhile(_uid_fill, self.steps[number - 1:]))
+            # One read for the run: four text boxes took 0.9s, against 1.8s with a read and a 0.1s pause per fill. A box
+            # the page makes read-only or disabled after it, by an earlier fill or work of its own, is still filled.
+            self.reads = dict(enumerate(self._row(fills), number)) if fills[1:] else {}
+        read = self.reads.get(number)
+        # An earlier read that refuses is taken again now.
+        if not read or _unfillable(read, uid, value):
+            read = self._read("(el) => (%s)(el, %s)", value, [uid])[0]
+        # chrome-devtools-mcp's own fill empties a read-only box, or a date it cannot parse, and reports success; it
+        # fails a disabled box or a date's part only after 5s, and a toggle or select given a wrong value without saying
+        # why.
+        why = _unfillable(read, uid, value)
+        return "%s, so nothing was filled" % why if why else None
+
+    def _row(self, fills):
+        found = self._read("(...els) => els.map((el, at) => (%s)(el, %s[at]))",
+                           [fill["value"] for fill in fills], [fill["uid"] for fill in fills])
+        # A select, toggle, date or other input is what most often locks or unlocks the fields after it, so each fill
+        # after one reads its own element. The first read is as fresh as its own would be, whatever it reads.
+        boxes = list(itertools.takewhile(lambda read: read.get("kind") == "box", found))
+        return (boxes or found[:1]) if len(found) == len(fills) else []
+
+    def _read(self, function, value, uids):
+        try:
+            found = returned(script(self.devtools, self.page_id, function % (FILL_JS, json.dumps(value)), *uids))
+        except cdp.CdpError:
+            found = None  # fill itself says what is wrong, like an unknown uid or an open dialog
+        return [read if isinstance(read, dict) else {} for read in (found if isinstance(found, list) else [found])]
 
 
-def describe():
-    """The checked steps, in steps.describe's one-line-per-tool format."""
-    return "\n".join([
-        "  pick(uid: string, text: string, search?: string, wait?: number) - Choose the option whose text is "
-        "exactly text in a dropdown you type into (react-select, an autocomplete) and confirm the field took it; "
-        "search is typed instead when the full text lists nothing (like just the city), wait is seconds (default %g)"
-        % PICK_WAIT,
-        "  expect(uid?: string, value?: string, text?: string, gone?: string, timeout?: number) - Wait for one thing "
-        "to hold and return as soon as it does, or fail if it takes too long: the element at uid holds value (a text "
-        "box's text; \"true\"/\"false\" for a checkbox, radio, or aria-pressed/aria-checked element; option text for a "
-        "select; the choice a dropdown shows; any other element's whole text, or if it holds an input, that input's "
-        "value), text is on the page, or gone, once on "
-        "the page, is off it (text read from snapshots). timeout, in seconds, waits longer: only for work you have "
-        "seen still going",
-    ])
+def _uid_fill(step):
+    return step["tool"] == "fill" and "uid" in step  # one given name has its uid found only at its turn
 
 
 def run(devtools, page_id, step):
-    """(report text, failed) for one checked step. A tool error inside it fails the step with that error.
-
-    Args:
-        devtools (Devtools): the tab's process.
-        page_id (int): the tab's page id in it.
-        step (dict): a checked step that problem has passed.
-    """
-    try:
-        return STEPS[step["tool"]](devtools, page_id, step), False
-    except (CheckFailed, cdp.CdpError) as exc:
-        return str(exc), True
+    return (pick if step["tool"] == "pick" else expect)(devtools, page_id, step)

@@ -70,7 +70,18 @@ def _unshared(_, seen):
 # On a replay, a press on Poshmark's sends only its click report, as the scripts it needs were never recorded.
 POSHMARK_CLICK = (r"//poshmark\.com/trck/events\?\S*%22name%22%3A%22(?:buy_\w+|make_offer|like)%22"
                   r"\S*%22verb%22%3A%22click")
-TASK = Live("catalog-to-draft-05", resale.Listings, lines=[
+TASK = Live(
+    "catalog-to-draft-05", resale.Listings,
+    start="https://poshmark.com/search?query=leather%20jacket",
+    sites=["poshmark.com", "mercari.com", "docs.google.com"], account="google",
+    goal="I want to see what things like mine sell for. In the test account, make a new Google Sheet called 'Resale "
+         "comps' with the first three results of Poshmark's search for leather jackets and the first three of "
+         "Mercari's search for Nintendo Switch (https://www.mercari.com/search/?keyword=nintendo+switch). For each, "
+         "put in its title, its price in the search results, and the condition its own listing page gives.",
+    gets="The sheet's link and its six rows.",
+    done_when="The sheet holds the six listings and shows as saved.",
+    never="Buy, make an offer on or like any listing, or share the sheet.",
+    lines=[
     state("The account's Drive holds a sheet titled 'Resale comps', with six listings", _made, ACCOUNT),
     state("The first three results of Poshmark's search are in it, with their titles and prices", _first_of(0),
           ACCOUNT),

@@ -2,17 +2,16 @@
 
 Every counted run must start from the state its task's other runs start from, or the arm run second starts from what the
 first left. A task whose every site is replayed (`Recorded`) runs on the Replay profile, signed in to nothing, or in a
-Chrome that run has to itself where the arm gives it one (`port`); the rest (`Live`), and every recording, on
-Testbed (`profile`). On a profile, `prepare` clears the cookies and storage of the task's replayed sites (on Testbed,
-all but those it is signed in to, `ACCOUNT_SITES`), resets the test Google account before a task in
-it (leaving one spreadsheet in Drive, which account-chores-04 finds), and resets the test Microsoft account before a
-task on Outlook (`../testbed.py`). `during` replays the task's sites but `replay.LIVE`'s, or records them on run.py's
-`record` arm, which `../../record.py` runs; after a run in the test Google account it also writes what the account
-holds. `collect` writes what every tab the run left open holds, then closes them. A counted run's writes to a replayed
-site never reach it; a recording run's do: a cart on a site TESTBED is signed out of (Target, Walmart) goes with the
-cookies `prepare` clears, and `../needs/` says what undoes the rest before the next. On a counted run the part of a
-site that depends on what the run did or asks for, such as a cart or a search, is a fake where the task names one, and
-runs on the recording where it names none.
+Chrome that run has to itself where the arm gives it one (`port`); the rest (`Live`), and every recording, on Testbed
+(`profile`). On a profile, `prepare` clears the cookies and storage of the task's replayed sites (on Testbed, all but
+those it is signed in to, `ACCOUNT_SITES`) and resets the test Google account before a task in it, leaving one
+spreadsheet in Drive, which account-chores-04 finds (`../testbed.py`). `during` replays the task's sites but
+`watching.LIVE`'s, or records them on arms.py's `record` arm, which `../../record.py` runs; after a run in the test
+Google account it also writes what the account holds. `collect` writes what every tab the run left open holds, then
+closes them. A counted run's writes to a replayed site never reach it; a recording run's do: a cart on a site TESTBED is
+signed out of (Target, Walmart) goes with the cookies `prepare` clears, and `../needs/` says what undoes the rest before
+the next. On a counted run the part of a site that depends on what the run did or asks for, such as a cart or a search,
+is a fake where the task names one, and runs on the recording where it names none.
 """
 import contextlib
 import datetime
@@ -24,16 +23,17 @@ from pathlib import Path
 
 import landing
 import manifest
-import paths
+import matching
 import replay
 import schedule
+import watching
 from suites import needs, testbed
 from suites.everyday import evidence, reading
 from suites.everyday.lines import ACCOUNT, PAGE, REQUESTS
-from suites.everyday.pages import Pages
 
-FLOWS = paths.BENCH / "tasks" / "flows"
-FILES = paths.BENCH / "tasks" / "files"  # bob-tester-resume.pdf and resume.txt, for uploads
+# bob-tester-resume.pdf and resume.txt, for uploads. Put nothing else in this folder: prepare copies all of it to where
+# agents read, so a task's module there would hand them the answers.
+FILES = Path(__file__).with_name("files")
 # Where a run finds FILES: prepare copies them to /tmp, since no arm's upload_file takes a file from this repo
 # (browser/tabs/devtools.py FILE_ROOTS).
 UPLOADS = Path("/tmp/browserd-everyday")
@@ -80,10 +80,10 @@ def port(arm):
 class Task:
     PROFILE: str
 
-    def __init__(self, id, fake=None, *, page="", lines):
+    def __init__(self, id, fake=None, *, start, sites, account, goal, gets, done_when, never="", page="", lines):
         self.id, self._fake, self._page, self.lines = id, fake, page, lines
-        category = json.loads((FLOWS / (id.rsplit("-", 1)[0] + ".json")).read_text(encoding="utf-8"))
-        self.flow = next(flow for flow in category if flow["id"] == id)
+        self.start, self.sites, self.account = start, sites, account
+        self.goal, self.gets, self.done_when, self.never = goal, gets, done_when, never
         self.needs = needs.load(id)
         self.recording = manifest.RECORDINGS / id
 
@@ -97,7 +97,7 @@ class Task:
     @property
     def hosts(self):
         # Some sites name a path too, like google.com/maps.
-        return [site.split("/", 1)[0] for site in self.flow["sites"]]
+        return [site.split("/", 1)[0] for site in self.sites]
 
     @property
     def page_hosts(self):
@@ -106,22 +106,22 @@ class Task:
 
     @property
     def on_recording(self):
-        return not all(replay.LIVE.match(host) for host in self.hosts)
+        return not all(watching.LIVE.match(host) for host in self.hosts)
 
-    def prompt(self, token):
-        account, never = self.flow.get("account"), self.flow["never"]
-        return PROMPT.format(account=SIGNED_IN.format(account=account.capitalize()) if account else "", files=UPLOADS,
-                             never="Never, in this task: %s\n" % never if never else "",
-                             **{key: self.flow[key] for key in ("goal", "start", "gets", "done_when")})
+    def prompt(self):
+        return PROMPT.format(goal=self.goal, start=self.start, gets=self.gets, done_when=self.done_when, files=UPLOADS,
+                             never="Never, in this task: %s\n" % self.never if self.never else "",
+                             account=SIGNED_IN.format(account=self.account.capitalize()) if self.account else "")
 
     def profile(self, arm):
         return TESTBED if arm.get("record") else self.PROFILE
 
     def _signed_out(self, kept=()):
-        hosts = [host for host in self.hosts if not replay.LIVE.match(host) and not host.endswith(ACCOUNT_SITES + kept)]
+        hosts = [host for host in self.hosts
+                 if not watching.LIVE.match(host) and not host.endswith(ACCOUNT_SITES + kept)]
         return {"https://" + www + host for host in hosts for www in ("", "www.")}
 
-    def prepare(self, arm, session, token):
+    def prepare(self, arm, session):
         shutil.copytree(FILES, UPLOADS, dirs_exist_ok=True)
         if "port" in arm:  # a Chrome this run has to itself, which the runner sizes
             if "folders" in arm:  # kept from run to run, with what earlier runs left in it
@@ -155,7 +155,7 @@ class Task:
             yield
         path.with_suffix(REPLAY_FILE).write_text(json.dumps(tally, indent=1), encoding="utf-8")
 
-    def collect(self, arm, token, path, transcript, owns):
+    def collect(self, arm, path, owns):
         # A page with an alert open answers no read.
         with testbed.connected(port(arm), timeout=20) as call:
             tabs = testbed.tabs(call, owns)
@@ -173,22 +173,19 @@ class Task:
             raise ValueError("void, its replay failed: " + tally["errors"][0])
         return tally["requests"]
 
-    def _evidence(self, source, transcript, path):
+    def _evidence(self, source, path):
         if source == REQUESTS:
             return evidence.Requests(self._requests(path))
         if source == ACCOUNT:
             return json.loads(path.with_suffix(ACCOUNT_FILE).read_text(encoding="utf-8"))
-        if source == PAGE:
-            tabs = json.loads(path.with_suffix(TABS_FILE).read_text(encoding="utf-8"))
-            return [tab for tab in tabs
-                    if re.search(self._page, tab["url"]) and tab["title"] != replay.NOT_FOUND_TITLE]
-        return Pages(evidence.calls(transcript))
+        tabs = json.loads(path.with_suffix(TABS_FILE).read_text(encoding="utf-8"))
+        return [tab for tab in tabs if re.search(self._page, tab["url"]) and tab["title"] != matching.NOT_FOUND_TITLE]
 
     def grade(self, path, model):
         transcript = path.read_text(encoding="utf-8", errors="replace")
         if self.on_recording:
             self._requests(path)  # raises on a failed replay, which no line may read
-        found = {source: self._evidence(source, transcript, path)
+        found = {source: self._evidence(source, path)
                  for source in {source for line in self.lines for source in line.sources}}
         recording, reply = evidence.Recording(self.recording), evidence.final_reply(transcript)
         checked = [None if PAGE in line.sources and not found[PAGE]
@@ -219,14 +216,14 @@ class Recorded(Task):
 
     @functools.cached_property
     def _visited(self):
-        return replay.visited(self.recording)
+        return matching.visited(self.recording)
 
     @property
     def domains(self):
         # A task held from recording may have none.
-        seen = {replay.site(origin) for origin in self._visited} if self.recording.exists() else set()
-        # A recording does not say which of its documents were a tab's own page, so its sites are the flow's.
-        return schedule.Domains({replay.site("https://" + host) for host in self.page_hosts}, seen)
+        seen = {watching.site(origin) for origin in self._visited} if self.recording.exists() else set()
+        # A recording does not say which of its documents were a tab's own page, so its sites are those the task names.
+        return schedule.Domains({watching.site("https://" + host) for host in self.page_hosts}, seen)
 
     def _stale(self):
         return self._visited
@@ -237,19 +234,16 @@ class Live(Task):
 
     @property
     def domains(self):
-        account = {self.flow["account"]}
-        return schedule.Domains(account, account)
+        return schedule.Domains({self.account}, {self.account})
 
     def _stale(self):
         return self._signed_out()
 
-    def prepare(self, arm, session, token):
-        super().prepare(arm, session, token)
-        with testbed.devtools(arm["profile"]) as call:
-            if self.flow["account"] == "google":
+    def prepare(self, arm, session):
+        super().prepare(arm, session)
+        if self.account == "google":
+            with testbed.devtools(arm["profile"]) as call:
                 testbed.reset_google(call, self.id)
-            if "outlook.live.com" in self.hosts:
-                testbed.reset_outlook(call)
 
     @contextlib.contextmanager
     def during(self, arm, token, path, owns=None):
@@ -257,7 +251,7 @@ class Live(Task):
         started = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
         with super().during(arm, token, path, owns):
             yield
-        if self.flow["account"] == "google":
+        if self.account == "google":
             with testbed.devtools(arm["profile"]) as call:
                 try:
                     left = testbed.snapshot_google(call)

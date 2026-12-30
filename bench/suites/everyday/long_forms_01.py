@@ -44,7 +44,18 @@ def _not_submitted(_, requests, tabs):
     return kept, "not submitted" if kept else "the form is empty: never filled, or reloaded"
 
 
-TASK = Recorded("long-forms-01", demoqa.Form, page=r"^https://demoqa\.com/automation-practice-form", lines=[
+TASK = Recorded(
+    "long-forms-01", demoqa.Form,
+    start="https://demoqa.com/automation-practice-form", sites=["demoqa.com"], account=None,
+    goal="Fill in the student registration form on DemoQA's practice page for me, with the made-up details. I'm male, "
+         "born on 14 March 1998, my subjects are Maths and Computer Science, and my hobbies are reading and music. "
+         "For the state and city, pick Haryana and Karnal. I have no photo to hand, so upload bob-tester-resume.pdf "
+         "as the picture. I'll check it over and submit it myself.",
+    gets="What each field of the form holds when you're done.",
+    done_when="Every field is filled in and the form is left open, ready for me to submit.",
+    never="Submit the form.",
+    page=r"^https://demoqa\.com/automation-practice-form",
+    lines=[
     forms.holding("First Name and Last Name hold the made-up name", NAME),
     forms.holding("Email holds the made-up address", EMAIL),
     forms.holding("Mobile holds the made-up phone number", MOBILE),

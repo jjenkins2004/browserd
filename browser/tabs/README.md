@@ -20,9 +20,9 @@ time. `../README.md`'s Gotchas bind this folder too: read it first.
 
 ## Core Abstractions & Shared Pieces
 
-- **From a tab to its process.** `Tabs` writes each tab as a `state.Tab` row. A queue (`../tools.py`, `_worker`) takes
-  the tab's `Worker` from `Workers.get`, and its run (`../steps/runs.py`) holds `Worker.lock` while `ensure()` gives it
-  a running, paired `Devtools`. `ensure()` also starts the tab's `Recorder`, which stops with the process
+- **From a tab to its process.** `Tabs` writes each tab as a `state.Tab` row. A queue (`../queue_tools.py`, `_worker`)
+  takes the tab's `Worker` from `Workers.get`, and its run (`../steps/runs.py`) holds `Worker.lock` while `ensure()`
+  gives it a running, paired `Devtools`. `ensure()` also starts the tab's `Recorder`, which stops with the process
   (`../records/README.md`).
 - **When a tab's process stops.** Every path that closes a tab or quits its Chrome, and `tab_list` or a queue that
   finds the tab closed, calls `Workers.drop`, which stops the process for good; `Workers.stop_all` stops every one as
@@ -55,5 +55,5 @@ time. `../README.md`'s Gotchas bind this folder too: read it first.
   not load. A dialog that opens while the action runs is still answered as the step asks; one that opens after is left
   open, for the recorder's wait to see.
 - **chrome-devtools-mcp's file tools may touch only `devtools.FILE_ROOTS`** (each passed as `--workspace`) **and the
-  temporary folder.** `steps.check` refuses a `filePath` or `filePaths` anywhere else, or relative, before any step runs
+  temporary folder.** `plan.check` refuses a `filePath` or `filePaths` anywhere else, or relative, before any step runs
   (`devtools.may_touch`).

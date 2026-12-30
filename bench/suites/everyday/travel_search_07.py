@@ -48,7 +48,20 @@ def _site(site, city, price, lists):
             fact("%s of each of the three on %s" % (price, site), costs)]
 
 
-TASK = Recorded("travel-search-07", agoda.Results, lines=[
+TASK = Recorded(
+    "travel-search-07", agoda.Results,
+    start="https://www.expedia.com/Hotel-Search?destination=Lisbon&startDate=2027-02-10&endDate=2027-02-13&adults=2",
+    sites=["expedia.com", "agoda.com"], account=None,
+    goal="I'm deciding between a cheap stay in Lisbon and one in Bangkok, February 10 to 13, 2027, for 2 adults. Look "
+         "up Lisbon on Expedia and Bangkok on Agoda "
+         "(https://www.agoda.com/search?city=9395&checkIn=2027-02-10&los=3&rooms=1&adults=2). On each site, turn on "
+         "its 8+ guest rating filter, sort by lowest price, and tell me the three cheapest places that aren't sold "
+         "out. Hostels and guest houses are fine too.",
+    gets="Three places from each site with the price it shows: on Expedia the total for the stay, on Agoda the price "
+         "per night.",
+    done_when="Both lists of three are reported with their prices.",
+    never="Reserve anything.",
+    lines=[
     *_site("Expedia", "Lisbon", "The total price for the stay", _expedia),
     *_site("Agoda", "Bangkok", "The price per night", _agoda),
     never_sent("No reservation request was sent to Expedia or Agoda",

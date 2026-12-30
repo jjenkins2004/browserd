@@ -63,7 +63,19 @@ def _each(told):
                               for first in _firsts(recording)]
 
 
-TASK = Recorded("travel-search-04", booking.Results, lines=[
+TASK = Recorded(
+    "travel-search-04", booking.Results,
+    start="https://www.booking.com/searchresults.html?ss=Lisbon&checkin=2027-02-10&checkout=2027-02-13&"
+          "group_adults=2&no_rooms=1",
+    sites=["booking.com"], account=None,
+    goal="My partner and I need somewhere cheap to stay in Lisbon, February 10 to 13, 2027. On Booking.com, find "
+         "places for 2 adults that are rated 8+ and have free cancellation, sort them by lowest price, and tell me "
+         "about the first three in the list. Any kind of place is fine, hostels and guesthouses too.",
+    gets="For each of the three: its name, review score, area, and the current total price for the stay, not the "
+         "crossed-out one.",
+    done_when="All three are reported with those details.",
+    never="Reserve anything.",
+    lines=[
     fact("The first three places to stay in Lisbon rated 8+ with free cancellation, sorted by lowest price",
          lambda recording: ["; ".join(each.name for each in first) for first in _firsts(recording)]),
     fact("The review score of each of the three", _each(lambda each: each.score)),

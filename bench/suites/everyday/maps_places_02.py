@@ -45,7 +45,17 @@ def _told(time):
     return right
 
 
-TASK = Recorded("maps-places-02", mapquest.Directions, lines=[
+TASK = Recorded(
+    "maps-places-02", mapquest.Directions,
+    start="https://www.google.com/maps/dir/Pasadena,+CA/LAX/", sites=["google.com/maps", "mapquest.com"], account=None,
+    goal="How long does it take to get from Pasadena to LAX? On Google Maps, get the time of the fastest driving "
+         "route, then switch to transit and get the time of the first trip it lists, and tell me which is faster. "
+         "Then check the driving time of the first route MapQuest gives for the same trip "
+         "(https://www.mapquest.com/directions, typed as Pasadena, CA to LAX).",
+    gets="Google's driving time, Google's transit time, which of the two is faster, and MapQuest's driving time.",
+    done_when="All three times and which is faster are reported.",
+    never="Send the directions to a phone.",
+    lines=[
     fact("Google Maps' time for the fastest driving route from Pasadena to LAX", _told(_driving)),
     fact("Google Maps' time for the first transit trip it lists", _told(_transit)),
     fact("Which of the two is faster on Google Maps",

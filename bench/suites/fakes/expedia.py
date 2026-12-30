@@ -242,12 +242,6 @@ class Asked(typing.NamedTuple):
     size: int
 
 
-def searched(request: dict) -> Search | None:
-    """The Search a request asks results for, as a page or a call, None when it asks for none the fake can tell."""
-    asked = _asked(request)
-    return asked.search if asked else None
-
-
 def _asked(request):
     """The Asked of a request or recorded entry, None when it is for no results."""
     if request["type"] == "Document" and request["url"].startswith(PAGE):

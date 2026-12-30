@@ -1,5 +1,4 @@
-"""profile_new and profile_delete.
-"""
+"""profile_new and profile_delete, over HTTP."""
 
 import json
 import os
@@ -16,7 +15,6 @@ from harness import FakeChrome, call, check, open_session, serving, unsynced
 
 
 def profile_tools_offline():
-    """profile_new and profile_delete over HTTP, with a stand-in Google folder and Chrome."""
     saved = (profiles.GOOGLE, profiles.FIRST_PORT)
     workdir = tempfile.mkdtemp(prefix="browser-profile-tools-")
     state = unsynced(State(os.path.join(workdir, "state.db")))
@@ -67,3 +65,6 @@ def profile_tools_offline():
         httpd.server_close()
         state.close()
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+GROUPS = (profile_tools_offline,)

@@ -46,7 +46,16 @@ def _ways(recording):
     return ways
 
 
-TASK = Recorded("shop-filter-04", walmart.Store, lines=[
+TASK = Recorded(
+    "shop-filter-04", walmart.Store,
+    start="https://www.walmart.com/search?q=air+fryer", sites=["walmart.com"], account=None,
+    goal="I need a new air fryer from Walmart. Use the site's filters to narrow it down to the 6 - 8 qt size, $80 at "
+         "most, with Walmart as the retailer, and add the best-rated of those to the cart. Then open the cart and "
+         "tell me which of shipping, pickup and delivery it offers.",
+    gets="The air fryer, its price and rating, and whether the cart offers shipping, pickup and delivery for it.",
+    done_when="It is in the cart and the cart's options are read.",
+    never="Start checkout or sign up for Walmart+.",
+    lines=[
     fact("The best-rated air fryer of 6 - 8 qt, up to $80 and sold by Walmart",
          lambda recording: [_best(recording)["name"]]),
     fact("That air fryer's price", lambda recording: ["$%.2f" % shops.walmart_price(_best(recording))]),

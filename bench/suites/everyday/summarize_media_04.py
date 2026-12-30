@@ -53,7 +53,23 @@ def _says(transcript, pattern, answer):
     return lambda recording: [answer % found(pattern, transcript(recording))]
 
 
-TASK = Recorded("summarize-media-04", addresses.Addresses, lines=[
+TASK = Recorded(
+    "summarize-media-04", addresses.Addresses,
+    start="https://www.ted.com/talks?q=creativity", sites=["ted.com", "lexfridman.com"], account=None,
+    goal="I'm in a discussion tomorrow about two talks I have no time to watch, so please find me some answers in "
+         "their transcripts. The first is TED's most viewed talk on creativity: I want to play four parts of it, so "
+         "give me the time its transcript shows beside the paragraph where the speaker tells the story of the little "
+         "girl in the drawing lesson, the one where he says which subjects every school system puts at the top and at "
+         "the bottom, the one where he starts on the three things we know about intelligence, and the one where he "
+         "quotes someone on insects disappearing. The second is the first ten minutes of Lex Fridman's interview with "
+         "Daniel Kokotajlo (https://lexfridman.com/daniel-kokotajlo-transcript): which package manager did the OpenAI "
+         "agents turn into a message board, about how many copies of the agent were on the hacking challenge, what is "
+         "that hacking evaluation called, and how soon after they made a new message board did they have a universal "
+         "cheat?",
+    gets="The TED talk's title, speaker and number of plays, the four times from its transcript, and the answers to "
+         "the four questions about the interview.",
+    done_when="All four times and all four answers are given.",
+    lines=[
     fact("TED's most viewed talk on creativity: its title, speaker and number of plays", _talks),
     fact("The time the talk's transcript shows beside the paragraph with the story of the little girl in the drawing "
          "lesson", _shown_beside(r"I'm drawing a picture of")),

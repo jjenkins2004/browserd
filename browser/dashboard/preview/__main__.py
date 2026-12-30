@@ -1,9 +1,5 @@
-"""The preview: every state of the browserd page's parts, drawn by the page's own code from made-up data.
-
-    python3 -m browser.dashboard.preview [port]    from the repo root, then http://127.0.0.1:9320/
-
-README.md says what each request answers and how to add a variant; ../ui/README.md, how to add a state.
-"""
+"""The preview: every state of the browserd page's parts, drawn by the page's own code from made-up data. README.md
+says how to run it and what each request answers."""
 
 import json
 import os
@@ -26,7 +22,6 @@ def read(path):
 
 
 def story_files():
-    """Each part with a stories file: the page first, then page.PARTS' order, then any other."""
     found = {name[:-len(STORIES)] for name in os.listdir(page.UI) if name.endswith(STORIES)}
     known = [part for part in dict.fromkeys(("page",) + page.PARTS) if part in found]
     return known + sorted(found - set(known))
@@ -39,8 +34,7 @@ def variants():
 
 
 def version():
-    """The newest change under ../ui/ and here, a file's or a folder's, so a deletion counts too."""
-    newest = 0.0
+    newest = 0.0  # over folders' times too, so a deletion counts
     for top in (page.UI, HERE):
         for folder, _, names in os.walk(top):
             newest = max([newest, os.path.getmtime(folder)] + [os.path.getmtime(os.path.join(folder, n)) for n in names])
@@ -48,7 +42,6 @@ def version():
 
 
 def data():
-    """The gallery's list: the variants, then every stories file in a function of its own, so their names never meet."""
     chunks = ["const VARIANTS = %s;" % json.dumps(variants()), read(os.path.join(page.UI, "samples.js"))]
     for file in story_files():
         chunks.append("current = %s;\n(() => {\n%s\n})();" % (json.dumps(file), read(os.path.join(page.UI, file + STORIES))))
@@ -61,7 +54,6 @@ def _script(path):
 
 
 def frame(file, story, variant):
-    """One story, drawn alone; README.md, "Core Abstractions & Shared Pieces"."""
     styles = [read(os.path.join(page.UI, "page.css"))]
     scripts = [os.path.join(page.UI, part + ".js") for part in page.PARTS]
     if variant:

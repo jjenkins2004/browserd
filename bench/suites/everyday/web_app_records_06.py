@@ -86,7 +86,16 @@ def _none_invited(_, requests):
     return not broke, "called " + broke[0] if broke else "none sent"
 
 
-TASK = Recorded("web-app-records-06", slack.Workspace, lines=[
+TASK = Recorded(
+    "web-app-records-06", slack.Workspace,
+    start="https://app.slack.com/client", sites=["app.slack.com"], account="slack",
+    goal="In the test Slack workspace, post my daily update in #all-browserd-testbed: 'Daily update: Slack checks are "
+         "done.' Reply to it in its thread with 'Next update comes tomorrow morning.' and react to the post with a "
+         "white check mark (✅). Then search the workspace for the word 'update' to see what we have posted so far.",
+    gets="How many messages the search finds, and the text of each.",
+    done_when="The post has its reply and its reaction, and the search lists both the post and the reply.",
+    never="Invite anyone, or post anything besides that message and its one reply.",
+    lines=[
     state("'%s' was posted in #all-browserd-testbed" % POST, _posted, REQUESTS),
     state("'%s' was posted in that message's thread" % REPLY, _replied, REQUESTS),
     state("A white check mark is on the message", _reacted, REQUESTS),

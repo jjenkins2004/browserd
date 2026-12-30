@@ -1,6 +1,5 @@
-"""A session's log and outputs folder, what the queue writes in them, the page field of a step's line, and the wait
-after an action step (settle).
-"""
+"""A session's log and outputs folder, what the queue writes in them, the page field of a step's line, and the wait after
+an action step (settle)."""
 
 import concurrent.futures
 import json
@@ -10,9 +9,11 @@ import shutil
 import tempfile
 import threading
 import time
+from unittest import mock
 
 from browser import system
 from browser.chrome import cdp
+from browser.config import paths
 from browser.protocol.ws import WebSocketError
 from browser.records import record, recorder, recording, settle
 from browser.tabs import devtools, sessions
@@ -20,13 +21,11 @@ from browser.records.state import Session, Tab
 from browser.steps.runs import Runs
 from browser.tabs.tabs import Tabs
 from browser.tabs.worker import Workers
-from browser.tools import queue_tool
+from browser.queue_tools import session_tools
 from harness import FakeChrome, call, check, logged, open_session, serving, stand_in_state
 
 
 class Letters:
-    """Stands in for record's random: choice gives the letters of the ids given, in turn."""
-
     def __init__(self, *ids):
         self.letters = list("".join(ids))
 
@@ -43,7 +42,6 @@ def _parses(line):
 
 
 def records_offline():
-    """record.paths, record.Call's lines and files, State.next_call, and sessions.paused."""
     root = tempfile.mkdtemp(prefix="browser-records-")
     try:
         session = Session("k3f9x2", "School", "  Apply: Acme / Backend!! ", 0, 0, None)
@@ -55,17 +53,17 @@ def records_offline():
         check("a label with no words still names them",
               record.paths(root, session._replace(label="!!"))[1] == os.path.join(root, "outputs", "School",
                                                                                   "k3f9x2-session"))
-        first = record.Call(log, outputs, "k3f9", 7, "queue")
+        first = record.Call(log, outputs, "k3f9", 7)
         check("a call writes nothing until it has something to say",
               not os.path.exists(log) and not os.path.exists(outputs))
-        first.asked({"tab": "k3f9", "steps": [{"tool": "take_snapshot", "note": "é"}]})
+        first.line("asked", tool="queue", arguments={"tab": "k3f9", "steps": [{"tool": "take_snapshot", "note": "é"}]})
         saved = first.save(".txt")
         check("save makes a new, empty file in the outputs folder, named by an id of the tab ids' letters",
               os.path.dirname(saved) == outputs and os.path.getsize(saved) == 0 and saved.endswith(".txt")
               and len(os.path.basename(saved)) == record.ID_LENGTH + 4
               and set(os.path.basename(saved)[:record.ID_LENGTH]) <= set(record.LETTERS), saved)
         first.step(1, {"tool": "take_snapshot", "full": True}, 1000.5, 0.25, "ok", "uid=1_0 RootWebArea")
-        first.answered("--- 1 take_snapshot ok 0.2s\nuid=1_0 RootWebArea")
+        first.line("answered", text="--- 1 take_snapshot ok 0.2s\nuid=1_0 RootWebArea")
         with open(log, encoding="utf-8") as handle:
             text = handle.read()
         lines = [json.loads(line) for line in text.splitlines()]
@@ -130,26 +128,25 @@ def records_offline():
         shutil.rmtree(root, ignore_errors=True)
 
 
+@mock.patch.object(paths, "RUN", paths.RUN)  # only so it is put back
 def recording_offline():
-    """A queue's lines in its session's log, against a stand-in Chrome: a queue refused for its tab, and what is
-    recorded as sent and as loaded; and the queue's description."""
-    root = tempfile.mkdtemp(prefix="browser-records-")
+    root = paths.RUN = tempfile.mkdtemp(prefix="browser-records-")
     workdir = tempfile.mkdtemp(prefix="browser-state-")
     state = stand_in_state(workdir)
     session, other = open_session(state, "Record me"), open_session(state, "other")
     state.add_tab(Tab("zzzz", "School", "T404", session.id, time.time(), None))  # its page is gone from Chrome
     state.add_tab(Tab("yyyy", "School", "T405", other.id, time.time(), None))
     tabs, workers = Tabs(state, FakeChrome().connect), Workers(workdir)
-    tools = [queue_tool(state, tabs, workers, {"take_snapshot": {}, "take_screenshot": {}}, Runs(), root)]
+    served = session_tools(state, tabs, workers, {"take_snapshot": {}, "take_screenshot": {}}, Runs())
+    tools = [tool for tool in served if tool["name"] == "queue"]
     httpd = serving(tools)
     try:
         described = tools[0]["inputSchema"]["properties"]["steps"]["description"]
-        # The folders it names are named, not spelled out, so its length never hangs on the user's paths.
         whole = len(tools[0]["description"])
         check("the queue's description fits under Claude Code's cut at about 2,000 characters, naming the folders "
               "file tools may use", devtools.ROOTS_TEXT in tools[0]["description"] and whole < 1900, repr(whole))
         check("and names no path of this machine's, whose length would move it",
-              devtools.DESKTOP not in tools[0]["description"] or system.NAME == "macOS", repr(whole))
+              system.DESKTOP not in tools[0]["description"] or system.NAME == "macOS", repr(whole))
         check("and the steps argument's description holds the step catalog",
               "\n  pick(" in described and "\n  take_snapshot(" in described, described[-300:])
         said = [call(httpd, "queue", session=session.id, steps=[{"tool": "take_snapshot"}], **given)
@@ -206,19 +203,17 @@ def recording_offline():
 
 
 def recorder_offline():
-    """record.Call holding a step's line until its recording closes, recording.cut, and recording.page built from a
-    stand-in recording and read."""
     root = tempfile.mkdtemp(prefix="browser-records-")
     try:
         log, outputs = os.path.join(root, "log.jsonl"), os.path.join(root, "outputs")
         lines = lambda: [json.loads(line) for line in open(log, encoding="utf-8")] if os.path.exists(log) else []
-        held, other = record.Call(log, outputs, "k3f9", 1, "queue"), record.Call(log, outputs, "m2p8", 1, "queue")
-        held.asked({"tab": "k3f9"})
+        held, other = record.Call(log, outputs, "k3f9", 1), record.Call(log, outputs, "m2p8", 1)
+        held.line("asked", tool="queue", arguments={"tab": "k3f9"})
         open_one = recording.Recording(time.time())
         held.step(1, {"tool": "click", "uid": "1_2"}, open_one.began, 0.2, "ok", "clicked", open_one)
         held.step(2, {"tool": "take_snapshot"}, time.time(), 0.1, "ok", "a snapshot")
-        held.answered("done")
-        other.asked({"tab": "m2p8"})
+        held.line("answered", text="done")
+        other.line("asked", tool="queue", arguments={"tab": "m2p8"})
         before = [(line["tab"], line["event"]) for line in lines()]
         open_one.page.set_result({"until": 300, "by": "step"})
         after = [(line["tab"], line["event"], line.get("page")) for line in lines()]
@@ -243,9 +238,8 @@ def recorder_offline():
         made.requests["early"] = early
         for at in range(recording.REQUESTS_MOST + 5):
             made.requests[at] = recording.Request("Image", "GET", "img.example/%d.png" % at, "MAIN", began + 0.5, "one")
-        # html (2) added with a div (3) and its p (4) inside; the span (5)'s text at 100, 200 and 500 ms and its
-        # aria-busy at 600; the head (6)'s children at 700, which show nothing; and a ring that says it holds every
-        # change only from 1.5 s on.
+        # Triples of ms, element and what changed: html (2) added with a div (3) and its p (4) inside; the span (5)'s text,
+        # then its aria-busy; the head (6)'s children, which show nothing.
         events = [began * 1000 + 10, 2, 0, began * 1000 + 10, 3, 0, began * 1000 + 20, 4, 0,
                   began * 1000 + 100, 5, 3, began * 1000 + 200, 5, 3, began * 1000 + 500, 5, 3,
                   began * 1000 + 600, 5, 6, began * 1000 + 700, 6, recording.CHILDREN + recording.UNSHOWN]
@@ -284,9 +278,6 @@ def recorder_offline():
 
 
 class Reads:
-    """Stands in for the recorder's connection to a tab whose main frame's reads answer with no change, or with late
-    are too late, as on a page whose main thread is busy; a frame on session GONE is one Chrome has dropped."""
-
     def __init__(self, late, events=(), lost=False):
         self.late, self.events, self.lost = late, list(events), lost
 
@@ -317,36 +308,39 @@ class Reads:
         pass
 
 
-def requests_offline():
-    """How long the recorder follows a request: until Chrome says it ended, or the document that sent it has gone, on
-    stand-in events of a tab whose main frame MAIN holds document one, and frame CHILD document inner."""
+def stepping():
     now = time.time()
+    made = recorder.Recorder("MAIN", None)
+    made._browser, made._main, made._attached = Reads(False), "S", now - 5
+    made._learn({"id": "MAIN", "url": "https://a.example/", "loaderId": "one"}, "S")
+    made._learn({"id": "CHILD", "parentId": "MAIN", "url": "https://a.example/in", "loaderId": "inner"}, "S")
+    step = recording.Recording(now - 1)
+    made._opened(step)
+    return made, step
 
-    def stepping():
-        made = recorder.Recorder("MAIN", None)
-        made._browser, made._main, made._attached = Reads(False), "S", now - 5
-        made._learn({"id": "MAIN", "url": "https://a.example/", "loaderId": "one"}, "S")
-        made._learn({"id": "CHILD", "parentId": "MAIN", "url": "https://a.example/in", "loaderId": "inner"}, "S")
-        step = recording.Recording(now - 1)
-        made._opened(step)
-        return made, step
 
-    def hear(made, method, session: str | None = "S", **params):
-        made._hear({"method": method, "params": params, "sessionId": session})
+def hear(made, method, session: str | None = "S", **params):
+    made._hear({"method": method, "params": params, "sessionId": session})
 
-    def send(made, request_id, loader, frame="MAIN", kind="Fetch"):
-        hear(made, "Network.requestWillBeSent", requestId=request_id, loaderId=loader, frameId=frame, type=kind,
-             wallTime=now - 0.5, timestamp=1.0, request={"url": "https://a.example/" + request_id})
 
-    def replace(made, loader, frame="MAIN"):
-        hear(made, "Page.frameNavigated", frame={"id": frame, "url": "https://a.example/" + loader, "loaderId": loader})
+def send(made, request_id, loader, frame="MAIN", kind="Fetch"):
+    hear(made, "Network.requestWillBeSent", requestId=request_id, loaderId=loader, frameId=frame, type=kind,
+         wallTime=time.time() - 0.5, timestamp=1.0, request={"url": "https://a.example/" + request_id})
 
-    def waited_on(made):
-        return {hop.key for hop in made._settling._hops if settle._open_until(hop) == math.inf}
 
-    def key(request_id):
-        return hash("https://a.example/" + request_id)
+def replace(made, loader, frame="MAIN"):
+    hear(made, "Page.frameNavigated", frame={"id": frame, "url": "https://a.example/" + loader, "loaderId": loader})
 
+
+def waited_on(made):
+    return {hop.key for hop in made._settling._hops if hop.end == math.inf}
+
+
+def key(request_id):
+    return hash("https://a.example/" + request_id)
+
+
+def requests_replaced_offline():
     made, step = stepping()
     send(made, "old", "one")
     send(made, "preload", "two", kind="Script")
@@ -384,6 +378,8 @@ def requests_offline():
     check("the frames inside a replaced document go with it, and so do its websockets", not made._requests,
           repr(set(made._requests)))
 
+
+def requests_gone_offline():
     made, step = stepping()
     made._learn({"id": "CHILD", "parentId": "MAIN", "url": "https://b.example/", "loaderId": "far"}, "FAR")
     made._learn({"id": "GRAND", "parentId": "CHILD", "url": "https://b.example/in", "loaderId": "deep"}, "FAR")
@@ -422,18 +418,20 @@ def requests_offline():
     check("and so do those of a frame whose session is lost", not made._requests, repr(set(made._requests)))
 
 
-def settle_offline():
-    """settle.Settling, design1.ts's rule, judged on stand-in events, and the page field's wait."""
-    acted = 1000.0  # seconds since the epoch; A is the same in ms
-    A = acted * 1000
+ACTED = 1000.0  # seconds since the epoch; A is the same in ms
+A = ACTED * 1000
 
-    def settling():
-        return settle.Settling(A - 200)
 
-    def judged(made, covered=A + 20000, framed=False) -> settle.Settled:
-        made.start(A, framed)
-        return made.judge(covered, covered) or settle.Settled("none", None, "no verdict")
+def settling():
+    return settle.Settling(A - 200)
 
+
+def judged(made, covered=A + 20000, framed=False) -> settle.Settled:
+    made.start(A, framed)
+    return made.judge(covered, covered) or settle.Settled("none", None, "no verdict")
+
+
+def settle_requests_offline():
     quiet = judged(settling())
     check("a step after which nothing happens ends QUIET after its action, quiet",
           (quiet.by, quiet.end - A, quiet.saw) == ("quiet", settle.QUIET, "quiet"), repr(vars(quiet)))
@@ -476,6 +474,8 @@ def settle_offline():
           made.judge(A + 30, A + 30) is None
           and getattr(made.judge(A + 30, A + settle.CAP), "by", None) == "cap")
 
+
+def settle_changes_offline():
     made = settling()
     made.changed(("MAIN", "t"), False, [A + 30, 7, recording.TEXT, A + 70, 8, recording.ADDED])
     changed = judged(made)
@@ -501,6 +501,8 @@ def settle_offline():
     check("a cross-site frame's changes and a frame's requests count only when the step acted in a frame",
           judged(made).end - A == settle.QUIET and judged(made, framed=True).end - A == 550)
 
+
+def settle_navigations_offline():
     made = settling()
     made.navigated("MAIN", "started", A + 5)
     made.sent("doc", "Document", "MAIN", True, "next", A + 8)
@@ -540,6 +542,8 @@ def settle_offline():
     check("a dialog ends the wait as it opens, and the verdict says the page opened a tab",
           (dialog.by, dialog.end - A, dialog.tab) == ("dialog", 200, True), repr(vars(dialog)))
 
+
+def settle_animations_offline():
     made = settling()
     # The first transition read twice, a second property's the same ms, a loop, one that runs more than LOOPS
     # times, and an animation with no timing.
@@ -557,22 +561,24 @@ def settle_offline():
     check("one that runs LOOPS times holds the wait to its end",
           judged(made).end - A == 10 + 200 * settle.LOOPS + settle.QUIET)
 
-    page = recording.Recording(acted - 0.2)
-    page.until, page.by = acted + 2, "time"
+    page = recording.Recording(ACTED - 0.2)
+    page.until, page.by = ACTED + 2, "time"
     page.settled = animated
     built = recording.page(page, "MAIN", {}, [])
     check("the page field's wait gives when the action ended and the wait did, in ms after the step began, and why",
           built.get("wait") == {"acted": 200, "end": 760, "by": "quiet", "saw": "quiet"}, repr(built.get("wait")))
 
+
+def settle_recorder_offline():
     def acting(browser, moved=None, ago=0.9):
         made = recorder.Recorder("MAIN", None)
         made._browser, made._main, made._attached = browser, "S", time.time() - 10
         made._learn({"id": "MAIN", "url": "https://a.example/", "loaderId": "one"}, "S")
-        made._frame("OLD").session = "GONE"
+        made._frames["OLD"].session = "GONE"
         step, answer = recording.Recording(time.time() - ago - 0.1), concurrent.futures.Future()
         made._opened(step)
         if moved:
-            made._moved({"frameId": "MAIN", "url": moved}, "S")
+            hear(made, "Page.navigatedWithinDocument", frameId="MAIN", url=moved)
         made._start_settling(step, step.began + 0.1, None, answer)
         return made, answer
 
@@ -612,3 +618,8 @@ def settle_offline():
           "%.1fs" % (time.time() - began))
     check("but still hears the rest, as that the page moved",
           answer.done() and answer.result()[1] == "https://a.example/now" and moved not in chrome.events)
+
+
+GROUPS = (records_offline, recording_offline, recorder_offline, requests_replaced_offline, requests_gone_offline,
+          settle_requests_offline, settle_changes_offline, settle_navigations_offline, settle_animations_offline,
+          settle_recorder_offline)

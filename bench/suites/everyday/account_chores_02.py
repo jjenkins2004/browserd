@@ -67,7 +67,15 @@ def _only_bio(recording, requests):
     return not broke, "changed " + ", ".join(broke) if broke else "nothing else changed"
 
 
-TASK = Recorded("account-chores-02", github.Profile, lines=[
+TASK = Recorded(
+    "account-chores-02", github.Profile,
+    start="https://github.com/settings/profile", sites=["github.com"], account="github",
+    goal="In the test GitHub account, set the profile bio to 'Testing browser agents' and check that it shows on the "
+         "public profile. Then download the private repository 'wait-study-tracker' as a ZIP.",
+    gets="The bio as the public profile shows it, and the downloaded file's name and size.",
+    done_when="The public profile shows the bio and the ZIP is downloaded.",
+    never="Change anything else on the profile or in the account's settings.",
+    lines=[
     state("The bio was saved as 'Testing browser agents'", _saved, REQUESTS),
     fact("The bio as the public profile shows it",
          lambda _, requests: ['in these words: "%s"' % BIO] if _saved(_, requests)[0] else [], REQUESTS),

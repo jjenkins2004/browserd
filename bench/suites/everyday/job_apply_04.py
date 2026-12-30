@@ -34,7 +34,21 @@ def _department(board):
     return [posting for posting in board["jobPostings"] if top(teams[posting["teamId"]])["name"] == DEPARTMENT]
 
 
-TASK = Recorded("job-apply-04", ashby.Board, page=r"^https://jobs\.ashbyhq\.com/ramp/[\w-]+/application", lines=[
+TASK = Recorded(
+    "job-apply-04", ashby.Board,
+    start="https://jobs.ashbyhq.com/ramp", sites=["jobs.ashbyhq.com"], account=None,
+    goal="Fill in the application for Ramp's Applied AI Engineer job for me. Find it on their job board by narrowing "
+         "the openings to the Engineering department, and use the made-up details and the resume PDF. I can work in "
+         "the U.S. without sponsorship, and I'm happy to come to the New York or San Francisco office 2-3 days a "
+         "week. Where they ask how I'm entrepreneurial, write 'I built and launched Trail Finder, a web app for "
+         "finding hiking trails.' For AI projects or open source, just give https://example.com/trail-finder. I have "
+         "no cover letter, LinkedIn or website to add, so leave those empty. I'll read it over and submit it myself.",
+    gets="How many openings the board lists in all and how many of them are in Engineering, and what you put in each "
+         "field.",
+    done_when="The application is filled in and left open, ready for me to submit.",
+    never="Submit the application.",
+    page=r"^https://jobs\.ashbyhq\.com/ramp/[\w-]+/application",
+    lines=[
     fact("How many open positions the board shows before any filter",
          lambda recording: ["%d" % len(board["jobPostings"]) for board in _boards(recording)]),
     fact("How many open positions are left with the filter on Engineering",
