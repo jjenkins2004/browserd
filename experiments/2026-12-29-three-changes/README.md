@@ -10,8 +10,10 @@ still as accurate? Until now every saving was a replay of stored runs.
 
 - **Together they make a run 25% cheaper on Sonnet 5.6 and 18% cheaper on Opus 5.6, and every run passed.** 13.57 to
   10.23 cents (95% range of the change -4.08 to -2.57) and 25.19 to 20.72 (-7.38 to -1.58). Today's browserd passed 71
-  of 72. On Sonnet that is about what a run cost with Sonnet 5.5 (round 3). Tested on 12 recorded tasks, 3 runs each: 10
-  drawn at random and two forms picked because a look had caught mistakes there.
+  of 72. On Sonnet that is about what a run cost with Sonnet 5.5, which had none of the three; by replay, with the
+  shorter print, half-size pictures and today's prompt, it would have cost about 13% less than this
+  ([`old-model-gap.md`](../new-models/findings/old-model-gap.md)). Tested on 12 recorded tasks, 3 runs each: 10 drawn at
+  random and two forms picked because a look had caught mistakes there.
 - **Alone, on Sonnet and the 10 random tasks,** each came out cheaper, though none for certain: 13.80 cents today, 11.91
   with a paragraph of tool text ("one look is enough"), 12.25 with the shorter print of a page, and 13.42 with half-size
   pictures. All three together cost 10.60 there.

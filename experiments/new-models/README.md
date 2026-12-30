@@ -28,6 +28,7 @@ page a question, each led by its answer. Three of the changes were then built an
         loose-ends.md               causes that were left open, traced
         passes.md                   passes, why runs fail, and the benchmark's own faults
         agents-say.md               what 351 woken agents said about three of the changes
+        old-model-gap.md            why Sonnet 5.6 with cheaper reads is hardly cheaper than Sonnet 5.5 was
         fixes.md                    every change worth trying, in order
 
     <data folder>/results/              $BROWSERD_BENCH_DATA/results, or ../../../browserd-bench/results beside the

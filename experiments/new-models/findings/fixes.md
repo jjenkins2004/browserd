@@ -65,6 +65,8 @@ The causes are in [`loose-ends.md`](loose-ends.md) and [`time-and-waits.md`](tim
 | 22 | **`after` prints the lines it skips today** | a page can give many pieces of text one uid; 40 of 150 reads lost some ([`agents-say.md`](agents-say.md)) |
 | 23 | **`fill` reads the box back** and says when it did not take the text | two agents were told it had |
 | 24 | **A search prints the two lines after a short label** | it finds "Nov 2026:" and not the 4.0 beside it, in 6 of 7 searches on one page |
+| 25 | **Reword the paragraph of change 2** so its limit names the end of a queue | 0.3 to 0.4 cents, a guess ([`old-model-gap.md`](old-model-gap.md)) |
+| 26 | **A `find` in `tab_open`'s example** | at most 0.7 cents ([`old-model-gap.md`](old-model-gap.md)) |
 
 ## The order
 
