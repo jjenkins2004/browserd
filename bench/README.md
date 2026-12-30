@@ -108,8 +108,8 @@ site, follow `../.claude/skills/benchmark-task/SKILL.md`.
   |---|---|---|
   | The Mac's lid, and sleep | `checks.py`, all through | A closed lid puts it to sleep in 5 s, plugged in or not. In the night after 2026-12-26 it did so in two runs, which had to go, and 23 runs waited 55 hours. |
   | On power | `checks.py`, all through | On battery the Mac turns its speed down, and times are measured. |
-  | Memory | `checks.py`, all through | The first batches of September 2026 ran the Mac out of it with nobody there. |
-  | Other programs' load, slow starts, heat | `checks.py`; heat before only | On 2026-12-29 other agents' work made browser calls take 43% longer in two batches, and the times of about 100 runs were useless. |
+  | Memory pressure, critical for 10 s | `checks.py`, all through | The first batches of September 2026 ran the Mac out of memory with nobody there. |
+  | The CPU, 10% idle or less for 10 s, and slow starts | `checks.py`, all through | A CPU that busy for longer could slow a run a lot. On 2026-12-29 other agents' work made browser calls take 43% longer in two batches, and the times of about 100 runs were useless. |
   | The connection | `checks.py`, all through | Every run needs Anthropic's service. A lost connection aborts too, but the call then waits until it is steadily back and carries on by itself, as trying again at once only spends runs. A run whose `claude -p` had to ask the service again is void. |
   | The batch's Chromes answer | `checks.py`, all through | On 2026-12-24 Testbed's froze, and 18 runs never ran while the batch called itself done. |
   | Google's sign-in, before each live run and after it | `testbed.py` | Google signed the test account out 8 times in December, about every two hours on the 26th. Its tile brings it back with no password. On 2026-12-15 four signed-out runs were graded as the agent's failures, so a run that ends signed out is void. |
