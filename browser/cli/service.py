@@ -7,16 +7,13 @@ import os
 import subprocess
 import sys
 import time
-import urllib.request
 
 from .. import server, system
-from ..chrome import cdp
 from ..config import paths, ports
 from ..dashboard import page
 from ..protocol import mcp
 from ..records.state import State
 from . import installs, relay
-from .colors import OUT, paint
 
 START_WAIT = 40.0
 STOP_WAIT = 25.0
@@ -24,6 +21,25 @@ LOCK_FILE = os.path.join(server.RUN, "start.lock")
 # install.sh, install.ps1, Formula/browserd.rb and README.md print CONNECT too.
 CONNECT = "claude mcp add --scope user browserd -- browserd mcp"
 DISCONNECT = "claude mcp remove --scope user browserd"
+_COLORS = {"bold": "1", "dim": "2", "red": "31", "green": "32", "yellow": "33", "cyan": "36"}
+
+
+def _colored(stream):
+    # Piped output stays plain, since the installers read it.
+    return (stream.isatty() and not os.environ.get("NO_COLOR") and os.environ.get("TERM") != "dumb"
+            and system.ansi(stream))
+
+
+OUT = _colored(sys.stdout)
+ERR = _colored(sys.stderr)
+
+
+def paint(text, *styles, err=False):
+    if not styles or not (ERR if err else OUT):
+        return text
+    return "\033[%sm%s\033[0m" % (";".join(_COLORS[style] for style in styles), text)
+
+
 STOPPED = "%s the browser MCP server and every profile's Chrome, and closed every session" % paint(
     "stopped", "green", "bold")
 
@@ -35,9 +51,8 @@ def answering():
         # Asked first: on Windows a connection nothing listens for takes 2s to be refused.
         if not system.listeners(server.PORT):
             return None
-    request = urllib.request.Request(server.URL, json.dumps(hello).encode(), {"Content-Type": "application/json"})
-    with contextlib.suppress(OSError, ValueError, KeyError, TypeError), cdp.LOCAL.open(request, timeout=2) as response:
-        return json.loads(response.read())["result"]["serverInfo"]["name"]
+    with contextlib.suppress(OSError, ValueError, KeyError, TypeError), relay.send(server.URL, hello, wait=2) as answer:
+        return json.loads(answer.read())["result"]["serverInfo"]["name"]
     return None
 
 

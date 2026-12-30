@@ -2,6 +2,7 @@
 
 import json
 import os
+import pathlib
 import time
 
 from .. import system
@@ -22,15 +23,13 @@ def _open(profile, flags=()):
 def _drop_restart(folder):
     path = os.path.join(folder, "Local State")
     try:
-        with open(path, encoding="utf-8") as handle:
-            state = json.load(handle)
+        state = json.loads(pathlib.Path(path).read_text(encoding="utf-8"))
     except FileNotFoundError:
         return  # a new folder's Chrome has not written it yet
     # A restart left pending would start a Chrome browserd never launched at the next quit: README.md, "Agent Gotchas &
     # Invariants".
     if state.pop("restart", None) is not None:
-        with open(path + ".tmp", "w", encoding="utf-8") as handle:
-            json.dump(state, handle)
+        pathlib.Path(path + ".tmp").write_text(json.dumps(state), encoding="utf-8")
         os.replace(path + ".tmp", path)
 
 

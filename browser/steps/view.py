@@ -40,6 +40,8 @@ CONTROLS = {"button", "checkbox", "ColorWell", "combobox", "Date", "DateTime", "
             "menuitem", "menuitemcheckbox", "menuitemradio", "option", "radio", "searchbox", "slider", "spinbutton",
             "switch", "tab", "textbox", "treeitem"}
 SELECT_LEFT_OFF = {"disableable", "expandable", "focusable", "haspopup"}  # they tell an agent nothing
+HEADING = re.compile(r"\s*uid=\S+ heading ")
+FIND_LEFT_OUT = re.compile(r"\s*\(\d+ lines? left out by find\)$")
 NO_ELEMENT = "no element has uid=%s in this snapshot"
 DATE_ROLES = {"Date", "DateTime", "InputTime"}
 
@@ -175,7 +177,7 @@ def view(text, save, under=None, full=False, find=None, after=None):
         kept = _matching(kept, find)
     if not full:
         # Cut only now, so find has matched each url whole. The page's own url, on its root's line, stays whole.
-        kept = [line if _line_uid(line) == root else _short_url(line) for line in kept]
+        kept = [line if len(line) <= URL_MOST or _line_uid(line) == root else _short_url(line) for line in kept]
     asked = {key: value for key, value in (("under", under), ("full", full), ("find", find)) if value}
     return shown(kind, scope, _cut(kept, asked)), False
 
@@ -216,13 +218,14 @@ def _cut(lines, asked):
     sizes = itertools.accumulate(len(line) + 1 for line in lines[1:])
     shown = 1 + sum(1 for size in sizes if size <= VIEW_MOST)
     rest = lines[shown:]
+    if not rest:
+        return lines
     last = next((uid for uid in map(_line_uid, reversed(lines[:shown])) if uid), None)
-    headings = [line.strip() for line in rest if re.match(r"\s*uid=\S+ heading ", line)]
+    headings = [line.strip() for line in rest if HEADING.match(line)]
     # As after, not under: under a heading gives the heading alone.
     read_on = "Read on with take_snapshot %s, or" % json.dumps(dict(asked, after=last)) if last else "Read"
     ways = "%s from a heading below with its uid as after, or search with find: a regex" % read_on
-    # Not the lines _matching adds.
-    below = sum(1 for line in rest if not re.match(r"\s*\(\d+ lines? left out by find\)$", line))
+    below = sum(1 for line in rest if not FIND_LEFT_OUT.match(line))  # the page's lines, not _matching's
     note = ["--- cut: %d more lines below. %s%s" % (below, ways, "; headings below:" if headings else ".")]
     note += headings[:HEADINGS_MOST]
     if len(headings) > HEADINGS_MOST:

@@ -5,6 +5,7 @@ import json
 import os
 
 from browser.chrome import cdp
+from browser.protocol import mcp
 from browser.steps import plan, screenshot, steps
 from checks.steps import folder, recorded, run_queue
 from harness import FakeDevtools, check, refusal, text_of
@@ -98,9 +99,9 @@ def screenshot_scaled():
                             ({"tool": "take_screenshot", "scale": 0.5, "fullPage": True}, "take_screenshot's scale is for a screenshot of the viewport"),
                             ({"tool": "take_screenshot", "scale": 0.5, "uid": "1_1"}, "take_screenshot's scale is for a screenshot of the viewport")):
             check("a queue refuses %s" % json.dumps(step),
-                  wrong in refusal(lambda: plan.check([dict(step)], screenshot_tool), plan.StepError))
+                  wrong in refusal(lambda: plan.check([dict(step)], screenshot_tool), mcp.ToolError))
         check("and passes a viewport screenshot's scale of 0.5, listed in the steps argument's description",
-              refusal(lambda: plan.check([{"tool": "take_screenshot", "scale": 0.5}], screenshot_tool), plan.StepError) == ""
+              refusal(lambda: plan.check([{"tool": "take_screenshot", "scale": 0.5}], screenshot_tool), mcp.ToolError) == ""
               and "take_screenshot(uid?: string, fullPage?: boolean, format?: string, filePath?: string, scale?: number)"
               in plan.describe(screenshot_tool), plan.describe(screenshot_tool))
 

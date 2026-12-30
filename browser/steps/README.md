@@ -15,7 +15,7 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
       view.py        a snapshot read into elements, and cut to what an agent reads
       names.py       which control a step's name means
       runs.py        Run, a queue's steps on a thread of their own, and Runs, by id, for queue_wait and queue_cancel
-      checked.py     the checked steps; fill_refused and Fills, which judge a fill before it runs
+      checked.py     the checked steps; Fills, which judges a fill before it runs
       pointer.py     click_at, move_at: mouse input over browserd's own connection
       hit.py         what a press lands on, and whether it carries the words the step's on names; fit, which a step's
                      name is matched by too
@@ -35,9 +35,9 @@ chrome-devtools-mcp's tools, sent to the tab's process (`../tabs/`), or one of b
   steps not run and ends with where the page now is saved, unless queue_cancel stopped the step's
   chrome-devtools-mcp, and after a refused press a screenshot of the page (`_after_stop` says why). The report's
   first line then begins with `STOPPED`, so no agent takes a stopped queue for a finished one.
-- **browserd's own steps.** `checked.py` and `pointer.py` each give `STEPS` (each step, with the arguments it takes),
-  `problem` (what `check` refuses), `describe` (their lines of the `steps` argument's description) and `run`; `check`
-  and `_dispatch` look a step up in `STEPS`. A new step needs all four.
+- **browserd's own steps.** `checked.py` and `pointer.py` each give `STEPS` (each step, with the arguments it takes;
+  `check` refuses any other), `problem` (what else `check` refuses), `HELP` (their lines of the `steps` argument's
+  description) and `run`; `check` and `_dispatch` look a step up in `STEPS`. A new step needs all four.
 - **Two ways to the tab.** A chrome-devtools-mcp step goes through `devtools` with the tab's `page_id`. The dialog
   answerer, each pointer step (and `hit.read` on a press's connection), a viewport screenshot and
   `screenshot.drawing` each open a connection of their own to the tab's `target` with `connect`; both come from the

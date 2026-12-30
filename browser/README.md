@@ -24,9 +24,9 @@ A bare "README.md" in a module's docstring or comment means the nearest one up t
       config/        paths.py: ROOT, RUN (the records folder), the version; ports.py: the two ports
       protocol/
         ws.py        a websocket client for one local, trusted, text-only connection
+        web.py       what both web servers share: the port held alone, the checks of a request's body, the answers
         mcp.py       MCP over HTTP: one JSON-RPC message per POST, tool dispatch; log, which writes one line of the
                      server's log
-        web.py       what both web servers share: the port held alone, the checks of a request's body, the answers
       chrome/        each profile's Chrome; its own README
       records/       state.db, each session's log and the files saved for its agent, and what a page did after
                      each step that acts on it; its own README
@@ -47,9 +47,9 @@ A bare "README.md" in a module's docstring or comment means the nearest one up t
 ## Core Abstractions & Shared Pieces
 
 - **A tool** is a dict that `mcp.Server` serves: `name`, `description`, `inputSchema`, and `run(arguments)`, which
-  returns a str, list or dict and may raise `ToolError`. Every tool is made by `tools.tool`, whose `run` gives the agent
-  a `CdpError`, `ProfileError` or `StepError` as a readable refusal, and every tool that takes a session by
-  `tools.session_tool`, which finds the open session and marks it called as the call starts and ends.
+  returns a str, list or dict and may raise `ToolError`, whose text the agent reads; a `CdpError` is a kind of it. Every
+  tool is made by `tools.tool`, and every tool that takes a session by `tools.session_tool`, which finds the open
+  session and marks it called as the call starts and ends.
 - **A queue call** checks its tab id and that the tab is the session's, opens a `record.Call` numbered on its tab
   (`State.next_call`), loads and checks its steps (`steps/`), proves the tab still open (`Tabs.target`), and runs the
   steps on the tab's `Worker` (`tabs/`) with `steps.run`, on a thread of their own (`steps/runs.py`), or is refused

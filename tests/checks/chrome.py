@@ -471,7 +471,7 @@ def downloads_reported_offline():
             return self.takes.pop(0) if self.takes else []
 
     with scratch_folder() as workdir:
-        called = record.Call(os.path.join(workdir, "log.jsonl"), workdir, "k3f9", 1, "queue")
+        called = record.Call(os.path.join(workdir, "log.jsonl"), workdir, "k3f9", 1)
         fake = FakeDevtools([([{"type": "text", "text": "Successfully clicked on the element"}], False),
                              ([{"type": "text", "text": "Successfully clicked on the element"}], False)])
         report = text_of(run_queue(fake, 7, [{"tool": "click", "uid": "1_1"}, {"tool": "click", "uid": "1_2"}], called,
@@ -533,24 +533,24 @@ def profiles_offline():
               profiles.free_folders(state.profiles()) == ["Chrome-School", "Chrome-Two"],
               repr(profiles.free_folders(state.profiles())))
         for bad in ("1jobs", "my jobs", "../x", "", None, "x" * 25):
-            check("the name %r is refused" % (bad,), refusal(lambda: profiles.make(state, bad), profiles.ProfileError)
+            check("the name %r is refused" % (bad,), refusal(lambda: profiles.make(state, bad), cdp.CdpError)
                   == profiles.NAME_RULE)
 
         jobs = profiles.make(state, "Jobs", "Chrome-School", (first + 1,))
         check("taking over a folder keeps it, and the port is the first free one: not listened on, not reserved",
               jobs.folder == school and first + 1 < jobs.port <= first + 40, repr(jobs))
         check("the profile is kept", state.profiles() == [jobs], repr(state.profiles()))
-        check("a name is taken whatever its case", "already" in refusal(lambda: profiles.make(state, "jobs"), profiles.ProfileError))
+        check("a name is taken whatever its case", "already" in refusal(lambda: profiles.make(state, "jobs"), cdp.CdpError))
         check("a taken folder is no longer offered", profiles.free_folders(state.profiles()) == ["Chrome-Two"])
-        said = refusal(lambda: profiles.make(state, "Other", "Chrome-School"), profiles.ProfileError)
+        said = refusal(lambda: profiles.make(state, "Other", "Chrome-School"), cdp.CdpError)
         check("a taken folder is refused", "no profile uses" in said, said)
-        said = refusal(lambda: profiles.make(state, "Other", "Chrome"), profiles.ProfileError)
+        said = refusal(lambda: profiles.make(state, "Other", "Chrome"), cdp.CdpError)
         check("Chrome's own folder is refused", "no profile uses" in said, said)
-        said = refusal(lambda: profiles.make(state, "Other", "Chrome-Two"), profiles.ProfileError)
+        said = refusal(lambda: profiles.make(state, "Other", "Chrome-Two"), cdp.CdpError)
         check("a folder holding a second profile is refused, by name", "Profile 1" in said, said)
-        said = refusal(lambda: profiles.make(state, "School"), profiles.ProfileError)
+        said = refusal(lambda: profiles.make(state, "School"), cdp.CdpError)
         check("a new folder that is there already, taken, is refused", said.endswith("Chrome-School is there already"), said)
-        said = refusal(lambda: profiles.make(state, "Two"), profiles.ProfileError)
+        said = refusal(lambda: profiles.make(state, "Two"), cdp.CdpError)
         check("a new folder that is there already, free, is refused, pointing at taking it over", "take over" in said, said)
 
         research = profiles.make(state, "Research")

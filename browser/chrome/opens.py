@@ -101,13 +101,14 @@ def _undo(browser, info, since, before):
     deadline = time.monotonic() + TAKE_WAIT
     while True:
         for kind, window, _ in system.happened(browser.pid, since):
-            if window in minimized or kind == "front" or kind == "shown" and not popup:
+            if window in minimized:
                 continue
-            minimized.append(window)
             if kind == "restored":
+                minimized.append(window)
                 # The OS's own, at once: a window Chrome un-minimized for a tab put in it.
                 system.minimize(window)
-            else:
+            elif kind == "shown" and popup:
+                minimized.append(window)
                 # Minimized through Chrome, not the OS: if the OS minimizes a window Chrome is still showing, Chrome
                 # shows it again where a minimized window sits, off every screen and not minimized (measured).
                 with contextlib.suppress(cdp.CdpError):  # closed as soon as it opened
@@ -141,10 +142,12 @@ def _by_user(browser, info):
     deadline = time.monotonic() + LOOK_BACK
     while info["targetId"] not in _opened and time.monotonic() < deadline:
         time.sleep(POLL)
-    with contextlib.suppress(cdp.CdpError):  # closed as soon as it opened
-        if info["targetId"] not in _opened and _set_minimized(browser, info["targetId"], False):
-            return "un-minimized the window the user opened on %s" % (info.get("url") or "a tab")
-    return None
+    try:
+        if info["targetId"] in _opened or not _set_minimized(browser, info["targetId"], False):
+            return None
+    except cdp.CdpError:
+        return None  # closed as soon as it opened
+    return "un-minimized the window the user opened on %s" % (info.get("url") or "a tab")
 
 
 def watch(browser):

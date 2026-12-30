@@ -38,7 +38,7 @@ STOP_WAIT = 3.0  # seconds
 # Chrome says init when a new document commits, and commit only for a frame's first, empty document.
 LIFECYCLE = {"init": "commit", "commit": "commit", "DOMContentLoaded": "dom", "load": "load",
              "firstContentfulPaint": "paint"}
-GONE = "Cannot find context"  # how Chrome refuses a world's context once its document is gone
+NO_CONTEXT = "Cannot find context"  # how Chrome refuses a world's context once its document is gone
 STOPPED = ("the recorder stopped with the tab's process: the tab closed, its session paused, queue_cancel stopped it, "
            "or the server stopped")
 
@@ -110,7 +110,7 @@ class Recorder(threading.Thread):
                 self._hear(event)
                 self._due(time.time())
             why = STOPPED
-        except cdp.GONE as exc:
+        except cdp.FAILED as exc:
             why = "the recorder lost the tab: %s" % exc
         finally:
             self._end(why)
@@ -180,7 +180,7 @@ class Recorder(threading.Thread):
         try:
             bounds = self._browser.call("Browser.getWindowForTarget", wait=READ_WAIT, targetId=self._target)["bounds"]
             recording.window = bounds.get("windowState")
-        except cdp.GONE as exc:
+        except cdp.FAILED as exc:
             recording.notes.append("could not read the window's state: %s" % exc)
         recording.requests.update(self._requests)
         recording.navigations.extend(each for each in self._latest.values() if not each.ended())
@@ -260,7 +260,7 @@ class Recorder(threading.Thread):
         recording, _, _, waited = self._waiting
         url = None
         if self._url_heard != self._url_before:
-            with contextlib.suppress(*cdp.GONE):  # the tab closed, or the connection did: the reply names no url
+            with contextlib.suppress(*cdp.FAILED):  # the tab closed, or the connection did: the reply names no url
                 url = self._browser.call("Target.getTargetInfo", wait=READ_WAIT, targetId=self._target)[
                     "targetInfo"].get("url")
         self._waiting = ()
@@ -274,9 +274,9 @@ class Recorder(threading.Thread):
         self._closing.append(recording)
         self._finish(recording, time.time())
 
-    def _finish(self, recording, now):
+    def _finish(self, recording, now, hold=True):
         if self._main in self._dialogs:
-            if now < recording.until + DIALOG_HOLD:
+            if hold and now < recording.until + DIALOG_HOLD:
                 return
             recording.notes.append("a dialog held the page, so its changes in the tab's own frames were not read")
         failed = self._read_all()
@@ -302,7 +302,7 @@ class Recorder(threading.Thread):
                 break
             try:
                 self._read(frame_id, frame.session, since, wait)
-            except cdp.GONE as exc:
+            except cdp.FAILED as exc:
                 failed.append(exc)
         return failed
 
@@ -331,7 +331,7 @@ class Recorder(threading.Thread):
                 answer = self._evaluate(frame_id, session, "%s\n;%s" % (SOURCE, expression), wait)
         except cdp.CdpError as exc:
             self._contexts.pop(frame_id, None)
-            if again and GONE in str(exc):  # its document was replaced since: the new one's world
+            if again and NO_CONTEXT in str(exc):  # its document was replaced since: the new one's world
                 return self._ask(frame_id, session, expression, wait, again=False)
             raise
         if "exceptionDetails" in answer:
@@ -366,7 +366,7 @@ class Recorder(threading.Thread):
             self._open.notes.append(why)
             self._close(self._open, now, "end")
         for recording in list(self._closing):
-            self._finish(recording, math.inf)
+            self._finish(recording, now, hold=False)
         if self._browser is not None:
             self._browser.close()
 
@@ -622,9 +622,7 @@ class Recorder(threading.Thread):
     def _follow_tab(self, target):
         opened = time.time() * 1000
         try:
-            session = self._browser.call("Target.attachToTarget", wait=READ_WAIT, targetId=target,
-                                         flatten=True)["sessionId"]
-            self._followed[target] = session
+            session = self._followed[target] = cdp.attach(self._browser, target, READ_WAIT)
             self._settling.navigated(target, "opened", opened)
             # Chrome holds the setup until the tab's first real document commits (README.md), which the wait waits for
             # anyway: so up to CAP after the step began, the earliest the wait's cap can come.
@@ -634,8 +632,8 @@ class Recorder(threading.Thread):
                 expression="[location.href, document.readyState]",
                 contextId=self._world(target, session, FOLLOW_WAIT))["result"]["value"]
         except cdp.CdpError:
-            # The tab closed, or did not commit in time (the cap then ends the wait), or its first, empty document is being
-            # replaced.
+            # The tab closed, or did not commit in time (the cap then ends the wait), or its first, empty document is
+            # being replaced.
             self._contexts.pop(target, None)
             return
         if href != "about:blank" and state != "loading":
@@ -649,7 +647,7 @@ class Recorder(threading.Thread):
             for frame in self._frames.values():
                 if frame.session == session:
                     frame.session = None
-            with contextlib.suppress(*cdp.GONE):  # it closed, or the recorder's connection did as the recorder ends
+            with contextlib.suppress(*cdp.FAILED):  # it closed, or the recorder's connection did as the recorder ends
                 self._browser.call("Target.detachFromTarget", wait=READ_WAIT, sessionId=session)
         self._followed = {}
 

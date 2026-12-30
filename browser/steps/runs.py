@@ -34,7 +34,8 @@ class Run:
             self._result, self._report, shown = result, ("", []), self.given is not None
             self._ended.set()
         if shown:  # the call was logged as still running, so the whole report goes to the session's log here
-            self.call.ran("error: %s" % result if isinstance(result, Exception) else result["content"][0]["text"])
+            report = "error: %s" % result if isinstance(result, Exception) else result["content"][0]["text"]
+            self.call.line("ran", text=report)
 
     def begin(self, number, report, images):
         self._touch()
@@ -42,7 +43,7 @@ class Run:
             self._report, self._step, self._began = ("\n".join(report), list(images)), number, time.monotonic()
             self._busy = True
 
-    def returned(self, number):
+    def returned(self):
         self._busy = False
 
     def going(self):
@@ -100,13 +101,19 @@ class Runs:
     def start(self, run):
         with self._lock:
             going = next((other.id for other in self._runs.values() if other.tab == run.tab and other.going()), None)
-            if going is None:
-                self._runs[run.id] = run
-                threading.Thread(target=run.go, daemon=True).start()
-        return going
+            if going:
+                raise mcp.ToolError("tab %s is still running %s: queue_wait with run %s waits for it, and queue_cancel "
+                                    "stops it" % (run.tab, going, going))
+            self._runs[run.id] = run
+            threading.Thread(target=run.go, daemon=True).start()
+        return run
 
-    def get(self, run_id):
-        return self._runs.get(run_id)
+    def get(self, session, run_id):
+        run = self._runs.get(run_id)
+        if run is None or run.session != session:
+            raise mcp.ToolError("your session has no run %s: a queue gives a run's id when its steps are still running "
+                                "after %gs, and browserd forgets its runs when it restarts" % (run_id, ANSWER_WAIT))
+        return run
 
     def answer(self, run, began):
         try:

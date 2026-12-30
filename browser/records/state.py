@@ -96,8 +96,9 @@ class State:
     def session(self, session_id):
         return self._one(Session, "SELECT * FROM sessions WHERE id = ?", session_id)
 
-    def open_sessions(self):
-        return self._all(Session, "SELECT * FROM sessions WHERE closed IS NULL ORDER BY started")
+    def open_sessions(self, profile=None):
+        return self._all(Session, "SELECT * FROM sessions WHERE closed IS NULL AND profile = coalesce(?, profile) "
+                                  "ORDER BY started", profile)
 
     def closed_sessions(self, profile, most):
         return self._all(Session, "SELECT * FROM sessions WHERE profile = ? AND closed IS NOT NULL "

@@ -141,6 +141,13 @@ class Form(FakeDevtools):
         return "```json\n%s\n```" % json.dumps(found if found[1:] else found[0])
 
 
+def ran(devtools, page_id, step):
+    try:
+        return checked.run(devtools, page_id, step), False
+    except cdp.CdpError as exc:  # which a queue makes a failed step
+        return str(exc), True
+
+
 def tools(widget):
     return [tool for tool, _ in widget.calls]
 
@@ -153,43 +160,43 @@ def expect_waits():
     with mock.patch.object(checked, "time", Clock()):
         root = 'uid=1_0 RootWebArea "Form" url="https://example.com/Parsing"'
         going = Page(lambda n: root + ('\n  uid=1_1 StaticText "Parsing your resume"' if n < 3 else ""))
-        said, failed = checked.run(going, 1, {"tool": "expect", "gone": "Parsing your resume", "timeout": 30})
+        said, failed = ran(going, 1, {"tool": "expect", "gone": "Parsing your resume", "timeout": 30})
         check("an expect for text to go passes once a snapshot no longer holds it",
               not failed and "is off the page" in said and going.taken == 3, said)
         late = Page(lambda n: root + ('\n  uid=1_1 StaticText "Parsing your resume"' if 2 <= n < 4 else ""))
-        said, failed = checked.run(late, 1, {"tool": "expect", "gone": "Parsing your resume", "timeout": 30})
+        said, failed = ran(late, 1, {"tool": "expect", "gone": "Parsing your resume", "timeout": 30})
         check("an expect for text to go waits for it to show first, when the page starts its work late",
               not failed and "is off the page" in said and late.taken == 4, said)
         for text in ("Parsing", "RootWebArea"):
-            said, failed = checked.run(Page(lambda n: root), 1, {"tool": "expect", "gone": text, "timeout": 1})
+            said, failed = ran(Page(lambda n: root), 1, {"tool": "expect", "gone": text, "timeout": 1})
             check("an expect for text found only in a url, uid or role to go fails once its time to show is up (%s)"
                   % text, failed and "did not show on the page in expect's first 1s" in said, said)
-        said, failed = checked.run(Page(lambda n: root), 1, {"tool": "expect", "gone": "Form", "timeout": 0.5})
+        said, failed = ran(Page(lambda n: root), 1, {"tool": "expect", "gone": "Form", "timeout": 0.5})
         check("an expect for text that stays to go fails at its timeout, saying so",
               failed and "still on the page after 0.5s" in said, said)
         shown = Page(lambda n: root + ('\n  uid=1_1 heading "Application received"' if n >= 3 else ""))
-        said, failed = checked.run(shown, 1, {"tool": "expect", "text": "Application received", "timeout": 10})
+        said, failed = ran(shown, 1, {"tool": "expect", "text": "Application received", "timeout": 10})
         check("an expect for text passes once a snapshot holds it",
               not failed and "is on the page" in said and shown.taken == 3, said)
-        said, failed = checked.run(Page(lambda n: root + '\n  uid=1_1 heading "Results" level="1"'), 1,
-                                   {"tool": "expect", "text": "1"})
+        said, failed = ran(Page(lambda n: root + '\n  uid=1_1 heading "Results" level="1"'), 1,
+                           {"tool": "expect", "text": "1"})
         check("an expect for text found only in an attribute, like a heading's level, fails", failed, said)
-        said, failed = checked.run(Page(lambda n: root + '\n  uid=1_1 StaticText "Enter the required details below"'), 1,
-                                   {"tool": "expect", "text": "the required details"})
+        said, failed = ran(Page(lambda n: root + '\n  uid=1_1 StaticText "Enter the required details below"'), 1,
+                           {"tool": "expect", "text": "the required details"})
         check("but text holding an attribute's name, like required, still matches", not failed, said)
-        said, failed = checked.run(Page(lambda n: root), 1, {"tool": "expect", "text": "Parsing"})
+        said, failed = ran(Page(lambda n: root), 1, {"tool": "expect", "text": "Parsing"})
         check("an expect for text found only in a url fails after SETTLE, saying why text can fail to match",
               failed and "is not on the page after %gs" % checked.SETTLE in said and "separate snapshot lines" in said, said)
         swapped = "Protocol error (DOM.resolveNode): Node with given id does not belong to the document"
 
         def parsing(n):
             return root + ('\n  uid=1_1 StaticText "Parsing your resume"' if n < 4 else "")
-        said, failed = checked.run(Swapping(parsing, 2, swapped), 1,
-                                   {"tool": "expect", "gone": "Parsing your resume", "timeout": 3})
+        said, failed = ran(Swapping(parsing, 2, swapped), 1,
+                           {"tool": "expect", "gone": "Parsing your resume", "timeout": 3})
         check("an expect goes on past a snapshot the page changed under midway", not failed and "off the page" in said,
               said)
-        said, failed = checked.run(Swapping(parsing, 2, "Error: No page found"), 1,
-                                   {"tool": "expect", "gone": "Parsing your resume", "timeout": 3})
+        said, failed = ran(Swapping(parsing, 2, "Error: No page found"), 1,
+                           {"tool": "expect", "gone": "Parsing your resume", "timeout": 3})
         check("but fails at a snapshot that failed another way", failed and "No page found" in said, said)
 
 
@@ -219,35 +226,35 @@ def pick_confirms():
             "Los Angeles County, California, United States"]
     with mock.patch.object(checked, "time", Clock()):
         widget = Widget(near, in_box=True)
-        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": near[1], "search": "Los Angeles"})
+        said, failed = ran(widget, 7, {"tool": "pick", "uid": "1_1", "text": near[1], "search": "Los Angeles"})
         check("pick types search and chooses the exact option among near matches",
               not failed and said == 'picked "%s"; the field holds "%s"' % (near[1], near[1])
               and clicked(widget) == ["1_1", "2_2"], said)
         widget = Widget(["United States +1", "United Kingdom +44"], shows=lambda text: text.split(" ")[-1])
-        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": "United States +1"})
+        said, failed = ran(widget, 7, {"tool": "pick", "uid": "1_1", "text": "United States +1"})
         check("pick accepts a field that shows a short form of the choice, and says what it shows",
               not failed and said.endswith('the field now shows "+1"'), said)
         times = ["10:00am (0 mins)", "10:30am (30 mins)"]
         widget = Widget(times, in_box=True, shows=lambda text: text.split(" ")[0])
-        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": times[1], "search": "10:30am"})
+        said, failed = ran(widget, 7, {"tool": "pick", "uid": "1_1", "text": times[1], "search": "10:30am"})
         check("pick accepts a text box that takes a short form of the choice, the part typed, once its list closed",
               not failed and said == 'picked "10:30am (30 mins)"; the field holds "10:30am"', said)
         widget = Widget(times, takes=False)
-        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": times[1], "search": "10:30am"})
+        said, failed = ran(widget, 7, {"tool": "pick", "uid": "1_1", "text": times[1], "search": "10:30am"})
         check("but not while the option list is still open",
               failed and 'holds "10:30am" (read as value; that is only what was typed, and the option list is still '
               'open)' in said, said)
         roles = ["Software Engineer", "Software Engineer II"]
         widget = Widget(roles, in_box=True, shows=lambda text: roles[0])
-        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": roles[1], "search": "Software Eng"})
+        said, failed = ran(widget, 7, {"tool": "pick", "uid": "1_1", "text": roles[1], "search": "Software Eng"})
         check("nor when the text box holds another option the list offered, though its text is part of the choice",
               failed and 'expected "Software Engineer II", but the field holds "Software Engineer" (read as value)'
               in said, said)
         islands = "United States Minor Outlying Islands"
         widget = Widget([islands], in_box=True, shows=lambda text: "United States")
         widget.typed = "United States"
-        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": islands,
-                                                "search": "United States Minor"})
+        said, failed = ran(widget, 7, {"tool": "pick", "uid": "1_1", "text": islands,
+                                        "search": "United States Minor"})
         check("nor when it holds again what it held before the pick, saying so",
               failed and 'but the field holds "United States" (read as value); it held that before this pick, so the '
               'pick cannot be confirmed' in said, said)
@@ -269,21 +276,21 @@ def pick_fails():
         check("a failed pick leaves no typed text behind to pass for an answer, and closes the list",
               widget.typed == "" and not widget.listed() and "the text box was emptied" in report, report)
         widget = Widget(["Python"], takes=False)
-        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": "Python"})
+        said, failed = ran(widget, 7, {"tool": "pick", "uid": "1_1", "text": "Python"})
         check("a pick whose option click takes nothing fails, though the box holds the typed text",
               failed and 'but the field holds "Python" (read as value; that is only what was typed' in said, said)
         check("and the typed text is cleared", widget.typed == "" and said.endswith("the text box was emptied"), said)
         widget = Widget(["Python", "Rust"], elsewhere=["Python"])
-        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_1", "text": "Python"})
+        said, failed = ran(widget, 7, {"tool": "pick", "uid": "1_1", "text": "Python"})
         check("pick chooses in its own dropdown, not an option with the same words elsewhere on the page",
               not failed and clicked(widget) == ["1_1", "2_1"] and said == 'picked "Python"; the field holds "Python"',
               said)
         widget = Widget()
-        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_7", "text": "90210"})
+        said, failed = ran(widget, 7, {"tool": "pick", "uid": "1_7", "text": "90210"})
         check("pick on a field that lists nothing as you type says to fill it, and empties the field",
               failed and "so fill it" in said and widget.fields["1_7"]["read"]["value"] == "", said)
         widget = Widget()
-        said, failed = checked.run(widget, 7, {"tool": "pick", "uid": "1_5", "text": "US Citizen"})
+        said, failed = ran(widget, 7, {"tool": "pick", "uid": "1_5", "text": "US Citizen"})
         check("pick refuses a native select before clicking or typing into it, so its choice is left alone",
               failed and "element 1_5 is a native select, so nothing was typed" in said
               and tools(widget) == ["evaluate_script"], said)
@@ -293,15 +300,15 @@ def expect_values():
     with folder() as workdir, mock.patch.object(checked, "time", Clock()):
         queue = lambda widget, *planned: run_queue(widget, 7, list(planned), recorded(workdir))
         widget = Widget()
-        held = [checked.run(widget, 7, {"tool": "expect", "uid": element, "value": value})
+        held = [ran(widget, 7, {"tool": "expect", "uid": element, "value": value})
                 for element, value in (("1_3", "true"), ("1_4", "true"), ("1_5", "Select"), ("1_2", "Joshua Jenkins"))]
         check("expect passes on what a checkbox, a pressed button, a select and a text box hold, as READ_JS reads them",
               not any(failed for _, failed in held), repr(held))
-        said, failed = checked.run(widget, 7, {"tool": "expect", "uid": "1_6", "value": "Hispanic or Latino"})
+        said, failed = ran(widget, 7, {"tool": "expect", "uid": "1_6", "value": "Hispanic or Latino"})
         check("expect does not pass on a value that is only part of what a dropdown shows", failed, said)
-        said, failed = checked.run(widget, 7, {"tool": "expect", "uid": "1_6", "value": "White (Not Hispanic or Latino)"})
+        said, failed = ran(widget, 7, {"tool": "expect", "uid": "1_6", "value": "White (Not Hispanic or Latino)"})
         check("expect passes on the whole of what a dropdown shows", not failed, said)
-        said, failed = checked.run(widget, 7, {"tool": "expect", "uid": "1_2", "value": "Someone Else"})
+        said, failed = ran(widget, 7, {"tool": "expect", "uid": "1_2", "value": "Someone Else"})
         check("expect fails on a value the field does not hold, naming what it holds",
               failed and 'expected "Someone Else", but the field holds "Joshua Jenkins"' in said, said)
 

@@ -5,6 +5,7 @@ import os
 import re
 
 from browser import system
+from browser.protocol import mcp
 from browser.steps import checked, plan
 from browser.tabs import devtools
 from checks.steps import folder
@@ -31,7 +32,7 @@ SCHEMAS = {
 def plan_loads():
     with folder() as workdir:
         def load(**arguments):
-            return refusal(lambda: plan.load(arguments, workdir), plan.StepError)
+            return refusal(lambda: plan.load(arguments, workdir), mcp.ToolError)
 
         check("a queue with neither steps nor file is refused", "exactly one" in load())
         check("a queue with both steps and file is refused", "exactly one" in load(steps=[{"tool": "click"}], file="/x"))
@@ -91,7 +92,7 @@ def plan_refuses_arguments():
                 ("a relative path", {"tool": "take_screenshot", "filePath": "shot.png"}, "absolute"),
                 ("an empty list where its tool needs one item", {"tool": "upload_file", "uid": "1_1", "filePaths": []}, "filePaths"),
                 ("an argument its tool takes only elsewhere", {"tool": "take_snapshot", "bogus": 1}, "it takes verbose, under, full")):
-            said = refusal(lambda: plan.check([{"tool": "take_snapshot"}, step], SCHEMAS), plan.StepError)
+            said = refusal(lambda: plan.check([{"tool": "take_snapshot"}, step], SCHEMAS), mcp.ToolError)
             check("a step with %s is refused before any step runs, by number" % label, "step 2: " in said and words in said, said)
         lone = {"tool": "upload_file", "uid": "1_1", "filePaths": inside}
         plan.check([lone], SCHEMAS)
@@ -103,22 +104,22 @@ def plan_refuses_arguments():
                                                {"tool": "take_snapshot", "under": "1_1", "full": True, "verbose": True},
                                                {"tool": "navigate_page", "url": "https://example.com/",
                                                 "timeout": 5000.0}], SCHEMAS),
-                          plan.StepError))
+                          mcp.ToolError))
         said = refusal(lambda: plan.check([{"tool": "navigate_page", "url": "https://example.com/", "timeout": 60000}],
-                                           SCHEMAS), plan.StepError)
+                                           SCHEMAS), mcp.ToolError)
         check("a chrome-devtools-mcp timeout over checked.WAIT_MOST is refused",
               "timeout must be milliseconds, up to %d" % checked.WAIT_MOST in said, said)
 
 
 def plan_refuses_tools():
-    said = refusal(lambda: plan.check([{"tool": "click"}, {"tool": "new_page"}], {"click": {}}), plan.StepError)
+    said = refusal(lambda: plan.check([{"tool": "click"}, {"tool": "new_page"}], {"click": {}}), mcp.ToolError)
     check("a step naming a tool the queue leaves out is refused, by number, saying why", "step 2" in said and "left out" in said, said)
-    said = refusal(lambda: plan.check([{"tool": "click"}, {"tool": "frobnicate"}], {"click": {}}), plan.StepError)
+    said = refusal(lambda: plan.check([{"tool": "click"}, {"tool": "frobnicate"}], {"click": {}}), mcp.ToolError)
     check("a step naming a tool that does not exist is refused, by number, naming the tools a queue runs",
           "step 2" in said and "not a tool" in said and "it runs pick, expect, click_at, move_at, click" in said, said)
     check("the tab-managing tools are left out of a queue",
           plan.LEFT_OUT.keys() >= {"new_page", "close_page", "select_page", "list_pages"})
-    said = refusal(lambda: plan.check([{"tool": "pick", "uid": "1_1", "text": "x", "txt": "x"}], {}), plan.StepError)
+    said = refusal(lambda: plan.check([{"tool": "pick", "uid": "1_1", "text": "x", "txt": "x"}], {}), mcp.ToolError)
     check("a pick with a key it does not take is refused before anything runs", "txt" in said, said)
     for label, step, words in (
             ("a pick without text", {"tool": "pick", "uid": "1_1"}, "needs text"),
@@ -136,15 +137,15 @@ def plan_refuses_tools():
             ("a hover, left out", {"tool": "hover", "uid": "1_1"}, "move_at moves the pointer"),
             ("a drag, left out", {"tool": "drag", "from_uid": "1_1", "to_uid": "1_2"}, "click_at with to_x and to_y"),
             ("a fill_form, left out", {"tool": "fill_form", "elements": []}, "a fill step for each field")):
-        said = refusal(lambda: plan.check([{"tool": "take_snapshot"}, step], {"take_snapshot": {}}), plan.StepError)
+        said = refusal(lambda: plan.check([{"tool": "take_snapshot"}, step], {"take_snapshot": {}}), mcp.ToolError)
         check("%s is refused before any step runs, by number" % label, "step 2" in said and words in said, said)
     check("pick and expect need no chrome-devtools-mcp tool of that name",
           not refusal(lambda: plan.check([{"tool": "pick", "uid": "1_1", "text": "x"}, {"tool": "expect", "uid": "1_1", "value": "y"}], {}),
-                      plan.StepError))
+                      mcp.ToolError))
     for label, step, words in (("an under that is not a string", {"tool": "take_snapshot", "under": 3}, "under"),
                                ("a full that is not true or false", {"tool": "take_snapshot", "full": "yes"}, "full"),
                                ("a find that is not a regex", {"tool": "take_snapshot", "find": "(x"}, "find")):
-        said = refusal(lambda: plan.check([step], {"take_snapshot": {}}), plan.StepError)
+        said = refusal(lambda: plan.check([step], {"take_snapshot": {}}), mcp.ToolError)
         check("%s is refused before any step runs" % label, "step 1" in said and words in said, said)
 
 
@@ -154,19 +155,19 @@ def plan_takes_names():
     check("a click, fill or upload_file may give name instead of uid",
           not refusal(lambda: plan.check([{"tool": "click", "name": "Table"}, {"tool": "fill", "name": "Width", "value": "9"},
                                            {"tool": "upload_file", "name": "Upload", "filePaths": [__file__]}], schemas),
-                      plan.StepError))
+                      mcp.ToolError))
     for label, step, words in (
             ("both uid and name", {"tool": "click", "uid": "1_1", "name": "Table"}, "takes uid or name, not both"),
             ("an empty name", {"tool": "click", "name": " "}, "click's name must be words"),
             ("a name on a tool that needs no uid", {"tool": "take_screenshot", "name": "Logo"}, "does not take name"),
             ("an unknown key on a tool that takes name", {"tool": "click", "uid": "1_1", "bogus": 1},
              "it takes uid, includeSnapshot, name")):
-        said = refusal(lambda: plan.check([step], schemas), plan.StepError)
+        said = refusal(lambda: plan.check([step], schemas), mcp.ToolError)
         check("a step with %s is refused before any step runs" % label, words in said, said)
     loaded = plan.load({"steps": [{"tool": "click", "uid": "", "name": "Font size"}]}, "")
     check("an empty uid beside name counts as none, so the step is not refused for giving both",
           loaded == [{"tool": "click", "name": "Font size"}]
-          and not refusal(lambda: plan.check(loaded, schemas), plan.StepError), repr(loaded))
+          and not refusal(lambda: plan.check(loaded, schemas), mcp.ToolError), repr(loaded))
 
 
 def plan_describes():
@@ -183,7 +184,7 @@ def plan_describes():
     check("expect's description gives no number of seconds, so no default reads as a deadline to pad",
           not re.search(r"\d\s*s\b|\d+ seconds", line), line)
     said = refusal(lambda: plan.check([{"tool": "evaluate_script", "function": "() => 1", "waitForStableDom": True}],
-                                       SCHEMAS), plan.StepError)
+                                       SCHEMAS), mcp.ToolError)
     check("evaluate_script's waitForStableDom is refused, and left out of its description",
           "does not take waitForStableDom" in said
           and "waitForStableDom" not in plan.describe({"evaluate_script": SCHEMAS["evaluate_script"]}), said)

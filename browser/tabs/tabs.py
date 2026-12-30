@@ -1,14 +1,13 @@
 """Tab ids, and opening, listing, showing, closing and handing over tabs in a profile's Chrome."""
 
 import contextlib
-import random
 import sqlite3
 import threading
 import time
 
 from .. import system
 from ..chrome import cdp, opens
-from ..records.record import LETTERS
+from ..records.record import LETTERS, new_id
 from ..records.state import Tab
 
 LOAD_WAIT = 10.0
@@ -49,8 +48,7 @@ class Tabs:
 
     def _add(self, profile, target, session):  # call with the lock held
         while True:
-            tab_id = "".join(random.choice(LETTERS) for _ in range(4))
-            tab = Tab(tab_id, profile.name, target, session, time.time(), None)
+            tab = Tab(new_id(4), profile.name, target, session, time.time(), None)
             try:
                 self._state.add_tab(tab)
                 return tab
@@ -80,7 +78,7 @@ class Tabs:
                 return None  # a loop of openers
             passed.add(target)
             target = pages[target].get("openerId")
-        opener = self._state.tab_for_target(profile.name, target)
+        opener = rows.get(target) or self._state.tab_for_target(profile.name, target)
         return opener.session if opener else None
 
     def listing(self, profile):
@@ -92,16 +90,24 @@ class Tabs:
         listed, outside = self.listing(self.profile(session))
         return [(row.id, info) for row, info in listed if row.session == session.id], outside
 
-    def _row(self, session, tab):
+    def owned(self, session, tab):
         if not is_id(tab):
             raise cdp.CdpError(NOT_AN_ID % tab)
         row = self._state.tab(tab)
         # session None is the browserd page, which reaches every tab.
         if row is None or session is not None and row.session != session.id:
             raise cdp.CdpError((NOT_YOURS if session is not None else "no tab has the id %r") % tab)
+        return row
+
+    def _row(self, session, tab):
+        row = self.owned(session, tab)
         if row.closed is not None:
             raise cdp.CdpError("tab %s is closed" % tab)
         return row
+
+    def is_closed(self, tab):
+        row = self._state.tab(tab)
+        return row is None or row.closed is not None
 
     def target(self, session, tab):
         row = self._row(session, tab)
@@ -130,7 +136,7 @@ class Tabs:
         self._state.close_session(session.id, time.time())
         tabs = [row.id for row in self._state.session_tabs(session.id)]
         for tab in tabs:
-            with contextlib.suppress(*cdp.GONE):  # the tab or its Chrome is gone, or the connection dropped
+            with contextlib.suppress(*cdp.FAILED):  # the tab or its Chrome is gone, or the connection dropped
                 self.close(None, tab)
             self._state.close_tab(tab, time.time())
         return tabs

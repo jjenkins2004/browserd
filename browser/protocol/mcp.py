@@ -35,8 +35,8 @@ def _refused(why, given):
     return "refused: %s; given %s" % (why, json.dumps(given, ensure_ascii=False))
 
 
-def _error(code, text):
-    return {"error": {"code": code, "message": text}}
+def error(message_id, code, text):
+    return {"jsonrpc": "2.0", "id": message_id, "error": {"code": code, "message": text}}
 
 
 class Server(web.Server):
@@ -50,33 +50,33 @@ class Server(web.Server):
         log("a client dropped its connection (%s)" % how)
 
     def dispatch(self, message):
-        return {"jsonrpc": "2.0", "id": message["id"], **self._answer(message["method"], message.get("params") or {})}
-
-    def _answer(self, method, params):
+        asked, method, params = message["id"], message["method"], message.get("params") or {}
         if not isinstance(params, dict):
             if method == "tools/call":
                 log("tools/call " + _refused("params are not an object", params))
-            return _error(-32602, "params must be an object")
+            return error(asked, -32602, "params must be an object")
         if method == "initialize":
-            asked = params.get("protocolVersion")
-            return {"result": {"protocolVersion": asked if asked in SUPPORTED_VERSIONS else FALLBACK_VERSION,
-                               "capabilities": {"tools": {"listChanged": True}}, "serverInfo": self.info}}
-        if method == "ping":
-            return {"result": {}}
-        if method == "tools/list":
-            return {"result": {"tools": [{key: tool[key] for key in ("name", "description", "inputSchema")}
-                                         for tool in self.tools.values()]}}
-        if method != "tools/call":
-            return _error(-32601, "method %r is not supported" % method)
-        name, arguments = params.get("name"), params.get("arguments")
-        tool = self.tools.get(name) if isinstance(name, str) else None
-        if tool is None:
-            log("%r %s" % (name, _refused("no such tool", arguments)))
-            return _error(-32602, "unknown tool %r" % name)
-        if arguments and not isinstance(arguments, dict):
-            log("%s %s" % (name, _refused("arguments are not an object", arguments)))
-            return _error(-32602, "arguments must be an object")
-        return {"result": self.call(tool, arguments or {})}
+            version = params.get("protocolVersion")
+            result = {"protocolVersion": version if version in SUPPORTED_VERSIONS else FALLBACK_VERSION,
+                      "capabilities": {"tools": {"listChanged": True}}, "serverInfo": self.info}
+        elif method == "ping":
+            result = {}
+        elif method == "tools/list":
+            result = {"tools": [{key: tool[key] for key in ("name", "description", "inputSchema")}
+                                for tool in self.tools.values()]}
+        elif method == "tools/call":
+            name, arguments = params.get("name"), params.get("arguments")
+            tool = self.tools.get(name) if isinstance(name, str) else None
+            if tool is None:
+                log("%r %s" % (name, _refused("no such tool", arguments)))
+                return error(asked, -32602, "unknown tool %r" % name)
+            if arguments and not isinstance(arguments, dict):
+                log("%s %s" % (name, _refused("arguments are not an object", arguments)))
+                return error(asked, -32602, "arguments must be an object")
+            result = self.call(tool, arguments or {})
+        else:
+            return error(asked, -32601, "method %r is not supported" % method)
+        return {"jsonrpc": "2.0", "id": asked, "result": result}
 
     def call(self, tool, arguments):
         began, refused = time.monotonic(), ""
@@ -112,7 +112,7 @@ class Handler(web.Handler):
         return None
 
     def error(self, text, code=-32600):
-        return {"jsonrpc": "2.0", "id": None, **_error(code, text)}
+        return error(None, code, text)
 
     def do_GET(self):
         self.write(405)

@@ -5,7 +5,6 @@ import contextlib
 import os
 import threading
 import time
-import types
 
 from .. import system
 from ..config import paths
@@ -18,10 +17,10 @@ LOOK_AGAIN = 5.0  # seconds
 
 def quit_chrome(profile):
     try:
-        with contextlib.closing(cdp.Browser(profile)) as browser:
-            with contextlib.suppress(*cdp.GONE):  # Chrome can drop the connection before it answers
-                browser.call("Browser.close")
-    except cdp.GONE as exc:
+        # Chrome can drop the connection before it answers.
+        with contextlib.closing(cdp.Browser(profile)) as browser, contextlib.suppress(*cdp.FAILED):
+            browser.call("Browser.close")
+    except cdp.FAILED as exc:
         mcp.log("could not ask the %s Chrome to quit: %s" % (profile.name, exc))
         return
     deadline = time.time() + QUIT_WAIT
@@ -35,8 +34,16 @@ def _put_back(profile):
     try:
         for line in opens.watch(cdp.Browser(profile)):
             mcp.log("the %s Chrome: %s" % (profile.name, line))
-    except cdp.GONE as exc:
+    except cdp.FAILED as exc:
         mcp.log("stopped putting back the tabs pages open in the %s Chrome: %s" % (profile.name, exc))
+
+
+class _Chrome:
+    def __init__(self):
+        self.starting = threading.Lock()
+        self.put_back: threading.Thread | None = None
+        self.downloads: downloads.Folder | None = None
+        self.looked = -LOOK_AGAIN
 
 
 class Chromes:
@@ -47,12 +54,11 @@ class Chromes:
         self._downloads_root = downloads_root
         self._stopping = False
 
-    def _kept(self, profile):
-        return self._chromes.setdefault(profile.folder, types.SimpleNamespace(
-            starting=threading.Lock(), watching=None, folder=None, looked=-LOOK_AGAIN))
+    def _chrome(self, profile):
+        return self._chromes.setdefault(profile.folder, _Chrome())
 
     def ensure(self, profile):
-        with self._kept(profile).starting:
+        with self._chrome(profile).starting:
             if self._stopping:
                 raise cdp.CdpError("browserd is stopping, so the %s Chrome is not started" % profile.name)
             was_up = cdp.owner(profile.folder) is not None
@@ -65,7 +71,7 @@ class Chromes:
                 raise
             if not was_up:
                 mcp.log("the %s Chrome: %s" % (profile.name, said))
-            made = self._keep(profile)
+            made = self._start_threads(profile)
         # Waited on, so a tab handed out after this saves in the folder; outside the start lock, so no other tab_open
         # waits behind it.
         self._settle(made)
@@ -76,27 +82,29 @@ class Chromes:
             try:
                 if cdp.owner(profile.folder) is not None:
                     # Its downloads too: Chrome's download behaviour went with the last server's connection.
-                    made.append(self._keep(profile))
+                    made.append(self._start_threads(profile))
             except cdp.CdpError as exc:
                 mcp.log("could not check whether the %s Chrome is running: %s" % (profile.name, exc))
         for folder in made:  # every Folder started first, so they are waited on together
             self._settle(folder)
 
     def downloads(self, profile):
-        kept = self._kept(profile)
+        chrome = self._chrome(profile)
         with self._lock:
-            if kept.folder is not None and kept.folder.alive():
-                return kept.folder
-            if self._downloads_root is None or time.monotonic() - kept.looked < LOOK_AGAIN:
+            if chrome.downloads is not None and chrome.downloads.alive():
+                return chrome.downloads
+            if self._downloads_root is None or time.monotonic() - chrome.looked < LOOK_AGAIN:
                 return None
-            kept.looked = time.monotonic()  # asking the OS whether that Chrome runs is not cheap
-        with contextlib.suppress(cdp.CdpError):
-            if cdp.owner(profile.folder) is not None:
-                # A Chrome adopt could not check has no Folder yet, and a tab carried over from an earlier server may be
-                # driven by queues alone, which never ask ensure for one.
-                self._keep_downloads(profile)
-                return self.downloads(profile)
-        return None
+            chrome.looked = time.monotonic()  # asking the OS whether that Chrome runs is not cheap
+        try:
+            if cdp.owner(profile.folder) is None:
+                return None
+        except cdp.CdpError:
+            return None
+        # A Chrome adopt could not check has no Folder yet, and a tab carried over from an earlier server may be
+        # driven by queues alone, which never ask ensure for one.
+        self._start_downloads(profile)
+        return self.downloads(profile)
 
     def window(self, profile):
         self.ensure(profile)
@@ -116,32 +124,32 @@ class Chromes:
                 mcp.log("could not quit the %s Chrome: %s" % (profile.name, exc))
 
     def quit(self, profile):
-        with self._kept(profile).starting:  # so a start of it under way finishes first
+        with self._chrome(profile).starting:  # so a start of it under way finishes first
             if cdp.owner(profile.folder) is not None:
                 quit_chrome(profile)
                 if cdp.owner(profile.folder) is not None:
                     raise cdp.CdpError("the %s Chrome is still running; see server.log in %s"
                                        % (profile.name, paths.LOGS))
 
-    def _keep(self, profile):
-        kept = self._kept(profile)
+    def _start_threads(self, profile):
+        chrome = self._chrome(profile)
         with self._lock:
             # A thread whose Chrome quit has ended; the Chrome started again gets a new one.
-            if kept.watching is None or not kept.watching.is_alive():
-                kept.watching = threading.Thread(target=_put_back, args=(profile,), daemon=True)
-                kept.watching.start()
-        return self._keep_downloads(profile)
+            if chrome.put_back is None or not chrome.put_back.is_alive():
+                chrome.put_back = threading.Thread(target=_put_back, args=(profile,), daemon=True)
+                chrome.put_back.start()
+        return self._start_downloads(profile)
 
-    def _keep_downloads(self, profile):
-        kept = self._kept(profile)
+    def _start_downloads(self, profile):
+        chrome = self._chrome(profile)
         with self._lock:
-            if self._downloads_root is None or kept.folder is not None and kept.folder.alive():
+            if self._downloads_root is None or chrome.downloads is not None and chrome.downloads.alive():
                 return None
-            kept.folder = downloads.Folder(
+            chrome.downloads = downloads.Folder(
                 profile.name, os.path.join(self._downloads_root, profile.name), lambda: cdp.Browser(profile),
                 lambda: cdp.owner(profile.folder) is not None, lambda: self._stopping)
-            kept.folder.start()
-            return kept.folder
+            chrome.downloads.start()
+            return chrome.downloads
 
     def _settle(self, folder):
         if folder is not None and not folder.ready():

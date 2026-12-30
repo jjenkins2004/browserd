@@ -20,20 +20,19 @@ LONGEST = 2000  # pixels on the image's longer side; Claude Code shrinks a large
 
 
 def drawn(browser, session):
-    with contextlib.suppress(cdp.CdpError):
+    try:
         browser.call("Page.startScreencast", session, **DRAWN)
         return True
-    return False
+    except cdp.CdpError:
+        return False
 
 
 @contextlib.contextmanager
 def drawing(target, connect):
     with contextlib.ExitStack() as opened:
-        if target and connect is not None:
-            with contextlib.suppress(*cdp.GONE):  # the queue runs on a tab Chrome may not draw
-                browser = connect()
-                opened.callback(browser.close)
-                drawn(browser, cdp.attach(browser, target))
+        with contextlib.suppress(*cdp.FAILED):  # the queue runs on a tab Chrome may not draw
+            browser = opened.enter_context(contextlib.closing(connect()))
+            drawn(browser, cdp.attach(browser, target))
         yield
 
 
@@ -42,15 +41,13 @@ def taken(step):
 
 
 def viewport(step, target, connect):
-    if target is None or connect is None:
-        return mcp.said("this queue was not given the tab's target id, so no screenshot was taken"), True
     kind = step.get("format", FORMAT)
     try:
         with contextlib.closing(connect()) as browser:
             data, width, height, fit = capture(browser, cdp.attach(browser, target), step, kind)
         with open(step["filePath"], "wb") as handle:
             handle.write(base64.b64decode(data))
-    except cdp.GONE as exc:
+    except cdp.FAILED as exc:
         return mcp.said("could not take the screenshot: %s" % exc), True
     if fit == 1:
         scale = "one pixel per CSS pixel, so a point's pixel coordinates are its CSS coordinates as they are"

@@ -27,7 +27,7 @@ def _masked(payload, mask):
     return (int.from_bytes(payload, "little") ^ int.from_bytes(key, "little")).to_bytes(len(payload), "little")
 
 
-class WebSocket:
+class WebSocket(contextlib.AbstractContextManager):
     def __init__(self, url, timeout=20.0):
         parts = urlparse(url)
         if parts.scheme != "ws":
@@ -112,14 +112,10 @@ class WebSocket:
         self._socket.settimeout(seconds)
 
     def close(self):
-        if not self._closed:
-            with contextlib.suppress(OSError, WebSocketError):
-                self._send_frame(CLOSE, b"")
-            self._closed = True
+        with contextlib.suppress(OSError, WebSocketError):
+            self._send_frame(CLOSE, b"")
+        self._closed = True
         self._socket.close()
-
-    def __enter__(self):
-        return self
 
     def __exit__(self, *exc):
         self.close()

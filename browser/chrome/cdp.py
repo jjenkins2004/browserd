@@ -4,10 +4,12 @@ websocket to it (`Browser`). A profile here is anything with a name, folder, por
 import http.client
 import json
 import os
+import pathlib
 import time
 import urllib.request
 
 from .. import system
+from ..protocol.mcp import ToolError
 from ..protocol.ws import Timeout, WebSocket, WebSocketError
 
 CHROME = system.CHROME
@@ -21,7 +23,7 @@ CALL_WAIT = 20.0  # seconds
 LOCAL_STATE_TRIES = 5
 
 
-class CdpError(Exception):
+class CdpError(ToolError):
     pass
 
 
@@ -33,11 +35,11 @@ class NotRunning(CdpError):
     pass
 
 
-GONE = (CdpError, WebSocketError, OSError)  # Chrome refused a command, or the connection to it dropped
+FAILED = (CdpError, WebSocketError, OSError)  # Chrome refused a command, or the connection to it dropped
 
 
-def attach(browser, target):
-    return browser.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+def attach(browser, target, wait=None):
+    return browser.call("Target.attachToTarget", wait=wait, targetId=target, flatten=True)["sessionId"]
 
 
 def asked(ask, *args):
@@ -88,12 +90,10 @@ def _local_state(path):
     # Chrome saves Local State by replacing the file, which on Windows leaves it gone or locked for a moment.
     for _ in range(LOCAL_STATE_TRIES - 1):
         try:
-            with open(path, encoding="utf-8") as handle:
-                return handle.read()
+            return pathlib.Path(path).read_text(encoding="utf-8")
         except OSError:
             time.sleep(0.05)
-    with open(path, encoding="utf-8") as handle:
-        return handle.read()
+    return pathlib.Path(path).read_text(encoding="utf-8")
 
 
 def check_folder(folder):
@@ -192,15 +192,16 @@ class Browser:
                 return message.get("result", {})
 
     def wait_for(self, event, session=None, timeout=20.0):
-        deadline, passed = time.time() + timeout, []
-        try:
-            while message := self.next_event(max(0.5, deadline - time.time()) if time.time() < deadline else 0):
-                if message.get("method") == event and session in (None, message.get("sessionId")):
-                    return message.get("params", {})
-                passed.append(message)
-            raise CdpError("%s never arrived" % event)
-        finally:
-            self.put_back(passed)
+        deadline, at = time.time() + timeout, 0
+        while True:
+            if at == len(self._events):
+                message = self._read(max(0.5, deadline - time.time())) if time.time() < deadline else None
+                if message is None:
+                    raise CdpError("%s never arrived" % event)
+                self._events.append(message)
+            if self._events[at].get("method") == event and session in (None, self._events[at].get("sessionId")):
+                return self._events.pop(at).get("params", {})
+            at += 1
 
     def next_event(self, timeout):
         if self._events:

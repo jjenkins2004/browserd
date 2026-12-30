@@ -20,8 +20,9 @@ def _url():
     return "http://%s:%d%s" % (ports.HOST, ports.load()[0], mcp.PATH)
 
 
-def _error(message_id, code, said):
-    return {"jsonrpc": "2.0", "id": message_id, "error": {"code": code, "message": said}}
+def send(url, message, headers={}, wait=None):
+    request = urllib.request.Request(url, json.dumps(message).encode(), {"Content-Type": "application/json", **headers})
+    return cdp.LOCAL.open(request, timeout=wait)
 
 
 class Relay:
@@ -36,11 +37,10 @@ class Relay:
             self.out.flush()
 
     def post(self, message):
-        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        headers = {"Accept": "application/json, text/event-stream"}
         if self.session is not None:
             headers[mcp.SESSION] = self.session
-        request = urllib.request.Request(_url(), json.dumps(message).encode(), headers)
-        with cdp.LOCAL.open(request) as response:  # no timeout: a queue runs as long as its steps
+        with send(_url(), message, headers) as response:  # no wait given: a queue runs as long as its steps
             if message.get("method") == "initialize":
                 self.session = response.headers.get(mcp.SESSION)
             body = response.read().decode("utf-8")
@@ -52,9 +52,8 @@ class Relay:
     def start(self):
         # In a process of its own, which reads the ports as they are now and exits once the server answers, so the
         # server is no child of this process, which the agent ends as it quits.
-        hidden: dict = system.hidden()
         done = subprocess.run([sys.executable, "-m", "browser.cli.service", "start"], cwd=paths.ROOT,
-                              stdin=subprocess.DEVNULL, capture_output=True, text=True, **hidden)
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, **system.hidden())
         if done.returncode:
             raise OSError((done.stderr or done.stdout).strip())
 
@@ -73,7 +72,7 @@ class Relay:
             print("browserd: %s" % exc, file=sys.stderr, flush=True)
             if not ("method" in message and "id" in message):
                 return  # a notification, or an answer to the server, has no reply to stand in for
-            replies = [_error(message["id"], -32603, "browserd: %s" % exc)]
+            replies = [mcp.error(message["id"], -32603, "browserd: %s" % exc)]
         for reply in replies:
             self.write(reply)
 
@@ -84,10 +83,10 @@ def main():
         try:
             message = json.loads(line)
         except ValueError:
-            relay.write(_error(None, -32700, "a line is not JSON"))
+            relay.write(mcp.error(None, -32700, "a line is not JSON"))
             continue
         if not isinstance(message, dict):
-            relay.write(_error(None, -32600, "one message per line"))
+            relay.write(mcp.error(None, -32600, "one message per line"))
             continue
         # A thread each, so a long queue holds back no other call; not daemons, so answers still on their way when stdin
         # closes are written before this process exits.

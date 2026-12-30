@@ -53,17 +53,17 @@ def records_offline():
         check("a label with no words still names them",
               record.paths(root, session._replace(label="!!"))[1] == os.path.join(root, "outputs", "School",
                                                                                   "k3f9x2-session"))
-        first = record.Call(log, outputs, "k3f9", 7, "queue")
+        first = record.Call(log, outputs, "k3f9", 7)
         check("a call writes nothing until it has something to say",
               not os.path.exists(log) and not os.path.exists(outputs))
-        first.asked({"tab": "k3f9", "steps": [{"tool": "take_snapshot", "note": "é"}]})
+        first.line("asked", tool="queue", arguments={"tab": "k3f9", "steps": [{"tool": "take_snapshot", "note": "é"}]})
         saved = first.save(".txt")
         check("save makes a new, empty file in the outputs folder, named by an id of the tab ids' letters",
               os.path.dirname(saved) == outputs and os.path.getsize(saved) == 0 and saved.endswith(".txt")
               and len(os.path.basename(saved)) == record.ID_LENGTH + 4
               and set(os.path.basename(saved)[:record.ID_LENGTH]) <= set(record.LETTERS), saved)
         first.step(1, {"tool": "take_snapshot", "full": True}, 1000.5, 0.25, "ok", "uid=1_0 RootWebArea")
-        first.answered("--- 1 take_snapshot ok 0.2s\nuid=1_0 RootWebArea")
+        first.line("answered", text="--- 1 take_snapshot ok 0.2s\nuid=1_0 RootWebArea")
         with open(log, encoding="utf-8") as handle:
             text = handle.read()
         lines = [json.loads(line) for line in text.splitlines()]
@@ -207,13 +207,13 @@ def recorder_offline():
     try:
         log, outputs = os.path.join(root, "log.jsonl"), os.path.join(root, "outputs")
         lines = lambda: [json.loads(line) for line in open(log, encoding="utf-8")] if os.path.exists(log) else []
-        held, other = record.Call(log, outputs, "k3f9", 1, "queue"), record.Call(log, outputs, "m2p8", 1, "queue")
-        held.asked({"tab": "k3f9"})
+        held, other = record.Call(log, outputs, "k3f9", 1), record.Call(log, outputs, "m2p8", 1)
+        held.line("asked", tool="queue", arguments={"tab": "k3f9"})
         open_one = recording.Recording(time.time())
         held.step(1, {"tool": "click", "uid": "1_2"}, open_one.began, 0.2, "ok", "clicked", open_one)
         held.step(2, {"tool": "take_snapshot"}, time.time(), 0.1, "ok", "a snapshot")
-        held.answered("done")
-        other.asked({"tab": "m2p8"})
+        held.line("answered", text="done")
+        other.line("asked", tool="queue", arguments={"tab": "m2p8"})
         before = [(line["tab"], line["event"]) for line in lines()]
         open_one.page.set_result({"until": 300, "by": "step"})
         after = [(line["tab"], line["event"], line.get("page")) for line in lines()]

@@ -1,7 +1,6 @@
 """Each profile's downloads: saved in a folder of its own, and heard so the step that began one can say where it went
 (chrome-devtools-mcp's reply never names it)."""
 
-import collections
 import os
 import threading
 import time
@@ -24,7 +23,7 @@ class Folder(threading.Thread):
         self._connect, self._running, self._stopping = connect, running, stopping
         self._ended, self._set, self._lock = threading.Event(), threading.Event(), threading.Lock()
         self._told = self._leaving = False
-        self._heard = collections.OrderedDict()
+        self._heard = {}
 
     def ready(self, wait=READY_WAIT):
         return self._set.wait(wait)
@@ -92,7 +91,7 @@ class Folder(threading.Thread):
                 self._heard[guid] = {"frame": params.get("frameId"), "name": params.get("suggestedFilename", ""),
                                      "state": "inProgress", "path": None}
                 if len(self._heard) > KEPT:
-                    self._heard.popitem(last=False)
+                    del self._heard[next(iter(self._heard))]
             elif method == "Browser.downloadProgress" and guid in self._heard:
                 download = self._heard[guid]
                 download["state"] = params.get("state", download["state"])

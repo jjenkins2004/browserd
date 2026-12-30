@@ -3,6 +3,7 @@
 import collections
 
 from . import checked, hit, view
+from ..protocol import mcp
 
 NAME_WAIT = 5.0  # seconds; the step before may have just opened the menu or dialog the control is in
 # Seconds the page must stay unchanged before that wait ends early: a dialog a server's answer opens, or a button a page
@@ -37,9 +38,9 @@ class Look:
         self.usable = least < 2 and not self.key and any(fit.node.attribute("disabled") is None for fit in self.best)
 
 
-def named(devtools, page_id, name, wait):
+def named(devtools, page_id, name):
     took, changed, last, look = 0.0, 0.0, None, Look("", name)
-    for took, snapshot in checked.snapshots(devtools, page_id, wait):
+    for took, snapshot in checked.snapshots(devtools, page_id, NAME_WAIT):
         if snapshot != last:
             changed, last, look = took, snapshot, Look(snapshot, name)
         # A page that has stopped changing is unlikely to show a better fit, or to enable the best.
@@ -47,8 +48,8 @@ def named(devtools, page_id, name, wait):
             break
     if not look.best:
         others = "; lines that carry them but are not controls: %s" % _listed(look.fits) if look.fits else ""
-        return ('no control\'s name carries the words of name "%s", after %.1fs%s. Give a uid, or take_snapshot to see '
-                "the names" % (name, took, others)) + _popups_note(look.elements), None
+        raise mcp.ToolError('no control\'s name carries the words of name "%s", after %.1fs%s. Give a uid, or '
+                            "take_snapshot to see the names%s" % (name, took, others, _popups_note(look.elements)))
     # A combobox gives way to a text box inside it, as Slides' combobox "Font size" does to its textbox "Font size".
     boxes = {fit.node.uid for fit in look.best if fit.node.role in ("textbox", "searchbox")}
     best = [fit for fit in look.best if fit.node.role != "combobox"
@@ -56,12 +57,12 @@ def named(devtools, page_id, name, wait):
     if best[1:]:
         # A tie inside a popup needs no note on it: the step already means one of its controls.
         note = "" if best[0].popup else _popups_note(look.elements)
-        return ('%d controls fit name "%s" equally well: %s. Give its uid, or more of its %s\'s words'
-                % (len(best), name, _listed(best, look.key), look.key or "name")) + note, None
+        raise mcp.ToolError('%d controls fit name "%s" equally well: %s. Give its uid, or more of its %s\'s words%s'
+                            % (len(best), name, _listed(best, look.key), look.key or "name", note))
     node = best[0].node
     found = 'name "%s" %s %s' % (name, "fits the value of" if look.key else "is", _line(node, look.key))
     if node.attribute("disabled") is not None:
-        return found + ", which is disabled: do first what enables it", None
+        raise mcp.ToolError(found + ", which is disabled: do first what enables it")
     return found, node.uid
 
 

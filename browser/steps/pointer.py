@@ -14,43 +14,35 @@ MOST_HOLD = 10
 # Seconds: a dialog the input opens holds it until answered (measured: it waited out the whole 20s cdp.CALL_WAIT).
 DIALOG_WAIT = 5.0
 STEPS = {"click_at": {"tool", "x", "y", "on", "to_x", "to_y", "count", "button", "hold"}, "move_at": {"tool", "x", "y"}}
+HELP = ("  click_at(x: number, y: number, on: string, to_x?: number, to_y?: number, count?: integer, button?: string, "
+        "hold?: number) - Click at a point's CSS coordinates in a viewport screenshot; on names what it presses "
+        "(Pixels, above); to_x and to_y, let go there instead (a drag); count 2 or 3, a double or triple click; "
+        "button, left (default), right or middle; hold, seconds to keep the button down\n"
+        "  move_at(x: number, y: number) - Move the pointer to a point's CSS coordinates in a viewport screenshot, "
+        "over what is there (a hover)")
 REFUSED = "Not pressed: "  # steps.run knows a refused press by it
-
-
-class Missed(cdp.CdpError):
-    pass
 
 
 def problem(step):
     tool, count, hold = step["tool"], step.get("count", 1), step.get("hold", 0)
-    extra = ", ".join(sorted(set(step) - STEPS[tool]))
-    return next((said for wrong, said in (
-        (extra, "%s does not take %s" % (tool, extra)),
-        (not _point(step, "x", "y"),
-         "%s needs x and y, a point's CSS coordinates in a viewport screenshot, as numbers from 0" % tool),
-        (("to_x" in step or "to_y" in step) and not _point(step, "to_x", "to_y"),
-         "click_at's to_x and to_y go together, the point to let go at, as numbers from 0"),
-        (tool == "click_at" and not isinstance(step.get("on"), str),
-         'click_at needs on: a few words of what it presses, as the screenshot shows them (a button\'s label, a menu '
-         'item\'s text), or "" for what has none (a canvas, a map, a drag\'s handle)'),
-        (str(step.get("button", "left")) not in BUTTONS, "click_at's button must be left, right or middle"),
-        (type(count) is not int or count not in NTH, "click_at's count must be 1, 2 or 3"),
-        (type(hold) not in (int, float) or not 0 <= hold <= MOST_HOLD,
-         "click_at's hold must be a number of seconds from 0 to %d" % MOST_HOLD),
-    ) if wrong), None)
+    if not _point(step, "x", "y"):
+        return "%s needs x and y, a point's CSS coordinates in a viewport screenshot, as numbers from 0" % tool
+    if ("to_x" in step or "to_y" in step) and not _point(step, "to_x", "to_y"):
+        return "click_at's to_x and to_y go together, the point to let go at, as numbers from 0"
+    if tool == "click_at" and not isinstance(step.get("on"), str):
+        return ('click_at needs on: a few words of what it presses, as the screenshot shows them (a button\'s label, a '
+                'menu item\'s text), or "" for what has none (a canvas, a map, a drag\'s handle)')
+    if str(step.get("button", "left")) not in BUTTONS:
+        return "click_at's button must be left, right or middle"
+    if type(count) is not int or count not in NTH:
+        return "click_at's count must be 1, 2 or 3"
+    if type(hold) not in (int, float) or not 0 <= hold <= MOST_HOLD:
+        return "click_at's hold must be a number of seconds from 0 to %d" % MOST_HOLD
+    return None
 
 
 def _point(step, *keys):
     return all(type(step.get(key)) in (int, float) and step[key] >= 0 for key in keys)
-
-
-def describe():
-    return ("  click_at(x: number, y: number, on: string, to_x?: number, to_y?: number, count?: integer, "
-            "button?: string, hold?: number) - Click at a point's CSS coordinates in a viewport screenshot; on names "
-            "what it presses (Pixels, above); to_x and to_y, let go there instead (a drag); count 2 or 3, a double or "
-            "triple click; button, left (default), right or middle; hold, seconds to keep the button down\n"
-            "  move_at(x: number, y: number) - Move the pointer to a point's CSS coordinates in a viewport screenshot, "
-            "over what is there (a hover)")
 
 
 def _events(step):
@@ -68,8 +60,6 @@ def _events(step):
 
 
 def run(step, target, connect):
-    if target is None or connect is None:
-        return mcp.said("this queue was not given the tab's target id, so no input was sent"), True
     events, lines, failed = _events(step), [], None
     try:
         with contextlib.closing(connect()) as browser:
@@ -78,13 +68,11 @@ def run(step, target, connect):
                 on = step["on"] if event.get("clickCount") == 1 else ""
                 said, failed = _send(browser, target, event, on, event is events[-1])
                 lines += said
-                if failed is not None:  # a dialog open would drop the rest
+                if failed is not None:  # the step ends here, failed or not: a dialog open would drop the rest
                     break
                 if event["type"] == "mousePressed":
                     time.sleep(step.get("hold", 0))
-    except Missed as exc:
-        lines, failed = [str(exc)], True
-    except cdp.GONE as exc:
+    except cdp.FAILED as exc:
         lines, failed = [*lines, "could not send the input: %s" % exc], True
     return mcp.said("\n".join(lines)), bool(failed)
 
@@ -99,24 +87,28 @@ def _line(event, landed):
 
 def _send(browser, target, event, on, last):
     # A session for each event, so a dialog an earlier one opened is not taken for this one's.
-    session, lines = cdp.attach(browser, target), []
+    session = cdp.attach(browser, target)
     try:
         # Page.enable, to hear Page.javascriptDialogOpening should the input open one.
         dialogs.ask(browser, "Page.enable", session, DIALOG_WAIT)
-        landed = _landed(browser, session, event["x"], event["y"], on) if event["type"] == "mousePressed" else ""
-        lines = [_line(event, landed)]
-        browser.call("Input.dispatchMouseEvent", session, DIALOG_WAIT, **event)
-        return lines, None
     except cdp.Late:
-        # Before the input goes out, a dialog open already holds the page, and would drop the input unseen. It is heard
-        # on any session: an earlier event of this step opened it, as after a hold.
-        blocked = _blocked(browser, session if lines else None)
-        if blocked:
-            return [*lines, blocked], False
-        if not lines:
+        # A dialog open already holds the page, and would drop the input unseen. It is heard on any session: an earlier
+        # event of this step opened it, as after a hold.
+        blocked = _blocked(browser, None)
+        if blocked is None:
             raise
+        return [blocked], False
+    landed = _landed(browser, session, event["x"], event["y"], on) if event["type"] == "mousePressed" else ""
+    line = _line(event, landed)
+    try:
+        browser.call("Input.dispatchMouseEvent", session, DIALOG_WAIT, **event)
+    except cdp.Late:
+        blocked = _blocked(browser, session)
+        if blocked is not None:
+            return [line, blocked], False
         return ["sent the input, but the page had not taken it after %gs, and takes it once free%s"
                 % (DIALOG_WAIT, "" if last else "; the rest of the click was not sent")], True
+    return [line], None
 
 
 def _blocked(browser, session):
@@ -137,9 +129,9 @@ def _landed(browser, session, x, y, on):
     except cdp.CdpError as exc:
         if not on:
             return " (browserd could not read what is there: %s)" % exc
-        raise Missed(REFUSED + 'browserd could not read what is at %g,%g (%s), so not whether it is "%s"; %s'
-                     % (x, y, exc, on, anyway))
+        raise mcp.ToolError(REFUSED + 'browserd could not read what is at %g,%g (%s), so not whether it is "%s"; %s'
+                            % (x, y, exc, on, anyway))
     if on and not hit.carries(what, on):
-        raise Missed(REFUSED + 'at %g,%g is %s, not "%s". The page may have changed since your screenshot: take one, '
-                     'or %s' % (x, y, hit.described(what), on, anyway))
+        raise mcp.ToolError(REFUSED + 'at %g,%g is %s, not "%s". The page may have changed since your screenshot: take '
+                            'one, or %s' % (x, y, hit.described(what), on, anyway))
     return " on " + hit.described(what)

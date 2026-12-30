@@ -110,7 +110,10 @@ class Devtools:
         sent = self._last
         self._send(id=sent, method=method, params=params)
         try:
-            for message in iter(lambda: self._messages.get(timeout=wait), None):
+            while True:
+                message = self._messages.get(timeout=wait)
+                if message is None:
+                    raise cdp.CdpError("chrome-devtools-mcp exited during %s; see %s" % (method, self.log_path))
                 if "method" in message and "id" in message:
                     # It asks nothing of a client that offers no capabilities, but an unanswered request would hang it.
                     self._send(id=message["id"], error={"code": -32601, "message": "not supported"})
@@ -122,7 +125,6 @@ class Devtools:
         except queue.Empty:
             self.close()
             raise cdp.CdpError("chrome-devtools-mcp did not answer %s within %gs, so it was stopped" % (method, wait))
-        raise cdp.CdpError("chrome-devtools-mcp exited during %s; see %s" % (method, self.log_path))
 
     def call(self, tool, arguments, wait=CALL_WAIT):
         result = self.request("tools/call", {"name": tool, "arguments": arguments}, wait)

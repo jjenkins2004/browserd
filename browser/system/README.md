@@ -79,8 +79,7 @@ What each OS does, for the main names:
 - **Nothing else in `browser/` runs an OS tool or calls an OS API**, but `installs.remove`, which runs `brew`, and
   the two that end a process they spawned: `browserd start` a server that never answered, `Devtools.close` a
   chrome-devtools-mcp that would not exit.
-- **A new name goes in the list above, in both modules, and in each one's `__all__`**: a name missing on one OS
-  fails only when it runs there.
+- **A new name goes in the list above and in both modules**: a name missing on one OS fails only when it runs there.
 - **A function that cannot get the OS's answer raises `Unanswered`**, with a line saying what could not run, never to be
   read as "nothing there"; `front` and `bring` answer None and False instead.
 - **A profile's Chrome is whoever holds its folder, as Chrome itself tells** (`chrome_owner`), never a command line

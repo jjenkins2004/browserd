@@ -6,6 +6,7 @@ import re
 
 from .. import system
 from . import checked, pointer, screenshot, view
+from ..protocol.mcp import ToolError
 from ..tabs.devtools import ROOTS_SPELLED, may_touch
 
 PROFILES = "it profiles the page, and a queue only reads and drives one"
@@ -29,10 +30,6 @@ KEY_NAMES = {"Up": "ArrowUp", "Down": "ArrowDown", "Left": "ArrowLeft", "Right":
              "Cmd": "Meta", "Command": "Meta", "Option": "Alt"}
 
 
-class StepError(Exception):
-    pass
-
-
 def chrome_tools(devtools):
     listed = devtools.request("tools/list", {}).get("tools", [])
     return {tool["name"]: tool for tool in listed if tool["name"] not in LEFT_OUT}
@@ -51,7 +48,7 @@ def _properties(name, schema):
 
 
 def describe(tools):
-    lines = [checked.describe(), pointer.describe()]
+    lines = [checked.HELP, pointer.HELP]
     for name, tool in sorted(tools.items()):
         schema = tool.get("inputSchema", {})
         required = schema.get("required", [])
@@ -67,28 +64,28 @@ def describe(tools):
 def load(arguments, base):
     steps, path = arguments.get("steps"), arguments.get("file")
     if (steps is None) == (path is None):
-        raise StepError("give exactly one of steps (a list) or file (a path to a JSON list)")
+        raise ToolError("give exactly one of steps (a list) or file (a path to a JSON list)")
     if path is not None:
         if not isinstance(path, str) or not path:
-            raise StepError("file must be a path")
+            raise ToolError("file must be a path")
         if "\0" in path or system.remote_path(path):
-            raise StepError("could not read steps from %s: a file on another machine is never opened" % path)
+            raise ToolError("could not read steps from %s: a file on another machine is never opened" % path)
         path = os.path.join(base, path)  # an absolute path is kept as it is
         try:
             # utf-8-sig: Windows PowerShell writes a byte order mark before UTF-8.
             with open(path, encoding="utf-8-sig") as handle:
                 steps = json.load(handle)
         except (OSError, ValueError) as exc:
-            raise StepError("could not read steps from %s: %s" % (path, exc))
+            raise ToolError("could not read steps from %s: %s" % (path, exc))
     if not isinstance(steps, list):
-        raise StepError("the steps must be a list of {\"tool\": ...} objects, not %s" % type(steps).__name__)
+        raise ToolError("the steps must be a list of {\"tool\": ...} objects, not %s" % type(steps).__name__)
     if not steps:
-        raise StepError("the steps list is empty")
+        raise ToolError("the steps list is empty")
     for number, step in enumerate(steps, 1):
         if not isinstance(step, dict) or not isinstance(step.get("tool"), str) or not step["tool"]:
-            raise StepError("step %d is not an object with a tool name" % number)
+            raise ToolError("step %d is not an object with a tool name" % number)
         if "pageId" in step:
-            raise StepError("step %d gives a pageId; the tab argument chooses the page" % number)
+            raise ToolError("step %d gives a pageId; the tab argument chooses the page" % number)
         _bare_uids(step)
         if step.get("uid") == "" and "name" in step:
             del step["uid"]  # an empty uid beside name, as an agent sent, means none
@@ -124,7 +121,8 @@ def check(steps, allowed):
     for number, step in enumerate(steps, 1):
         tool = step["tool"]
         if tool in OWN:
-            wrong = OWN[tool].problem(step)
+            extra = ", ".join(sorted(set(step) - OWN[tool].STEPS[tool]))
+            wrong = "%s does not take %s" % (tool, extra) if extra else OWN[tool].problem(step)
         elif tool in LEFT_OUT:
             wrong = "%s is left out of a queue: %s" % (tool, LEFT_OUT[tool])
         elif tool not in allowed:
@@ -134,7 +132,7 @@ def check(steps, allowed):
         else:
             wrong = _options_problem(step) or _arguments_problem(step, allowed[tool].get("inputSchema", {}))
         if wrong:
-            raise StepError("step %d: %s" % (number, wrong))
+            raise ToolError("step %d: %s" % (number, wrong))
 
 
 def _fits(value, spec):

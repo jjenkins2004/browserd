@@ -95,26 +95,26 @@ class Settling:
 
     def judge(self, covered, now):
         assert self.acted is not None, "start comes first"
-        requests, navigations = self._request_spans(), self._navigation_spans()
+        requests = self._request_spans()
         self._take_batches(requests)
-        spans = [*requests, *navigations, *self._animations]
+        spans = [*requests, *self._navigation_spans(), *self._animations]
         cap = self.acted + CAP
         t = self.acted + QUIET
         while True:
             if self._dialog <= min(t, cap):
-                return self._report("dialog", max(self.acted, self._dialog), requests, navigations)
+                return self._report("dialog", max(self.acted, self._dialog))
             if t > min(cap, covered):
-                return self._report("cap", cap, requests, navigations) if cap <= max(covered, now) else None
+                return self._report("cap", cap) if cap <= max(covered, now) else None
             held = [end for start, end in spans if start <= t and end > t - QUIET]
             changed = bisect.bisect_right(self._changes, t)
             if changed and self._changes[changed - 1] > t - QUIET:
                 held.append(self._changes[changed - 1])
             if not held:
-                return self._report("quiet", t, requests, navigations)
+                return self._report("quiet", t)
             t = max(held) + QUIET
 
     def cancel(self, now):
-        return self._report("cancel", now, self._request_spans(), self._navigation_spans())
+        return self._report("cancel", now)
 
     def _request_spans(self):
         seen, spans = set(), []
@@ -154,9 +154,9 @@ class Settling:
             if len(batch) >= BATCH_MOST or any(self._churn.get(changed, math.inf) > at for changed in batch.items()):
                 bisect.insort(self._changes, at)
 
-    def _report(self, by, end, requests, navigations):
-        pending = any(start <= end < until for start, until in navigations)
-        still = sum(start <= end < until for start, until in requests)
+    def _report(self, by, end):
+        pending = any(start <= end < until for start, until in self._navigation_spans())
+        still = sum(start <= end < until for start, until in self._request_spans())
         churning = sum(at <= end for at in self._churn.values())
         tab = any(self.began <= at <= end for at in self._tabs)
         download = any(self.began <= at <= end for at in self._downloads)

@@ -1,6 +1,7 @@
 """The browserd page's server: the page itself, GET /state and a POST per action. README.md, "Agent Gotchas &
 Invariants", says what each request must carry and why the page has a port of its own."""
 
+import contextlib
 import os
 import pathlib
 import secrets
@@ -36,15 +37,13 @@ class Page(web.Server):
 
     def _shown(self, profile, now, needs):
         pid = error = None
-        try:
+        with contextlib.suppress(cdp.CdpError):  # the OS could not say; the page's next poll asks again
             pid = cdp.owner(profile.folder)
-        except cdp.CdpError:
-            pass  # the OS could not say; the page's next poll asks again
         try:
             listed, _ = self.tabs.listing(profile)
-        except cdp.GONE as exc:
+        except cdp.FAILED as exc:
             listed, error = [], "could not list the %s Chrome's tabs: %s" % (profile.name, exc)
-        here = [session for session in self.state.open_sessions() if session.profile.lower() == profile.name.lower()]
+        here = self.state.open_sessions(profile.name)
         by_hand, by_session = [], {session.id: [] for session in here}
         for row, info in listed:
             tab = {"id": row.id, "title": info.get("title") or "", "url": info.get("url", "")}
@@ -70,13 +69,6 @@ class Page(web.Server):
             raise cdp.CdpError("there is no open session %r" % given)
         return session
 
-    def _profile(self, body):
-        name = body.get("profile")
-        profile = self.state.profile(name) if isinstance(name, str) else None
-        if profile is None:
-            raise profiles.ProfileError("there is no profile named %r" % name)
-        return profile
-
     def _close(self, session):
         self.workers.drop(*self.tabs.close_session(session))
         mcp.log("the page closed session %s (%s)" % (session.id, session.label))
@@ -88,12 +80,12 @@ class Page(web.Server):
                 "made the profile %s, %s on port %d" % (made.name, made.folder, made.port))
 
     def open_chrome(self, body):
-        profile = self._profile(body)
+        profile = profiles.named(self.state, body.get("profile"))
         self.chromes.window(profile)
         return {"opened": profile.name}, "brought the %s Chrome to the front" % profile.name
 
     def quit_chrome(self, body):
-        profile = self._profile(body)
+        profile = profiles.named(self.state, body.get("profile"))
         tabs = [row.id for row in self.state.open_tabs(profile.name)]
         self.chromes.quit(profile)
         self.workers.drop(*tabs)
@@ -186,6 +178,6 @@ class Handler(web.Handler):
             answer, done = ACTIONS[self.path](self.server, body)
             if done:
                 mcp.log("the page " + done)
-        except (profiles.ProfileError, *cdp.GONE) as exc:
+        except cdp.FAILED as exc:
             return self.send(400, self.error(str(exc)))
         return self.send(200, answer)

@@ -14,6 +14,10 @@ _writing = threading.Lock()  # one line at a time, so lines from calls at once n
 _naming = threading.Lock()  # one new file at a time, so two never take the same id
 
 
+def new_id(length):
+    return "".join(random.choice(LETTERS) for _ in range(length))
+
+
 def paths(home, session):
     words = re.sub(r"[^a-z0-9]+", "-", session.label.lower()).strip("-")[:40].strip("-")
     name = "%s-%s" % (session.id, words or "session")
@@ -35,22 +39,16 @@ def called(log, tool, arguments, took, **outcome):
 
 
 class Call:
-    def __init__(self, log, outputs, tab, number, tool):
-        self.log, self.outputs, self.tab, self.number, self.tool = log, outputs, tab, number, tool
+    def __init__(self, log, outputs, tab, number):
+        self.log, self.outputs, self.tab, self.number = log, outputs, tab, number
         self._saved, self._held = [], []
         self._holding = threading.Lock()
-
-    def asked(self, arguments):
-        self._write("asked", tool=self.tool, arguments=arguments)
-
-    def loaded(self, steps):
-        self._write("loaded", steps=steps)
 
     def save(self, extension):
         with _naming:
             os.makedirs(self.outputs, exist_ok=True)
             taken = {name.split(".")[0] for name in os.listdir(self.outputs)}
-            while (made := "".join(random.choice(LETTERS) for _ in range(ID_LENGTH))) in taken:
+            while (made := new_id(ID_LENGTH)) in taken:
                 pass
             path = os.path.join(self.outputs, made + extension)
             open(path, "x").close()
@@ -59,16 +57,10 @@ class Call:
 
     def step(self, number, step, began, took, outcome, reply, recording=None):
         arguments = {key: value for key, value in step.items() if key != "tool"}
-        self._write("step", recording, step=number, tool=step["tool"], arguments=arguments, began=round(began, 3),
-                    took=round(took, 3), outcome=outcome, reply=reply)
+        self.line("step", recording, step=number, tool=step["tool"], arguments=arguments, began=round(began, 3),
+                  took=round(took, 3), outcome=outcome, reply=reply)
 
-    def answered(self, text):
-        self._write("answered", text=text)
-
-    def ran(self, text):
-        self._write("ran", text=text)
-
-    def _write(self, event, recording=None, **fields):
+    def line(self, event, recording=None, **fields):
         entry = {"tab": self.tab, "call": self.number, "event": event, **fields}
         if self._saved:
             entry["files"], self._saved = self._saved, []

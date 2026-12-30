@@ -21,12 +21,11 @@ class Listener(threading.Thread):
 
     def run(self):
         try:
-            with contextlib.closing(self.connect()) as browser:
+            # Suppressed: the tab closed or could not be reached, so there is nothing more to hear.
+            with contextlib.suppress(*cdp.FAILED), contextlib.closing(self.connect()) as browser:
                 session = cdp.attach(browser, self.target)
                 browser.call("Page.enable", session)
                 self.listen(browser, session)
-        except cdp.GONE:
-            pass  # the tab closed or could not be reached, so there is nothing more to hear
         finally:
             self.ready.set()
 

@@ -69,10 +69,10 @@ REPLY_MOST = 40000  # characters
 STOPPED = "--- stopped "  # ../../bench/transcripts.py matches it too
 SHOT_SCALE = 0.5
 # chrome-devtools-mcp's: a dialog a step left open, its refusal when one was open before the step, and its list of every
-# page in Chrome, up to its next section, no use inside one tab's queue.
+# page in Chrome, no use inside one tab's queue.
 OPEN_DIALOG = "# Open dialog"
 DIALOG_BEFORE = "A dialog is open ("
-PAGES = re.compile(r"^## Pages\n(?:(?!#).*\n)*", re.M)
+PAGES = "## Pages"
 # These run with a dialog open, so their failure beside one says nothing of who opened it.
 UNBLOCKED = {"handle_dialog", "list_console_messages", "get_console_message"}
 # These answer a dialog themselves, so no dialogs.Answerer races them.
@@ -126,7 +126,7 @@ class _Queue:
                 self.answerer = dialogs.Answerer(self.worker.target_id, following[0], self.worker.connect)
                 self.answerer.start_listening()
             content, failed, settled, went_to = self._act(number, step, recording)
-            self.progress.returned(number)
+            self.progress.returned()
             got = self.watcher.take(DOWNLOAD_WAIT) if self.watcher else []
             if tool == "handle_dialog":
                 self.answerer = None
@@ -159,7 +159,7 @@ class _Queue:
     def _act(self, number, step, recording):
         # The snapshot includeSnapshot asks for is taken after the wait, below.
         sent = {key: value for key, value in step.items() if key != "includeSnapshot"} if recording else step
-        content, failed = self._send(sent, self.fills.read(number) if step["tool"] == "fill" else None)
+        content, failed = self._send(sent, number)
         if not recording:
             return content, failed, None, None
         settled, went_to = self.recorder.settle(recording, time.time(), self.progress.cancelled)
@@ -169,32 +169,29 @@ class _Queue:
             content = content + shot
         return content, failed, settled, went_to
 
-    def _send(self, step, read=None):
+    def _send(self, step, number=None):
         found = []
         try:
             if "name" in step:
-                said, uid = names.named(self.devtools, self.worker.page_id, step["name"], names.NAME_WAIT)
+                said, uid = names.named(self.devtools, self.worker.page_id, step["name"])
                 found = mcp.said(said)
-                if uid is None:
-                    return found, True
                 step = dict({key: value for key, value in step.items() if key != "name"}, uid=uid)
-            content, failed = self._dispatch(step, read)
-        except cdp.CdpError as exc:
+            content, failed = self._dispatch(step, number)
+        except mcp.ToolError as exc:
             content, failed = mcp.said(str(exc)), True
         return found + content, failed
 
-    def _dispatch(self, step, read):
+    def _dispatch(self, step, number):
         tool, page_id, target, connect = step["tool"], self.worker.page_id, self.worker.target_id, self.worker.connect
         if tool in checked.STEPS:
-            said, failed = checked.run(self.devtools, page_id, step)
-            return mcp.said(said), failed
+            return mcp.said(checked.run(self.devtools, page_id, step)), False
         if tool in pointer.STEPS:
             return pointer.run(step, target, connect)
         if screenshot.taken(step):
             return screenshot.viewport(step, target, connect)
         if tool == "handle_dialog" and self.answerer and (answered := self.answerer.answered(dialogs.LATE)):
             return mcp.said(answered), False
-        if tool == "fill" and (refused := checked.fill_refused(self.devtools, page_id, step, read)):
+        if tool == "fill" and (refused := self.fills.refused(number, step["uid"])):
             return mcp.said(refused), True
         arguments = {key: value for key, value in step.items() if key != "tool" and key not in view.VIEW_OPTIONS}
         arguments["pageId"] = page_id
@@ -222,15 +219,12 @@ class _Queue:
         return mcp.said("\n".join(said)), False
 
     def _read(self, step, text, failed, went_to):
-        # The list always comes before a snapshot, so a value's own "## Pages" line inside one is left alone.
-        head = "".join(line + "\n" for line in view.split(text)[0])
-        text = PAGES.sub("", head, count=1) + text[len(head):]
-        text = SELECTION_NOTE.sub("", text.removesuffix("\n"))
+        text = SELECTION_NOTE.sub("", _without_pages(text))
         head, snapshot, rest = text.partition(view.SNAPSHOT)
         if went_to and not NAVIGATED.search(head):
             # chrome-devtools-mcp names a navigation only when the url had changed by the time its step returned.
-            text = "\n".join(filter(None, [head.rstrip("\n"), "Page navigated to %s." % went_to, snapshot + rest]))
-            head, snapshot, rest = text.partition(view.SNAPSHOT)
+            lines = filter(None, [head.rstrip("\n"), "Page navigated to %s." % went_to])
+            head = "\n".join(lines) + ("\n" if snapshot else "")
         if step["tool"] == "navigate_page":
             self.navigated = None
         text = NAVIGATED.sub(self._navigation, head) + snapshot + rest
@@ -328,6 +322,17 @@ def _capped(text, save):
     cut = text.rfind("\n", REPLY_MOST // 2, REPLY_MOST)  # a long one-line JSON result is cut mid-line, not dropped
     cut = cut if cut > 0 else REPLY_MOST
     return "%s\n--- (%d characters more; the whole reply is saved to %s)" % (text[:cut], len(text) - cut, path)
+
+
+def _without_pages(text):
+    lines = text.split("\n")
+    # The list always comes before a snapshot, so a value's own "## Pages" line inside one is left alone.
+    head = lines[:lines.index(view.SNAPSHOT)] if view.SNAPSHOT in lines else lines
+    if PAGES not in head:
+        return text
+    start = head.index(PAGES)
+    end = next((at for at in range(start + 1, len(lines)) if lines[at].startswith("#")), len(lines))
+    return "\n".join(lines[:start] + lines[end:])
 
 
 def _text(content):

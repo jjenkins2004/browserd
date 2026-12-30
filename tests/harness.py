@@ -59,7 +59,7 @@ def logged(home, session):
 
 def open_session(state, label="check run", profile=STAND_IN):
     now = time.time()
-    session = Session(sessions.new_id(), profile.name, label, now, now, None)
+    session = Session(record.new_id(sessions.ID_LENGTH), profile.name, label, now, now, None)
     state.add_session(session)
     return session
 

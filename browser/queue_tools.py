@@ -110,7 +110,7 @@ def _worker(state, tabs, workers, session, tab):
         target = tabs.target(session, tab)
     except cdp.CdpError:
         # Only a tab found closed loses its process; a passing failure leaves its process and uids alone.
-        if tools.is_closed(state, tab):
+        if tabs.is_closed(tab):
             workers.drop(tab)
         raise
     return workers.get(tab, target, tabs.profile(session), state.tab(tab).made)
@@ -140,37 +140,26 @@ def session_tools(state, tabs, workers, allowed, runs):
                                 % ", ".join(sorted(unknown)))
         planned = plan.load(arguments, call.outputs)
         if "file" in arguments:
-            call.loaded(planned)  # the file's steps, which the agent may rewrite
+            call.line("loaded", steps=planned)  # the file's steps, which the agent may rewrite
         plan.check(planned, allowed)
         worker = _worker(state, tabs, workers, session, tab)
-        run = Run(session.id, tab, planned, call, lambda progress: _run_steps(worker, planned, call, progress),
-                  lambda: state.touch(session.id, time.time()), worker.pause)
-        going = runs.start(run)
-        if going:
-            raise mcp.ToolError("tab %s is still running %s: queue_wait with run %s waits for it, and queue_cancel "
-                                "stops it" % (tab, going, going))
-        return run
-
-    def found(session, arguments):
-        given = tools.text(arguments, "run")
-        run = runs.get(given)
-        if run is None or run.session != session.id:
-            raise mcp.ToolError("your session has no run %s: a queue gives a run's id when its steps are still running "
-                                "after %gs, and browserd forgets its runs when it restarts" % (given, ANSWER_WAIT))
-        return run
+        return runs.start(Run(
+            session.id, tab, planned, call, lambda progress: _run_steps(worker, planned, call, progress),
+            lambda: state.touch(session.id, time.time()), worker.pause))
 
     def queue_call(name, session, arguments, began=None):
         began = began or time.monotonic()  # tab_open gives its own start: opening the tab counts toward ANSWER_WAIT
         log, outputs = record.paths(paths.RUN, session)
         try:
-            run = None if name == "queue" else found(session, arguments)
-            tab = run.tab if run else tools.own_tab(state, session, arguments)
+            run = None if name == "queue" else runs.get(session.id, tools.text(arguments, "run"))
+            tab = run.tab if run else tabs.owned(session, tools.text(arguments, "tab")).id
         except mcp.ToolError as exc:
             # No tab of this session to number the call on, so it is a call line, never a call on another session's tab.
             record.called(log, name, arguments, time.monotonic() - began, error=str(exc))
             raise
-        call = record.Call(log, outputs, tab, state.next_call(tab), name)
-        call.asked(arguments)  # as sent, so a queue refused for its other arguments or its steps is recorded too
+        call = record.Call(log, outputs, tab, state.next_call(tab))
+        # As sent, so a queue refused for its other arguments or its steps is recorded too.
+        call.line("asked", tool=name, arguments=arguments)
         try:
             if run is None:
                 run = started(session, tab, arguments, call)
@@ -178,9 +167,9 @@ def session_tools(state, tabs, workers, allowed, runs):
                 run.cancel()
             result = runs.answer(run, began)
         except Exception as exc:
-            call.answered("error: %s" % exc)
+            call.line("answered", text="error: %s" % exc)
             raise
-        call.answered(result["content"][0]["text"])
+        call.line("answered", text=result["content"][0]["text"])
         return result
 
     saved_in = os.path.join(paths.RUN, "outputs", "<profile>", "<session>-<label>", "")

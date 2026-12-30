@@ -12,12 +12,6 @@ import subprocess
 
 from . import Unanswered
 
-__all__ = ["NAME", "CHROME", "CHROME_FLAGS", "BACKGROUND_WINDOWS", "APP", "CHROME_DATA", "DATA", "DESKTOP",
-           "EXTRA_ROOTS", "COMMAND_KEY", "REUSE_ADDRESS", "command", "switches", "listeners", "chrome_owner",
-           "launch_chrome", "kill_chrome", "front", "bring", "happened", "minimize", "lock", "spawn_detached", "hidden",
-           "remove_own_folder", "drop_from_user_path", "ansi", "listen_for_stop", "request_stop", "quit_hint",
-           "remote_path", "python_problem", "bind_exclusive"]
-
 NAME = "macOS"
 APP = "/Applications/Google Chrome.app"
 CHROME = APP + "/Contents/MacOS/Google Chrome"
@@ -120,7 +114,7 @@ def spawn_detached(argv, **popen):
     return subprocess.Popen(argv, start_new_session=True, **popen)
 
 
-def hidden():
+def hidden() -> dict:
     return {}
 
 

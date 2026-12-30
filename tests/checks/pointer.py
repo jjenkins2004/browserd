@@ -5,6 +5,7 @@ import os
 from unittest import mock
 
 from browser.chrome import cdp
+from browser.protocol import mcp
 from browser.steps import hit, plan, pointer, screenshot, steps
 from checks.steps import folder, recorded, run_queue
 from harness import FakeDevtools, check, refusal, text_of
@@ -72,7 +73,14 @@ def landed(nodes, hit_=7, **more):
 
 
 def press(on, hand, **more):
-    return pointer.run(dict({"tool": "click_at", "x": 5, "y": 6, "on": on}, **more), "P5", lambda: hand)
+    try:
+        return pointer.run(dict({"tool": "click_at", "x": 5, "y": 6, "on": on}, **more), "P5", lambda: hand)
+    except mcp.ToolError as exc:  # which a queue makes a failed step
+        return mcp.said(str(exc)), True
+
+
+def problem(step):
+    return refusal(lambda: plan.check([step], {}), mcp.ToolError).removeprefix("step 1: ") or None
 
 
 def pressed(hand):
@@ -94,19 +102,19 @@ def pointer_refuses():
                         (at(hold="1"), "click_at's hold must be a number of seconds from 0 to 10"),
                         (at(to_x=5), "click_at's to_x and to_y go together"),
                         (at(to_x=5, to_y=-1), "click_at's to_x and to_y go together")):
-        check("pointer refuses %s" % json.dumps(step), (pointer.problem(step) or "").startswith(wrong), pointer.problem(step))
+        check("pointer refuses %s" % json.dumps(step), (problem(step) or "").startswith(wrong), problem(step))
     check("and passes a move_at of fractional pixels, a right double click, a drag held half a second, and a press "
-          "naming nothing", [pointer.problem(step) for step in (
+          "naming nothing", [problem(step) for step in (
               {"tool": "move_at", "x": 10.5, "y": 0}, at(button="right", count=2), at(to_x=0, to_y=5, hold=0.5),
               at(on=""))] == [None] * 4)
     try:
         plan.check([{"tool": "move_at", "x": 1, "y": 2}, at(count=2)], {})
         passed_check = True
-    except plan.StepError:
+    except mcp.ToolError:
         passed_check = False
     check("a queue of pointer steps passes the queue's check", passed_check)
     check("and one with a bad pointer step is refused before any step runs",
-          "step 1: move_at needs x and y" in refusal(lambda: plan.check([{"tool": "move_at"}], {}), plan.StepError))
+          "step 1: move_at needs x and y" in refusal(lambda: plan.check([{"tool": "move_at"}], {}), mcp.ToolError))
     check("the steps argument's description lists them", all("  %s(" % name in plan.describe({}) for name in pointer.STEPS))
 
 

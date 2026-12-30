@@ -1,5 +1,5 @@
 """The tools agents call, but the queue's: session_start, the tab tools, profile_new and profile_delete; and what
-queue_tools.py shares: how a tool is declared, and how a call's session and tab are checked.
+queue_tools.py shares: how a tool is declared, and how a call's session is checked.
 """
 
 import contextlib
@@ -13,23 +13,15 @@ from .config import paths, ports
 from .dashboard import page
 from .protocol import mcp
 from .records import record
-from .steps import plan
 from .tabs import sessions
 from .records.state import Session
-from .tabs.tabs import NOT_AN_ID, NOT_YOURS, is_id
 
 NOTE_MOST = 200  # characters
 SESSION = {"type": "string", "description": "your session id, from session_start"}
 
 
 def tool(name, run, description, required, optional={}):
-    def refusing(arguments):
-        try:
-            return run(arguments)
-        except (cdp.CdpError, profiles.ProfileError, plan.StepError) as exc:
-            raise mcp.ToolError(str(exc))
-
-    return {"name": name, "run": refusing, "description": description,
+    return {"name": name, "run": run, "description": description,
             "inputSchema": {"type": "object", "required": list(required), "additionalProperties": False,
                             "properties": {**required, **optional}}}
 
@@ -62,21 +54,6 @@ def text(arguments, key):
     if not isinstance(value, str) or not value:
         raise mcp.ToolError("%s is required, as a string" % key)
     return value
-
-
-def own_tab(state, session, arguments):
-    tab = text(arguments, "tab")
-    if not is_id(tab):
-        raise mcp.ToolError(NOT_AN_ID % tab)
-    row = state.tab(tab)
-    if row is None or row.session != session.id:
-        raise mcp.ToolError(NOT_YOURS % tab)
-    return tab
-
-
-def is_closed(state, tab):
-    row = state.tab(tab)
-    return row is None or row.closed is not None
 
 
 def _line(tab, info):
@@ -128,7 +105,7 @@ def tab_tools(state, tabs, workers, queue_call):
                                 "you to with profile_new" % (ports.HOST, page.PORT)))
         now = time.time()
         while True:
-            session = Session(sessions.new_id(), profile.name, label.strip(), now, now, None)
+            session = Session(record.new_id(sessions.ID_LENGTH), profile.name, label.strip(), now, now, None)
             with contextlib.suppress(sqlite3.IntegrityError):  # that id was taken; ids are never reused
                 state.add_session(session)
                 break
@@ -148,14 +125,14 @@ def tab_tools(state, tabs, workers, queue_call):
         try:
             asked = {"session": session.id, "tab": tab, "steps": arguments["steps"]}
             result = queue_call("queue", session, asked, began)
-        except (mcp.ToolError, cdp.CdpError, plan.StepError, OSError) as exc:
+        except (mcp.ToolError, OSError) as exc:
             return {"content": mcp.said("%s\nthe tab is open, but its steps failed: %s" % (line, exc)), "isError": True}
         report, *images = result["content"]
         return {"content": mcp.said("%s\n%s" % (line, report["text"])) + images}
 
     def tab_list(session, arguments):
         found, outside = tabs.list(session)
-        workers.drop_closed(lambda tab: is_closed(state, tab))
+        workers.drop_closed(tabs.is_closed)
         lines = [_line(tab, info) for tab, info in found] or ["session %s has no open tabs" % session.id]
         if outside:
             lines.append("(%d tab(s) in another browser context, like Incognito, are not listed and cannot be driven)"
@@ -171,9 +148,9 @@ def tab_tools(state, tabs, workers, queue_call):
             try:
                 tabs.close(session, tab)
                 closed.append(tab)
-            except cdp.GONE as exc:
+            except cdp.FAILED as exc:
                 refused.append("could not close %s: %s" % (tab, exc))
-            if is_closed(state, tab):
+            if tabs.is_closed(tab):
                 workers.drop(tab)
         said = "closed %s" % (", ".join(closed) or "none")
         if refused:  # a ToolError, so the log records what was refused and what was given
@@ -183,7 +160,7 @@ def tab_tools(state, tabs, workers, queue_call):
     def tab_needs_input(session, arguments):
         tab, note, resolved = text(arguments, "tab"), arguments.get("note"), arguments.get("resolved")
         if resolved is True and note is None:
-            own_tab(state, session, arguments)
+            tabs.owned(session, tab)
             state.clear_needs_input(tab)
             mcp.log("session %s cleared tab %s's mark of needing input" % (session.id, tab))
             return "tab %s no longer needs the user's input" % tab

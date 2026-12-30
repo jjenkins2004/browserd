@@ -22,7 +22,7 @@ def folder():
 
 
 def recorded(workdir):
-    return record.Call(os.path.join(workdir, "log.jsonl"), workdir, "k3f9", 1, "queue")
+    return record.Call(os.path.join(workdir, "log.jsonl"), workdir, "k3f9", 1)
 
 
 def unreachable():
@@ -34,7 +34,7 @@ def run_queue(devtools, page_id, planned, call, restarted=False, target="T1", co
     worker = types.SimpleNamespace(page_id=page_id, target_id=target, connect=connect, watcher=watcher,
                                    recorder=recorder)
     progress = progress or types.SimpleNamespace(cancelled=threading.Event(), stopped=False, begin=lambda *_: None,
-                                                 returned=lambda _: None)
+                                                 returned=lambda: None)
     return steps.run(devtools, worker, planned, call, progress, restarted)
 
 
@@ -84,7 +84,7 @@ class Cancelled:
         self.begun.append(number)
         self.cancelled.set()
 
-    def returned(self, number):
+    def returned(self):
         pass
 
 
@@ -95,7 +95,7 @@ def queue_reports():
                              ([{"type": "text", "text": "Element uid 9_9 not found"}], True)])
         planned = [{"tool": "fill", "uid": "1_2", "value": "x"}, {"tool": "take_screenshot", "fullPage": True},
                    {"tool": "click", "uid": "9_9"}, {"tool": "fill", "uid": "1_3", "value": "y"}]
-        called = record.Call(os.path.join(workdir, "run.jsonl"), workdir, "k3f9", 4, "queue")
+        called = record.Call(os.path.join(workdir, "run.jsonl"), workdir, "k3f9", 4)
         result = run_queue(fake, 7, planned, called)
         content = result["content"]
         report = text_of(content)
@@ -410,7 +410,7 @@ def cancel_after_a_step_returned():
 
     def work(run):
         run.begin(1, [], [])
-        run.returned(1)
+        run.returned()
         time.sleep(0.3)  # still reporting step 1, as the snapshot of the page after a stop is
         return {"content": [{"type": "text", "text": "--- 1 click ok"}]}
 
