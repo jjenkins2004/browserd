@@ -1,11 +1,12 @@
 # What to change in browserd
 
 Every idea the findings point to, with what it could save at most and how to test it. Changes 1, 2 and 3 were built and
-run on 2026-12-29, alone on Sonnet 5.6 and together on Sonnet 5.6 and Opus 5.6: together 3.3 and 4.5 cents less a run,
-with every run passed. [`../../2026-12-29-three-changes/`](../../2026-12-29-three-changes/README.md) has the results,
-and they replace the estimates here. The rest is neither built nor tested. Savings come from replaying stored runs with
-the agents' actions held fixed, so treat them as ceilings (change 2 came out above its own: agents dropped the text, not
-the picture). Cents and seconds are a run, on Sonnet 5.6 / Opus 5.6.
+run on 2026-12-29, alone on Sonnet 5.6 and together on Sonnet 5.6 and Opus 5.6: together 3.7 cents less a run on
+Sonnet's 33 recorded tasks and 4.5 on Opus's 12, with passes level.
+[`../../2026-12-29-three-changes/`](../../2026-12-29-three-changes/README.md) has the results, and they replace the
+estimates here. The rest is neither built nor tested. Savings come from replaying stored runs with the agents' actions
+held fixed, so treat them as ceilings (change 2 came out above its own: agents dropped the text, not the picture). Cents
+and seconds are a run, on Sonnet 5.6 / Opus 5.6.
 
 ## Cheaper runs
 
@@ -65,8 +66,8 @@ The causes are in [`loose-ends.md`](loose-ends.md) and [`time-and-waits.md`](tim
 | 22 | **`after` prints the lines it skips today** | a page can give many pieces of text one uid; 40 of 150 reads lost some ([`agents-say.md`](agents-say.md)) |
 | 23 | **`fill` reads the box back** and says when it did not take the text | two agents were told it had |
 | 24 | **A search prints the two lines after a short label** | it finds "Nov 2026:" and not the 4.0 beside it, in 6 of 7 searches on one page |
-| 25 | **Reword the paragraph of change 2** so its limit names the end of a queue | 0.3 to 0.4 cents, a guess ([`old-model-gap.md`](old-model-gap.md)) |
-| 26 | **A `find` in `tab_open`'s example** | at most 0.7 cents ([`old-model-gap.md`](old-model-gap.md)) |
+| 25 | **Reword the paragraph of change 2** so its limit names the end of a queue | 0.3 to 0.4 cents, a guess ([`old-model-gap.md`](old-model-gap.md)). **Run:** [`five-ideas`](../../2026-12-29-five-ideas/README.md), not proven |
+| 26 | **A `find` in `tab_open`'s example** | at most 0.7 cents ([`old-model-gap.md`](old-model-gap.md)). **Run:** [`five-ideas`](../../2026-12-29-five-ideas/README.md), not proven |
 
 ## The order
 

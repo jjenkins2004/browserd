@@ -8,12 +8,13 @@ still as accurate? Until now every saving was a replay of stored runs.
 
 ### 2. Verdict
 
-- **Together they make a run 25% cheaper on Sonnet 5.6 and 18% cheaper on Opus 5.6, and every run passed.** 13.57 to
-  10.23 cents (95% range of the change -4.08 to -2.57) and 25.19 to 20.72 (-7.38 to -1.58). Today's browserd passed 71
-  of 72. On Sonnet that is about what a run cost with Sonnet 5.5, which had none of the three; by replay, with the
-  shorter print, half-size pictures and today's prompt, it would have cost about 13% less than this
-  ([`old-model-gap.md`](../new-models/findings/old-model-gap.md)). Tested on 12 recorded tasks, 3 runs each: 10 drawn at
-  random and two forms picked because a look had caught mistakes there.
+- **Together they make a run 24% cheaper on Sonnet 5.6, on all 33 recorded tasks,** 15.65 to 11.96 cents (95% range of
+  the change -4.90 to -2.58), and 18% cheaper on Opus 5.6, on 12 of them, 25.19 to 20.72 (-7.38 to -1.58). Passes are
+  level: 98 of 99 on Sonnet with and without them, 36 of 36 on Opus. On the 12 tasks a Sonnet run cost 10.23 cents,
+  about what it did with Sonnet 5.5, which had none of the three; by replay, with the shorter print, half-size pictures
+  and today's prompt, it would have cost about 13% less than this
+  ([`old-model-gap.md`](../new-models/findings/old-model-gap.md)). Three runs a task. The 12 are 10 drawn at random and
+  two forms picked because a look had caught mistakes there.
 - **Alone, on Sonnet and the 10 random tasks,** each came out cheaper, though none for certain: 13.80 cents today, 11.91
   with a paragraph of tool text ("one look is enough"), 12.25 with the shorter print of a page, and 13.42 with half-size
   pictures. All three together cost 10.60 there.
@@ -26,9 +27,13 @@ still as accurate? Until now every saving was a replay of stored runs.
 
 ### 3. Open
 
-- Speed. The Mac was overloaded in most of the runs of the three together, so their times say nothing. The two forms on
-  Sonnet ran before that: 37 seconds today, 30 with the three.
-- Haiku 5.5, which fails most. It has run none of this.
+- Speed. On round 4's 21 tasks, run side by side, both took 49.5 seconds a run (change 0.0, -6.7 to +7.2). The Mac was
+  overloaded in most of round 3, so those times say nothing. The two forms on Sonnet ran before that: 37 seconds today,
+  30 with the three.
+- Haiku 5.5, which fails most, and the 7 live tasks (Google's apps among them, where half-size pictures and aims by
+  pixel matter most). They have run none of this.
+- `maps-places-01`, the one task of 33 that got dearer (16.5 to 22.9 cents) and failed once (round 4).
+- Whole-page reads, which five ideas tried to bring down: `../2026-12-29-five-ideas/`.
 - Why agents still take both looks in one call, and whether another wording stops it without bringing back checks by
   picture alone.
 - Why Opus reads pages more often with the three: 6.4 times a run, before 5.3.
@@ -186,3 +191,30 @@ call."
   of an older Opus exists. `all/old_model.py`.
 - **Judged by** the benchmark's grader; the cents agree with Claude Code's own figure. **Cost:** 20.95 dollars at list
   prices.
+
+**Round 4, 2026-12-29: the other 21 recorded tasks, Sonnet 5.6.** The owner asked for the baseline and the three
+together on every recorded task, and for the live ones to wait until the changes are final, as they need a Google
+account's reset each time. Between past batches of browserd on Sonnet 5.5 and 5.6, the change in cost on the recorded
+tasks alone was within 2 points of the change on all of them.
+
+- **Compared with** today's browserd side by side on the 21, 126 runs from 17:00 to 17:59, at the same benchmark commit;
+  the other 12 tasks are the runs of rounds 1 and 3.
+
+| A run's mean, 33 tasks | Today | All three | Change, 95% range over tasks |
+|---|---|---|---|
+| Cents | 15.65 | 11.96 | -3.69 (-4.90 to -2.58) |
+| Passed, of 99 | 98 | 98 | |
+| Characters of page reads | 33,737 | 22,300 | -11,437 (-15,299 to -7,889) |
+| Page reads | 6.0 | 6.8 | +0.72 (+0.14 to +1.34) |
+| Whole reads | 2.4 | 2.6 | +0.24 (+0.04 to +0.46) |
+| Picture tokens | 3,265 | 1,128 | -2,137 (-2,998 to -1,315) |
+| Page states looked at both ways | 2.8 | 2.2 | -0.59 (-1.14 to -0.07) |
+| Requests | 8.9 | 8.9 | +0.04 (-0.48 to +0.63) |
+
+- **32 of the 33 tasks got cheaper.**
+- **The one that did not is `maps-places-01`,** in all 3 runs (22.3, 22.4 and 24.0 cents against 17.0, 14.6 and 17.9).
+  All six runs fight a results list that stops loading. With the three changes the agents then ran the search again, two
+  to be sure of the first list and one of the wider list, 16 to 19 turns against 11 or 12. The last had to zoom out
+  again to do so, and the task allows one zoom. Nothing in the transcripts ties this to the print or the pictures,
+  though three runs cannot rule it out.
+- **Judged by** the benchmark's grader. **Cost:** 18.77 dollars at list prices.

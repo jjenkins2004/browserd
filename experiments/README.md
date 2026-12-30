@@ -10,6 +10,9 @@ recordings) lives outside the repo, since it holds the user's own browsing.
 ## Directory Layout
 
     experiments/
+      2026-12-29-five-ideas/
+                  five ways to stop Sonnet 5.6 reading whole pages so often, each run alone on top of the three changes:
+                  two wordings of the tool text save about 4%, not proven
       2026-12-29-three-changes/
                   a shorter print of a page, half-size pictures and one paragraph of tool text, run alone and together
                   on the everyday benchmark: cost and passes against today's browserd

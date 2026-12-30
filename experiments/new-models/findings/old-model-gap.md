@@ -79,7 +79,7 @@ instructions in the prompt, with the agents' actions held fixed.
   is followed in `tab_open` (0 of 58 calls took both) and only in part after an action (1.23 a run, before 1.81). The
   older wording ("One look is enough") said "End a queue ... with at most one of" and was followed everywhere (0.03
   calls with both a run). Its fall in whole reads mostly cannot be had this way: agents had checked by picture instead.
-  Proposed, not run:
+  Run since as idea 1 of [`five-ideas`](../../2026-12-29-five-ideas/README.md):
 
   > End a queue, or tab_open's steps, with at most one look. take_snapshot is the default, with find for only what you
   > need; whole only on a page you haven't read. take_screenshot only for what text can't show (a map, a canvas, layout,
@@ -87,8 +87,9 @@ instructions in the prompt, with the agents' actions held fixed.
 
   Watch the two form tasks when it runs: in `job-apply-07` a whole read of the filled form caught an empty box in 3 of 3
   runs.
-- **A `find` in `tab_open`'s example,** at most 0.69 (0.29 to 1.14), untested. 55 of 58 calls copy the example word for
-  word. It would narrow the first look at an unknown page, where 93% is new, so it comes second.
+- **A `find` in `tab_open`'s example,** at most 0.69 (0.29 to 1.14), run since as part of idea 4 there. 55 of 58 calls
+  copy the example word for word. It would narrow the first look at an unknown page, where 93% is new, so it comes
+  second.
 - **Not worth building:** a second whole read that prints only what changed (0.21 at most, and one extra look every four
   runs eats it), one stretch from first to last change (0.14), a limit of 5,000 characters (0.02, and it hides something
   used in 18 of 36 runs).
