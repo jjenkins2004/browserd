@@ -55,8 +55,8 @@ Raw data, in the data folder (`$BROWSERD_BENCH_DATA`, or `browserd-bench` beside
 
 - `results/2026-12-29_12-26-35_ec9178d` (today), `2026-12-29_12-26-47_2086da6`, `2026-12-29_12-49-27_aab66c3`,
   `2026-12-29_12-50-04_c3c427d`; for the three together `2026-12-29_14-36-24_24c095f`, `14-41-13` and `14-41-56`
-  (Sonnet), `14-59-01` (Opus), and today's browserd beside them `14-36-10_ec9178d` (the two forms, Sonnet) and
-  `14-58-10` (Opus).
+  (Sonnet), `17-00-18` (Sonnet, round 4's 21 tasks), `14-59-01` (Opus), and today's browserd beside them
+  `14-36-10_ec9178d` (the two forms, Sonnet), `17-00-02` (round 4's 21 tasks) and `14-58-10` (Opus).
 - `analysis-2026-12-29/three-tests/`: `setup.py` makes four checkouts of the benchmark, each with its own ports, served
   worktree and signed-out profile, so batches run side by side. `start.py` runs them two at a time and stops one when
   memory runs low. `grader.py` lets the grader read both prints of a page. `compare.py` prints the first table below,
