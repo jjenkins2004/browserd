@@ -1,38 +1,42 @@
-# Three changes that should make browserd cheaper, each run alone
+# Three changes that should make browserd cheaper, run alone and together
 
 ### 1. Question
 
 The 5.6 models made a browserd run a third dearer, mostly by reading more page text and by looking at a page twice
-(`../new-models/`). Do three changes, each alone, bring the cost down on real agents, and are the agents still as
-accurate? Until now every saving was a replay of stored runs.
+(`../new-models/`). Do three changes, alone and then together, bring the cost down on real agents, and are the agents
+still as accurate? Until now every saving was a replay of stored runs.
 
 ### 2. Verdict
 
-- **All three came out cheaper and none lost accuracy.** A run cost 13.80 cents on today's browserd, 11.91 with one
-  paragraph of new tool text ("one look is enough"), 12.25 with the shorter print of a page and 13.42 with half-size
-  pictures. Each passed 30 of 30, today's browserd 29 of 30. Tested on Sonnet 5.6 only, 10 recorded tasks drawn at
-  random, 3 runs each.
-- **What each change does is shown; that it makes a run cheaper is likely, not proven.** Page states looked at both
-  ways, as text and as a picture, fell from 2.70 to 0.43 a run with the paragraph, page text on the same reads by 34.7%,
-  picture tokens by 62%. In cents the 95% ranges are -3.67 to -0.16, -3.06 to +0.03 and -1.30 to +0.60.
-- **None is merged.** The one risk found is in the tool text: a call that typed something ended in a picture alone 20
-  times of 39, before 2 of 37, and a picture misses the fields off screen. All 20 had filled a single box, and the one
-  long form was checked as text 5 times of 5 (round 2).
+- **Together they make a run 25% cheaper on Sonnet 5.6 and 18% cheaper on Opus 5.6, and every run passed.** 13.57 to
+  10.23 cents (95% range of the change -4.08 to -2.57) and 25.19 to 20.72 (-7.38 to -1.58). Today's browserd passed 71
+  of 72. On Sonnet that is about what a run cost with Sonnet 5.5 (round 3). Tested on 12 recorded tasks, 3 runs each: 10
+  drawn at random and two forms picked because a look had caught mistakes there.
+- **Alone, on Sonnet and the 10 random tasks,** each came out cheaper, though none for certain: 13.80 cents today, 11.91
+  with a paragraph of tool text ("one look is enough"), 12.25 with the shorter print of a page, and 13.42 with half-size
+  pictures. All three together cost 10.60 there.
+- **The paragraph that went into the three is the owner's:** text is the default look, a picture only for what text
+  cannot show or missed, never both in one call. It has run only with the other two changes. Agents seldom checked what
+  they typed with a picture alone (2 of 49 calls on Sonnet, today 2 of 54; none of 51 on Opus, today 5 of 51), where
+  "one look is enough" brought 20 of 39. They still take both in one call 1.6 and 2.3 times a run, before 2.6 and 3.2.
 - **Chosen, not measured:** 0.5 as the picture scale; in the print, a repeated name goes only if it has 20 characters or
-  more and was said within 14 lines, 3 address-only matches are shown, and 20 headings under a cut.
+  more and was said within 14 lines, 3 address-only matches are shown, and 20 headings under a cut. Nothing is merged.
 
 ### 3. Open
 
-- The three together: the print and the paragraph both cut page text, so their savings do not add up.
-- Opus 5.6, which looks twice more often (4.0 a run) at twice the price, and Haiku 5.5, which fails most.
-- `long-forms-01` and `job-apply-07` with the paragraph. In both, a look has caught a mistake in all 3 stored runs.
-- Whether the shorter print makes agents read more. They read 7% more here (range -9% to +23%), most of it in two tasks.
-- Whether half size makes them read more. It cost 0.66 cents of page text (-0.31 to +1.77), all of it in two tasks.
+- Speed. The Mac was overloaded in most of the runs of the three together, so their times say nothing. The two forms on
+  Sonnet ran before that: 37 seconds today, 30 with the three.
+- Haiku 5.5, which fails most. It has run none of this.
+- Why agents still take both looks in one call, and whether another wording stops it without bringing back checks by
+  picture alone.
+- Why Opus reads pages more often with the three: 6.4 times a run, before 5.3.
 - A small loss of accuracy would not show: these tasks are at the ceiling.
 
 ### 4. Files
 
-The changes, each one commit on a branch of its own from `ec9178d`, none pushed:
+Everything is on the branch `new-model-fixes`, from main at `f6fd6e2`: `24c095f` is the three together, as run, and
+`d1d533a` teaches the benchmark's grader to read the shorter print, so merge both or neither. Each change alone is one
+commit on a branch of its own from `ec9178d`. None is pushed.
 
 | Change | Branch | Commit |
 |---|---|---|
@@ -43,13 +47,15 @@ The changes, each one commit on a branch of its own from `ec9178d`, none pushed:
 Raw data, in the data folder (`$BROWSERD_BENCH_DATA`, or `browserd-bench` beside the repo), not in git:
 
 - `results/2026-12-29_12-26-35_ec9178d` (today), `2026-12-29_12-26-47_2086da6`, `2026-12-29_12-49-27_aab66c3`,
-  `2026-12-29_12-50-04_c3c427d`.
+  `2026-12-29_12-50-04_c3c427d`; for the three together `2026-12-29_14-36-24_24c095f`, `14-41-13` and `14-41-56`
+  (Sonnet), `14-59-01` (Opus), and today's browserd beside them `14-36-10_ec9178d` (the two forms, Sonnet) and
+  `14-58-10` (Opus).
 - `analysis-2026-12-29/three-tests/`: `setup.py` makes four checkouts of the benchmark, each with its own ports, served
   worktree and signed-out profile, so batches run side by side. `start.py` runs them two at a time and stops one when
   memory runs low. `grader.py` lets the grader read both prints of a page. `compare.py` prints the first table below,
   `draw.py` drew the tasks. `rule/why.py` woke the agents of round 2, with `ask.py` and `stub.py` from
   `../ask-the-agents/` (`../new-models/`'s); their answers are in `rule/why/`. `print/`, `half/` and `rule/` hold each
-  change's `findings.md` and scripts.
+  change's `findings.md` and scripts, `all/` the tables of round 3 and its checks (`checks.py`, `doubles.py`).
 
 To rerun: `python3 setup.py`, then `python3 start.py claude-sonnet-5-6 3 <tasks> A=ec9178d B=<commit> ...`, then
 `python3 compare.py <folders>`. Batches compare only at the same benchmark commit (here `8898746`, V5): from `6cc1cda`
@@ -136,3 +142,45 @@ all text.
   where it had typed and looked.
 - **Judged by** the agents' answers, given after the fact, and by their transcripts where these can show it. **Cost:**
   1.67 dollars at list prices.
+
+**Round 3, 2026-12-29: the three together, on Sonnet 5.6 and Opus 5.6.** Round 2 had kept the paragraph's wording; the
+owner then rewrote it, as text is the better check: "take_snapshot is the default way to look, with find for only what
+you need. take_screenshot only for what text can't show (a map, a canvas, layout, colour) or missed. Never both in one
+call."
+
+- **Tasks:** the ten of round 1, and `long-forms-01` and `job-apply-07`, where a look had caught a wrong date and an
+  empty box in stored runs. 114 runs, two agents at a time.
+- **Compared with** today's browserd at the same benchmark commit. The forms on Sonnet and everything on Opus ran side
+  by side with it; its other ten tasks on Sonnet are round 1's runs, two hours older.
+
+| A run's mean, 12 tasks | Sonnet, today | Sonnet, all three | Opus, today | Opus, all three |
+|---|---|---|---|---|
+| Cents | 13.57 | 10.23 | 25.19 | 20.72 |
+| Change, 95% range over tasks | | -3.34 (-4.08 to -2.57) | | -4.47 (-7.38 to -1.58) |
+| Sign-flip p | | under 0.001 | | 0.01 |
+| Passed | 35 of 36 | 36 of 36 | 36 of 36 | 36 of 36 |
+| Characters of page reads | 30,773 | 21,637 | 23,763 | 21,341 |
+| Page reads | 5.7 | 5.9 | 5.3 | 6.4 |
+| Pictures, of them full size | 3.7, 2.2 | 2.7, 0.1 | 4.3, 2.3 | 2.8, 0 |
+| Picture tokens | 3,427 | 1,039 | 3,755 | 1,032 |
+| Text and a picture in one call | 2.6 | 1.6 | 3.2 | 2.3 |
+| Requests | 8.6 | 8.4 | 7.5 | 7.8 |
+
+- **Every task got cheaper on Sonnet, 10 of 12 on Opus.** The two dearer there are `social-read-draft-05` (19.4 to 21.1
+  cents) and `travel-search-04` (12.6 to 17.9). The second is one run of 31 cents (the others 12 and 11): the agent went
+  on to the hotels' own pages, two of which the recording does not hold.
+- **The forms passed 12 of 12,** on today's browserd too.
+- **"Never both in one call" is only partly followed.** Over 36 runs it cut both looks at a page just opened from 15 to
+  3 on Sonnet and from 24 to 8 on Opus, and did less after typing or a press. "One look is enough" had brought it to
+  0.03 a run, but with pictures alone after typing. A picture kept beside text at half size costs about 0.3 cents a run
+  on Sonnet and 1 on Opus, an estimate.
+- **The busy Mac.** From 14:42 to 15:47 other sessions' tests kept its load at 50 to 60. Times from then are not used.
+  It probably did not move the cost: the two forms ran side by side before it and still fell from 12.4 to 8.4 cents,
+  steps where browserd stopped waiting for a page came as often in both versions (0.14 a run on Sonnet, 0.61 and 0.64 on
+  Opus), and as much of the first prompt came from the cache.
+- **Against Sonnet 5.5** on the same 12 tasks: 10.67 cents on 2026-12-24, 10.23 now, a change of -0.44 (-2.02 to +0.95).
+  The older prompts very likely held the owner's own instructions, worth about 0.6 cents; without them it is 10.09
+  against 10.23. The benchmark's pages were also repaired in between, so this says "about the same" and no more. No run
+  of an older Opus exists. `all/old_model.py`.
+- **Judged by** the benchmark's grader; the cents agree with Claude Code's own figure. **Cost:** 20.95 dollars at list
+  prices.

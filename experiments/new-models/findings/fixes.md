@@ -1,17 +1,18 @@
 # What to change in browserd
 
 Every idea the findings point to, with what it could save at most and how to test it. Changes 1, 2 and 3 were built and
-run alone on 2026-12-29, on Sonnet 5.6: [`../../2026-12-29-three-changes/`](../../2026-12-29-three-changes/README.md)
-has the results, and they replace the estimates here. The rest is neither built nor tested. Savings come from replaying
-stored runs with the agents' actions held fixed, so treat them as ceilings (change 2 came out above its own: agents
-dropped the text, not the picture). Cents and seconds are a run, on Sonnet 5.6 / Opus 5.6.
+run on 2026-12-29, alone on Sonnet 5.6 and together on Sonnet 5.6 and Opus 5.6: together 3.3 and 4.5 cents less a run,
+with every run passed. [`../../2026-12-29-three-changes/`](../../2026-12-29-three-changes/README.md) has the results,
+and they replace the estimates here. The rest is neither built nor tested. Savings come from replaying stored runs with
+the agents' actions held fixed, so treat them as ceilings (change 2 came out above its own: agents dropped the text, not
+the picture). Cents and seconds are a run, on Sonnet 5.6 / Opus 5.6.
 
 ## Cheaper runs
 
 | | Change | At most, cents | How sure | Page |
 |---|---|---|---|---|
 | 1 | **Print page reads shorter:** say everything once, in a short form, and hide nothing. Four of the five steps in the design were built, with what woken agents missed given back ([`agents-say.md`](agents-say.md)). **Run: 1.6 cents less on Sonnet, on ten tasks where replay said 2.3, not proven (p 0.09)** | 3.1 / 5.0; as built about 2.6 / 4.2 | Agents read 7% more, which may be chance | the design is in [`first-look.md`](first-look.md), the rules one by one in [`page-reads.md`](page-reads.md) |
-| 2 | **One look for one page state,** as a rule in the tool text (below). **Run: 1.9 cents less on Sonnet, not proven (p 0.09)** | 1.1 / 3.4 | Sonnet 5.6 follows it. Opus 5.6 is not tried | [`the-habit.md`](the-habit.md) |
+| 2 | **One look for one page state,** as a rule in the tool text (below). **Run: 1.9 cents less on Sonnet, not proven (p 0.09)** | 1.1 / 3.4 | Sonnet 5.6 follows the first wording. The second, run with 1 and 3, is followed in part by both models | [`the-habit.md`](the-habit.md) |
 | 3 | **Half size when a picture's `scale` is left out,** and `scale: 1` for full. **Run: 0.4 cents less on Sonnet, not proven** | 0.7 to 1.0 / 1.4 to 1.9 | 40 full pictures looked at again at half size: half held everything the agent took. Presses off half and full pictures are refused equally often | [`pictures-and-thinking.md`](pictures-and-thinking.md) |
 | 4 | **A words-only page read** for pages the agent reads and does not press. **Dropped:** on top of change 1 it is worth 0.1 / 0.3 ([`agents-say.md`](agents-say.md)) | 0.7 / 1.3 on top of 1 | Two studies came to it separately. On 85 pages it shows 93% of the graded facts in 398,000 characters, today's read 76% in 723,000 (checked). Whether agents pick it is unknown | [`claude-in-chrome.md`](claude-in-chrome.md), [`playwright.md`](playwright.md) |
 | 5 | **A budget for broad searches:** 3,000 characters, five lines of a kind, rarest matches first. A plain stop at 20 lines is the simpler form | 0.4 / 0.65 on top of 1 | It hides something used in 20 and 14 of 114 runs | [`first-look.md`](first-look.md), [`claude-in-chrome.md`](claude-in-chrome.md) |
@@ -22,8 +23,8 @@ dropped the text, not the picture). Cents and seconds are a run, on Sonnet 5.6 /
 | 10 | **Cut about 900 tokens of tool text** nobody follows or needs | 0.08 / 0.13 here, but 0.4 to 2.6 in an everyday session | Price shown, harm unknown | [`fixed-costs.md`](fixed-costs.md) |
 
 **Together:** with the eleven rules in place of the five steps, 1 and 2 give about 12.1 / 23.8 cents, and with 4 about
-11.5 / 23, against 15.6 / 31.0 now. The five steps should take off a little more; all of them together were not priced.
-3 is the way to get part of 2 without asking the model for anything, not something to add to it.
+11.5 / 23, against 15.6 / 31.0 now. The five steps should take off a little more; all of them together were not priced
+by replay. 3 is the way to get part of 2 without asking the model for anything, not something to add to it.
 
 **Against the other tools,** on the fair tasks and with the owner's instructions taken out
 ([`where-the-cost-went.md`](where-the-cost-went.md)), from replay only:
@@ -67,14 +68,14 @@ The causes are in [`loose-ends.md`](loose-ends.md) and [`time-and-waits.md`](tim
 
 ## The order
 
-1, 2 and 3 are built and run, each on a branch of its own, and wait for a run of the three together. 7, 17, 18, 20 and
-21 to 23 are small and safe. 4 is dropped. 11 and 13 to 15 are the speed fixes with a known cause. Each goes on its own
-branch and is tested alone.
+1, 2 and 3 are built and run, alone and together, and wait to be merged from the branch `new-model-fixes`. 7, 17, 18, 20
+and 21 to 23 are small and safe. 4 is dropped. 11 and 13 to 15 are the speed fixes with a known cause. Each goes on its
+own branch and is tested alone.
 
 ## The rule, as it was run
 
-One paragraph for `STEPS_HELP` in `browser/tools.py`, after "Waiting is built in", 193 tokens (commit `c3c427d` on the
-branch `test-one-look`):
+The first wording, one paragraph for `STEPS_HELP` in `browser/tools.py`, after "Waiting is built in", 193 tokens (commit
+`c3c427d` on the branch `test-one-look`):
 
 > One look is enough for one state of the page. End a queue, or tab_open's steps, with at most one of take_snapshot,
 > take_screenshot or an evaluate_script that reads the page: two show the same page, so you pay for it twice, and the
@@ -82,13 +83,15 @@ branch `test-one-look`):
 > part on screen, which is all a picture holds. take_screenshot for what only a picture shows: a canvas, a map, layout,
 > colour. If the look you took leaves a question open, take another in the next queue.
 
-Before it is merged: `long-forms-01` and `job-apply-07`, where a look has caught a mistake, 3 runs each. If a wrong date
-or an empty box gets through, add after "colour.": "After filling a form, take_snapshot: a picture misses the fields off
-screen."
+With it, agents often checked what they had typed with a picture alone, which misses the fields off screen. The owner's
+wording replaced it, and is the one on `new-model-fixes`:
+
+> take_snapshot is the default way to look, with find for only what you need. take_screenshot only for what text can't
+> show (a map, a canvas, layout, colour) or missed. Never both in one call.
 
 ## Do words in a tool description work?
 
-- **The rule above moved Sonnet 5.6 a great deal:** double looks fell by 84%.
+- **The first wording above moved Sonnet 5.6 a great deal:** double looks fell by 84%.
 - **Ours have moved agents before** (Sonnet 5.5). Eight words, "with find for only the lines that matter", raised
   searches from 22% to 40% of page reads. The characters read did not fall.
 - **Ours have also been ignored.** "expect after a step whose result matters" was followed after 0 to 5% of ordinary

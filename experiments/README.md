@@ -11,8 +11,8 @@ recordings) lives outside the repo, since it holds the user's own browsing.
 
     experiments/
       2026-12-29-three-changes/
-                  a shorter print of a page, half-size pictures and one paragraph of tool text, each run alone on the
-                  everyday benchmark: cost and passes against today's browserd
+                  a shorter print of a page, half-size pictures and one paragraph of tool text, run alone and together
+                  on the everyday benchmark: cost and passes against today's browserd
       adaptive-wait/
                   limits on browserd's wait that fit the connection: recorded waits rewritten as on slower internet and
                   an overloaded computer, and formulas scored on them
