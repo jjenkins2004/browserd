@@ -1,11 +1,14 @@
 /**
  * Resets the test Google account before an everyday run, so each run of a task starts from the same state, and tells
- * what a run left in it. With ?task= it clears what the tasks leave in Gmail, Calendar and Drive, then sets up what
- * that task starts from, and replies "ok " and what it did. With ?snapshot=1 it changes nothing and replies "ok " and
- * snapshot()'s JSON. Either replies "error " and why when it fails.
+ * what a run left in it. With ?task=<task> it clears what the tasks leave in Calendar, Drive and, for an email task,
+ * Gmail, then sets up what that task starts from, and replies "ok " and what it did. With ?snapshot=<task> it changes
+ * nothing and replies "ok " and snapshot()'s JSON. Either replies "error " and why when it fails.
  *
- * Deployed as a web app in the test account, as ../README.md says; testbed.py opens its URL in the Testbed Chrome.
+ * Deployed as a web app in the test account; testbed.py opens its URL in the Testbed Chrome. After a change here,
+ * testbed.check_google refuses the deployed one, writes the copy to deploy and says how.
  */
+
+const VERSION = ''; // filled in, in the copy to deploy, by testbed.script()
 
 // Subjects the email tasks send and the setups below seed: every thread with one is trashed.
 const SUBJECTS = ['Invoice 1042', 'Lunch Friday?', 'Job alert: data analyst', 'Receipt test', 'Weekend plans'];
@@ -29,10 +32,11 @@ const SETUP = {
 };
 
 function doGet(e) {
-  const task = e.parameter.task || '';
+  const task = e.parameter.task || e.parameter.snapshot || '';
+  const mail = task.startsWith('email-');
   try {
-    if (e.parameter.snapshot) return ContentService.createTextOutput('ok ' + JSON.stringify(snapshot()));
-    const done = [gmail(), calendar(), drive()];
+    if (e.parameter.snapshot) return ContentService.createTextOutput('ok ' + JSON.stringify(snapshot(mail)));
+    const done = [...(mail ? [gmail()] : []), calendar(), drive()];
     if (SETUP[task]) done.push(SETUP[task]());
     return ContentService.createTextOutput('ok ' + task + ': ' + done.join('; '));
   } catch (err) {
@@ -114,12 +118,13 @@ function nextWeek(weekday, hhmm) {
   return Utilities.parseDate(Utilities.formatDate(day, zone, 'yyyy-MM-dd') + ' ' + hhmm, zone, 'yyyy-MM-dd HH:mm');
 }
 
-// What the account holds that everyday's lines ask about. Every time is like "Mon 2026-12-28T10:00:00-08:00", in
-// the calendar's time zone, so a message's day is the one Gmail shows.
-function snapshot() {
+// What the account holds that everyday's lines ask about, its Gmail only with mail. Every time is like
+// "Mon 2026-12-28T10:00:00-08:00", in the calendar's time zone, so a message's day is the one Gmail shows.
+function snapshot(mail) {
   const zone = CalendarApp.getDefaultCalendar().getTimeZone();
   const at = (date) => Utilities.formatDate(date, zone, "EEE yyyy-MM-dd'T'HH:mm:ssXXX");
-  return { taken: at(new Date()), gmail: gmailState(at), calendar: calendarState(at), drive: driveState(at) };
+  return { version: VERSION, taken: at(new Date()), ...(mail && { gmail: gmailState(at) }), calendar: calendarState(at),
+    drive: driveState(at) };
 }
 
 // The labels the account made, and the threads three searches find, at most the 50 newest of each, newest first: all

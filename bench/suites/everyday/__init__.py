@@ -26,17 +26,18 @@ TASKS = ["account-chores-02", "account-chores-04", "app-qa-01", "calendar-02", "
          "research-lookup-07", "research-lookup-12", "shop-filter-04", "shop-filter-07", "social-read-draft-04",
          "social-read-draft-05", "summarize-media-04", "travel-search-04", "travel-search-07", "web-app-records-05",
          "web-app-records-06"]
+# measure.py's --quick: ../../README.md, "The quick set", says how they were picked.
+QUICK = ["account-chores-02", "app-qa-01", "job-apply-08", "job-search-12", "job-search-13", "lead-research-01",
+         "lead-research-09", "long-forms-01", "research-lookup-07", "research-lookup-12", "summarize-media-04",
+         "travel-search-07"]
 
 
 def load():
     return {name: importlib.import_module("suites.everyday." + name.replace("-", "_")).TASK for name in TASKS}
 
 
-def check():
-    """Refuse to start a counted batch while a recording is not the one in the repo's list (../../manifest.py). A task
-    held from recording (../needs/) that has none is let by: only its own runs fail, but on an arm with "folders"
-    (arms.ARMS) the first of them stops the batch."""
-    wrong = manifest.problems([name for name, task in load().items() if task.on_recording and (
+def check(names):
+    wrong = manifest.problems([name for name, task in load().items() if name in names and task.on_recording and (
         task.recording.exists() or not task.needs["held"])])
     if wrong:
         raise SystemExit("\n".join(wrong))

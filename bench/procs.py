@@ -4,6 +4,7 @@ the bench meets how each OS groups processes, starts a .cmd shim and keeps the m
     proc = subprocess.Popen(command(["claude", "-p"]), **TREE)
     stop_tree(proc.pid)
 """
+import contextlib
 import os
 import shutil
 import signal
@@ -17,10 +18,6 @@ WINDOWS = sys.platform == "win32"
 # the program starts under it; on Windows a new group, while stop_tree's taskkill /T finds the tree by parent process.
 TREE: dict[str, Any] = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS
                         else {"start_new_session": True})
-# A process that outlives the shell and window that started it, as a detached batch does; on Windows a console of its
-# own with no window, which the console programs it starts share, so none of them opens one.
-DETACHED: dict[str, Any] = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
-                            if WINDOWS else {"start_new_session": True})
 
 
 def command(argv):
@@ -46,7 +43,6 @@ def command(argv):
 
 
 def keep_awake():
-    """Keep the machine from sleeping while this process runs: a detached batch runs for hours with no one at it."""
     if sys.platform == "win32":
         import ctypes  # ES_CONTINUOUS | ES_SYSTEM_REQUIRED, held until this process ends
         ctypes.windll.kernel32.SetThreadExecutionState(0x80000000 | 0x00000001)
@@ -57,16 +53,27 @@ def keep_awake():
                           "-f", os.devnull])
 
 
+def births(pids):
+    if not pids:
+        return {}
+    # In one language and time zone, as the text is compared with what an earlier batch wrote.
+    done = subprocess.run(["ps", "-o", "pid=,stat=,lstart=", "-p", ",".join(map(str, pids))], capture_output=True,
+                          text=True, env=dict(os.environ, LC_ALL="C", TZ="UTC0"))
+    if done.stderr:  # ps that finds none of them says nothing
+        raise RuntimeError("ps failed: " + done.stderr.strip())
+    rows = [line.split(None, 2) for line in done.stdout.splitlines()]
+    return {int(pid): born.strip() for pid, stat, born in rows if not stat.startswith("Z")}
+
+
 if sys.platform == "win32":
     def stop_tree(pid):
-        """Stop a process started with TREE or DETACHED, and every process it started, at once: taskkill cannot ask a
-        process with no window to quit."""
+        """Stop a process started with TREE, and every process it started, at once: taskkill cannot ask a process with
+        no window to quit."""
         subprocess.run(["taskkill", "/PID", str(pid), "/T", "/F"], capture_output=True)
+
+    kill_tree = stop_tree
 else:
     def stop_tree(pid):
-        """Stop a process started with TREE or DETACHED, and every process it started: asked to quit first (SIGTERM),
-        so an MCP server can close its Chrome, then killed. Either made it its group's leader, so the group's id is
-        its id."""
         for sig in (signal.SIGTERM, signal.SIGKILL):
             try:
                 os.killpg(pid, sig)
@@ -74,3 +81,7 @@ else:
             except (ProcessLookupError, PermissionError):
                 return
             time.sleep(3)
+
+    def kill_tree(pid):
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(pid, signal.SIGKILL)

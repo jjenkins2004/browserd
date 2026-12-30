@@ -3,7 +3,8 @@ during and collect: it clears sites' cookies and storage, and resets the test Go
 web app of testbed_reset.gs, so each run of a task starts from the same state. It also reads what a run left: its open
 tabs (tabs, saved) and the test Google account (snapshot_google). start opens that Chrome, through the browserd under
 test, at the page size the recordings were made at (PAGE); size gives it to any running Chrome, leaving it one blank
-tab, and connected reaches a Chrome by its port.
+tab, and connected reaches a Chrome by its port. check_google and check_replay say, before a batch, whether the two
+profiles are fit for one: Testbed signed in to the test Google account, Replay to nothing.
 
     start(mcp_url, session, "Testbed")
     with devtools("Testbed") as call:
@@ -11,22 +12,39 @@ tab, and connected reaches a Chrome by its port.
         reset_google(call, "email-03")
 """
 import contextlib
+import hashlib
 import json
 import os
 import pathlib
+import re
+import shlex
+import sqlite3
 import threading
 import time
 import urllib.request
 
+import abort
 import browserd_call
 import connection
 import paths
+from browser import system
 from browser.chrome import cdp, profiles
 from browser.protocol.ws import WebSocket, WebSocketError
 
 # The file holding the URL of testbed_reset.gs's web app: the test account's own, so it lives in the data folder.
 GOOGLE_RESET = paths.DATA / "testbed-google-reset.txt"
+GOOGLE_ACCOUNT = paths.DATA / "testbed-google-account.txt"
 GOOGLE_SIGN_IN = "accounts.google.com"
+DRIVE = "drive.google.com"
+SCRIPT = pathlib.Path(__file__).with_name("testbed_reset.gs")
+USED_UP = "Service invoked too many times"
+# The cookie each site keeps a sign-in in: all of them in Testbed's Chrome, none in Replay's (2026-12-29).
+SIGN_INS = {"LSID": "accounts.google.com", "WLSSC": "live.com", "sessionKey": "claude.ai", "user_session": "github.com",
+            "li_at": "linkedin.com", "token_v2": "notion.com", "d": "slack.com", "at-main": "amazon.com",
+            "reddit_session": "reddit.com", "SOCK": "indeed.com", "__Host-instacart_sid": "instacart.com"}
+# The test account's tile on Google's list of accounts to sign in with, which may list other accounts too.
+TILE = "[...document.querySelectorAll('[data-identifier], [data-email]')].find(" \
+       "tile => (tile.dataset.identifier || tile.dataset.email).toLowerCase() === %s)"
 SAVED = pathlib.Path(__file__).with_name("testbed_tabs.js")
 PAGE = [1200, 836]  # a page's innerWidth and innerHeight, which everyday's sites are recorded and replayed at
 # The window, in DIP, whose pages are PAGE: Chrome's own bars take 87.
@@ -55,17 +73,46 @@ def port(profile):
     return found
 
 
+def by_hand(profile, url):
+    return shlex.join([system.CHROME, "--user-data-dir=" + chrome_folder(profile), url])
+
+
+def preload_pages(folder, **browser):
+    path = pathlib.Path(folder, cdp.PROFILE, "Preferences")
+    prefs = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    prefs.get("net", {}).pop("network_prediction_options", None)
+    prefs.setdefault("browser", {}).update(browser)
+    path.parent.mkdir(exist_ok=True)
+    part = path.with_suffix(".bench")  # an abort may end this process in the middle of the write
+    part.write_text(json.dumps(prefs), encoding="utf-8")
+    os.replace(part, path)
+
+
 def _size_windows(folder):
     """Have the Chrome of folder open its windows at WINDOW, through the placement it keeps in its Preferences; a new
     folder has none, and Chrome would take a size from the screen."""
-    path = pathlib.Path(folder, cdp.PROFILE, "Preferences")
-    prefs = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    prefs.setdefault("browser", {})["window_placement"] = WINDOW
-    path.parent.mkdir(exist_ok=True)
-    path.write_text(json.dumps(prefs), encoding="utf-8")
+    preload_pages(folder, window_placement=WINDOW)
     state = pathlib.Path(folder, "Local State")
     if not state.exists():  # a new folder: browserd refuses one that holds anything without it
         state.write_text("{}", encoding="utf-8")
+
+
+def sign_ins(folder):
+    places = [pathlib.Path(folder, cdp.PROFILE, where) for where in ("Cookies", "Network/Cookies")]
+    kept = [path for path in places if path.exists()]
+    if not kept:
+        return []
+    with contextlib.closing(sqlite3.connect(kept[0].as_uri() + "?mode=ro&immutable=1", uri=True)) as cookies:
+        found = cookies.execute("select name, host_key from cookies").fetchall()
+    return sorted({SIGN_INS[name] for name, host in found
+                   if name in SIGN_INS and ("." + host.lstrip(".")).endswith("." + SIGN_INS[name])})
+
+
+def check_replay():
+    if found := sign_ins(chrome_folder("Replay")):
+        raise RuntimeError("the Replay Chrome is signed in to %s, and replayed tasks must run signed out. Open it "
+                           "with\n  %s\nsign out there, and quit it"
+                           % (", ".join(found), by_hand("Replay", "https://" + found[0])))
 
 
 def start(mcp_url, session, profile):
@@ -74,7 +121,7 @@ def start(mcp_url, session, profile):
     another would miss their recorded answers."""
     folder = chrome_folder(profile)
     with _starting:  # runs side by side: a second would write the Preferences of a Chrome the first is starting
-        if cdp.owner(folder) is None:
+        if closed := cdp.owner(folder) is None:
             _size_windows(folder)
         opens = 0
         while True:
@@ -83,6 +130,8 @@ def start(mcp_url, session, profile):
                                                        "() => [innerWidth, innerHeight]")
             if CLOSED_BESIDE not in text or opens == OPENS:
                 break
+        if closed and (pid := cdp.owner(folder)):
+            abort.note(abort.SERVED, pid)
     if failed:
         raise RuntimeError("could not open a page in the %s Chrome: %s" % (profile, text[:300]))
     size = browserd_call.returned(text)
@@ -295,20 +344,80 @@ def _google(call, query):
         except RuntimeError as exc:
             # Never the web app's address, which holds its id: some of Chrome's error pages print it whole.
             shown = until(evaluate, "(location.host || 'no page yet') + ': ' + document.body?.innerText"
-                                    r".replace(/\S*\/macros\/\S*/g, '(its address)').slice(0, 200)", 5)
+                                    r".replace(/\S*\/macros\/\S*/g, '(its address)')"
+                                    r".replace(/\S+@\S+/g, '(an address)').slice(0, 200)", 5)
             raise GoogleError("the Google web app gave no answer in 120s; its tab shows %s" % shown) from exc
     if text == GOOGLE_SIGN_IN:
-        raise SignedOut("the test Google account is signed out in this Chrome: sign in there")
+        raise SignedOut("the test Google account is signed out")
+    if USED_UP in text:
+        raise GoogleError("Google's daily limit for the script that resets the test account is used up: %s"
+                          % text[:300])
     if not text.startswith("ok "):
         raise GoogleError("the Google web app failed on %s: %s" % (query, text[:300]))
     return text[len("ok "):]
 
 
+def _tile():
+    if not GOOGLE_ACCOUNT.exists():
+        raise GoogleError("%s is missing: it holds the test Google account's address, alone on one line, by which the "
+                          "account is signed in again" % GOOGLE_ACCOUNT)
+    return TILE % json.dumps(GOOGLE_ACCOUNT.read_text(encoding="utf-8").strip().lower())
+
+
+def sign_in_google(call):
+    tile = _tile()
+    arrived = "document.readyState === 'complete' && location.host === '%s'" % DRIVE
+    with page(call, "https://%s/drive/my-drive" % DRIVE) as evaluate:
+        with contextlib.suppress(RuntimeError):
+            until(evaluate, "%s || document.readyState === 'complete' && !!%s" % (arrived, tile), 60)
+            for _ in range(2):  # a click that came before the page's script was ready does nothing
+                with contextlib.suppress(RuntimeError):
+                    evaluate("%s?.click()" % tile)
+                    until(evaluate, arrived, 30)
+                    return
+        shown = until(evaluate, "location.host + ', ' + (document.querySelector('h1')?.innerText || document.title)", 5)
+        raise SignedOut("the test Google account is signed out, and a click on its tile did not sign it in: its page "
+                        "shows %s. Open its Chrome with\n  %s\nsign in to the test account there, and quit it"
+                        % (re.sub(r"\S+@\S+", "(an address)", shown)[:200],
+                           by_hand("Testbed", "https://%s/drive/my-drive" % DRIVE)))
+
+
+def _signed_in(call, query):
+    try:
+        return _google(call, query)
+    except SignedOut:
+        sign_in_google(call)
+        return _google(call, query)
+
+
+def script():
+    text = SCRIPT.read_text(encoding="utf-8")
+    version = hashlib.sha256(text.encode()).hexdigest()[:8]
+    return text.replace("const VERSION = '';", "const VERSION = '%s';" % version), version
+
+
+def check_google(call):
+    _tile()
+    live = json.loads(_signed_in(call, "?snapshot=check")).get("version")
+    text, version = script()
+    if live == version:
+        return
+    copy = paths.DATA / SCRIPT.name
+    copy.write_text(text, encoding="utf-8")
+    raise GoogleError("""the script deployed in the test Google account is not this repo's (its version is %s, not %s).
+Deploy the repo's:
+  1. Open its Chrome: %s
+  2. Open the project "browserd bench reset", put all of %s
+     in place of all of Code.gs, and save it.
+  3. Deploy > Manage deployments > Edit (the pencil) > Version: New version > Deploy, which keeps the web app's
+     address (New deployment would make another). If Google asks to authorize it, allow it.
+  4. Quit that Chrome.""" % (live or "missing", version, by_hand("Testbed", "https://script.google.com/home"), copy))
+
+
 def reset_google(call, task_id):
-    """Clear the test Google account's Gmail, Calendar and Drive of what the tasks leave, and set up task_id's start."""
-    _google(call, "?task=" + task_id)
+    _signed_in(call, "?task=" + task_id)
 
 
-def snapshot_google(call):
-    """What the test Google account's Gmail, Calendar and Drive hold, as testbed_reset.gs's snapshot() gives it."""
-    return json.loads(_google(call, "?snapshot=1"))
+def snapshot_google(call, task_id):
+    # Never signed in again here: the run may have met the sign-out too.
+    return json.loads(_google(call, "?snapshot=" + task_id))

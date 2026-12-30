@@ -132,7 +132,7 @@ What happens when an agent acts:
 
 How a change to browserd is measured:
 
-    bench/measure.py <commit>    serves that commit, then has the rest do their part:
+    bench/measure.py             serves a commit, watches that the Mac stays fit, then has the rest do their part:
       run.py                     gives each task to `claude -p`, whose only browser is that browserd, or a rival (arms.py)
       replay.py                  answers with the recorded sites, so every run sees the same pages
       suites/everyday/           the tasks, and the lines each is graded on

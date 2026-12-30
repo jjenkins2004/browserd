@@ -1,28 +1,22 @@
-#!/usr/bin/env python3
-"""Run one batch: everyday's tasks through `claude -p` on one browser MCP server, its arm (arms.py). measure.py and
-record.py start it, through chain.py, in the folder they made for it, whose config.json names the arm:
+"""The runs of a batch: each of everyday's tasks through `claude -p` on one browser MCP server, its arm (arms.py), its
+stream-json transcript landing in the batch's folder as <task>-r<n>.jsonl.
 
-    python bench/run.py <folder> --model claude-sonnet-5-5 [--k 1] [--tasks email]
-
-Each run's stream-json transcript lands in the folder as <task>-r<n>.jsonl.
+    batch(folder, "browserd", [("email-03", 1), ("email-03", 2)], "claude-opus-5-6", width=4)
 
 Every run cleans up after itself: its whole process tree is stopped (its MCP servers, and through them any Chrome they
 started), its open tabs are saved and closed (its task's collect), each browserd session it started is closed on the
 browserd page, which closes that session's tabs, and a `chromes` arm's run stops the Chrome it started, or leaves the
 batch's (arms.keep_chromes) or Testbed's holding one blank tab, and removes its folder. schedule.py says which runs go
-at once. The batch stops at the first sign that the runs are broken; chain.py then starts it once more, for the runs
-that have no result yet.
+at once. A run that something other than its agent spoiled is void: it is set aside and done again after the others.
+What would spoil every run after it aborts the batch (abort.py).
 """
-import argparse
 import contextlib
 import hashlib
 import io
 import json
-import os
 import re
 import shutil
 import subprocess
-import sys
 import threading
 import time
 import typing
@@ -30,12 +24,15 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import abort
 import arms
 import browserd_call
+import checks
 import claude
 import paths
 import procs
 import schedule
+import state
 import transcripts
 from browser.chrome import cdp
 from browser.protocol.ws import WebSocketError
@@ -58,20 +55,17 @@ BROKEN = {"Please run /login": "claude -p is not logged in",
 # Calls that can succeed with no page reached: browserd's, Claude in Chrome's that list or pick the browsers its
 # extension connected, or find its tab group, and a read of a file.
 IDLE = ("session_start", "tab_list", "list_connected_browsers", "select_browser", "tabs_context_mcp", "Read")
-DEAD_AFTER = 2  # runs in a row that reached no browser, after which the batch stops
-dead = 0  # the latest runs in a row that reached no browser
+TRIES = 2
+SLEPT = 30
+DEAD_AFTER = 2
+dead = {}
 dead_lock = threading.Lock()
-stop = threading.Event()
+ports = {}
 
 
 def finished(path):
-    """Whether the run ended in a result of its own; one that met a BROKEN line says nothing of its task, so it runs
-    again."""
-    if not path.exists():
-        return False
-    text = path.read_text(encoding="utf-8", errors="replace")
-    return (any(event.get("type") == "result" for event in transcripts.events(text))
-            and not any(line in text for line in BROKEN) and refusal(text) is None)
+    return path.exists() and any(event.get("type") == "result" for event in transcripts.events(
+        path.read_text(encoding="utf-8", errors="replace")))
 
 
 def refusal(text):
@@ -91,6 +85,13 @@ def refusal(text):
     if result is None or called or not result.get("is_error"):
         return None
     return str(result.get("result") or result.get("subtype"))
+
+
+def cut_off(text):
+    results = [event for event in transcripts.events(text) if event.get("type") == "result"]
+    if not results:
+        return "it ended without a result"
+    return str(results[-1].get("result") or results[-1].get("subtype")) if results[-1].get("is_error") else None
 
 
 def reached_browser(text):
@@ -118,10 +119,10 @@ def reached_browser(text):
     return not tried
 
 
-def _stamped(source, sink, sessions):
-    """Copy claude -p's stream-json lines from source to sink, each with _t, the time it arrived in epoch seconds, and
-    add the browserd sessions they start to sessions."""
-    for line in source:
+def _stamped(source, sink, sessions, begun):
+    for number, line in enumerate(source):
+        if number == 0:
+            begun()
         sessions.update(browserd_call.SESSION.findall(line))
         try:
             event = json.loads(line)
@@ -167,11 +168,6 @@ def close_sessions(sessions, page_url):
     return closed
 
 
-def chosen(wanted):
-    return {name: task for name, task in everyday.load().items()
-            if not wanted or any(part in name for part in wanted.split(","))}
-
-
 def selected(text):
     """The device ids a run's select_browser calls named."""
     return {(block.get("input") or {}).get("deviceId") for block in transcripts.blocks(text)
@@ -190,9 +186,8 @@ def prepare(task, arm):
             task.prepare(arm, session)
         finally:
             close_sessions([session], arm["page"])
-    except testbed.SignedOut as exc:
-        stop.set()
-        return "%s, so the batch stops" % exc
+    except testbed.SignedOut as exc:  # the same for every live run after it
+        abort.abort(str(exc))
     except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
         return str(exc)
     return None
@@ -205,12 +200,13 @@ def every_tab(target):
 
 
 class Run:
-    def __init__(self, name, task, arm_name, arm, rep, model, out):
+    def __init__(self, name, task, arm_name, arm, rep, model, folder):
+        self.void = False
         self.task, self._model = task, model
         self._arm = arms.on_profile(arm, task.profile(arm))
-        self._path = out / ("%s-r%d.jsonl" % (name, rep))
-        self._token = token(out.name, arm_name, name, rep)
-        self._label = "%s r%d" % (name, rep)
+        self._folder, self._task_name, self._name = folder, name, "%s-r%d" % (name, rep)
+        self._path = folder / (self._name + ".jsonl")
+        self._token = token(folder.name, arm_name, name, rep)
         self._sessions = set()
         # What a `chromes` arm's run removes or stops at its end: the Chrome it started, if any, and its folders of
         # RUN_FILES.
@@ -221,7 +217,7 @@ class Run:
     def domains(self):
         return self.task.domains
 
-    def _command(self):
+    def command(self):
         return procs.command([
             claude.CLAUDE, "-p",
             "--model", self._model,
@@ -243,10 +239,19 @@ class Run:
         # text cut mid-emoji); strict utf-8 would stop the copier and leave claude blocked on a full pipe.
         with (part.open("w", encoding="utf-8", errors="backslashreplace", newline="\n") as stdout,
               part.with_suffix(".err").open("wb") as stderr):
-            proc = subprocess.Popen(self._command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
-                                    cwd=claude.folder(), env=claude.env(), **procs.TREE)
+            asked = time.time()
+            proc = abort.start("claude", self.command(), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
+                               cwd=claude.folder(), env=claude.env())
             lines = io.TextIOWrapper(typing.cast(typing.IO[bytes], proc.stdout), encoding="utf-8", errors="replace")
-            copier = threading.Thread(target=_stamped, args=(lines, stdout, self._sessions), daemon=True)
+
+            def copy():
+                try:
+                    _stamped(lines, stdout, self._sessions,
+                             lambda: checks.started(type(self.task).__name__, time.time() - asked))
+                except OSError as exc:  # unseen, it would leave claude blocked on a full pipe until its time is up
+                    abort.abort("the transcript of %s could not be written (%s)" % (self._name, exc))
+
+            copier = threading.Thread(target=copy, daemon=True)
             copier.start()
             try:
                 # Bytes, so the prompt's line ends are the same on every OS. A claude that ended before reading it has
@@ -343,94 +348,99 @@ class Run:
                 yield owns
 
     def run(self):
-        with self._own:
-            return "%s: %s" % (self._label, self._outcome())
+        try:
+            with self._own:
+                return "%s: %s" % (self._name, self._outcome())
+        except Exception as exc:  # here, as the schedule would raise it only once the runs beside this one have ended
+            abort.abort("%s failed in the benchmark's own code (%s: %s)" % (self._name, type(exc).__name__, exc))
+
+    def _voided(self, why):
+        self.void = True
+        state.set_aside(self._folder, self._name, why)
+        return "void, and set aside: " + why
+
+    def _unstarted(self, why):
+        if "folders" in self._arm and "port" in self._arm:  # a kept Chrome, which would fail each run after it too
+            abort.abort("%s %s" % (self._name, why))
+        return self._voided(why)
 
     def _outcome(self):
         arm, path = self._arm, self._path
-        if finished(path):
-            return "already done"
-        if stop.is_set():
-            return "not run, the batch stopped"
-        started = time.time()
-        for left in path.parent.glob(path.stem + ".*.json"):  # by an earlier attempt that was cut off
-            left.unlink()
+        started, awake = time.time(), time.monotonic()
         if "chromes" in arm and isinstance(self.task, Recorded):
             try:
                 arm = self._arm = dict(arm, port=self._own.enter_context(arms.own_chrome(arm)))
             except (OSError, RuntimeError, WebSocketError) as exc:
-                return "not run: could not start its Chrome (%s)" % exc
+                return self._voided("could not start its Chrome (%s)" % exc)
         problem = prepare(self.task, arm)
         if problem is not None:
-            return "not run: could not prepare its page (%s)%s" % (problem, self._kept_stop())
+            return self._unstarted("could not prepare its page (%s)" % problem)
         beside = contextlib.ExitStack()
         try:
             if "chromes" in arm:
                 arm = self._arm = self._placed()
             owns = beside.enter_context(self._beside())
         except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
-            return "not run: could not start what it runs beside (%s)%s" % (exc, self._kept_stop())
+            return self._unstarted("could not start what it runs beside (%s)" % exc)
         # The transcript's name until collect and cleanup are done, so a run cut off before them runs again.
         part = path.with_suffix(".part")
-        notes = []
+        spoiled = []
         # Held until collect has read the run's tabs and its sessions are closed: a replay's end closes every tab of the
         # run still on a replayed page.
         with beside:
+            ports[self._name] = everyday_task.port(arm)
             code = self._claude(part)
+            del ports[self._name]
+            seconds = time.time() - started
             said = part.read_text(encoding="utf-8", errors="replace")
             transcript = said + path.with_suffix(".err").read_text(encoding="utf-8", errors="replace")
             try:
                 self.task.collect(arm, path, owns)
             except (OSError, ValueError, RuntimeError, cdp.CdpError, WebSocketError) as exc:
-                notes.append("could not collect what it left on its tabs (%s)" % exc)
+                spoiled.append("could not read its tabs (%s)" % exc)
             try:
-                closed = close_sessions(browserd_call.SESSION.findall(transcript), arm["page"])
-                if closed:
-                    notes.append("closed session %s" % ", ".join(closed))
+                close_sessions(browserd_call.SESSION.findall(transcript), arm["page"])
             except (OSError, ValueError) as exc:
-                stop.set()
-                notes.append("could not close its browserd sessions (%s), so the batch stops" % exc)
+                abort.abort("the browserd sessions of %s could not be closed (%s)" % (self._name, exc))
             try:
-                beside.close()  # not left to the with, where a failed account snapshot would crash the batch
+                beside.close()  # not left to the with, where a failed account snapshot would end the batch
             except testbed.GoogleError as exc:
-                notes.append("could not read what it left in its account (%s)" % exc)
-        notes += self._broken(said, transcript)
-        os.replace(part, path)
-        ended = "TIMED OUT after %ds" % TIMEOUT if code is None else "exit %d in %.0fs" % (code, time.time() - started)
-        return "; ".join([ended, *notes])
-
-    def _kept_stop(self):
-        """Stop the batch where a run could not start on a Chrome the batch keeps (arms.keep_chromes), and say so:
-        the Chrome, down or its extension signed out, would fail each run that takes its port next in seconds, most
-        of the batch. chain.py starts the batch once more, and with it the Chromes."""
-        if "folders" not in self._arm or "port" not in self._arm:
-            return ""
-        stop.set()
-        return ", so the batch stops"
-
-    def _broken(self, said, transcript):
-        global dead
-        notes = []
-        strays = selected(said) - {self._arm["device"]} if "device" in self._arm else set()
-        if strays:
-            stop.set()
-            notes.append("the batch stops: it selected another arm's browser (%s)" % ", ".join(map(str, strays)))
+                spoiled.append("could not read what it left in its account (%s)" % exc)
         for line, why in BROKEN.items():
             if line in transcript:
-                stop.set()
-                notes.append("the batch stops: %s" % why)
-        error = refusal(said)
-        if error is not None:
-            stop.set()
-            notes.append("the batch stops: claude -p ended the run before it began: %s" % error[:200])
+                abort.abort("%s, in %s" % (why, self._name))
+        if error := refusal(said):
+            abort.abort("claude -p ended %s before it began: %s" % (self._name, error[:300]))
+        # Unlike time.time, time.monotonic stands still on macOS and Linux while the machine sleeps.
+        slept = (time.time() - started) - (time.monotonic() - awake)
+        if slept > SLEPT:
+            spoiled.append("the machine slept for %.0fs of it" % slept)
+        if any(event.get("subtype") == "api_retry" for event in transcripts.events(said)):
+            spoiled.append("claude -p had to ask the service again, and its time holds the wait")
+        if code is not None and (error := cut_off(said)):
+            spoiled.append("claude -p failed (%s)" % error[:200])
+        if "device" in self._arm and selected(said) - {self._arm["device"]}:
+            spoiled.append("it chose another run's browser")
+        replayed = path.with_suffix(everyday_task.REPLAY_FILE)
+        if replayed.exists() and (errors := json.loads(replayed.read_text(encoding="utf-8"))["errors"]):
+            spoiled.append("its replay failed (%s)" % errors[0][:200])
+        if spoiled:
+            return self._voided("; ".join(spoiled))
+        state.land(self._folder, self._name)
+        self._count_dead(said)
+        return "timed out after %ds" % TIMEOUT if code is None else "done in %.0fs" % seconds
+
+    def _count_dead(self, said):
         with dead_lock:
-            dead = 0 if reached_browser(said) else dead + 1
-            if dead:
-                notes.append("no browser call succeeded")
-            if dead >= DEAD_AFTER:
-                stop.set()
-                notes.append("the batch stops: %d runs in a row reached no browser" % dead)
-        return notes
+            if reached_browser(said):
+                dead.clear()
+                return
+            dead[self._task_name] = self._name
+            if len(dead) < DEAD_AFTER:
+                return
+            for name in dead.values():
+                state.set_aside(self._folder, name, "no browser call succeeded, nor in the run before or after it")
+            abort.abort("runs in a row reached no browser: " + ", ".join(dead.values()))
 
 
 def passes(runs, width):
@@ -439,37 +449,17 @@ def passes(runs, width):
     return [(recorded, width), ([run for run in runs if run not in recorded], 1)]
 
 
-def main():
-    # A run's line may name a page in any language.
-    typing.cast(io.TextIOWrapper, sys.stdout).reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser()
-    parser.add_argument("folder", type=Path)
-    parser.add_argument("--k", type=int, default=1)
-    parser.add_argument("--width", type=int, default=1, help="everyday's replayed tasks at once")
-    parser.add_argument("--model", required=True)
-    parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
-    args = parser.parse_args()
-
-    config = args.folder / "config.json"
-    about = json.loads(config.read_text(encoding="utf-8"))
-    if not arms.ARMS[about["arm"]].get("record"):
-        everyday.check()
-    if args.width < 1:
-        parser.error("--width is at least 1")
-    tasks = chosen(args.tasks)
-    if problem := arms.unfit(about["arm"], args.width):
-        parser.error(problem)
-    arm = arms.ready(about["arm"])
-    config.write_text(encoding="utf-8", data=json.dumps({
-        **about, "model": args.model, "system": everyday.SYSTEM, "k": args.k, "server": arm,
-        "tasks": list(tasks)}, indent=2))
-    runs = [Run(name, task, about["arm"], arm, rep, args.model, args.folder)
-            for rep in range(1, args.k + 1) for name, task in tasks.items()]
-    print("%d runs, %d at a time" % (len(runs), args.width), flush=True)
-    for group, at_once in passes(runs, args.width):
-        for line in schedule.run_pass(group, at_once):
-            print(line, flush=True)
-
-
-if __name__ == "__main__":
-    main()
+def batch(folder, arm_name, wanted, model, width):
+    if not wanted:
+        return
+    arm, tasks = arms.ready(arm_name), everyday.load()
+    for attempt in range(TRIES):
+        runs = [Run(name, tasks[name], arm_name, arm, rep, model, folder) for name, rep in wanted]
+        if attempt == 0:
+            claude.check_prompt(runs[0].command(), runs[0].task.prompt())
+        for group, at_once in passes(runs, width):
+            for line in schedule.run_pass(group, at_once):
+                print(line, flush=True)
+        wanted = [pair for pair, run in zip(wanted, runs) if run.void]
+        if not wanted:
+            return

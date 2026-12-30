@@ -30,6 +30,7 @@ import collections
 import contextlib
 import json
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -40,10 +41,12 @@ from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BENCH))  # bench/, for the imports below
+import abort  # noqa: E402
 import manifest  # noqa: E402
 import procs  # noqa: E402
 import replay  # noqa: E402
 from browser import system  # noqa: E402
+from browser.chrome import cdp  # noqa: E402
 from connection import Chrome  # noqa: E402
 
 PORT = 9342
@@ -123,16 +126,15 @@ class Page:
 
 
 def _hold(profile, folder, *flags):
-    """Run a Chrome on the profile folder given until stdin closes, then stop it and remove folder, if one is
-    given. chrome() runs this in a process of its own, whose stdin closes when the caller's process ends, even one
-    killed before its with block could clean up."""
+    signal.signal(signal.SIGTERM, signal.default_int_handler)  # raises KeyboardInterrupt
     process = subprocess.Popen([system.CHROME, "--user-data-dir=" + profile, *flags],
                                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                                **procs.TREE)
-    sys.stdin.read()
+    with contextlib.suppress(KeyboardInterrupt):
+        sys.stdin.read()
     process.terminate()
     with contextlib.suppress(subprocess.TimeoutExpired):
-        process.wait(10)
+        process.wait(5)  # stop_tree then takes 3 s to kill one that hangs, before the 10 s abort.close() gives this
     procs.stop_tree(process.pid)  # what is left of it: helpers, or a hung Chrome
     process.wait(10)
     if folder:
@@ -153,13 +155,14 @@ def chrome(port, headless=True, profile=None, reach=()):
     # extension drives the tabs as a debugger, whose bar under the address bar would make the window's other pages
     # shorter.
     own = ["--silent-debugger-extension-api", "--hide-crash-restore-bubble"] if profile else ["--use-mock-keychain"]
-    holder = subprocess.Popen(
+    holder = abort.start(
+        abort.CHROME,
         [sys.executable, "-c", "import sys, replaychrome; replaychrome._hold(*sys.argv[1:])",
          str(profile or Path(folder, "profile")), folder,
          *(["--headless=new"] if headless else []), "--remote-debugging-port=%d" % port, "--user-agent=" + AGENT,
          "--no-first-run", "--no-default-browser-check", "--mute-audio", *own,
          OFFLINE[0] + "".join(" , EXCLUDE " + host for host in reach), *OFFLINE[1:], "about:blank"],
-        cwd=Path(__file__).parent, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, **procs.TREE)
+        cwd=Path(__file__).parent, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
     try:
         for _ in range(200):
             with contextlib.suppress(OSError):
@@ -168,6 +171,7 @@ def chrome(port, headless=True, profile=None, reach=()):
             time.sleep(0.1)
         else:
             raise RuntimeError("Chrome never opened port %d" % port)
+        abort.note(abort.CHROME, cdp.listener(port))
         yield Path(profile or folder)
     finally:
         holder.communicate()  # closes its stdin, and waits for it to clean up

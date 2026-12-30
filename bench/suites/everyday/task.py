@@ -254,8 +254,8 @@ class Live(Task):
         if self.account == "google":
             with testbed.devtools(arm["profile"]) as call:
                 try:
-                    left = testbed.snapshot_google(call)
+                    left = testbed.snapshot_google(call, self.id)
                 except testbed.GoogleError:
-                    left = testbed.snapshot_google(call)
+                    left = testbed.snapshot_google(call, self.id)
             path.with_suffix(ACCOUNT_FILE).write_text(json.dumps({"run_started": started, **left}, indent=1),
                                                       encoding="utf-8")

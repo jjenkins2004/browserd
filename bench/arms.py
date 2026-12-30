@@ -1,14 +1,20 @@
-"""The arms: the browser tools run.py runs a batch on, and what gets one ready: its command and its Chromes."""
-import atexit
+"""The arms: the browser tools run.py runs a batch on, by the names measure.py takes, and what gets one ready: its
+command, its Chromes and the Claude extension in them (check_extensions)."""
+import concurrent.futures
 import contextlib
 import json
 import queue
+import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
+import abort
 import paths
 import procs
+from browser import system
+from browser.chrome import cdp, launch, opens, profiles
 from suites import testbed
 from suites.everyday import task as everyday_task
 from tools import replaychrome
@@ -23,7 +29,7 @@ def on_profile(arm, profile):
 
 def _browserd(port, profile, state=None):
     """A browserd arm: the server's MCP on port, its page on port + 1, its runs on profile unless the task names one,
-    and its server's state.db where it is known, without which --width stays 1."""
+    and its server's state.db where it is known, without which its runs go one at a time."""
     url = "http://127.0.0.1:%d/mcp" % port
     return on_profile({"mcp": {"browserd": {"type": "http", "url": url}}, "url": url,
                        "page": "http://127.0.0.1:%d" % (port + 1), "state": state}, profile)
@@ -37,7 +43,7 @@ EVERYDAY_DEVICES = paths.DATA / "claude-devices.json"
 
 ARMS = {
     # The commit measure.py measures, served by nextserver.py.
-    "new": _browserd(9250, "Testbed", MEASURED),
+    "browserd": _browserd(9250, "Testbed", MEASURED),
     # The browserd served by hand on 9250 (record.py), on the live sites, recording them for everyday's replays
     # (suites/everyday/task.py).
     "record": dict(_browserd(9250, "Testbed"), record=True),
@@ -45,7 +51,7 @@ ARMS = {
     # to itself. A replayed task's run gets one in a window of its own, started for it on one of "chromes". A live
     # task's run gets Testbed's: measure.py's browserd sets it up ("url", "page"), then the run shows it
     # (testbed.shown). run.Run fills in {cdp}, {out} and {downloads}; ready() turns "npx" into the command.
-    "everyday-playwright": dict(
+    "playwright": dict(
         _browserd(9250, "Testbed"),
         # --allow-unrestricted-file-access: the task's files (task.UPLOADS) are outside the folder the server starts
         # in, and without it it refuses to upload them or open one in a tab.
@@ -66,27 +72,27 @@ ARMS = {
     # system line names its Chrome's extension (SELECT). Claude Code asks before each action on a site no rule names, and
     # bypassPermissions does not answer it, so allow.py answers every ask with allow, hidden from the model; claude.ai,
     # where the extension is signed in, is denied.
-    "everyday-claudechrome": dict(
+    "claude-in-chrome": dict(
         _browserd(9250, "Testbed"),
         mcp={"allow": {"command": sys.executable, "args": [str(paths.BENCH / "allow.py")]}},
         # Its upload tool takes only a file the session's Read tool may read (measured: refused without the tool,
         # whatever --add-dir or a Read rule allowed). So the agent has Read, denied under /Users.
         tools="Read",
         # The extension refuses, without asking, a site that a batch of steps reaches after its first step, unless a
-        # rule approves the site. So a run's rules approve its task's own sites (run.Run._command).
+        # rule approves the site. So a run's rules approve its task's own sites (run.Run.command).
         approves_sites=True,
         flags=["--chrome", "--permission-prompt-tool", "mcp__allow__approve", "--add-dir", str(everyday_task.UPLOADS),
                "--disallowedTools", "mcp__allow__approve", "ClaudeInChromeDomain(claude.ai)", "Read(//Users/**)"],
         system=SELECT + " A file a page downloads is saved in {downloads}.",
         chromes=(9343, 9344, 9345),
+        without=("listings-filter-07",),
         folders={9343: "BenchClaude1", 9344: "BenchClaude2", 9345: "BenchClaude3"},
         reach=("claude.ai", "*.claude.ai", "claude.com", "*.claude.com", "*.anthropic.com", "*.claudeusercontent.com"),
         version="claude-in-chrome",  # version() adds the extension's
     ),
 }
 free_ports = queue.SimpleQueue()  # a `chromes` arm's ports that no run's Chrome is on, which ready() fills
-_kept = contextlib.ExitStack()  # the Chromes keep_chromes started
-atexit.register(_kept.close)
+_kept = contextlib.ExitStack()  # holds on to keep_chromes' Chromes, which would close once collected
 
 
 def installed(package, version):
@@ -98,7 +104,7 @@ def installed(package, version):
         manifest = json.loads(about.read_text(encoding="utf-8"))
         if manifest["version"] == version:
             return procs.command(["node", str(about.with_name(next(iter(manifest["bin"].values()))))])
-    raise SystemExit("npx keeps no %s at %s: run `npx %s@%s --version` once" % (package, version, package, version))
+    raise RuntimeError("npx keeps no %s at %s: run `npx %s@%s --version` once" % (package, version, package, version))
 
 
 @contextlib.contextmanager
@@ -121,6 +127,8 @@ def own_chrome(arm):
 
 CLAUDE_EXTENSION = "fcoeoabgfenejglbffodgkkbkcdhcgfn"
 SIGN_IN = 40  # seconds a Chrome's Claude extension has to sign itself in after the Chrome starts (it took under 24)
+UPDATE = 60
+QUIT = 15
 
 
 def await_sign_in(port, seconds):
@@ -132,34 +140,97 @@ def await_sign_in(port, seconds):
                           seconds)
 
 
+def _extension(profile):
+    kept = Path(testbed.chrome_folder(profile), cdp.PROFILE, "Secure Preferences")
+    settings = json.loads(kept.read_text(encoding="utf-8"))["extensions"]["settings"] if kept.exists() else {}
+    if CLAUDE_EXTENSION not in settings:
+        raise RuntimeError("the %s Chrome does not hold the Claude extension. Open it with\n  %s\nadd the extension, "
+                           "sign in to it, and quit that Chrome" % (profile, testbed.by_hand(
+                               profile, "https://chromewebstore.google.com/detail/" + CLAUDE_EXTENSION)))
+    return settings[CLAUDE_EXTENSION]["manifest"]["version"]
+
+
 def version(name):
     arm = ARMS[name]
-    if "folders" not in arm:
-        return arm["version"]
-    held = {profile: sorted({json.loads(manifest.read_text(encoding="utf-8"))["version"] for manifest in Path(
-        testbed.chrome_folder(profile), "Default", "Extensions", CLAUDE_EXTENSION).glob("*/manifest.json")})
-        for profile in (arm["profile"], *arm["folders"].values())}
-    if len({tuple(versions) for versions in held.values()}) != 1 or len(held[arm["profile"]]) != 1:
-        found = ", ".join("%s %s" % (profile, " and ".join(versions) or "none") for profile, versions in held.items())
-        raise SystemExit("the Claude extension is not at one version in the %s arm's Chromes (%s): open each Chrome on "
-                         "the network until its extension has updated, and once more for a minute, which removes the "
-                         "old version's folder" % (name, found))
-    return "%s-%s" % (arm["version"], held[arm["profile"]][0])
+    return arm["version"] + ("-" + _extension(arm["profile"]) if "folders" in arm else "")
+
+
+@contextlib.contextmanager
+def _opened(profile):
+    with socket.socket() as free:
+        free.bind(("127.0.0.1", 0))
+        chrome = profiles.Profile(profile, testbed.chrome_folder(profile), free.getsockname()[1])
+    testbed.preload_pages(chrome.folder)
+    launch.launch(chrome)
+    pid = cdp.owner(chrome.folder)
+    abort.note(abort.CHROME, pid)
+    try:
+        with contextlib.closing(cdp.Browser(chrome)) as browser:
+            opens.window(browser, "about:blank")
+        yield chrome.port
+    finally:
+        system.kill_chrome(pid)  # asks it to quit, so it saves what it holds
+        deadline = time.monotonic() + QUIT
+        while cdp.owner(chrome.folder) is not None:
+            if time.monotonic() > deadline:
+                raise RuntimeError("the %s Chrome (pid %d) does not quit" % (profile, pid))
+            time.sleep(0.25)
+
+
+def _update(port, held):
+    with testbed.connected(port) as call, testbed.page(call, "chrome://extensions") as evaluate:
+        testbed.until(evaluate, "document.readyState === 'complete' && !!chrome.developerPrivate", 20)
+        evaluate("void chrome.developerPrivate.autoUpdate()")  # not awaited: with no update to get it may never end
+        with contextlib.suppress(RuntimeError):  # check_extensions looks again, and says so
+            testbed.until(evaluate, "chrome.developerPrivate.getExtensionInfo('%s').then(it => it.version !== '%s')"
+                          % (CLAUDE_EXTENSION, held), UPDATE)
+
+
+def _signed_in(profile, held, behind):
+    with _opened(profile) as port:
+        if behind:
+            _update(port, held)
+        try:
+            await_sign_in(port, SIGN_IN)
+        except RuntimeError:
+            return False
+    return True
+
+
+def check_extensions():
+    arm = ARMS["claude-in-chrome"]
+    chromes = (arm["profile"], *arm["folders"].values())
+    held = {profile: _extension(profile) for profile in chromes}
+    # Again after an update that came by itself meanwhile, and after one Chrome only finishes at its next start.
+    for _ in range(3):
+        newest = max(held.values(), key=lambda version: [int(part) for part in version.split(".")])
+        with concurrent.futures.ThreadPoolExecutor(len(chromes)) as pool:
+            signed_in = dict(zip(chromes, pool.map(
+                lambda profile: _signed_in(profile, held[profile], held[profile] != newest), chromes)))
+        if out := [profile for profile, is_in in signed_in.items() if not is_in]:
+            raise RuntimeError(
+                "the Claude extension is not signed in in the Chrome of %s. Open each with its command, sign in to "
+                "claude.ai there and then to the extension, and quit that Chrome:\n  %s" % (
+                    ", ".join(out), "\n  ".join(testbed.by_hand(profile, "https://claude.ai") for profile in out)))
+        held = {profile: _extension(profile) for profile in chromes}
+        if len(set(held.values())) == 1:
+            return
+    raise RuntimeError("the Claude extension stays at different versions, though each Chrome was asked to update it: "
+                       + ", ".join("%s %s" % pair for pair in held.items()))
 
 
 def keep_chromes(arm):
-    """Start the arm's Chromes on their kept folders ("folders"), each in a window of its own, for as long as this
-    process lives. Started once, not for each run: as it starts, a Chrome's Claude extension signs itself in again
-    through a page of its service, which a replay would answer in the service's place. SystemExit unless each
-    extension is signed in."""
+    # Once for the batch, not for each run: the extension signs itself in as its Chrome starts, through a page that a
+    # replay would answer in its service's place.
     for port, profile in arm["folders"].items():
-        _kept.enter_context(replaychrome.chrome(port, headless=False, profile=testbed.chrome_folder(profile),
-                                                reach=arm["reach"]))
+        folder = testbed.chrome_folder(profile)
+        testbed.preload_pages(folder)
+        _kept.enter_context(replaychrome.chrome(port, headless=False, profile=folder, reach=arm["reach"]))
     for port, profile in arm["folders"].items():
         try:
             await_sign_in(port, SIGN_IN)
         except RuntimeError:
-            raise SystemExit("the Claude extension of the %s Chrome is not signed in" % profile)
+            raise RuntimeError("the Claude extension of the %s Chrome is not signed in" % profile)
 
 
 def ready(name):
@@ -173,12 +244,3 @@ def ready(name):
     if "folders" in arm:
         keep_chromes(arm)
     return arm
-
-
-def unfit(name, width):
-    arm = ARMS[name]
-    ports = arm.get("chromes", ())
-    if width > 1 and not arm.get("state") and width > len(ports):
-        return ("--width above 1 needs a browserd arm whose state.db is known, or an arm with as many `chromes` "
-                "(ARMS)")
-    return None

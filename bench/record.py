@@ -3,7 +3,7 @@
 
     python bench/record.py [--tasks a,b] [--passes 3] [--again]
 
-Each pass has an agent do each task once on the live sites, one at a time (arms.py's `record` arm, through chain.py): a
+Each pass has an agent do each task once on the live sites, one at a time (arms.py's `record` arm): a
 task is recorded a few times, as a replay times each answer by the median over its recordings. The routes no agent run
 is sure to take are visited and recorded too (suites/needs/, which holds all a task takes besides its runs), most after
 the passes. Each run and each page of a route (a URL it opens, with the route's steps run on it) is checked before it
@@ -28,16 +28,16 @@ import datetime
 import json
 import re
 import signal
+import sys
 import threading
 import time
 import urllib.parse
 
+import abort
 import arms
 import browserd_call
-import chain
 import landing
 import manifest
-import measure
 import pagetexts
 import paths
 import procs
@@ -50,8 +50,7 @@ from suites.everyday.task import REPLAY_FILE
 # EXP is hashed into the tokens in each landed.txt: renamed, every route would count as not recorded.
 EXP, ARM = "v2rec-everyday", "record"
 RUNS = paths.DATA / "recordings" / EXP  # the agents' runs, which every start adds to: they are no results
-LOG = RUNS / "log.txt"
-MODEL = measure.MODEL  # the counted runs' model, so that the ways recorded are the ones it takes
+MODEL = "claude-sonnet-5-5"
 stop = threading.Event()  # set by a signal while routes are recorded
 SETTLE = 3  # seconds a visited page gets, once open and after each step, to fetch what it loads late
 
@@ -142,7 +141,7 @@ def land_run(task, rep):
         said = "".join(re.findall(r"^\W*BLOCKED:\s*(.*)", reply, re.M)[-1:])
         why = None if said.lower().startswith("none") else "its reply says BLOCKED: %s" % (said or "(nothing)")
     else:
-        why = "the run did not finish: see %s" % LOG
+        why = "the run did not finish"
     problem = land(task, token, path, "%s-%s-r%d" % (EXP, task.id, rep), why)
     print("%s r%d: %s" % (task.id, rep, problem or "recorded"), flush=True)
     return problem
@@ -174,11 +173,8 @@ def one_run(task, rep):
     """The task's before visits, then its agent run: what went wrong, or None."""
     if why := make_ready(task):
         return why
-    going = chain.suite(RUNS, "--tasks %s --k %d --model %s" % (task.id, rep, MODEL))
-    problem = land_run(task, rep)
-    if not going:
-        raise SystemExit("the batch stopped, and again when resumed: see %s" % LOG)
-    return problem
+    run.batch(RUNS, ARM, [(task.id, rep)], MODEL, width=1)
+    return land_run(task, rep)
 
 
 def agent_pass(tasks, passes):
@@ -283,8 +279,10 @@ def main():
     else:
         tasks = {task_id: task for task_id, task in tasks.items() if not task.needs["held"]}
     RUNS.mkdir(parents=True, exist_ok=True)
-    (RUNS / "config.json").write_text(json.dumps({"benchmark": "everyday", "arm": ARM}), encoding="utf-8")
+    (RUNS / "config.json").write_text(json.dumps({"benchmark": "everyday", "arm": ARM, "plan": {}}), encoding="utf-8")
     procs.keep_awake()
+    abort.alone()
+    abort.armed(RUNS, [sys.executable, *sys.argv])
 
     if args.again:
         for task_id in tasks:

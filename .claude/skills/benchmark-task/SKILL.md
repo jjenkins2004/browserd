@@ -157,9 +157,9 @@ Done: it says all recordings match, and `bench/suites/recordings.json` is in the
 
 ## 9. Run it once end to end
 
-`python bench/measure.py HEAD --k 2 --tasks <task>` serves browserd, runs the task twice on replay, grades
-both runs and shows the result. Quit the Testbed and Replay Chromes and the server on 9250 first: it refuses to start
-while they are open.
+`python bench/measure.py browserd HEAD sonnet-5.6 --only <task> --runs 2` serves browserd, runs the task twice on
+replay, grades both runs and shows the result. After a fix, add `--redo <task>` in place of `--only <task>`: the same
+call alone shows the old runs.
 
 Done: both runs reached every page they asked for (the report lists the others under its table), each verdict is right
 by your own reading of the transcript, and no miss in the run's `.replay.json`, beside its transcript, is one the task
