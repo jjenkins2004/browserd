@@ -118,6 +118,8 @@ for agents (`outputs/`), and each profile's downloads.
     experiments/            what was tried and what came of it
     assets/                 the two charts above
     .claude/skills/         how an agent adds a task to the benchmark
+    .githooks/              refuses a commit that has one more file of bench/ import browserd, outside bench/harness/;
+                            turn it on with `git config core.hooksPath .githooks`
 
 What happens when an agent acts:
 
