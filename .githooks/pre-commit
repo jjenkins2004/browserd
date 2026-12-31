@@ -1,0 +1,4 @@
+#!/bin/sh
+# As ../browserd: in Git Bash a python3 may be MSYS2's, or the Microsoft Store's empty stand-in.
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) PY="py -3" ;; *) PY=python3 ;; esac
+exec $PY .githooks/bench_imports.py
