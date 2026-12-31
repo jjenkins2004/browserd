@@ -16,6 +16,7 @@ from chrome.devtools import Connection
 
 # Where the test left a file named quit, one agent quits its Chrome once another run has its result: this is its pid.
 QUITTER = paths.DATA / "quitter"
+VERSION = "9.9.9"
 
 
 def say(type, **event):
@@ -50,7 +51,8 @@ def looked_up(prompt, port):
 
 
 def run(prompt, port):
-    say("system", subtype="init", mcp_servers=[{"name": "pretended", "status": "connected"}])
+    say("system", subtype="init", claude_code_version=VERSION,
+        mcp_servers=[{"name": "pretended", "status": "connected"}])
     usage = {"input_tokens": 10, "cache_creation_input_tokens": 100, "cache_read_input_tokens": 1000,
              "output_tokens": 20, "cache_creation": {"ephemeral_5m_input_tokens": 0, "ephemeral_1h_input_tokens": 100}}
     say("assistant", message={"id": "1", "usage": usage, "content": [{"type": "tool_use", "id": "a", "name": "look"}]})
@@ -62,7 +64,7 @@ def run(prompt, port):
 
 def main():
     if sys.argv[1:] == ["--version"]:
-        print("9.9.9 (Claude Code)")
+        print(VERSION + " (Claude Code)")
         return
     parser = argparse.ArgumentParser()
     for option in "--output-format", "--append-system-prompt", "--mcp-config":

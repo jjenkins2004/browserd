@@ -115,7 +115,7 @@ class ClaudeInChromeTest(unittest.TestCase):
         first, second = self.started()
         told = self.tool.agent(second, ["mail.google.com"]).system
         self.assertIn("deviceId is device of BenchClaude2:", told)
-        self.assertIn(str(second.files), told)
+        self.assertIn("saved in chromes/two.", told)
         self.assertEqual(told, self.tool.agent(second, ["www.target.com"]).system)
         self.assertNotEqual(told, self.tool.agent(first, ["mail.google.com"]).system)
 
@@ -160,12 +160,17 @@ class ClaudeInChromeTest(unittest.TestCase):
         with self.assertRaises(RuntimeError), self.tool.beside(chrome):
             self.fail("the agent started")
 
-    def test_a_run_that_chose_another_runs_browser_is_void(self):
+    def test_a_run_that_used_another_runs_browser_is_void(self):
         chrome = self.started()[0]
-        blocks = [{"type": "text", "text": "Selecting it."},
-                  {"type": "tool_use", "name": "mcp__claude-in-chrome__select_browser",
-                   "input": {"deviceId": "device of BenchClaude1"}}]
-        self.assertIsNone(self.tool.after(chrome, blocks))
-        blocks.append({"type": "tool_use", "name": "mcp__claude-in-chrome__select_browser",
-                       "input": {"deviceId": "device of BenchClaude2"}})
-        self.assertEqual(self.tool.after(chrome, blocks), "it chose another run's browser")
+        own, others = (("select_browser", {"deviceId": "device of BenchClaude%d" % number}) for number in (1, 2))
+        looks, acts = ("list_connected_browsers", {}), ("navigate", {"url": "https://example.com"})
+
+        def after(*calls):
+            blocks = [{"type": "tool_use", "name": "mcp__claude-in-chrome__" + name, "input": given}
+                      for name, given in calls]
+            return self.tool.after(chrome, [{"type": "text", "text": "Selecting it."}, *blocks])
+
+        for calls in (), (looks, own, acts):
+            self.assertIsNone(after(*calls))
+        for calls in (own, acts, others), (others, own), (acts,), (acts, own):
+            self.assertEqual(after(*calls), "it did not select its own browser first, or selected another's too")

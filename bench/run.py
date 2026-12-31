@@ -183,6 +183,11 @@ class Run:
             abort.abort("claude -p is not logged in, in %s" % self._name)
         if error := refusal(said):
             abort.abort("claude -p ended %s before it began: %s" % (self._name, error[:300]))
+        if self._token is None:  # a recording's runs are no results, and their folder pins nothing
+            pinned = state.read(self._folder)["pins"]["claude_code"]
+            for event in transcripts.events(said):
+                if event.get("subtype") == "init" and (ran := event["claude_code_version"]) != pinned:
+                    abort.abort("%s ran on Claude Code %s, but the batch's runs are of %s" % (self._name, ran, pinned))
         if (slept := machine.slept() - asleep) > SLEPT:
             spoiled.append("the machine slept for %.0fs of it" % slept)
         if any(event.get("subtype") == "api_retry" for event in transcripts.events(said)):
@@ -271,12 +276,8 @@ def _side_by_side(runs, chromes):
             free.put(chrome)
 
     with concurrent.futures.ThreadPoolExecutor(len(chromes)) as pool:
-        left = {pool.submit(one, run) for run in runs}
-        while left:
-            # In steps, as on Windows a wait without an end does not hear Ctrl-C.
-            ended, left = concurrent.futures.wait(left, 1, concurrent.futures.FIRST_COMPLETED)
-            for done in ended:
-                print(done.result(), flush=True)
+        for done in concurrent.futures.as_completed([pool.submit(one, run) for run in runs]):
+            print(done.result(), flush=True)
 
 
 def batch(folder, tool, chromes, testbed, wanted, model, recording=False):

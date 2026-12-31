@@ -19,7 +19,8 @@ from suites.testbed import GoogleError, SignedOut
 from tests import pretend
 
 CHROME = pretend.chrome()
-INIT = {"type": "system", "subtype": "init", "mcp_servers": [{"name": "pretend", "status": "connected"}]}
+INIT = {"type": "system", "subtype": "init", "claude_code_version": "2.1.352",
+        "mcp_servers": [{"name": "pretend", "status": "connected"}]}
 RESULT = {"type": "result", "is_error": False, "result": "RESULT: milk\nDONE: yes"}
 
 
@@ -61,6 +62,7 @@ class Case(unittest.TestCase):
         self.abort.abort.side_effect = Aborted
         self.state = self.patch(run, "state", mock.create_autospec(state, TIMEOUT=900))
         self.state.land.side_effect = lambda *_: self.told.append("land")
+        self.state.read.return_value = {"pins": {"claude_code": "2.1.352"}}
         self.claude = self.patch(run, "claude", mock.create_autospec(claude, CLAUDE="claude"))
         self.checks = self.patch(run, "checks", mock.create_autospec(checks))
         self.patch(run, "dead", [])
@@ -202,6 +204,12 @@ class Aborts(Case):
         }.items():
             with self.subTest(why):
                 self.aborts(why, **given)
+
+    def test_a_claude_code_that_was_updated_in_the_middle_of_a_batch_aborts(self):
+        updated = [{**INIT, "claude_code_version": "2.1.358"}, *GOOD[1:]]
+        self.aborts("email-03-r1 ran on Claude Code 2.1.358, but the batch's runs are of 2.1.352", events=updated)
+        self.state.read.return_value = {"plan": {}}  # record.py's folder
+        self.go(events=updated, recording=True)
 
     def test_a_tool_that_does_not_let_go_of_what_it_held_aborts(self):
         tool = pretend.Tool()

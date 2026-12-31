@@ -106,10 +106,11 @@ class ClaudeInChrome(Tool):
             # allow.py answers every ask with allow, hidden from the model; claude.ai, where the extension is signed in,
             # is denied.
             {"allow": {"command": sys.executable, "args": [str(Path(__file__).with_name("allow.py"))]}},
-            # Every Chrome's extension connects to every claude --chrome, and a run acts in none until it selects one.
+            # Every Chrome's extension connects to every claude --chrome, and a run that selects none acts in the one
+            # that a run before it selected last (measured).
             "Claude in Chrome's browser for this task is the one whose deviceId is %s: select it with select_browser "
             "before any other browser action. A file a page downloads is saved in %s."
-            % (self._devices[chrome.name], chrome.files),
+            % (self._devices[chrome.name], chrome.files.as_posix()),
             ("--chrome", "--permission-prompt-tool", "mcp__allow__approve", "--add-dir", str(paths.UPLOADS),
              "--disallowedTools", "mcp__allow__approve", "ClaudeInChromeDomain(claude.ai)",
              "Read(%s)" % machine.HOMES_RULE, "--settings", json.dumps(approved)),
@@ -126,6 +127,11 @@ class ClaudeInChrome(Tool):
             yield
 
     def after(self, chrome, blocks):
-        chosen = {(block.get("input") or {}).get("deviceId") for block in blocks
-                  if block.get("type") == "tool_use" and block.get("name", "").endswith("select_browser")}
-        return "it chose another run's browser" if chosen - {self._devices[chrome.name]} else None
+        calls = [(block["name"].rpartition("__")[2], (block.get("input") or {}).get("deviceId")) for block in blocks
+                 if block.get("type") == "tool_use" and "claude-in-chrome" in block["name"]]
+        acts = [call for call in calls if call[0] != "list_connected_browsers"]
+        own = "select_browser", self._devices[chrome.name]
+        others = [call for call in acts if call[0] == "select_browser" and call != own]
+        if others or acts and acts[0] != own:
+            return "it did not select its own browser first, or selected another's too"
+        return None
