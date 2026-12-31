@@ -1,6 +1,7 @@
 import contextlib
 import http.server
 import json
+import os
 import socket
 import tempfile
 import threading
@@ -33,7 +34,7 @@ class Pretended(unittest.TestCase):
         for name, stand_in in {
                 "machine": pretend.machine(chrome_pid=lambda folder: self.pid, start_chrome=self.start,
                                            births=lambda pids: {pid: "born" for pid in pids if pid == self.pid},
-                                           kill_tree=lambda pid: self.ends("killed")),
+                                           kill_tree=lambda pid: self.ends("killed"), replace=os.replace),
                 "Connection": self.connection, "answers": lambda port: self.up, "pages": pretend.pages(),
                 "time": self.clock}.items():
             self.enterContext(mock.patch.object(browsers, name, stand_in))
@@ -126,12 +127,6 @@ class Opened(Pretended):
             self.opened()
         self.assertEqual(self.told, ["started", "killed"])
 
-    def test_the_command_by_hand_holds_folders_with_a_space_and_an_address_with_a_question_mark(self):
-        with mock.patch.multiple(browsers.machine, CHROME="Google Chrome", CHROME_DATA=Path("Application Support")):
-            self.assertEqual(browsers.by_hand(browsers.TESTBED, "https://shop.com/?q=1"),
-                             '"Google Chrome" "--user-data-dir=%s" "https://shop.com/?q=1"'
-                             % Path("Application Support", "Chrome-Testbed"))
-
 
 class Quit(Pretended):
     def test_one_that_does_not_quit_when_asked_is_killed(self):
@@ -179,11 +174,12 @@ class Real(unittest.TestCase):
                 self.assertEqual([tab["url"] for tab in pages.left(port)], ["about:blank"])
             with self.subTest("reaches the hosts given and no other"):
                 self.assertEqual(self.reached(port), ["127.0.0.1", "localhost"])
-            with (self.subTest("shows a long page as wide and as sharp as the recorded ones"),
+            with (self.subTest("shows a long page as wide, as sharp and as dark as the recorded ones"),
                   pages.page(port, "data:text/html,<!doctype html><body style='height: 9999px'>") as evaluate):
                 self.assertEqual(pages.until(evaluate, "document.body?.clientHeight === 9999 && [devicePixelRatio, "
-                                                       "document.documentElement.clientWidth, innerHeight]", 5),
-                                 [1, *browsers.PAGE])
+                                                       "document.documentElement.clientWidth, innerHeight, "
+                                                       "matchMedia('(prefers-color-scheme: dark)').matches]", 5),
+                                 [1, *browsers.PAGE, True])
                 self.assertNotIn("Headless", evaluate("navigator.userAgent"))
         with self.subTest("is gone once the block ends"):
             self.assertEqual((browsers.answers(port), machine.births(pids)), (False, {}))

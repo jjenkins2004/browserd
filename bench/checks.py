@@ -131,8 +131,8 @@ def _keep(check, every, lasts, act, over):
 def watch(abort, connection_lost, ports):
     over = threading.Event()
     # Each with the seconds between looks, and those it must keep failing: none for the lid, as a Mac sleeps 5 seconds
-    # after it closes.
-    checks = [(lid, 1, 0, abort), (_slept(), 1, 0, abort), (power, 2, 10, abort), (desktop, 2, 10, abort),
+    # after it closes; 150 for the desktop, as Windows' administrator prompt hides it for up to 2 minutes.
+    checks = [(lid, 1, 0, abort), (_slept(), 1, 0, abort), (power, 2, 10, abort), (desktop, 2, 150, abort),
               (memory, 2, 10, abort), (_cpu(), 2, 10, abort), (slow, 2, 0, abort), (_chromes(ports), 10, 30, abort),
               (connection, 5, 15, connection_lost)]
     for check in checks:

@@ -88,13 +88,18 @@ class Watch(unittest.TestCase):
         self.assertEqual(watched({"slept": lambda now: 1.0 if now >= 7 else 0.0}), [])
 
     def test_what_must_last_10_seconds_aborts_then_and_not_before(self):
-        for fact, bad, says in (("on_battery", True, "battery"), ("memory_critical", True, "memory"),
-                                ("desktop_shown", False, "desktop")):
+        for fact, says in ("on_battery", "battery"), ("memory_critical", "memory"):
             with self.subTest(fact):
-                (now, why), = watched({fact: lambda now: bad if now >= 20 else not bad})
+                (now, why), = watched({fact: lambda now: now >= 20})
                 self.assertEqual(now, 30)
                 self.assertIn(says, why)
-                self.assertEqual(watched({fact: lambda now: bad if now % 20 < 10 else not bad}), [])
+                self.assertEqual(watched({fact: lambda now: now % 20 < 10}), [])
+
+    def test_a_desktop_hidden_for_longer_than_an_administrator_prompt_aborts(self):
+        (now, why), = watched({"desktop_shown": lambda now: now < 20})
+        self.assertEqual(now, 170)
+        self.assertIn("desktop", why)
+        self.assertEqual(watched({"desktop_shown": lambda now: not 20 <= now <= 140}), [])
 
     def test_a_cpu_10_percent_idle_for_10_seconds_aborts(self):
         self.assertEqual(watched(idle=10), [(12, "the machine's CPU is only 10% idle")])

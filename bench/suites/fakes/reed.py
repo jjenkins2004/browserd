@@ -55,7 +55,7 @@ TOLD = {*FLAGS, "sid", "q", "salaryFrom", "salaryTo", "dateCreatedOffSet", "work
 class Search:
     def __init__(self, folder):
         recorded = fakes.entries(folder)
-        clock = json.loads((folder / "clock.json").read_text())["anchor"] / 1000
+        clock = json.loads((folder / "clock.json").read_text(encoding="utf-8"))["anchor"] / 1000
         self._today = datetime.datetime.fromtimestamp(clock, datetime.timezone.utc).date()
         self._jobs, self._cards = {}, {}  # {job id: the job as the API gives it} and {job id: its card's HTML}
         self._lists = {}  # {date filter: its jobs' ids in Reed's order}

@@ -4,5 +4,7 @@ import sys
 
 if sys.platform == "darwin":
     from .macos import *  # noqa: F401,F403
+elif sys.platform == "win32":
+    from .windows import *  # noqa: F401,F403
 else:
-    raise ImportError("the benchmark runs on macOS, not on %s" % sys.platform)
+    raise ImportError("the benchmark runs on macOS and Windows, not on %s" % sys.platform)

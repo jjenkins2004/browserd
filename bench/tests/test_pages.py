@@ -1,3 +1,4 @@
+import base64
 import functools
 import http.server
 import tempfile
@@ -9,6 +10,7 @@ from unittest import mock
 
 from chrome import browsers, pages, watching
 from chrome.devtools import Connection
+from tests import pretend
 
 
 class Site(http.server.BaseHTTPRequestHandler):
@@ -139,6 +141,20 @@ class Pages(unittest.TestCase):
                 pages.until(lambda title: title in [info["title"] for info in chrome.call("Target.getTargets")[
                     "targetInfos"]], "true", 5)
 
+    def test_a_tab_behind_another_is_drawn_as_fast_as_one_in_front(self):
+        with pages.focused(self.port), pages.page(self.port) as evaluate:
+            time.sleep(0.4)  # Windows gives a new tab that long before it slows it
+            self.assertLess(evaluate("""(async () => { const began = performance.now();
+                for (let frame = 0; frame < 6; frame++) {
+                    document.body.textContent = frame;
+                    await new Promise(requestAnimationFrame);
+                }
+                return performance.now() - began; })()"""), 2000)
+
+    def test_a_page_whose_click_opens_a_popup_goes_on(self):
+        with pages.focused(self.port), pages.page(self.port) as evaluate:
+            self.assertIsNone(evaluate("open('data:,', '', 'width=500').close()", userGesture=True))
+
     def test_a_download_is_saved_in_the_folder_unasked(self):
         folder = self.folder / "downloads"
         with pages.downloading(self.port, folder):
@@ -150,16 +166,27 @@ class Pages(unittest.TestCase):
         (self.folder / "clock.json").write_text('{"anchor": 1797961678123}', encoding="utf-8")
         shows = ("[Math.round((Date.now() - 1797961678123) / 60000), Math.random(), "
                  "new WebSocket('ws://a.b').readyState]")
+        site = ("<script>shown = [%s]; const code = new Blob(['postMessage(%s)']); new Worker(URL.createObjectURL("
+                "code)).onmessage = said => shown.push(said.data)</script>" % (shows, shows.replace("'", '"')))
         failed = []
-        with watching.watching(self.port, watching.Tabs(), watching.script(self.folder), print, failed.append):
-            self.tab("<script>shown = [%s]; const code = new Blob(['postMessage(%s)']); new Worker(URL.createObjectURL("
-                     "code)).onmessage = said => shown.push(said.data)</script>" % (shows, shows.replace("'", '"')))
-            with Connection(self.port) as chrome:
-                tab = next(info for info in chrome.call("Target.getTargets")["targetInfos"] if "shown" in info["url"])
-                session = chrome.call("Target.attachToTarget", targetId=tab["targetId"], flatten=True)["sessionId"]
-                page, worker = pages.until(functools.partial(pages.evaluate, chrome, session),
-                                           "shown.length === 2 && shown", 5)
+
+        def answer(chrome, asked):
+            chrome.post("Fetch.fulfillRequest", requestId=asked["requestId"], responseCode=200,
+                        body=base64.b64encode(site.encode()).decode())
+
+        with (watching.watching(self.port, watching.Tabs(), watching.script(self.folder), answer, failed.append),
+              pages.page(self.port, "http://shop.com/") as evaluate):
+            page, worker = pages.until(evaluate, "shown.length === 2 && shown", 5)
         self.assertEqual((page[0], page[2], worker, failed), (0, 0, page, []))
+
+
+class Focused(unittest.TestCase):
+    def test_a_shared_worker_is_sent_nothing(self):  # let go, it would run before a replay gave it its script
+        chrome = pretend.Connection()
+        with mock.patch.object(pages, "Connection", chrome), pages.focused(9343):
+            for session, kind in ("tab", "page"), ("worker", "shared_worker"):
+                chrome.tell("Target.attachedToTarget", sessionId=session, targetInfo=pretend.target(session, kind))
+        self.assertEqual({session for _, session, _ in chrome.sent}, {None, "tab"})
 
 
 class Until(unittest.TestCase):

@@ -166,12 +166,12 @@ def abort(why, again=None):
         _say("the runs that were cut off could not be set aside (%s: %s)" % (type(exc).__name__, exc))
     _say("STILL OPEN, for the next start to close: " + ", ".join(left) if left else "all the batch started is closed")
     if again and not left and not _signalled:
-        _say("waiting until the connection is back, then this runs by itself: " + state.typed(again))
+        _say("waiting until the connection is back, then this runs by itself: " + machine.typed(again))
         # Not every system can turn this process into the next: it may stay until that ends, which needs the lock.
         limit.cancel()
         _held.close()
         machine.start_over(again)
-    _say("carry on with: " + state.typed(carry_on))
+    _say("carry on with: " + machine.typed(carry_on))
     if _signalled:
         machine.end_by(_signalled)
     os._exit(1)

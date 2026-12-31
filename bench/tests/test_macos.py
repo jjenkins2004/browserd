@@ -59,6 +59,14 @@ class Words(unittest.TestCase):
             macos.births([1])
 
 
+class Pasted(unittest.TestCase):
+    def test_a_line_pasted_into_a_shell_gives_the_program_the_words_it_was_made_of(self):
+        words = ["/a folder/b", "https://shop.com/?q=1&n=2", "read-01,read-02"]
+        line = machine.typed([sys.executable, "-c", "import sys; print(sys.argv[1:])", *words])
+        done = subprocess.run(["zsh", "-c", line], capture_output=True, text=True)
+        self.assertEqual(done.stdout.strip(), str(words), done.stderr)
+
+
 class Processes(unittest.TestCase):
     def python(self, code):
         process = subprocess.Popen([sys.executable, "-c", code], cwd=BENCH, stdin=subprocess.PIPE,

@@ -136,6 +136,13 @@ class Case(unittest.TestCase):
         return [thing[3] for thing in self.told if thing[0] == "batch"]
 
 
+class OwnCommit(unittest.TestCase):
+    def test_a_clone_that_git_refuses_stops_the_batch_in_gits_own_words(self):
+        with (tempfile.TemporaryDirectory() as folder, mock.patch.object(paths, "ROOT", Path(folder)),
+              self.assertRaisesRegex(RuntimeError, "not a git repository")):
+            measure.own_commit()
+
+
 class Words(Case):
     def test_a_batch_is_three_runs_of_each_task_but_those_its_tool_cannot_do(self):
         said, code = self.call("plain", "opus-5.6")

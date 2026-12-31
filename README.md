@@ -134,7 +134,7 @@ What happens when an agent acts:
 
 How a change to browserd is measured:
 
-    bench/measure.py             opens the Chromes, watches that the Mac stays fit, then has the rest do their part:
+    bench/measure.py             opens the Chromes, watches that the machine stays fit, then has the rest do their part:
       harness/                   gets the tool that is measured ready: a commit of browserd, or a rival
       run.py                     gives each task to `claude -p`, whose only browser is that tool's
       chrome/replay.py           answers with the recorded sites, so every run sees the same pages

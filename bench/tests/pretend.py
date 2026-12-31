@@ -20,7 +20,8 @@ EXTENSION = "chrome-extension://abcdef/background.js"
 
 def machine(**answers):
     healthy = {"lid_closed": False, "on_battery": False, "memory_critical": False, "cpu_times": (0, 0), "slept": 0.0,
-               "desktop_shown": True, "births": {}, "chrome_pid": None, "chrome_version": "159.0.0.0"}
+               "desktop_shown": True, "births": {}, "chrome_pid": None, "chrome_version": "159.0.0.0",
+               "typed": " ".join}
     return _module(real_machine, healthy | answers)
 
 
@@ -53,7 +54,7 @@ class Connection(real_devtools.Connection):
         self.answers = {}  # method -> its answer, or what the call raises
         self._changed = threading.Condition()
 
-    def __call__(self, port, handlers, failed):
+    def __call__(self, port, handlers={}, failed=lambda text: None):
         self.handlers, self.failed = handlers, failed
         return self
 

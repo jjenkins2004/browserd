@@ -20,6 +20,7 @@ FLAGS = (
     "--hide-crash-restore-bubble",
     # A page is as wide, and asks for the same images, on any screen: the sites were recorded at ratio 1.
     "--force-device-scale-factor=1", "--enable-features=OverlayScrollbar",
+    "--blink-settings=preferredColorScheme=0",  # dark, as recorded: in light, YouTube's results came out shorter
     "--allow-pre-commit-input",  # else a tab that loads in the background drops every key press and click
     "--silent-debugger-extension-api",  # else the bar shown while an extension debugs a tab makes pages 56 px shorter
     # Else screenshots of a covered window hang; its input needs pages.focused even so.
@@ -45,8 +46,7 @@ def folder(name) -> Path:
 
 
 def by_hand(name, url) -> str:
-    # Every part quoted, as zsh refuses a bare ? in an address. Not shlex.join: Windows' cmd does not read its quotes.
-    return " ".join('"%s"' % part for part in (machine.CHROME, "--user-data-dir=%s" % folder(name), url))
+    return machine.typed([machine.CHROME, "--user-data-dir=%s" % folder(name), url])
 
 
 def free_port() -> int:
@@ -55,7 +55,15 @@ def free_port() -> int:
         return probe.getsockname()[1]
 
 
+def _taken(port):
+    with socket.socket() as probe:
+        probe.settimeout(0.3)  # what listens answers at once, but Windows takes 2 s to say that nothing does
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
 def answers(port) -> bool:
+    if not _taken(port):
+        return False
     try:
         urllib.request.urlopen("http://127.0.0.1:%d/json/version" % port, timeout=10).close()
         return True
@@ -66,9 +74,8 @@ def answers(port) -> bool:
 def refuse_taken(port, folder):
     if pid := machine.chrome_pid(folder):
         raise RuntimeError("the Chrome of %s is open (pid %d), and no batch started it: quit it first" % (folder, pid))
-    with socket.socket() as probe:
-        if probe.connect_ex(("127.0.0.1", port)) == 0:
-            raise RuntimeError("port %d is taken, and no batch started what holds it: quit that first" % port)
+    if _taken(port):
+        raise RuntimeError("port %d is taken, and no batch started what holds it: quit that first" % port)
 
 
 # reach: the hosts it reaches besides 127.0.0.1, as --host-resolver-rules patterns like *.example.com, or None for the
@@ -110,7 +117,7 @@ def _settings(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     part = path.with_name(path.name + ".bench")  # an abort may end this process in the middle of the write
     part.write_text(json.dumps(settings), encoding="utf-8")
-    part.replace(path)
+    machine.replace(part, path)
 
 
 def _started(args, headless):
@@ -130,8 +137,9 @@ def quit(port, folder, pid=None):
     def gone():
         # Asked, not killed: a killed one loses the sign-ins it had not saved yet. Again until it goes, as one still
         # starting does not listen yet.
-        with contextlib.suppress(OSError, RuntimeError), Connection(port) as chrome:
-            chrome.call("Browser.close", wait=5)
+        if answers(port):
+            with contextlib.suppress(OSError, RuntimeError), Connection(port) as chrome:
+                chrome.call("Browser.close", wait=5)
         return not machine.births([pid])
 
     _until(gone, 10)

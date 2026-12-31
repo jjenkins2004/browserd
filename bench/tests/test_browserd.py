@@ -63,6 +63,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.answer(200, "{}")
 
 told("began", pathlib.Path("VERSION").read_text(), tempfile.gettempdir(), os.environ.get("BROWSERD_HOME"))
+http.server.ThreadingHTTPServer.allow_reuse_address = False  # as browserd's: Windows lets two hold a port otherwise
 mcp, page = (http.server.ThreadingHTTPServer(("127.0.0.1", ports[name]), Handler) for name in ("mcp", "page"))
 (run / "server.pid").write_text(str(os.getpid()))
 threading.Thread(target=page.serve_forever, daemon=True).start()

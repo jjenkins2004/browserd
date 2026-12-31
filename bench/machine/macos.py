@@ -6,6 +6,7 @@ import fcntl
 import os
 import plistlib
 import re
+import shlex
 import signal
 import subprocess
 import threading
@@ -17,6 +18,8 @@ APP = "/Applications/Google Chrome.app"
 CHROME = APP + "/Contents/MacOS/Google Chrome"
 CHROME_DATA = Path.home() / "Library/Application Support/Google"
 HOMES_RULE = "//Users/**"
+# Where a new window goes: past the screen's bottom right corner, of which a Mac keeps 40 px on the screen (measured).
+WINDOW_AT = {"left": 20000, "top": 20000}
 STOPS: dict[int, str] = {signal.SIGINT: "Ctrl-C", signal.SIGTERM: "it was asked to stop (SIGTERM)",
                          signal.SIGHUP: "its window was closed"}
 if signal.getsignal(signal.SIGHUP) == signal.SIG_IGN:  # nohup's doing: the batch is to outlive its window
@@ -141,3 +144,7 @@ def chrome_pid(folder) -> int | None:
 
 def chrome_version() -> str:
     return plistlib.loads(Path(APP, "Contents/Info.plist").read_bytes())["CFBundleShortVersionString"]
+
+
+def typed(argv) -> str:
+    return shlex.join(argv)

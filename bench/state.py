@@ -4,7 +4,6 @@ import functools
 import json
 import os
 import re
-import subprocess
 import sys
 import threading
 import time
@@ -179,12 +178,8 @@ def _summary(found):
                       *("%d %s" % (counts[state], state) for state in (RUNNING, CUT, TODO) if counts[state])])
 
 
-def typed(argv):
-    return subprocess.list2cmdline(argv)  # not shlex's quotes, which Windows' shells do not take
-
-
 def carry_on(folder):
-    return typed([sys.executable, str(paths.BENCH / "measure.py"), folder.name])
+    return machine.typed([sys.executable, str(paths.BENCH / "measure.py"), folder.name])
 
 
 def write(folder):

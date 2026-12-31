@@ -51,7 +51,7 @@ class PlaywrightTest(unittest.TestCase):
         self.keep("measured", "0.0.82")
         chrome = pretend.chrome(files=Path("chromes", "BenchRun1"))
         first, second = (self.tool.agent(chrome, [host]) for host in ("mail.google.com", "www.target.com"))
-        self.assertIn(str(chrome.files), first.system)
+        self.assertIn("saved in chromes/BenchRun1.", first.system)
         self.assertEqual(first, second)
 
     def test_downloads_are_saved_and_focus_is_emulated_as_long_as_the_agent_runs(self):

@@ -52,17 +52,17 @@ class Machine(unittest.TestCase):
         time.sleep(0.2)
         self.assertAlmostEqual(machine.slept(), before, delta=0.1)
 
-    # The pid of a program that starts another with start, and ends; and the pid of that other, which still runs.
+    # The pid of a program that starts another with start, and ends; and the pid of that other, which may go with it.
     def left_by(self, start):
         starter, said = self.python("import machine, subprocess, sys; print(%s([sys.executable, '-c', sys.argv[1]], "
                                     "stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL).pid)" % start, SLEEP)
         left = int(said.readline())
         starter.wait()
-        self.assertIn(left, machine.births([left]))
         return starter.pid, left
 
     def test_a_tree_is_dead_once_killed_even_if_its_first_program_ended_before(self):
         first, left = self.left_by("subprocess.Popen")
+        self.assertIn(left, machine.births([left]))
         machine.kill_tree(first)
         self.assertEqual(machine.births([left]), {})
 

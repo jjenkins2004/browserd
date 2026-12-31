@@ -108,8 +108,10 @@ class Task:
         return not all(watching.LIVE.match(host) for host in self.hosts)
 
     def prompt(self):
+        # With / on Windows too: an agent can get \t in C:\tmp wrong in a tool's JSON.
         return PROMPT.format(goal=self.goal, start=self.start, gets=self.gets, done_when=self.done_when,
-                             files=paths.UPLOADS, never="Never, in this task: %s\n" % self.never if self.never else "",
+                             files=paths.UPLOADS.as_posix(),
+                             never="Never, in this task: %s\n" % self.never if self.never else "",
                              account=SIGNED_IN.format(account=self.account.capitalize()) if self.account else "")
 
     def _signed_out(self, kept=()):

@@ -79,8 +79,9 @@ Done: the first answer of every page and data call the task needs is the real on
   bugs. Never walk in the Testbed Chrome, whose live connection hides leaks.
 - Walk every route of the task, not only the one recorded. Compare values on the page with the recorded data: a page can
   look right and show a stale or empty number, as moving prices come over a WebSocket, which a replay never connects.
-- A page that reloads itself may be in another colour scheme than the one recorded (YouTube, signed out): emulate the
-  recording Chrome's, dark, with `page.call("Emulation.setEmulatedMedia", ...)`.
+- In a Chrome that `bench/chrome/browsers.py` did not open, a page that reloads itself may be in another colour scheme
+  than the one recorded (YouTube, signed out): emulate the recording Chrome's, dark, with
+  `page.call("Emulation.setEmulatedMedia", ...)`.
 
 Done: each route shows what the live site showed, and you have a list of the misses that matter (not ads, which mostly
 miss, nor a request that names today's date, which misses only because of `--days`).

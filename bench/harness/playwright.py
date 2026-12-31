@@ -40,7 +40,7 @@ class Playwright(Tool):
         # in, and without it it refuses to upload them or open one in a tab.
         return Agent({"playwright": {"command": command, "args": [
             *args, "--cdp-endpoint", "http://127.0.0.1:%d" % chrome.port, "--output-dir", str(chrome.files),
-            "--allow-unrestricted-file-access"]}}, "A file a page downloads is saved in %s." % chrome.files)
+            "--allow-unrestricted-file-access"]}}, "A file a page downloads is saved in %s." % chrome.files.as_posix())
 
     @contextlib.contextmanager
     def beside(self, chrome):

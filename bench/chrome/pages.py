@@ -4,13 +4,12 @@ import functools
 import time
 from pathlib import Path
 
+import machine
 from chrome.devtools import Connection
 
 # A page's innerWidth and innerHeight as the sites were recorded: some requests carry them (Google Maps' do), and at
 # another size would miss their recorded answers.
 PAGE = (1200, 836)
-# Where blank opens a window, past the screen's bottom right corner: a Mac keeps 40 px of it on screen (measured).
-AWAY = {"left": 20000, "top": 20000}
 SAVED = Path(__file__).with_name("saved.js")
 
 
@@ -53,7 +52,8 @@ def blank(port):
         # Opened before the others are closed: a kept Chrome whose last tab had closed froze for good as the next one
         # opened, in one live run of four. In a window of its own, as making a minimized one normal may be what brings
         # a Mac's Chrome forward (a guess).
-        tab = chrome.call("Target.createTarget", url="about:blank", newWindow=True, background=True, **AWAY)["targetId"]
+        tab = chrome.call("Target.createTarget", url="about:blank", newWindow=True, background=True,
+                          **machine.WINDOW_AT)["targetId"]
         told = {tab}
 
         def alone():
@@ -123,6 +123,15 @@ def focused(port):
     def attached(params, session):
         if params["targetInfo"]["type"] == "page":
             chrome.post("Emulation.setFocusEmulationEnabled", params["sessionId"], enabled=True)
+            # Nothing reads this screencast: it has Chrome draw a tab behind another, which on Windows otherwise draws
+            # one frame a second, and its screenshots took over 6 s (measured). The Claude extension does the same on
+            # Windows, browserd while a queue or a screenshot runs.
+            chrome.post("Page.startScreencast", params["sessionId"], format="jpeg", quality=1, maxWidth=16,
+                        maxHeight=16, everyNthFrame=1000)
+            # Needed though no tab is held at its start: where no connection sent it, a click that opened a popup hung,
+            # and so did both pages (measured on macOS and Windows). Not for a shared worker, which would then run
+            # before the replay has given it its script.
+            chrome.post("Runtime.runIfWaitingForDebugger", params["sessionId"])
 
     with Connection(port, {"Target.attachedToTarget": attached}) as chrome:
         chrome.call("Target.setAutoAttach", autoAttach=True, waitForDebuggerOnStart=False, flatten=True)

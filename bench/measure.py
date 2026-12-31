@@ -193,13 +193,16 @@ def measure(batch, carry_on, folder=None, redo=(), new=False):
             problems.append("%d runs could not be graded: %s" % (len(ungraded), ", ".join(ungraded)))
         if problems:
             print("NOT FINISHED: %s. %s has the reasons. Carry on with: %s" % (
-                "; ".join(problems), folder / "log.txt", state.typed(carry_on)), flush=True)
+                "; ".join(problems), folder / "log.txt", machine.typed(carry_on)), flush=True)
     return folder, bool(problems)
 
 
 def own_commit():
     describe = ["git", "-C", str(paths.ROOT), "describe", "--always", "--abbrev=7", "--dirty", "--exclude=*"]
-    return subprocess.run(describe, capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    done = subprocess.run(describe, capture_output=True, text=True, encoding="utf-8")
+    if done.returncode:
+        raise RuntimeError(done.stderr.strip())
+    return done.stdout.strip()
 
 
 def run_missing(batch, folder, carry_on):

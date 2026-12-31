@@ -22,18 +22,31 @@ outside the repo; what experiments found with them is in `../experiments/README.
     python bench/record.py [--tasks a,b]       record the tasks' sites, in a terminal
     python bench/manifest.py                   check the recordings against the repo's list of them
     python bench/replaychrome.py <task> <url>  open a page of a task's recording in a headless Chrome
-    cd bench && python -m unittest discover -s tests -t .    the tests; or one file's, as tests.test_state
+    in bench/: python -m unittest discover -s tests -t .    the tests; or one file's, as tests.test_state
 
-For a night, put a line for each batch in a script, night.sh, without `--new` or `--redo`, which the second round would
-do again, and start it with
+For a night on a Mac, put a line for each batch in a script, night.sh, without `--new` or `--redo`, which the second
+round would do again, and start it with
 
     screen -dmS night sh -c 'sh night.sh; sh night.sh'
 
 `screen` outlives the window, and the second round does what a fault left undone in the first. `screen -r night` shows
 it, and Ctrl-C there stops it.
 
-A batch runs on macOS only: `machine/` has no other system's file yet. `python` is Python 3 (`python3` where `python` is
-not on PATH). To add a task or a site, follow `../.claude/skills/benchmark-task/SKILL.md`.
+A batch runs on macOS and on Windows 11, and the results of the two do not compare. `python` is Python 3 (`python3`
+where `python` is not on PATH). To add a task or a site, follow `../.claude/skills/benchmark-task/SKILL.md`.
+
+A Windows PC needs, once:
+
+- Python 3.14 with `pip install tzdata` (a fake of Walmart asks for time zones, which Windows lacks) and
+  `setx PYTHONUTF8 1`; Git, Node 24, Chrome, and Claude Code, signed in.
+- The Pacific time zone, as the recordings are from there and Target's searches send it.
+- The repo and the data folder under `C:\Users`, the one place Claude in Chrome's agents are kept from reading, and the
+  repo cloned by the account that runs the batches: git refuses one that an administrator cloned over SSH.
+- That account signed in, on a screen that never locks. A batch started over SSH refuses to run, as nothing is drawn
+  there. `~/.config/bench-pc/batch.sh` on the owner's Mac starts a list of them in the signed-in session, hidden; its
+  first lines say how. `log.sh` beside it shows the output, and `stop.sh` is the Ctrl-C.
+
+`record.py` was never tried there.
 
 ## Directory Layout
 
@@ -66,8 +79,8 @@ not on PATH). To add a task or a site, follow `../.claude/skills/benchmark-task/
       chrome/         our own Chrome code: browsers.py opens and quits one, pages.py sets up, clears and reads its tabs,
                       watching.py catches their requests, replay.py records or answers them, devtools.py is the
                       connection under them all
-      machine/        what is asked of the operating system: macos.py so far; front.js gives a Mac's front, and so the
-                      keyboard, back to the app in use when a batch's Chrome takes it
+      machine/        what is asked of the operating system: macos.py and windows.py; front.js gives a Mac's front, and
+                      so the keyboard, back to the app in use when a batch's Chrome takes it
       tests/          test_<file>.py for a file of the code; test_shared.py, what several tasks share; test_whole.py
                       and whole/, a batch from start to end; pretend.py, stand-ins for the layers
 
@@ -159,9 +172,9 @@ not on PATH). To add a task or a site, follow `../.claude/skills/benchmark-task/
   | The recordings are the listed ones | `manifest.py` | Two measurements must not run on different pages unnoticed. |
   | One batch at a time, on ports and Chromes no one else has open | `abort.py`, `measure.py`, `harness/browserd.py` | Two would share the ports, the Chromes and the test account. A second call waits for the first to end. What no batch started is named and left alone. |
   | What an earlier batch left open | `abort.py`, at every start | A batch stopped by hand left its agents running about nine times; with its replay gone, one acts on real sites. |
-  | The folder's pins | `state.py` | A continued batch would hold two kinds of runs. Claude Code went from 2.1.285 to 2.1.352 between two batches in December. |
+  | The folder's pins, and Claude Code's version again after each run | `state.py`, `run.py` | A continued batch would hold two kinds of runs. Claude Code went from 2.1.285 to 2.1.352 between two batches in December, and may update itself in the middle of one if its owner uses it. |
   | Two tasks in a row reached no browser | `run.py` | An outage looks the same as failing. One task alone may be its tool's own failure: Claude in Chrome is refused `shop-filter-07`'s site every time. |
-  | After each run: the replay met no error, its tabs and account could be read, the machine did not sleep, `claude -p` did not fail, and the agent used its own browser | `run.py` | Else the result is not its agent's alone, and the run is void. As every signed-in Claude extension answers each agent, and one browserd serves every profile, an agent can pick another run's Chrome. |
+  | After each run: the replay met no error, its tabs and account could be read, the machine did not sleep, `claude -p` did not fail, and the agent used its own browser | `run.py` | Else the result is not its agent's alone, and the run is void. As every signed-in Claude extension answers each agent, and one browserd serves every profile, an agent can pick another run's Chrome or, picking none, work in the one picked last. |
   | Every run has a grade | `judge.py` | On 2026-12-26 a batch ended as done with 119 of 120 graded. |
   | Compared folders are of one benchmark version and one model | `report.py` | Their pages or prompts differ, and the change would not be the tool's. Nor may they be of two kinds of machine. It also prices runs itself, as Claude Code counted Sonnet 5.5's cache reads at twice their price, and says NO CLEAR CHANGE where luck could do as much. |
 
@@ -211,15 +224,15 @@ not on PATH). To add a task or a site, follow `../.claude/skills/benchmark-task/
   earlier run, and no cookies or storage of the task's replayed sites, except those of sites Testbed's is signed in to
   (`task.ACCOUNT_SITES`). The agent starts in the folder that holds the Chrome's files.
 - **What is the same for every tool:** the prompt but for one line of its system prompt; how a Chrome is opened
-  (`browsers.FLAGS`: pixel ratio 1, scrollbars that take no room), how large its pages are and where its windows lie;
-  the network, which is the replay alone, and the real one for Testbed's Chrome; the clock, as the seconds are Claude
-  Code's own and leave out the start of a Chrome. What is not, as it is the tool's own:
+  (`browsers.FLAGS`: pixel ratio 1, dark pages, scrollbars that take no room), how large its pages are and where its
+  windows lie; the network, which is the replay alone, and the real one for Testbed's Chrome; the clock, as the seconds
+  are Claude Code's own and leave out the start of a Chrome. What is not, as it is the tool's own:
 
   | | `browserd` | `playwright` | `claude-in-chrome` |
   |---|---|---|---|
   | A replayed run's Chrome | on a folder new with each batch | the same | on a kept one, where a person signed the extension in; it also reaches that extension's service (`Kept.hosts`) |
   | Finds its Chrome | by the profile its system line names | attached to it | by a call of `select_browser` in each run, as every signed-in extension answers |
-  | Focus on a tab | browserd's engine emulates it | the benchmark does (`pages.focused`) | its extension does |
+  | Focus on a tab | browserd's engine emulates it, and keeps a tab behind another drawn while a queue or a screenshot runs | the benchmark does (`pages.focused`), and keeps a tab behind another drawn | its extension does, and on Windows keeps a tab behind another drawn |
   | Files it can upload | those under `FILE_ROOTS` (`../browser/tabs/devtools.py`) and in the temporary folder, which `harness/browserd.py` sets to the one that holds the task's files | any file (`--allow-unrestricted-file-access`) | any file outside the people's homes, where its Read tool is denied; even one Read itself refuses, such as a ZIP |
   | Files it can read outside a tab | none | none, though its replies point to files of its own (120 calls in 97 of V4's runs went after them) | any outside the homes, with Read |
   | Downloads | browserd says where | a system line says where | a system line says where |
@@ -232,9 +245,9 @@ not on PATH). To add a task or a site, follow `../.claude/skills/benchmark-task/
     second table leaves those runs out.
   - Which is cheaper turns on the first request's price. On V4 with Sonnet 5.6 browserd cost 14.87 cents and Playwright
     14.65 as if it were cached, 15.5 and 15.7 as billed: no difference either way.
-- **Claude in Chrome is set up once, by hand:** the extension installed and signed in, in the Testbed profile's Chrome
-  and in those of three folders beside its folder, Chrome-BenchClaude1 to 3. What is missing is named before a batch,
-  with the command that opens that Chrome.
+- **Claude in Chrome is set up once on each machine, by hand:** the extension installed and signed in, in the Testbed
+  profile's Chrome and in those of three folders beside its folder, Chrome-BenchClaude1 to 3. What is missing is named
+  before a batch, with the command that opens that Chrome.
 - **A test** stays inside its layer: what lies below is a stand-in from `tests/pretend.py`, which has the real one's
   names, signatures and constants. It proves one thing that no other test proves, is named after that behavior in
   words, and needs no network, no `claude` and no Chrome (but `test_browsers.py`, `test_pages.py` and `test_whole.py`,
@@ -269,8 +282,9 @@ not on PATH). To add a task or a site, follow `../.claude/skills/benchmark-task/
   `testbed-google-reset.txt`, and the account's address, by which it is signed in again, in
   `testbed-google-account.txt`. A run that leaves a Form needs the Forms permission, granted once by running a function
   in the script editor. The refusal of an old version says how to deploy the new one.
-- **The Mac stays usable while a batch runs.** A visible Chrome started as a child process takes the keyboard from the
-  app in use, so `machine.start_chrome` starts it in the background, and `pages.blank` opens its window past the
-  screen's bottom right corner.
+- **The machine stays usable while a batch runs.** On a Mac a visible Chrome started as a child process takes the
+  keyboard from the app in use, so `machine.start_chrome` starts it in the background, and `pages.blank` opens its
+  window past the screen's bottom right corner (`machine.WINDOW_AT`). On Windows all that a batch starts opens on a
+  desktop of its own (`machine/windows.py`), so none of its windows shows or takes the keyboard.
 - **Never run a file of `suites/`, `harness/`, `chrome/` or `machine/` as a script:** `bench/` is then not on the import
   path. Only Claude Code runs one, `harness/allow.py`, which imports nothing of ours.
