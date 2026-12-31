@@ -1,4 +1,4 @@
-"""OpenLearn's course catalogue for a replayed run: a fake for bench/replay.py's replaying() that answers a choice of
+"""OpenLearn's course catalogue for a replayed run: a fake for matching.ReplayedRun that answers a choice of
 order or filter with the recorded answer to the same choice. The page's script drops an answer that does not repeat its
 request's session, the time the request was sent, so the fake puts the run's session in the recorded answer. Choosing
 Newest or Title changes the page's address. Loading the one for Newest gives the catalogue, which opens in the same

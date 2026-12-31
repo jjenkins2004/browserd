@@ -1,10 +1,12 @@
 """Claude Code as the bench calls it, for a run and for a grade, and what it must pass before a batch: it answers on the
-model (check), and a run's prompt holds none of the machine owner's instruction files (check_prompt)."""
+model (check), and a run's prompt holds its own system line and none of the owner's instruction files (check_prompt)."""
 import contextlib
 import http.server
 import json
 import os
 import queue
+import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -13,11 +15,11 @@ import typing
 from pathlib import Path
 
 import abort
-import procs
+import machine
+import paths
 
-CLAUDE = os.environ.get("BROWSERD_BENCH_CLAUDE", "claude")  # the Claude Code to run: a pinned binary, or PATH's
-# Outside the home folder and the repo, as Claude Code names it in the prompt and loads instruction files from there up.
-START = Path("/tmp/browserd-everyday-start")
+NAMED = os.environ.get("BROWSERD_BENCH_CLAUDE", "claude")  # the Claude Code to run: a pinned binary, or PATH's
+CLAUDE = shutil.which(NAMED) or NAMED  # one that is not there is named by the error of starting it
 OWNER = Path.home() / ".claude"
 ANSWERS = 120
 ASKS = 60
@@ -36,26 +38,26 @@ def env():
 
 
 def folder():
-    START.mkdir(parents=True, exist_ok=True)
-    return START
+    paths.START.mkdir(parents=True, exist_ok=True)
+    return paths.START
 
 
 def version():
-    return subprocess.run(procs.command([CLAUDE, "--version"]), capture_output=True, text=True, env=env(),
+    return subprocess.run([CLAUDE, "--version"], capture_output=True, encoding="utf-8", env=env(),
                           check=True).stdout.split()[0]
 
 
 def ask(prompt, model, timeout=None):
-    process = abort.start("claude", procs.command([
+    process = abort.start("claude", [
         CLAUDE, "-p", "--model", model, "--output-format", "json", "--tools", "", "--strict-mcp-config",
-        "--mcp-config", '{"mcpServers": {}}', "--setting-sources", "project", "--no-session-persistence"]),
+        "--mcp-config", '{"mcpServers": {}}', "--setting-sources", "project", "--no-session-persistence"],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=folder(), env=env())
     try:
         # A binary post can hold lone surrogates.
         said, erred = typing.cast(tuple[bytes, bytes],
                                   process.communicate(prompt.encode("utf-8", "replace"), timeout=timeout))
     finally:
-        procs.kill_tree(process.pid)
+        machine.kill_tree(process.pid)
         process.wait()
     try:
         answer = json.loads(said)
@@ -130,7 +132,7 @@ def _first_request(argv, prompt):
             raise RuntimeError("what a run's prompt holds could not be looked at, as claude -p sent no request with it "
                                "to the server put in the API's place: %s" % said.read().decode(errors="replace")[-600:])
         finally:
-            procs.kill_tree(process.pid)
+            machine.kill_tree(process.pid)
             process.wait()
             server.shutdown()
 
@@ -144,10 +146,14 @@ def _instructions():
 
 def check_prompt(argv, prompt):
     sent = _first_request(argv, prompt)
+    system = argv[argv.index("--append-system-prompt") + 1]
+    if system not in sent:
+        raise RuntimeError("a run's prompt does not hold its system line as it was given, which is: %s" % system)
     found = [str(path) for path in _instructions()
              if any(line.strip() in sent for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
                     if len(line.strip()) >= DISTINCT)]
-    if str(OWNER) in sent:
+    # As /Users/x, C:\Users\x, C:\\Users\\x, C:/Users/x or /c/Users/x: so without the drive, and any slash is one.
+    if "/".join(OWNER.parts[1:]).lower() in re.sub(r"[\\/]+", "/", sent).lower():
         found.append("a path in %s" % OWNER)
     if found:
         raise RuntimeError("a run's prompt holds the machine owner's own instructions (%s), which claude.env and the "

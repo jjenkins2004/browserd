@@ -8,8 +8,7 @@ that needs any of it. The keys, each left out where the task has none of it:
     clear_app_data   hosts whose databases, caches and service workers are cleared before each run and route, but not
                      their cookies and local storage: an app that keeps its data in the browser would not ask for it
                      again, so the recording would lack it; their pages are checked for bot checks and
-                     sign-in pages too, as the task's sites' are, and count with them for which runs may go
-                     side by side (../../schedule.py)
+                     sign-in pages too, as the task's sites' are
     by_hand          what a person has to undo before each agent run: in a test account, as it removes something for
                      good, or a cart that keep_cookies keeps; record.py prints it and waits
     before           visits made before each agent run and route, unrecorded: they undo what the last run left where a
@@ -19,7 +18,7 @@ that needs any of it. The keys, each left out where the task has none of it:
                      recorded run is sure to, such as a click on a search result, a filter or another wording, or a
                      fetch of a file that only replayed pages ask for, or what the task's fake needs recorded to
                      start
-    texts            pages whose visible text a task's lines read (../../pagetexts.py): {"name", "url", "script"},
+    texts            pages whose visible text a task's lines read (saved by ../../record.py): {"name", "url", "script"},
                      script a function the replayed page runs first, done within 20 s, which throws when the page does
                      not come to show what is wanted
 

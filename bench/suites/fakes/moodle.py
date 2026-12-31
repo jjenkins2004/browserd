@@ -1,4 +1,4 @@
-"""Moodle's demo school for a replayed run: a fake for bench/replay.py's replaying() that answers four things. Every
+"""Moodle's demo school for a replayed run: a fake for matching.ReplayedRun that answers four things. Every
 other request goes to the fake of the task's other site, openlearn.py.
 
 - Courses 86 and 87, with the school's 404 page. Recorded lists of courses show the two, but on 2026-12-23 the live site

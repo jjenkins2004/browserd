@@ -1,4 +1,4 @@
-"""Poshmark's and Mercari's listing pages for a replayed run: a fake for bench/replay.py's replaying() that opens any
+"""Poshmark's and Mercari's listing pages for a replayed run: a fake for matching.ReplayedRun that opens any
 listing the recorded searches, their scrolled batches or a Mercari page's list of its seller's items show, whether by
 its address, by a click in the list or by a script's fetch. A search recorded several times, with other results each
 time, always gives the first, so that going back to it shows the same list. A recorded search is also answered when its

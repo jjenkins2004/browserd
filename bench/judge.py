@@ -2,9 +2,9 @@
 """Grade the everyday runs in a results folder: each run without a verdict gets one, <run>.grade.json beside its
 transcript, which the suite's score reads.
 
-    python bench/tools/judge.py <folder> [--model M] [--jobs N]
+    python bench/judge.py <folder> [--model M] [--jobs N]
 
-The run's task grades it, on the lines it declares (Task.grade in ../suites/everyday/task.py). A run whose replay
+The run's task grades it, on the lines it declares (Task.grade in suites/everyday/task.py). A run whose replay
 reported errors is void, and gets no verdict however often it is judged: the replay failed, not the agent. One whose
 grading fails gets none either, and the next judge.py tries it again. A verdict holds:
 
@@ -17,24 +17,21 @@ grading fails gets none either, and the next judge.py tries it again. A verdict 
 """
 import argparse
 import concurrent.futures
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
-import paths  # noqa: E402
-import state  # noqa: E402
-from suites import everyday  # noqa: E402
+import paths
+import state
+from suites import everyday
 
 MODEL = "claude-opus-5-6"
 JOBS = 4
 
 
-def grade(folder, model=MODEL, jobs=JOBS):
-    def ungraded(path):
-        return state.verdict(folder, path.stem) is None
+def ungraded(folder):
+    return [path for path in sorted(folder.glob("*.jsonl")) if state.verdict(folder, path.stem) is None]
 
-    tasks = everyday.load()
-    todo = [path for path in sorted(folder.glob("*.jsonl")) if ungraded(path)]
+
+def grade(folder, model=MODEL, jobs=JOBS):
+    tasks, todo = everyday.load(), ungraded(folder)
 
     def one(path):
         try:
@@ -48,7 +45,7 @@ def grade(folder, model=MODEL, jobs=JOBS):
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
         for line in pool.map(one, todo):
             print(line, flush=True)
-    return [path.stem for path in todo if ungraded(path)]
+    return [path.stem for path in ungraded(folder)]
 
 
 def main():

@@ -1,4 +1,4 @@
-"""GitHub's profile for a replayed run: a fake for bench/replay.py's replaying() that keeps the bio the run saves and
+"""GitHub's profile for a replayed run: a fake for matching.ReplayedRun that keeps the bio the run saves and
 shows it on the recorded settings and public profile pages, and on the profile's repositories tab where that is
 recorded. It also serves the recorded pages with a slash at the end of their address, and the repositories tab searched
 for any part of its one repository's name, typed as the name has it (wait-study, not wait study). Assumed, as no

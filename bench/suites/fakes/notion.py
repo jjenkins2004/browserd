@@ -1,4 +1,4 @@
-"""Notion for a replayed run: a fake for bench/replay.py's replaying() that keeps the workspace's records and the run's
+"""Notion for a replayed run: a fake for matching.ReplayedRun that keeps the workspace's records and the run's
 changes to them. A table's recorded filter is dropped: web-app-records-04's run left one on the Reading list that hides
 every row, and the panel to edit it was never recorded. Assumed: notion.so leads to www.notion.so, and the login page
 sends a visitor who is signed in on to the app's home. Left out: that panel and the one for a view's settings, a view's

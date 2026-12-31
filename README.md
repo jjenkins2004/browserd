@@ -118,7 +118,7 @@ for agents (`outputs/`), and each profile's downloads.
     experiments/            what was tried and what came of it
     assets/                 the two charts above
     .claude/skills/         how an agent adds a task to the benchmark
-    .githooks/              the commit hook, which runs bench/imports.py; turn it on with
+    .githooks/              the commit hooks, which run bench/imports.py; turn them on with
                             `git config core.hooksPath .githooks`
 
 What happens when an agent acts:
@@ -134,11 +134,12 @@ What happens when an agent acts:
 
 How a change to browserd is measured:
 
-    bench/measure.py             serves a commit, watches that the Mac stays fit, then has the rest do their part:
-      run.py                     gives each task to `claude -p`, whose only browser is that browserd, or a rival (arms.py)
-      replay.py                  answers with the recorded sites, so every run sees the same pages
+    bench/measure.py             opens the Chromes, watches that the Mac stays fit, then has the rest do their part:
+      harness/                   gets the tool that is measured ready: a commit of browserd, or a rival
+      run.py                     gives each task to `claude -p`, whose only browser is that tool's
+      chrome/replay.py           answers with the recorded sites, so every run sees the same pages
       suites/everyday/           the tasks, and the lines each is graded on
-      tools/judge.py             grades the runs; report.py prints the table
+      judge.py                   grades the runs; report.py prints the table
 
 The recordings and results are in `../browserd-bench`, beside the repo and never in git, so the benchmark does not run
 from a fresh clone. The README.md in `browser/`, `bench/`, `tests/` and `experiments/` has the rest.

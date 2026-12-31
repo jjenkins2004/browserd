@@ -1,4 +1,4 @@
-"""Reed's job search for a replayed run: a fake for bench/replay.py's replaying() that answers the task's search
+"""Reed's job search for a replayed run: a fake for matching.ReplayedRun that answers the task's search
 whatever filter, sort or page its address or the page's own call asks for, from the jobs the recording holds.
 
 An address is read as the page's script reads it: names in any case, any value of a yes-or-no filter turning it on, an

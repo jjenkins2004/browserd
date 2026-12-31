@@ -1,4 +1,4 @@
-"""Idealista's homes to rent in Madrid for a replayed run: a fake for bench/replay.py's replaying() that answers the
+"""Idealista's homes to rent in Madrid for a replayed run: a fake for matching.ReplayedRun that answers the
 filters the recording holds results of, and those with "Flats, penthouses and duplexes" or the boxes for 2, 3 and 4 or
 more bedrooms ticked besides, in any order an address gives them, by relevance or by price, and their later pages, from
 the listings the recording holds.

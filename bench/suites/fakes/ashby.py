@@ -1,4 +1,4 @@
-"""An Ashby job board for a replayed run: a fake for bench/replay.py's replaying() that opens every role on the recorded
+"""An Ashby job board for a replayed run: a fake for matching.ReplayedRun that opens every role on the recorded
 board and keeps what the run saves in its form. A role that was not recorded shows what the board says of it, on the
 form and the description of a recorded role of the same employment type. Made up: a sentence on what such a role is
 about, the schools a search finds, two cities (CITIES) and the answer to Submit, which always takes the application.

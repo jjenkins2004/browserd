@@ -1,5 +1,5 @@
 """Recorded pages at their other addresses, for a replayed run on GitHub and npm, Yellow Pages, or TED and
-lexfridman.com: a fake for bench/replay.py's replaying() that answers a tab's page when the recording holds that page
+lexfridman.com: a fake for matching.ReplayedRun that answers a tab's page when the recording holds that page
 at another address only. Where the two differ in the query alone the page comes as it is, else as a redirect to the
 recorded address. That the live sites take these addresses is assumed, since none was recorded:
 

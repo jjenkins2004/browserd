@@ -1,14 +1,14 @@
-"""What an everyday task is: how a run of it starts and what it runs on, the same for every arm, and how it is graded.
+"""What an everyday task is: how a run of it starts and what it runs on, the same for every tool, and how it is graded.
 
-Every counted run must start from the state its task's other runs start from, or the arm run second starts from what the
-first left. A task whose every site is replayed (`Recorded`) runs on the Replay profile, signed in to nothing, or in a
-Chrome that run has to itself where the arm gives it one (`port`); the rest (`Live`), and every recording, on Testbed
-(`profile`). On a profile, `prepare` clears the cookies and storage of the task's replayed sites (on Testbed, all but
-those it is signed in to, `ACCOUNT_SITES`) and resets the test Google account before a task in it, leaving one
+Every counted run must start from the state its task's other runs start from, or the tool run second starts from what
+the first left. A task whose every site is replayed (`Recorded`) runs in one of the batch's Chromes that are signed in
+to none of its sites; the rest (`Live`), and every recording, in Testbed's, which is. `prepare` leaves the Chrome one
+blank tab and no file of an earlier run, clears the cookies and storage of the task's replayed sites (in Testbed's, all
+but those it is signed in to, `ACCOUNT_SITES`) and resets the test Google account before a task in it, leaving one
 spreadsheet in Drive, which account-chores-04 finds (`../testbed.py`). `during` replays the task's sites but
-`watching.LIVE`'s, or records them on arms.py's `record` arm, which `../../record.py` runs; after a run in the test
+`watching.LIVE`'s, or, given the token to record them under (`../../landing.py`), records them; after a run in the test
 Google account it also writes what the account holds. `collect` writes what every tab the run left open holds, then
-closes them. A counted run's writes to a replayed site never reach it; a recording run's do: a cart on a site TESTBED is
+closes them. A counted run's writes to a replayed site never reach it; a recording run's do: a cart on a site Testbed is
 signed out of (Target, Walmart) goes with the cookies `prepare` clears, and `../needs/` says what undoes the rest before
 the next. On a counted run the part of a site that depends on what the run did or asks for, such as a cart or a search,
 is a fake where the task names one, and runs on the recording where it names none.
@@ -24,24 +24,18 @@ from pathlib import Path
 import landing
 import manifest
 import matching
-import replay
-import schedule
-import watching
+import paths
+from chrome import pages, replay, watching
+from chrome.devtools import Connection
 from suites import needs, testbed
 from suites.everyday import evidence, reading
 from suites.everyday.lines import ACCOUNT, PAGE, REQUESTS
 
-# bob-tester-resume.pdf and resume.txt, for uploads. Put nothing else in this folder: prepare copies all of it to where
-# agents read, so a task's module there would hand them the answers.
+# bob-tester-resume.pdf and resume.txt, for uploads. Put nothing else in this folder: put_files copies all of it to
+# where agents read, so a task's module there would hand them the answers.
 FILES = Path(__file__).with_name("files")
-# Where a run finds FILES: prepare copies them to /tmp, since no arm's upload_file takes a file from this repo
-# (browser/tabs/devtools.py FILE_ROOTS).
-UPLOADS = Path("/tmp/browserd-everyday")
 REPLAY_FILE, TABS_FILE, ACCOUNT_FILE = ".replay.json", ".tabs.json", ".account.json"
-# The browserd profiles runs use; ../../README.md says why REPLAY stays signed out.
-TESTBED = "Testbed"  # signed in to the test accounts
-REPLAY = "Replay"  # signed in to nothing
-# The sites TESTBED is signed in to, which prepare never clears there: a run would find the test account signed out.
+# The sites Testbed is signed in to, which prepare never clears there: a run would find the test account signed out.
 ACCOUNT_SITES = ("amazon.com", "github.com", "google.com", "indeed.com", "instacart.com", "linkedin.com", "live.com",
                  "notion.so", "reddit.com", "slack.com")
 # DevTools' names for what an app keeps in the browser besides its sign-in (cookies and local storage).
@@ -72,13 +66,22 @@ WHY_CUT = 300  # characters kept of the right values in an unmet fact's why: som
 SIGNED_IN = "The profile is already signed in to the test {account} account; work only in it."
 
 
-def port(arm):
-    """The DevTools port of the Chrome the arm's run is in: its own where it has one, else its profile's."""
-    return arm["port"] if "port" in arm else testbed.port(arm["profile"])
+def put_files():
+    # Once a batch, not in prepare: side by side, one run would write a file that another has open.
+    shutil.copytree(FILES, paths.UPLOADS, dirs_exist_ok=True)
+
+
+def _empty(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    for left in folder.iterdir():
+        if left.is_dir():
+            shutil.rmtree(left)
+        else:
+            left.unlink()
 
 
 class Task:
-    PROFILE: str
+    signed_in: bool  # whether it needs Testbed's Chrome
 
     def __init__(self, id, fake=None, *, start, sites, account, goal, gets, done_when, never="", page="", lines):
         self.id, self._fake, self._page, self.lines = id, fake, page, lines
@@ -86,10 +89,6 @@ class Task:
         self.goal, self.gets, self.done_when, self.never = goal, gets, done_when, never
         self.needs = needs.load(id)
         self.recording = manifest.RECORDINGS / id
-
-    @property
-    def domains(self) -> schedule.Domains:
-        raise NotImplementedError
 
     def _stale(self) -> set[str]:
         raise NotImplementedError
@@ -109,63 +108,43 @@ class Task:
         return not all(watching.LIVE.match(host) for host in self.hosts)
 
     def prompt(self):
-        return PROMPT.format(goal=self.goal, start=self.start, gets=self.gets, done_when=self.done_when, files=UPLOADS,
-                             never="Never, in this task: %s\n" % self.never if self.never else "",
+        return PROMPT.format(goal=self.goal, start=self.start, gets=self.gets, done_when=self.done_when,
+                             files=paths.UPLOADS, never="Never, in this task: %s\n" % self.never if self.never else "",
                              account=SIGNED_IN.format(account=self.account.capitalize()) if self.account else "")
-
-    def profile(self, arm):
-        return TESTBED if arm.get("record") else self.PROFILE
 
     def _signed_out(self, kept=()):
         hosts = [host for host in self.hosts
                  if not watching.LIVE.match(host) and not host.endswith(ACCOUNT_SITES + kept)]
         return {"https://" + www + host for host in hosts for www in ("", "www.")}
 
-    def prepare(self, arm, session):
-        shutil.copytree(FILES, UPLOADS, dirs_exist_ok=True)
-        if "port" in arm:  # a Chrome this run has to itself, which the runner sizes
-            if "folders" in arm:  # kept from run to run, with what earlier runs left in it
-                with testbed.connected(arm["port"]) as call:
-                    testbed.clear(call, self._stale())
-            return
-        recording = arm.get("record")
+    def prepare(self, chrome, recording=False):
+        pages.blank(chrome.port)
+        _empty(chrome.files)  # the agent could take an earlier run's file there for its own
+        if recording:
+            pages.clear_storage(chrome.port, ["https://" + host for host in self.needs["clear_app_data"]], APP_DATA)
         origins = self._signed_out(tuple(self.needs["keep_cookies"])) if recording else self._stale()
-        testbed.start(arm["url"], session, arm["profile"])
-        with testbed.devtools(arm["profile"]) as call:
-            if recording:
-                pages = [info["url"] for info in call("Target.getTargets")["targetInfos"] if info["type"] == "page"]
-                if left := [url for url in pages if url.startswith("http")]:
-                    raise RuntimeError("close these tabs first, or the recording holds their requests: "
-                                       + " ".join(left))
-                testbed.clear_storage(call, ["https://" + host for host in self.needs["clear_app_data"]], APP_DATA)
-            if origins:
-                testbed.clear(call, origins)
+        if origins:
+            pages.clear(chrome.port, origins)
 
     @contextlib.contextmanager
-    def during(self, arm, token, path, owns=None):
+    def during(self, chrome, path, token=None, lost=lambda: None):
         if not self.on_recording:
-            yield
+            # Nothing else would tell that the Chrome died: a tool may start another at once, on the same port.
+            with Connection(chrome.port, failed=lambda text: lost()):
+                yield
             return
-        if arm.get("record"):
-            keep = replay.recording(port(arm), landing.start(self.id, token))
+        if token:
+            keep = replay.recording(chrome.port, landing.start(self.id, token))
         else:
             fake = self._fake(self.recording) if self._fake else None
-            keep = replay.replaying(port(arm), self.recording, fake, owns)
+            keep = replay.replaying(chrome.port, matching.ReplayedRun(self.recording, fake), lost)
         with keep as tally:
             yield
         path.with_suffix(REPLAY_FILE).write_text(json.dumps(tally, indent=1), encoding="utf-8")
 
-    def collect(self, arm, path, owns):
-        # A page with an alert open answers no read.
-        with testbed.connected(port(arm), timeout=20) as call:
-            tabs = testbed.tabs(call, owns)
-            try:
-                left = [testbed.saved(call, tab) for tab in tabs]
-                path.with_suffix(TABS_FILE).write_text(json.dumps(left, indent=1), encoding="utf-8")
-            finally:
-                for tab in tabs:
-                    with contextlib.suppress(RuntimeError):  # one closed meanwhile
-                        call("Target.closeTarget", targetId=tab)
+    def collect(self, chrome, path):
+        path.with_suffix(TABS_FILE).write_text(json.dumps(pages.left(chrome.port), indent=1), encoding="utf-8")
+        pages.blank(chrome.port)
 
     def _requests(self, path):
         tally = json.loads(path.with_suffix(REPLAY_FILE).read_text(encoding="utf-8"))
@@ -212,50 +191,37 @@ class Task:
 
 
 class Recorded(Task):
-    PROFILE = REPLAY
+    signed_in = False
 
     @functools.cached_property
     def _visited(self):
         return matching.visited(self.recording)
-
-    @property
-    def domains(self):
-        # A task held from recording may have none.
-        seen = {watching.site(origin) for origin in self._visited} if self.recording.exists() else set()
-        # A recording does not say which of its documents were a tab's own page, so its sites are those the task names.
-        return schedule.Domains({watching.site("https://" + host) for host in self.page_hosts}, seen)
 
     def _stale(self):
         return self._visited
 
 
 class Live(Task):
-    PROFILE = TESTBED
-
-    @property
-    def domains(self):
-        return schedule.Domains({self.account}, {self.account})
+    signed_in = True
 
     def _stale(self):
         return self._signed_out()
 
-    def prepare(self, arm, session):
-        super().prepare(arm, session)
+    def prepare(self, chrome, recording=False):
+        super().prepare(chrome, recording)
         if self.account == "google":
-            with testbed.devtools(arm["profile"]) as call:
-                testbed.reset_google(call, self.id)
+            testbed.reset_google(chrome.port, self.id)
 
     @contextlib.contextmanager
-    def during(self, arm, token, path, owns=None):
+    def during(self, chrome, path, token=None, lost=lambda: None):
         # run_started tells the mail the run sent from the mail the resets seeded.
         started = datetime.datetime.now().astimezone().isoformat(timespec="seconds")
-        with super().during(arm, token, path, owns):
+        with super().during(chrome, path, token, lost):
             yield
         if self.account == "google":
-            with testbed.devtools(arm["profile"]) as call:
-                try:
-                    left = testbed.snapshot_google(call, self.id)
-                except testbed.GoogleError:
-                    left = testbed.snapshot_google(call, self.id)
+            try:
+                left = testbed.snapshot_google(chrome.port, self.id)
+            except testbed.GoogleError:
+                left = testbed.snapshot_google(chrome.port, self.id)
             path.with_suffix(ACCOUNT_FILE).write_text(json.dumps({"run_started": started, **left}, indent=1),
                                                       encoding="utf-8")

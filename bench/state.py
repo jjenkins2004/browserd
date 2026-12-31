@@ -4,19 +4,20 @@ import functools
 import json
 import os
 import re
-import shlex
+import subprocess
 import sys
 import threading
 import time
 
 import landing
+import machine
 import paths
-import procs
 import transcripts
 
 FILE = re.compile(r"(.+-r\d+)\.(.+)")
 MEANT = ("arm", "browser_version", "model", "benchmark_version", "quick")
 DONE, RUNNING, CUT, TODO = "done", "running", "cut off", "to do"
+TIMEOUT = 900  # seconds a run may take before it is killed and counted as timed out
 # Held to move a run's files, to write a folder's view and to change abort.py's ledger. An abort takes it for good, so
 # nothing lands after it: an agent it killed would count as timed out.
 lock = threading.RLock()
@@ -25,7 +26,7 @@ lock = threading.RLock()
 def save(path, data):
     whole = path.with_name(path.name + ".tmp")
     whole.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    os.replace(whole, path)
+    machine.replace(whole, path)
 
 
 def read(folder):
@@ -43,16 +44,18 @@ def create(about, pins, plan):
     now = time.localtime()
     folder = paths.RESULTS / ("%s_%s" % (time.strftime("%Y-%m-%d_%H-%M-%S", now), about["browser_version"]))
     folder.mkdir(parents=True)
-    save(folder / "config.json", {"benchmark": "everyday", **about, "started": time.strftime("%Y-%m-%d %H:%M:%S", now),
-                                  "pins": pins, "plan": plan, "starts": []})
+    save(folder / "config.json", {"benchmark": "everyday", **about, "machine": machine.NAME,
+                                  "started": time.strftime("%Y-%m-%d %H:%M:%S", now), "pins": pins, "plan": plan,
+                                  "starts": []})
     write(folder)
     return folder
 
 
 def find(about):
+    meant = {"machine": machine.NAME, **{key: about[key] for key in MEANT}}
     for path in sorted(paths.RESULTS.glob("*/config.json"), reverse=True):
         config = json.loads(path.read_text(encoding="utf-8"))
-        if "plan" in config and all(config.get(key) == about[key] for key in MEANT):
+        if all(config.get(key) == value for key, value in meant.items()):
             return path.parent
     return None
 
@@ -70,23 +73,22 @@ def add(folder, wanted):
     write(folder)
 
 
-def start(folder, commit):
+def start(folder, commit, chrome):
     plan(folder)
     with lock:
         for name in [name for name, run in runs(folder).items() if run["state"] != DONE]:
             if any(folder.glob(name + ".*")):
                 _move(folder, name, CUT + ": the batch was killed")
         config, pid = read(folder), os.getpid()
-        config["starts"].append({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": commit, "pid": pid,
-                                 "born": procs.births([pid])[pid]})
+        config["starts"].append({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": commit, "chrome": chrome,
+                                 "pid": pid, "born": machine.births([pid])[pid]})
         save(folder / "config.json", config)
         write(folder)
 
 
 def redo(folder, names):
     held, found = plan(folder), runs(folder)
-    chosen = {name: [run for run in found if run.rpartition("-r")[0] in held and name in (run, run.rpartition("-r")[0])]
-              for name in names}
+    chosen = {name: [run for run in found if name in (run, run.rpartition("-r")[0])] for name in names}
     if unknown := [name for name, its in chosen.items() if not its]:
         raise SystemExit("%s has no %s to do again. Its tasks: %s; one run of a task is <task>-r<n>"
                          % (folder.name, ", ".join(unknown), ", ".join(held)))
@@ -101,7 +103,7 @@ def land(folder, name):
     with lock:
         if (landed := folder / (name + ".jsonl")).exists():
             raise FileExistsError("%s has a result in %s already" % (name, folder.name))
-        os.replace(folder / (name + ".part"), landed)
+        machine.replace(folder / (name + ".part"), landed)
         write(folder)
 
 
@@ -119,8 +121,7 @@ def _move(folder, name, why):
 
 @functools.cache  # a landed transcript is not written to again, and the view is written at each change
 def _timed_out(path, written):
-    text = path.read_text(encoding="utf-8", errors="replace")
-    return not any(event.get("type") == "result" for event in transcripts.events(text))
+    return not transcripts.results(path.read_text(encoding="utf-8", errors="replace"))
 
 
 def verdict(folder, name):
@@ -139,7 +140,7 @@ def runs(folder):
         name = path.parent.name.removeprefix(folder.name + "-").rpartition("-")[0]
         asides[name] = path.read_text(encoding="utf-8").strip()
     last = config.get("starts", [])[-1:]
-    alive = [start for start in last if procs.births([start["pid"]]).get(start["pid"]) == start["born"]]
+    alive = [start for start in last if machine.births([start["pid"]]).get(start["pid"]) == start["born"]]
     planned = ["%s-r%d" % (task, rep) for task, wanted in config.get("plan", {}).items()
                for rep in range(1, wanted + 1)]
     found: dict[str, dict] = {}
@@ -178,8 +179,12 @@ def _summary(found):
                       *("%d %s" % (counts[state], state) for state in (RUNNING, CUT, TODO) if counts[state])])
 
 
+def typed(argv):
+    return subprocess.list2cmdline(argv)  # not shlex's quotes, which Windows' shells do not take
+
+
 def carry_on(folder):
-    return shlex.join([sys.executable, str(paths.BENCH / "measure.py"), folder.name])
+    return typed([sys.executable, str(paths.BENCH / "measure.py"), folder.name])
 
 
 def write(folder):

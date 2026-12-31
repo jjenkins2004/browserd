@@ -14,6 +14,7 @@ import shutil
 import time
 import urllib.parse
 
+import machine
 import manifest
 import paths
 
@@ -94,5 +95,5 @@ def set_aside(name, why, *files):
     (aside / "why.txt").write_text(why + "\n", encoding="utf-8", errors="replace")
     for path in files:
         if path.exists():
-            os.replace(path, aside / path.name)
+            machine.replace(path, aside / path.name)
     return aside

@@ -66,7 +66,7 @@ NAVIGATE_TIMEOUT = 30000
 STEP_MOST = 600.0  # seconds, past puppeteer's protocolTimeout (180s), which fails a script sooner
 DOWNLOAD_WAIT = 5.0  # seconds
 REPLY_MOST = 40000  # characters
-STOPPED = "--- stopped "  # ../../bench/transcripts.py matches it too
+STOPPED = "--- stopped "  # ../../bench/harness/browserd.py matches it too
 SHOT_SCALE = 0.5
 # chrome-devtools-mcp's: a dialog a step left open, its refusal when one was open before the step, and its list of every
 # page in Chrome, no use inside one tab's queue.

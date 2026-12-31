@@ -135,8 +135,8 @@ check or correct item does.
   the folder and the request are blind.
 - A fresh `CLAUDE_CONFIG_DIR` needs a login of its own, and `--safe-mode` drops the MCP servers.
 
-**Takes from elsewhere:** `../../bench/allow.py`, which answers Claude Code's site prompts for Claude in Chrome, and
-browserd's own `browser/` modules. Nothing from another experiment's folder.
+**Takes from elsewhere:** `../../bench/harness/allow.py`, which answers Claude Code's site prompts for Claude in Chrome,
+and browserd's own `browser/` modules. Nothing from another experiment's folder.
 
 **More on the code,** such as how each file is parsed and which 10-Ks are odd, is in the module README this page
 replaced: `git show ec9178d:experiments/long-tasks/README.md`.

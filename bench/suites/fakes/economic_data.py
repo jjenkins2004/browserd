@@ -1,5 +1,5 @@
 """India's GDP from the World Bank's API, the unemployment rate as FRED's table and CSV file, and the BLS's CPI page
-without its last slash, for a replayed run: a fake for bench/replay.py's replaying(). None of these was recorded.
+without its last slash, for a replayed run: a fake for matching.ReplayedRun. None of these was recorded.
 
 - The API's figures are those of the recorded World Bank page, all its years that have one. The JSON around them, its
   labels included, is written by hand from the API's public format, without the date of the last update, which the page

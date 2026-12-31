@@ -27,8 +27,8 @@ Rules that hold in every step:
 
 - The task is one object, `TASK`, a `Recorded` or a `Live`, in `bench/suites/everyday/<task_with_underscores>.py`: what
   the agent is asked, then `lines=[]` until step 7. `bench/README.md`, "A task", says what each field is.
-  Name in `sites` every site a run may open in a tab: which runs go side by side depends on it. Add the task's id to
-  `TASKS` in `__init__.py` there.
+  Name in `sites` every site a run may open in a tab: a recording starts with those cleared, and Claude in Chrome may
+  open them unasked. Add the task's id to `TASKS` in `__init__.py` there.
 - Say in words what a run is graded on: 3 to 12 lines, from the task's `gets`, `done_when` and `never`. Each is a fact
   the reply must report, a state the run must leave or a never (`bench/README.md`, "A line"); how the agent got there is
   no line. Step 7 writes them as code.
@@ -38,11 +38,10 @@ open.
 
 ## 2. Record it
 
-- `python bench/record.py --tasks <task>`, in a terminal, with the Testbed profile served by `nextserver.py` on 9250
-  from a worktree of `main` and no one else using its Chrome. It makes three passes, records the routes, checks each as
-  it lands, and lists the recording. Its docstring says the rest: read it. Quit that Chrome first: the command then
-  starts it with no other tab and with pages of 1200x836, the size replays run at, which some requests carry (Google
-  Maps'). It refuses to record at another size or while a site is open in a tab.
+- `python bench/record.py --tasks <task>`, in a terminal, with Testbed's Chrome closed: it opens that itself, its pages
+  1200x836, the size replays run at, which some requests carry (Google Maps'), and serves browserd's `main`. It makes
+  three passes, records the routes, checks each as it lands, and lists the recording. Its docstring says the rest: read
+  it.
 - What the task needs besides its runs goes in `bench/suites/needs/<task>.json`; `needs/__init__.py` there says what
   each key is. Write it before the first pass:
   - Routes. A recording holds only the way its run took: a video opened by its URL leaves a click on the search result
@@ -75,7 +74,7 @@ Done: the first answer of every page and data call the task needs is the real on
 
 ## 4. Walk it on replay
 
-- `python bench/tools/replaychrome.py <task> <url> --days 30` opens a page in a Chrome of its own with no network, and
+- `python bench/replaychrome.py <task> <url> --days 30` opens a page in a Chrome of its own with no network, and
   lists what was missed; its docstring shows how to click through. Always with days, since a fresh recording hides clock
   bugs. Never walk in the Testbed Chrome, whose live connection hides leaks.
 - Walk every route of the task, not only the one recorded. Compare values on the page with the recorded data: a page can
@@ -132,11 +131,11 @@ the kinds and `bench/README.md`, "A line", says what each check gets and returns
 - A task is recorded 2 or 3 times, and a run is given a page's first version at its first load, the next at its next. So
   a fact has a right value for each version, unless the task's fake serves one version at every load, as `mapquest.py`
   does: then only that version's value is right.
-- For what a run opened, searched or sent on a replayed site, declare `REQUESTS`: they look alike on every arm. For what
-  it left in the test Google account, declare `ACCOUNT`, the snapshot taken after the run: a task with no replayed site
-  has no requests, and a live site's posts are in none. For what a page holds at the end, such as a form's fields,
+- For what a run opened, searched or sent on a replayed site, declare `REQUESTS`: they look alike with every tool. For
+  what it left in the test Google account, declare `ACCOUNT`, the snapshot taken after the run: a task with no replayed
+  site has no requests, and a live site's posts are in none. For what a page holds at the end, such as a form's fields,
   declare `PAGE` and give the object's `page` a regex that the page's address matches: the check gets each tab left open
-  there, as `testbed_tabs.js` saved it, and the line is unmet when there is none.
+  there, as `bench/chrome/saved.js` saved it, and the line is unmet when there is none.
 - A missed request showed the run nothing, or `matching.NOT_FOUND` where it asked for a tab's page, so it opened no page
   and set no filter (`requests.answered` leaves it out), yet the run did send it, so it breaks a never.
 - Whether the reply reports a fact is the model's to say: no pattern on the reply. Say in the right value how loosely it
@@ -158,8 +157,9 @@ Done: it says all recordings match, and `bench/suites/recordings.json` is in the
 ## 9. Run it once end to end
 
 `python bench/measure.py browserd HEAD sonnet-5.6 --only <task> --runs 2` serves browserd, runs the task twice on
-replay, grades both runs and shows the result. After a fix, add `--redo <task>` in place of `--only <task>`: the same
-call alone shows the old runs.
+replay, grades both runs and shows the result. After a fix, run them again with
+`python bench/measure.py <folder> --redo <task>`, `<folder>` being the results folder that the first call named: once
+the fix is committed, `HEAD` is another version, with no batch to do again.
 
 Done: both runs reached every page they asked for (the report lists the others under its table), each verdict is right
 by your own reading of the transcript, and no miss in the run's `.replay.json`, beside its transcript, is one the task

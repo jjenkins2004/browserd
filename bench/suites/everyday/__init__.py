@@ -1,12 +1,12 @@
 """Suite everyday: 40 real tasks of the kinds people give browser agents, on real sites, some inside the Testbed
 profile's test accounts; it measures what a change to browserd does to an agent's time, tokens and success on them.
 The test accounts' Google and Microsoft apps (`watching.LIVE`: Docs, Gmail, Calendar, Drive, Outlook) run live; every
-other site runs on a recording of it (`../../replay.py`), so each arm meets the same pages at the same pace.
+other site runs on a recording of it (`../../chrome/replay.py`), so each tool meets the same pages at the same pace.
 
 Each task is one object, TASK in the module named after its id (`shop_filter_04.py`): a `Recorded` or a `Live`
 (`task.py`).
 
-A run is graded after the batch by `../../tools/judge.py`, which writes its verdict beside its transcript
+A run is graded after the batch by `../../judge.py`, which writes its verdict beside its transcript
 (`grade_file`); `score` reads it.
 """
 import importlib
@@ -15,7 +15,7 @@ import json
 import manifest
 from suites.everyday.task import REPLAY_FILE
 
-VERSION = "V5"  # goes up with each change to the set (../../README.md): runs of two versions do not compare
+VERSION = "V6"  # goes up with each change to the set (../../README.md): runs of two versions do not compare
 SYSTEM = "You are an agent for browser automation, doing a task for a person who asked for it."
 
 TASKS = ["account-chores-02", "account-chores-04", "app-qa-01", "calendar-02", "catalog-to-draft-05", "collect-rows-03",
@@ -48,7 +48,7 @@ def grade_file(path):
 
 
 def score(path):
-    """tools/judge.py's verdict on the run. passed is None without one: the run is not graded yet, or void because its
+    """judge.py's verdict on the run. passed is None without one: the run is not graded yet, or void because its
     replay failed. share is None when the verdict is from before 2026-12-22, which holds none. gaps is each page the
     run asked for that neither its recording nor its fake answered, empty for an older replay, which kept none."""
     replayed = path.with_suffix(REPLAY_FILE)

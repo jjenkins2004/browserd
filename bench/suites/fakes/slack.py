@@ -1,4 +1,4 @@
-"""Slack for a replayed run: a fake for bench/replay.py's replaying() that signs the page in, keeps what the run posts
+"""Slack for a replayed run: a fake for matching.ReplayedRun that signs the page in, keeps what the run posts
 in the task's channel, and answers every call of Slack's API, since after one refused call Slack counts itself offline
 and holds back what the run posts. The calls that show the channel or search it give its messages as the run left them;
 any other call gets the recorded answer of its method whose fields match best. A method never recorded, or one of the

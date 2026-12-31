@@ -1,4 +1,4 @@
-"""Target for a replayed run, as fakes for bench/replay.py's replaying(): Visitor for a task that only looks, Cart for
+"""Target for a replayed run, as fakes for matching.ReplayedRun: Visitor for a task that only looks, Cart for
 one that fills a cart. Both answer any search and the page of any product found, at any store, from target_search.py,
 which says what it assumes and leaves out.
 

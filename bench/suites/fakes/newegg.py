@@ -1,4 +1,4 @@
-"""Newegg's search results for a replayed run: a fake for bench/replay.py's replaying() that answers a recorded list
+"""Newegg's search results for a replayed run: a fake for matching.ReplayedRun that answers a recorded list
 at the other addresses of its first page, and with the filters turned on that its products tell of: In Stock, New and a
 department, by the page's switch, its links or an address. An item's recorded page also answers its address without
 ?Item=, which names an offer; the recorded offer is assumed to be the one the site shows there.

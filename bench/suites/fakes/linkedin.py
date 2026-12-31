@@ -1,4 +1,4 @@
-"""LinkedIn's job search for a replayed run: a fake for bench/replay.py's replaying() that answers a job search whatever
+"""LinkedIn's job search for a replayed run: a fake for matching.ReplayedRun that answers a job search whatever
 way the run got to it, by its keywords, place, filters and page, and any posting of its lists by the job's id.
 
 A page here is a stack of screens (the site's frame, the search page, its list, the open posting), and its data, React's

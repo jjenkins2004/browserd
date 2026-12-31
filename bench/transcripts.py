@@ -1,19 +1,18 @@
 """What a run did, read off its claude -p stream-json transcript: its events and content blocks."""
 import json
-import re
-
-# The line browserd's report of a stopped queue begins with (its steps.STOPPED), after tab_open's tab line if any;
-# such a report is not an error result.
-STOPPED = re.compile(r"^--- stopped ", re.M)
 
 
 def events(transcript):
     """A transcript's events, passing over a line that is not JSON, as the last of a run stopped mid-write is."""
-    for line in transcript.splitlines():
+    for line in transcript.split("\n"):  # splitlines would also cut an event at a U+2028 in its text
         try:
             yield json.loads(line)
         except ValueError:
             continue
+
+
+def results(transcript):
+    return [event for event in events(transcript) if event.get("type") == "result"]
 
 
 def blocks(transcript):
@@ -28,8 +27,3 @@ def text(block):
     inner = block.get("content")
     return inner if isinstance(inner, str) else "\n".join(
         part.get("text", "") for part in inner or [] if isinstance(part, dict))
-
-
-def failed(block):
-    """Whether a tool_result block failed: an error result, or a browserd queue that stopped."""
-    return bool(block.get("is_error")) or STOPPED.search(text(block)) is not None

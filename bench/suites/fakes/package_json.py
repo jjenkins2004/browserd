@@ -1,4 +1,4 @@
-"""The package.json in a GitHub repo for a replayed run: a fake for bench/replay.py's replaying() that answers the
+"""The package.json in a GitHub repo for a replayed run: a fake for matching.ReplayedRun that answers the
 file's page and its raw address on the repo's default branch, if the recording has a page of the repo that lists the
 file and the npm page of a package that names the repo. The rest it leaves to addresses.py.
 

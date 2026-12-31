@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Try the prompt of ../suites/everyday/reading.py on made-up replies whose grades its rules settle. Run it after any
+"""Try the prompt of suites/everyday/reading.py on made-up replies whose grades its rules settle. Run it after any
 change to that prompt, before grading with it: a case the model grades otherwise than marked, even once, is a fault
 in the wording.
 
-    python bench/tools/readcheck.py [--model M] [--times N]
+    python bench/readcheck.py [--model M] [--times N]
 
 Each case goes to the model N times, 3 unless said. It prints each fact that came out wrong, with what the model said
 each time, and exits 1 if there were any.
@@ -11,10 +11,8 @@ each time, and exits 1 if there were any.
 import argparse
 import concurrent.futures
 import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # bench/, for the imports below
-from suites.everyday import reading  # noqa: E402
+from suites.everyday import reading
 
 REPLY = "RESULT: %s\nDONE: yes\nBLOCKED: none"
 PICKUP = "no store near there has it (that it could not be checked is not this answer)"

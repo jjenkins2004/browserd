@@ -49,7 +49,7 @@ def _marking(recording, requests):
     checked = _first_checks(requests)
     if not checked:
         return []
-    # replay.py has no response to a check of an answer never recorded, and the page then shows no mark.
+    # The replay has no response to a check of an answer never recorded, and the page then shows no mark.
     shown = [_entered(request["post"]) for request in checked if request["answer"] != "missed"]
     if not shown:
         return ["%s, and that the site gave no mark" % _entered(checked[-1]["post"])]

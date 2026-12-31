@@ -1,28 +1,27 @@
 """Closes all that a batch started: abort(why) in the middle, close() at its end, alone() at the next start. All go by
-the ledger, which holds the kind, pid and birth time of each process that start and note were given."""
+the ledger, a row for each thing begun, its columns set apart by tabs:
+
+    opening  port  folder               a Chrome, before it starts: it has a pid only once it answers
+    chrome   pid   birth  port  folder  the same Chrome once it has answered; machine/front.js reads the first two
+    <kind>   pid   birth                anything else, from start()
+"""
 import contextlib
-import ctypes
 import os
-import shlex
 import signal
-import subprocess
 import sys
 import threading
 import time
+from pathlib import Path
 
+import machine
 import paths
-import procs
 import state
-from browser import system
+from chrome import browsers
 
 LEDGER = paths.DATA / "started.txt"
-SERVER, CHROME = "server", "chrome"
-SERVED = "server's chrome"  # the server quits it as it stops, so it is asked only once that is gone
-GIT = "git"
-# These are asked to quit, any other kind is killed at once: git would leave its lock file, a Chrome lose its sign-ins.
-ASKED = (CHROME, GIT)
-SIGNALS = {"SIGINT": "Ctrl-C", "SIGTERM": "it was asked to stop (SIGTERM)", "SIGHUP": "its window was closed"}
-LIMIT = 30  # seconds an abort may take; the closing takes up to 14
+OPENING, CHROME = "opening", "chrome"
+LIMIT = 30  # seconds an abort may take
+KILLED, QUIT = 5, 20  # and those of them it waits for the processes to die, then for the Chromes to quit
 
 _aborting = threading.Lock()
 _held = None  # measure.lock, until this process ends: only its holder keeps a ledger
@@ -33,7 +32,7 @@ _signalled = None
 def alone():
     global _held
     _held = (paths.DATA / "measure.lock").open("w")
-    system.lock(_held)
+    machine.lock(_held)
     if still := close_left():
         raise SystemExit("an earlier batch left these open, and they would not close: " + ", ".join(still))
 
@@ -41,10 +40,7 @@ def alone():
 def armed(folder, carry_on):
     global _batch
     _batch = folder, carry_on
-    for name in SIGNALS:
-        number = getattr(signal, name)
-        if name == "SIGHUP" and signal.getsignal(number) == signal.SIG_IGN:
-            continue  # nohup's doing: the batch is to outlive its window
+    for number in machine.STOPS:
         signal.signal(number, _on_signal)
 
 
@@ -52,7 +48,7 @@ def _on_signal(number, frame):
     global _signalled
     _signalled = number
     # In a thread of its own, which a second Ctrl-C does not interrupt.
-    threading.Thread(target=abort, args=(SIGNALS[signal.Signals(number).name],)).start()
+    threading.Thread(target=abort, args=(machine.STOPS[number],)).start()
 
 
 def _say(text):
@@ -65,61 +61,75 @@ def _say(text):
         print(text, file=sys.__stdout__, flush=True)
 
 
-def _write(kind, pid):
-    if _held and (born := procs.births([pid]).get(pid)):
-        with LEDGER.open("a", encoding="utf-8") as ledger:
-            ledger.write("%s\t%d\t%s\n" % (kind, pid, born))
-
-
-def note(kind, pid):
+def _write(*row):
     with state.lock:
-        _write(kind, pid)
+        if _held:
+            with LEDGER.open("a", encoding="utf-8") as ledger:
+                ledger.write("\t".join(map(str, row)) + "\n")
+
+
+def _note(kind, pid, *chrome):
+    if born := machine.births([pid]).get(pid):
+        _write(kind, pid, born, *chrome)
 
 
 def start(kind, argv, **popen):
     with state.lock:
-        process = subprocess.Popen(argv, **procs.TREE, **popen)
+        process = machine.start(argv, **popen)
         try:
-            _write(kind, process.pid)
+            _note(kind, process.pid)
         except BaseException:
-            procs.kill_tree(process.pid)
+            machine.kill_tree(process.pid)
             raise
     return process
 
 
-def alive():
-    rows = [line.split("\t") for line in LEDGER.read_text(encoding="utf-8").splitlines()] if LEDGER.exists() else []
-    births = procs.births([int(pid) for _, pid, _ in rows])
-    return sorted({(kind, int(pid)) for kind, pid, born in rows if births.get(int(pid)) == born})
+def opened(port, folder, reach=None, *, kept=True):
+    return browsers.opened(port, folder, reach, kept=kept, before=lambda: _write(OPENING, port, folder),
+                           after=lambda pid: _note(CHROME, pid, port, folder))
 
 
-def _still(seconds, but=None):
+# What still runs, (kind, pid) or a Chrome's (kind, pid, port, folder), and the (port, folder) of each Chrome that had
+# not answered yet, which may run or not.
+def _read():
+    written = LEDGER.read_text(encoding="utf-8") if LEDGER.exists() else ""
+    # Up to the last row's end: one cut short, by a full disk or a power cut, keeps no other from being closed.
+    rows = [line.split("\t") for line in written.split("\n")[:-1]]
+    births = machine.births([int(row[1]) for row in rows if row[0] != OPENING])
+    running, starting = set(), set()
+    for kind, number, text, *chrome in rows:
+        if kind == OPENING:
+            starting.add((number, text))
+            continue
+        starting.discard(tuple(chrome))
+        if births.get(int(number)) == text:
+            running.add((kind, int(number), *chrome))
+    return sorted(running), sorted(starting)
+
+
+def _at_once(seconds, act, things):
+    # Each in a thread of its own: one that hangs or fails keeps no other from being closed.
+    threads = [threading.Thread(target=act, args=thing, daemon=True) for thing in things]
+    for thread in threads:
+        thread.start()
     end = time.monotonic() + seconds
-    while (left := [row for row in alive() if row[0] != but]) and time.monotonic() < end:
-        time.sleep(0.1)
-    return left
+    for thread in threads:
+        thread.join(max(0, end - time.monotonic()))
 
 
 def close_left():
-    for kind, pid in alive():
-        if kind == SERVER:
-            with contextlib.suppress(system.Unanswered):  # it has ended since
-                system.request_stop(pid, str(paths.MEASURE / ".run"), restart=False)
-        elif kind in ASKED:
-            system.kill_chrome(pid)
-        elif kind != SERVED:
-            procs.kill_tree(pid)
-    for _, pid in _still(10, but=SERVED):
-        procs.kill_tree(pid)
-    for kind, pid in alive():
-        if kind == SERVED:
-            system.kill_chrome(pid)
-    for _, pid in _still(3):
-        procs.kill_tree(pid)
-    left = _still(1)
+    running, starting = _read()
+    # The Chromes last: a tool that still ran would open one anew.
+    _at_once(KILLED, machine.kill_tree, [(pid,) for kind, pid, *_ in running if kind != CHROME])
+    _at_once(QUIT, browsers.quit, [
+        *((int(port), Path(folder)) for port, folder in starting),
+        *((int(chrome[0]), Path(chrome[1]), pid) for kind, pid, *chrome in running if kind == CHROME)])
+    running, starting = _read()
+    left = ["%s (pid %d)" % (kind, pid) for kind, pid, *_ in running]
+    left += ["chrome (pid %d)" % pid for _, folder in starting if (pid := machine.chrome_pid(Path(folder)))]
     if not left:
         LEDGER.unlink(missing_ok=True)
-    return ["%s (pid %d)" % row for row in left]
+    return left
 
 
 def close():
@@ -138,11 +148,12 @@ def _set_aside_cut(folder, why):
 def abort(why, again=None):
     if not _aborting.acquire(blocking=False):
         threading.Event().wait()  # another thread is at it, and ends the process
-    threading.Timer(LIMIT, os._exit, [1]).start()
+    limit = threading.Timer(LIMIT, os._exit, [1])
+    limit.start()
     threading.excepthook = lambda args: None  # what other threads meet as their Chromes close is no fault
     why = why.encode("utf-8", "backslashreplace").decode()  # a page's text cut mid-emoji holds what no file takes
     _say("ABORT: " + why)
-    assert _batch
+    assert _batch and _held
     folder, carry_on = _batch
     state.lock.acquire(timeout=2)
     try:
@@ -151,17 +162,16 @@ def abort(why, again=None):
         left = ["perhaps all of it, as looking failed: %s" % exc]
     try:
         _set_aside_cut(folder, why)
-    except (Exception, SystemExit) as exc:
+    except Exception as exc:
         _say("the runs that were cut off could not be set aside (%s: %s)" % (type(exc).__name__, exc))
     _say("STILL OPEN, for the next start to close: " + ", ".join(left) if left else "all the batch started is closed")
     if again and not left and not _signalled:
-        _say("waiting until the connection is back, then this runs by itself: " + shlex.join(again))
-        os.execvp(again[0], again)
-    _say("carry on with: " + shlex.join(carry_on))
+        _say("waiting until the connection is back, then this runs by itself: " + state.typed(again))
+        # Not every system can turn this process into the next: it may stay until that ends, which needs the lock.
+        limit.cancel()
+        _held.close()
+        machine.start_over(again)
+    _say("carry on with: " + state.typed(carry_on))
     if _signalled:
-        # sh and bash stop a script at a Ctrl-C only if the command died of it. In C, as Python lets only the main
-        # thread set a handler.
-        ctypes.CDLL(None).signal(_signalled, None)  # None: the default action
-        os.kill(os.getpid(), _signalled)
-        threading.Event().wait()
+        machine.end_by(_signalled)
     os._exit(1)

@@ -1,4 +1,4 @@
-"""Google Maps' search for a replayed run: a fake for bench/replay.py's replaying() that answers a search for pizza in
+"""Google Maps' search for a replayed run: a fake for matching.ReplayedRun that answers a search for pizza in
 Pasadena however it was sent, from the suggestions and results lists the recording holds.
 
 - Suggestions go by the text typed, wherever the map is: the recorded ones for a recorded text, else those of all the

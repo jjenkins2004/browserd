@@ -1,8 +1,8 @@
-"""Google Finance's page of NVIDIA and Yahoo Finance's of Apple for a replayed run: a fake for bench/replay.py's
-replaying() that answers some addresses of theirs that the recording lacks. On Google Finance that is ?window=1Y, which
-a click on 1Y leaves in the tab: the first recorded page, edited to open on 1Y. The page then asks for the 1Y chart
-itself, as after the click, and gets the recorded one. Every other range is missed. On Yahoo Finance it is the page
-without its last slash or with ?p=AAPL, each redirected to the recorded address.
+"""Google Finance's page of NVIDIA and Yahoo Finance's of Apple for a replayed run: a fake for matching.ReplayedRun that
+answers some addresses of theirs that the recording lacks. On Google Finance that is ?window=1Y, which a click on 1Y
+leaves in the tab: the first recorded page, edited to open on 1Y. The page then asks for the 1Y chart itself, as after
+the click, and gets the recorded one. Every other range is missed. On Yahoo Finance it is the page without its last
+slash or with ?p=AAPL, each redirected to the recorded address.
 """
 import re
 import urllib.parse

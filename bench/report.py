@@ -4,11 +4,12 @@
     python bench/report.py <folder> [more folders...]
 
 show writes scores.json in each folder and prints what each ran, a summary of each and a pass table, a column per
-folder. Several folders are summed up on the runs that all of them have, and those of two benchmark versions or models
-are refused. A run without a verdict, printed as "not graded" (not judged yet, or void because its replay failed), is
-left out of the passes; the mean share of its task's lines a run met stands beside them, when its verdict holds one.
-Under a task come its gaps: each page a run asked for that neither its recording nor its fake answered. Under two
-folders of browserd's comes compare.py's verdict on the second against the first.
+folder. Several folders are summed up on the runs that all of them have, then once more without those that in any folder
+asked for a page nothing could answer; folders of two benchmark versions, models or machines are refused. A run without
+a verdict, printed as "not graded" (not judged yet, or void because its replay failed), is left out of the passes; the
+mean share of its task's lines a run met stands beside them, when its verdict holds one. Under a task come its gaps:
+each page a run asked for that neither its recording nor its fake answered. Under two folders comes compare.py's verdict
+on the second against the first.
 """
 import argparse
 import collections
@@ -20,7 +21,7 @@ import compare
 import paths
 import state
 import transcripts
-from run import TIMEOUT
+from harness import TOOLS
 from suites import everyday
 
 # Dollars a million tokens: input, one-hour cache write, cache read, output. From
@@ -37,7 +38,7 @@ def cents(requests, tokens_out, model):
         raise SystemExit("report.py has no prices for %s: add them to PRICES, from "
                          "platform.claude.com/docs/en/about-claude/pricing" % model)
     limit, long = LONG.get(model, (math.inf, PRICES[model]))
-    total = 0
+    cached = billed = 0
     for number, used in enumerate(requests):
         if used["cache_creation"]["ephemeral_5m_input_tokens"]:
             raise SystemExit("report.py prices one-hour cache writes only, and a run made five-minute ones")
@@ -45,13 +46,15 @@ def cents(requests, tokens_out, model):
             "input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
         new, write, read, out = long if fresh + written + reread > limit else PRICES[model]
         # A transcript tells the run's output, not each request's, so each counts for an equal part of it.
-        total += fresh * new + written * (write if number else read) + reread * read + tokens_out / len(requests) * out
-    return total / 10_000
+        alike = fresh * new + reread * read + tokens_out / len(requests) * out
+        cached += alike + written * (write if number else read)
+        billed += alike + written * write
+    return cached / 10_000, billed / 10_000
 
 
-def read_run(path, model):
-    run = {"answer": None, "end": "timed out", "turns": None, "cents": None, "billed": 0.0, "seconds": TIMEOUT,
-           "ended": None, "tokens_in": 0, "tokens_out": 0, "tool_calls": 0, "tool_errors": 0}
+def read_run(path, model, tool):
+    run = {"answer": None, "end": "timed out", "turns": None, "cents": None, "cents_billed": None, "billed": 0.0,
+           "seconds": state.TIMEOUT, "ended": None, "tokens_in": 0, "tokens_out": 0, "tool_calls": 0, "tool_errors": 0}
     requests = {}
     for event in transcripts.events(path.read_text(encoding="utf-8", errors="replace")):
         message = event.get("message") or {}
@@ -63,8 +66,8 @@ def read_run(path, model):
             for block in content:
                 if block.get("type") == "tool_use":
                     run["tool_calls"] += 1
-                elif block.get("type") == "tool_result" and transcripts.failed(block):
-                    run["tool_errors"] += 1
+                elif block.get("type") == "tool_result":
+                    run["tool_errors"] += bool(block.get("is_error")) or tool.failed(transcripts.text(block))
         if event.get("type") == "result":
             usage = event.get("usage") or {}
             run.update(answer=event.get("result"), end=event.get("subtype"), turns=event.get("num_turns"),
@@ -72,7 +75,7 @@ def read_run(path, model):
                        tokens_in=sum(usage.get(k) or 0 for k in
                                      ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")),
                        tokens_out=usage.get("output_tokens") or 0)
-            run["cents"] = cents(requests.values(), run["tokens_out"], model)
+            run["cents"], run["cents_billed"] = cents(requests.values(), run["tokens_out"], model)
     return run
 
 
@@ -97,22 +100,25 @@ def read_config(folder):
 
 def alike(folders):
     configs = [read_config(folder) for folder in folders]
-    for key, what in (("benchmark_version", "versions of the benchmark"), ("model", "models")):
-        if len({config[key] for config in configs}) > 1:
+    for key, what in (("benchmark_version", "versions of the benchmark"), ("model", "models"),
+                      ("machine", "machines")):  # no folder from before V6 names its machine
+        if len({config.get(key) for config in configs}) > 1:
             raise SystemExit("these folders are of different %s, so they do not compare:\n%s" % (what, "\n".join(
-                "  %s: %s" % (folder.name, config[key]) for folder, config in zip(folders, configs))))
+                "  %s: %s" % (folder.name, config.get(key)) for folder, config in zip(folders, configs))))
     return configs
 
 
 def score(folder):
-    model, runs = read_config(folder)["model"], []
+    config, runs = read_config(folder), []
+    # Until V6 the arms had other names. browserd's rule for a failed call is the only one, and fits no other's results.
+    tool = TOOLS.get(config["arm"], TOOLS["browserd"])
     for path in sorted(folder.glob("*.jsonl")):
         name, rep = path.stem.rsplit("-r", 1)
-        run = dict(read_run(path, model), task=name, rep=int(rep), **everyday.score(path))
+        run = dict(read_run(path, config["model"], tool), task=name, rep=int(rep), **everyday.score(path))
         if run["end"] == "timed out":  # whatever lines it met by then
             run["passed"] = False
         runs.append(run)
-    (folder / "scores.json").write_text(json.dumps(runs, indent=2))
+    (folder / "scores.json").write_text(json.dumps(runs, indent=2), encoding="utf-8")
     return runs
 
 
@@ -127,6 +133,33 @@ def _standing(folder, config):
     aside = sum(path.suffix in (".jsonl", ".part") for path in paths.INVALID.glob(folder.name + "-*/*"))
     if aside:
         yield "%d run%s set aside, in %s" % (aside, "s" * (aside > 1), paths.INVALID)
+
+
+def _summary(columns, wanted, width):
+    print("%-*s %9s %7s %8s %8s %9s %8s %8s %9s %9s %9s %7s %8s %s" % (
+        width, "browser", "passed", "rate", "cents", "asBilled", "billed$", "med.s", "med.turn", "med.calls",
+        "med.tokIn", "med.tokOut", "toolErr", "noBrowse", "ends"))
+    for heading, runs in columns.items():
+        mine = [r for r in runs if (r["task"], r["rep"]) in wanted]
+        graded = [r for r in mine if r["passed"] is not None]
+        priced = [r for r in mine if r["cents"] is not None]
+        wins = sum(r["passed"] for r in graded)
+        rate = 100 * wins / len(graded) if graded else float("nan")
+        cached, billed = (statistics.fmean(r[price] for r in priced) if priced else float("nan")
+                          for price in ("cents", "cents_billed"))
+        print("%-*s %5d/%-3d %6.0f%% %8.2f %8.2f %9.2f %8.0f %8.0f %9.0f %9.0f %9.0f %7d %8d %s" % (
+            width, heading, wins, len(graded), rate, cached, billed, sum(r["billed"] for r in mine),
+            _median(r["seconds"] for r in mine), _median(r["turns"] for r in mine),
+            _median(r["tool_calls"] for r in mine), _median(r["tokens_in"] for r in mine),
+            _median(r["tokens_out"] for r in mine), sum(r["tool_errors"] for r in mine),
+            sum(r["tool_calls"] == 0 for r in mine), dict(collections.Counter(r["end"] for r in mine))))
+        share = _mean_share(graded)
+        if share:
+            print("%-*s items met %s, a run's mean share of its task's lines" % (width, "", share))
+        if len(graded) < len(mine):
+            print("%-*s not graded %d, left out of passed and items met" % (width, "", len(mine) - len(graded)))
+        if len(priced) < len(mine):
+            print("%-*s no price for %d that timed out, left out of cents" % (width, "", len(mine) - len(priced)))
 
 
 def show(folders):
@@ -147,30 +180,14 @@ def show(folders):
             len(both), " and ".join(str(len(runs)) for runs in columns.values())))
     print()
 
-    print("%-*s %9s %7s %8s %9s %8s %8s %9s %9s %9s %7s %8s %s" % (
-        width, "browser", "passed", "rate", "cents", "billed$", "med.s", "med.turn", "med.calls", "med.tokIn",
-        "med.tokOut", "toolErr", "noBrowse", "ends"))
-    for heading, runs in columns.items():
-        mine = [r for r in runs if (r["task"], r["rep"]) in both]
-        graded = [r for r in mine if r["passed"] is not None]
-        priced = [r["cents"] for r in mine if r["cents"] is not None]
-        wins = sum(r["passed"] for r in graded)
-        rate = 100 * wins / len(graded) if graded else float("nan")
-        print("%-*s %5d/%-3d %6.0f%% %8.2f %9.2f %8.0f %8.0f %9.0f %9.0f %9.0f %7d %8d %s" % (
-            width, heading, wins, len(graded), rate, statistics.fmean(priced) if priced else float("nan"),
-            sum(r["billed"] for r in mine), _median(r["seconds"] for r in mine), _median(r["turns"] for r in mine),
-            _median(r["tool_calls"] for r in mine), _median(r["tokens_in"] for r in mine),
-            _median(r["tokens_out"] for r in mine), sum(r["tool_errors"] for r in mine),
-            sum(r["tool_calls"] == 0 for r in mine), dict(collections.Counter(r["end"] for r in mine))))
-        share = _mean_share(graded)
-        if share:
-            print("%-*s items met %s, a run's mean share of its task's lines" % (width, "", share))
-        if len(graded) < len(mine):
-            print("%-*s not graded %d, left out of passed and items met" % (width, "", len(mine) - len(graded)))
-        if len(priced) < len(mine):
-            print("%-*s no price for %d that timed out, left out of cents" % (width, "", len(mine) - len(priced)))
-    print("cents: a run's mean at list prices, its first request priced as if the cache held it. billed$: what all of "
-          "them cost by Claude Code's own count")
+    _summary(columns, both, width)
+    gapped = {(run["task"], run["rep"]) for runs in columns.values() for run in runs if run["gaps"]} & both
+    if len(folders) > 1 and gapped:
+        print("\nthe same without the %d run%s that in any folder asked for a page nothing could answer\n" % (
+            len(gapped), "s" * (len(gapped) > 1)))
+        _summary(columns, both - gapped, width)
+    print("cents: a run's mean at list prices, its first request priced as if the cache held it; asBilled: priced as "
+          "it was. billed$: what all of them cost by Claude Code's own count")
 
     print()
     print("%-34s %s" % ("task", "  ".join(heading.ljust(width) for heading in columns)))
@@ -192,7 +209,7 @@ def show(folders):
         for gap in gaps:
             print(gap)
 
-    if len(folders) == 2 and all(config["arm"] in ("browserd", "new") for config in configs):  # "new" until 2026-12-29
+    if len(folders) == 2:
         print("\n" + "\n".join(compare.verdict(configs, columns.values())))
 
 

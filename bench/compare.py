@@ -1,4 +1,4 @@
-"""Says whether a new browserd is cheaper and faster than an old one, on the runs that both their folders have."""
+"""Says whether the second of two batches is cheaper and faster than the first, on the runs that both have."""
 import math
 import random
 import statistics
@@ -53,13 +53,13 @@ def verdict(configs, columns):
     if versions[0] != versions[1]:
         return ["NOT JUDGED: the runs are not known to be of one version of Claude Code: %s and %s" % tuple(versions)]
     quick = any(config.get("quick") for config in configs)
+    old, new = (config["browser_version"] for config in configs)
     before, after = ({(run["task"], run["rep"]): run for run in runs} for runs in columns)
     both = sorted(before.keys() & after.keys())
     if not both:
         return ["NOT JUDGED: the two folders have no run in common"]
     tasks = {task: [run for run in both if run[0] == task] for task, _ in both}
-    lines = ["%s against %s, on the %d runs of %d tasks that both have" % (
-        configs[1]["browser_version"], configs[0]["browser_version"], len(both), len(tasks))]
+    lines = ["%s against %s, on the %d runs of %d tasks that both have" % (new, old, len(both), len(tasks))]
     apart = statistics.median(abs(after[run]["ended"] - before[run]["ended"]) for run in both)
     for measure in MEASURES:
         if measure == "seconds" and apart > APART:
@@ -77,11 +77,11 @@ def verdict(configs, columns):
     for name, runs in tasks.items():
         failed = [sum(side[run]["passed"] is False for run in runs) for side in (before, after)]
         if failed[1]:
-            lines.append("CHECK: %s failed in %d of %d runs, and in %d with the old version." % (
-                name, failed[1], len(runs), failed[0]))
+            lines.append("CHECK: %s failed in %d of %d runs, and in %d with %s." % (
+                name, failed[1], len(runs), failed[0], old))
     blank = ["%s-r%d" % run for run in both if after[run]["passed"] is None]
     if blank:
         lines.append("NOT GRADED: " + ", ".join(blank))
     passed = [sum(bool(side[run]["passed"]) for run in both) for side in (before, after)]
-    lines.append("Passed: %d of %d runs, and %d with the old version." % (passed[1], len(both), passed[0]))
+    lines.append("Passed: %d of %d runs, and %d with %s." % (passed[1], len(both), passed[0], old))
     return lines

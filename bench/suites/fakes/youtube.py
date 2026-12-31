@@ -1,4 +1,4 @@
-"""YouTube for a replayed run: a fake for bench/replay.py's replaying() that answers its sign-in check as Google answers
+"""YouTube for a replayed run: a fake for matching.ReplayedRun that answers its sign-in check as Google answers
 a browser signed in to nothing, and serves the recorded search filtered to Videos, sorted by Popularity, or both.
 
 A YouTube page asks Google, in a hidden frame, whether its visitor is signed in. A recording pass made in a Chrome

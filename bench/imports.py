@@ -1,81 +1,74 @@
-"""Refuses a commit after which one more file of bench/ imports browserd (browser/), itself or through a module outside
-bench/. Only bench/harness/ may. A moved file counts as one more."""
+"""What the commit hooks run: refuses a commit after which a file of bench/, as staged, breaks README.md's layers."""
 import ast
-import functools
+import itertools
 import subprocess
 import sys
-from pathlib import PurePosixPath
+import tempfile
+from pathlib import Path, PurePosixPath
 
-BENCH, HARNESS, BROWSERD = "bench/", "bench/harness/", "browser/"
+ROOT = Path(__file__).resolve().parent.parent
+BELOW = {"machine": set(), "paths": {"machine"}, "chrome": {"machine", "paths"},
+         "harness": {"chrome", "machine", "paths"}}
+SYSTEM = {"sys.platform", "os.name", "platform"}
 
-
-def git(*argv, said=b""):
-    return subprocess.run(["git", *argv], input=said, stdout=subprocess.PIPE, check=True).stdout
-
-
-def read(revision, files):
-    told = git("cat-file", "--batch", said="".join("%s:%s\n" % (revision, file) for file in files).encode())
-    texts, at = {}, 0
-    for file in files:
-        start = told.index(b"\n", at) + 1  # git answers with a line ending in the size, the text, then a line break
-        at = start + int(told[at:start].split()[-1]) + 1
-        texts[file] = told[start:at - 1]
-    return texts
-
-
-def named(file, node):
-    folder = PurePosixPath(file).parent
-    places = [PurePosixPath(), PurePosixPath("bench"), PurePosixPath("bench/tools"), folder]
-    if isinstance(node, ast.Import):
-        names = [alias.name for alias in node.names]
-    elif isinstance(node, ast.ImportFrom):
-        if node.level:
-            places = [(folder, *folder.parents)[node.level - 1]]
-        names = [".".join(filter(None, (node.module, alias.name))) for alias in node.names]
-    elif (isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", None)) in
-          ("import_module", "__import__") and node.args and isinstance(node.args[0], ast.Constant)):
-        names = [str(node.args[0].value)]
-    else:
-        return
-    for name in names:
-        parts = name.split(".")
-        for place in places:
-            for end in range(1, len(parts) + 1):  # a.b.c runs a and a.b too
-                yield place.joinpath(*parts[:end])
+ABOVE = ("A layer may import only what is below it. Let the one above hand it in, as an argument or a function, or "
+         "move it down:")
+ASKS = ("Only machine/ may ask which system it is on. Give what you need to know a name there, the same in each "
+        "system's file, and use that:")
+OUTSIDE = ("Nothing in bench/ may import browserd, which it measures, or the repo's tests or experiments, and only "
+           "bench/tests/ may import the bench's own tests. Write what you need in bench/, or run the other as a "
+           "program of its own, as harness/browserd.py does browserd. A file of bench/ goes by its name there, `run` "
+           "and not `bench.run`:")
 
 
-@functools.cache
-def imports(file, text):
-    paths = {path for node in ast.walk(ast.parse(text, file)) for path in named(file, node)}
-    return {name for path in paths for name in (str(path) + ".py", str(path / "__init__.py"))}
+def used(file, text):
+    for node in ast.walk(ast.parse(text, "bench/%s" % file)):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                yield node.lineno, alias.name
+        elif isinstance(node, ast.ImportFrom):
+            folder = file.parts[:-node.level] if node.level else ()
+            for alias in node.names:
+                yield node.lineno, ".".join([*folder, *filter(None, [node.module]), alias.name])
+        elif isinstance(node, ast.Attribute) and ast.unparse(node) in SYSTEM:
+            yield node.lineno, ast.unparse(node)
+        elif isinstance(node, ast.Call) and ast.unparse(node.func).endswith(("import_module", "__import__")):
+            for part in ast.walk(node):  # the name's beginning is enough, where the rest is put together
+                if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                    yield node.lineno, part.value
 
 
-def importers(revision):  # "" for what is staged
-    listed = git("ls-tree", "-r", "-z", "--name-only", revision) if revision else git("ls-files", "-z")
-    files = {name for name in listed.decode().split("\0") if name.endswith(".py")}
-    texts = read(revision, sorted(files))
-
-    def chain(file, seen):
-        seen.add(file)
-        for name in sorted(imports(file, texts[file]) & files - seen, reverse=True):
-            if name.startswith(BROWSERD):
-                return [file, name]
-            if not name.startswith(BENCH) and (rest := chain(name, seen)):  # a file of bench/ answers for itself
-                return [file, *rest]
-
-    chains = {file: chain(file, set()) for file in files if file.startswith(BENCH) and not file.startswith(HARNESS)}
-    return {file: found for file, found in chains.items() if found}
+# texts is {a file's path in bench/: its text}; others, the names of the repo's other modules, its tests included.
+def wrong(texts, others):
+    ours = {file.parts[0].removesuffix(".py") for file in texts}
+    for file, text in texts.items():
+        layer = file.parts[0].removesuffix(".py")
+        allowed = BELOW.get(layer, ours - {"tests"}) | {layer}
+        for line, name in used(file, text):
+            top = name.split(".")[0]
+            if layer != "machine" and {top, name} & SYSTEM:
+                yield ASKS, str(file), line, name
+            elif top in (ours | others) - allowed:
+                yield OUTSIDE if top in others else ABOVE, str(file), line, name
 
 
-def main():
-    # Both sides of a merge that git leaves to be committed by hand.
-    merging = subprocess.run(["git", "rev-parse", "-q", "--verify", "MERGE_HEAD"], stdout=subprocess.PIPE).stdout
-    before = {file for parent in ("HEAD", *merging.decode().split()) for file in importers(parent)}
-    if new := {file: chain for file, chain in importers("").items() if file not in before}:
-        print("Commit refused: in bench/, only %s may import browserd. In the last commit these did not:" % HARNESS,
-              *("  " + " -> ".join(chain) for _, chain in sorted(new.items())), sep="\n", file=sys.stderr)
-        raise SystemExit(1)
+def staged():
+    listed = subprocess.run(["git", "ls-files", "-z", "*.py"], cwd=ROOT, stdout=subprocess.PIPE, check=True).stdout
+    files = [name for name in listed.decode().split("\0") if name]
+    ours = [name for name in files if name.startswith("bench/")]
+    with tempfile.TemporaryDirectory() as copy:
+        subprocess.run(["git", "checkout-index", "-z", "--stdin", "--prefix=%s/" % copy], cwd=ROOT,
+                       input="\0".join(ours).encode(), check=True)
+        texts = {PurePosixPath(name).relative_to("bench"): Path(copy, name).read_text(encoding="utf-8")
+                 for name in ours}
+    return texts, {name.split("/")[0].removesuffix(".py") for name in files}
 
 
 if __name__ == "__main__":
-    main()
+    if found := sorted(set(wrong(*staged()))):
+        print("Commit refused: what is staged breaks the layers of bench/ (bench/README.md, \"The layers\").",
+              file=sys.stderr)
+        for rule, lines in itertools.groupby(found, lambda line: line[0]):
+            print("", rule, *("  bench/%s:%d: %s" % line[1:] for line in lines), sep="\n", file=sys.stderr)
+        print("\nOnly what is staged counts: `git add` the change, then `git commit` again.", file=sys.stderr)
+        raise SystemExit(1)

@@ -22,7 +22,7 @@ import sys
 
 import paths
 
-RECORDINGS = paths.DATA / "recordings" / "everyday-v2"  # <task>/: replay.py's recording of a task's sites
+RECORDINGS = paths.DATA / "recordings" / "everyday-v2"  # <task>/: chrome/replay.py's of a task's sites
 LIST = paths.BENCH / "suites" / "recordings.json"
 
 
@@ -45,7 +45,7 @@ def _row(task):
     for path in sorted((folder / "texts").glob("*.json")):
         checksum.update(path.name.encode() + hashlib.sha256(path.read_bytes()).digest())
     return {"checksum": checksum.hexdigest(), "entries": len(entries),
-            "first_recorded": _day(json.loads(clock.read_text())["anchor"] / 1000),
+            "first_recorded": _day(json.loads(clock.read_text(encoding="utf-8"))["anchor"] / 1000),
             "last_recorded": _day(responses.stat().st_mtime)}
 
 
