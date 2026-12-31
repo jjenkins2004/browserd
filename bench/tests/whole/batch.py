@@ -67,7 +67,7 @@ def main():
            "desktop_shown": lambda: True, "cpu_times": lambda: (time.monotonic(),) * 2}
     # report.py asks for browserd by name, for the folders from before V6.
     tools = dict.fromkeys(("pretended", "browserd"), Pretended())
-    with (mock.patch.object(testbed, "CHROME", testbed.CHROME._replace(port=testbed.CHROME.port + away)),
+    with (mock.patch.object(measure, "WIDTH", 3), mock.patch.object(testbed, "CHROME", testbed.CHROME._replace(port=testbed.CHROME.port + away)),
           mock.patch.object(measure, "slots", lambda tool: [
               chrome._replace(port=chrome.port + away) for chrome in slots(tool)]),
           mock.patch.multiple(machine, CHROME_DATA=OWN / "chromes", **fit),

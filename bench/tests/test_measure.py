@@ -87,6 +87,7 @@ class Case(unittest.TestCase):
         for target, name, value in (
                 (paths, "RESULTS", data / "results"), (paths, "INVALID", data / "_invalid"),
                 (measure, "TOOLS", {"plain": self.plain, "kept": self.kept, "versioned": self.versioned}),
+                (measure, "WIDTH", 3),
                 (measure, "machine", self.machine), (state, "machine", self.machine),
                 (state, "time", clock),
                 (measure, "browsers", self.browsers), (measure, "checks", self.checks), (measure, "abort", self.abort),
@@ -305,14 +306,20 @@ class Chromes(Case):
         self.call("plain", "opus-5.6", "--runs", "1")
         self.assertEqual(self.told, [
             *(("opened", port, "Chrome-BenchRun%d" % number, (), False)
-              for number, port in enumerate((9343, 9344, 9345), 1)),
+              for number, port in enumerate((9347, 9348, 9349), 1)),
             ("opened", 9346, "Chrome-Testbed", None, True), ("google", 9346),
-            ("batch", [9343, 9344, 9345], 9346, [("read-01", 1), ("mail-01", 1)]),
-            ("closed", 9346), ("closed", 9345), ("closed", 9344), ("closed", 9343)])
+            ("batch", [9347, 9348, 9349], 9346, [("read-01", 1), ("mail-01", 1)]),
+            ("closed", 9346), ("closed", 9349), ("closed", 9348), ("closed", 9347)])
         self.assertEqual(self.plain.told[-1],
                          ("start", "pretend-1", ["BenchRun1", "BenchRun2", "BenchRun3", "Testbed"]))
         self.assertEqual(self.abort.close.call_count, 2)  # once its Chromes are closed, and after the graders
         self.assertEqual(len({chrome.files for chrome in self.batch.call_args.args[2]}), 3)  # a run empties its own
+
+    def test_the_runs_are_graded_beside_the_batch_by_a_process_of_its_own(self):
+        self.batch.side_effect = lambda folder, *args: self.abort.start.assert_called_once()
+        self.call("plain", "opus-5.6", "--only", "read-01")
+        self.assertEqual(self.abort.start.call_args.args[1][1:],
+                         [str(paths.BENCH / "judge.py"), self.folders()[0].name, "--follow"])
 
     def test_the_machine_is_kept_awake_and_its_checks_abort_until_the_chromes_close(self):
         self.call("plain", "opus-5.6", "--only", "read-01")
@@ -323,7 +330,7 @@ class Chromes(Case):
     def test_a_tool_with_chromes_of_its_own_gets_those_with_its_hosts(self):
         self.call("kept", "opus-5.6", "--only", "read-01")
         self.assertEqual(self.told[:3], [("opened", port, "Chrome-Signed%d" % number, ("*.maker.test",), True)
-                                         for number, port in enumerate((9343, 9344, 9345), 1)])
+                                         for number, port in enumerate((9347, 9348, 9349), 1)])
 
     def test_without_a_live_task_testbeds_chrome_stays_closed(self):
         self.call("plain", "opus-5.6", "--only", "read-01")
@@ -336,7 +343,7 @@ class Chromes(Case):
         said, code = self.call("plain", "opus-5.6", "--runs", "1")
         self.assertIn("NO LIVE TASKS THIS TIME, as Google's account needs you: the test Google account is", said)
         self.assertEqual(self.told[4:6], [("closed", 9346),
-                                          ("batch", None, [("read-01", 1)], [9343, 9344, 9345])])
+                                          ("batch", None, [("read-01", 1)], [9347, 9348, 9349])])
         self.assertEqual(code, True)
 
     def test_a_fault_aborts_the_batch_while_its_chromes_are_still_open(self):

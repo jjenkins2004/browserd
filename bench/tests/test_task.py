@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import matching
 from chrome.devtools import LOST
 from suites.everyday import task as everyday_task
 from suites.everyday.lines import ACCOUNT, PAGE, REQUESTS, fact, never, state
@@ -55,7 +56,7 @@ class Prepare(Case):
 
     def test_a_replayed_task_clears_every_site_its_recording_visited_once_no_tab_is_on_one(self):
         visited = {"https://shop.example", "https://ads.example"}
-        with mock.patch.object(everyday_task.matching, "visited", return_value=visited):
+        with mock.patch.object(everyday_task.matching, "read", return_value=matching.Read({}, {}, visited)):
             Recorded("a-task", **words(["shop.example"])).prepare(self.chrome)
         self.assertEqual(self.told, [("blank",), ("clear", visited)])
 

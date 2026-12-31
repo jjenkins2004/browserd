@@ -12,6 +12,7 @@ from unittest import mock
 import abort
 import checks
 import claude
+import matching
 import run
 import state
 from suites.everyday.task import Recorded
@@ -65,14 +66,16 @@ class Case(unittest.TestCase):
         self.state.read.return_value = {"pins": {"claude_code": "2.1.352"}}
         self.claude = self.patch(run, "claude", mock.create_autospec(claude, CLAUDE="claude"))
         self.checks = self.patch(run, "checks", mock.create_autospec(checks))
-        self.patch(run, "dead", [])
+        self.matching = self.patch(run, "matching", mock.create_autospec(matching))
+        self.patch(run, "dead", {True: [], False: []})
 
     def patch(self, *what):
         return self.enterContext(mock.patch.object(*what))
 
     # prepare, collect and ended are what it raises there.
     def task(self, name="email-03", signed_in=False, prepare=None, collect=None, tally=None, ended=None):
-        task = mock.create_autospec(Recorded, instance=True, id=name, signed_in=signed_in, page_hosts=["shop.example"])
+        task = mock.create_autospec(Recorded, instance=True, id=name, signed_in=signed_in, page_hosts=["shop.example"],
+                                    recording=Path(name))
 
         @contextlib.contextmanager
         def during(chrome, path, token=None, lost=None):
@@ -199,7 +202,6 @@ class Aborts(Case):
         for why, given in {
             "claude -p is not logged in": {"erred": "Not logged in · Please run /login".encode()},
             "ended email-03-r1 before it began: You've hit your limit": {"events": [INIT, spent]},
-            "^the account is signed out$": {"task": self.task(prepare=SignedOut("the account is signed out"))},
             r"failed in the benchmark's own code \(KeyError": {"task": self.task(collect=KeyError("url"))},
         }.items():
             with self.subTest(why):
@@ -285,6 +287,14 @@ class NoBrowser(Case):
         self.assertEqual([name for name, _ in self.set_aside()], ["email-03-r1", "app-qa-01-r1"])
         self.assertRegex(self.abort.abort.call_args.args[0], r"email-03-r1, .*no answer.*app-qa-01-r1, .*signed out")
 
+    def test_live_runs_that_reach_none_abort_whatever_the_replayed_ones_beside_them_do(self):
+        self.go(self.task("email-03", signed_in=True), UNREACHED)
+        self.go(self.task("app-qa-01"), UNREACHED)  # one task of each kind is no row
+        self.go(self.task("app-qa-01"), GOOD)
+        with self.assertRaises(Aborted):
+            self.go(self.task("email-08", signed_in=True), UNREACHED)
+        self.assertEqual([name for name, _ in self.set_aside()], ["email-03-r1", "email-08-r1"])
+
     def test_an_account_that_could_not_be_reset_leaves_the_other_tasks_their_turn(self):
         for name in ("email-03", "email-08", "calendar-02"):
             self.assertIn("void", self.go(self.task(name, prepare=GoogleError("used up"))))
@@ -301,16 +311,14 @@ class Batch(Case):
                       pretend.chrome("Testbed"), wanted, "a-model", recording)
         return said.getvalue().splitlines()
 
-    def test_each_chrome_has_one_run_at_a_time_and_testbeds_those_signed_in(self):
+    def test_each_chrome_has_one_run_at_a_time_and_testbeds_those_signed_in_beside_the_others(self):
         ended, busy, ran = threading.Semaphore(0), set(), []
 
         def on(one, chrome):
             self.assertNotIn(chrome.name, busy)
             busy.add(chrome.name)
-            if one._name == "app-qa-01-r1":  # it takes as long as the three others together
-                self.assertTrue(all(ended.acquire(timeout=1) for _ in range(3)))
-            elif chrome.name == "Testbed":
-                threading.Event().wait(0.05)
+            if one._name == "app-qa-01-r1":  # it takes as long as all the others together
+                self.assertTrue(all(ended.acquire(timeout=1) for _ in range(5)))
             busy.remove(chrome.name)
             ran.append((one._name, chrome.name))
             ended.release()
@@ -319,11 +327,39 @@ class Batch(Case):
         wanted = [("email-03", 1), ("app-qa-01", 1), ("email-08", 1), ("app-qa-01", 2), ("app-qa-01", 3),
                   ("app-qa-01", 4)]
         self.assertCountEqual(self.batch(on, wanted), ["%s-r%d" % pair for pair in wanted])
-        first = dict(ran)["app-qa-01-r1"]
+        last, first = ran.pop()
         [other] = {"BenchRun1", "BenchRun2"} - {first}
-        self.assertEqual(ran, [("app-qa-01-r2", other), ("app-qa-01-r3", other), ("app-qa-01-r4", other),
-                               ("app-qa-01-r1", first), ("email-03-r1", "Testbed"), ("email-08-r1", "Testbed")])
+        self.assertEqual(last, "app-qa-01-r1")
+        self.assertEqual([name for name, chrome in ran if chrome == other],
+                         ["app-qa-01-r2", "app-qa-01-r3", "app-qa-01-r4"])
+        self.assertEqual([name for name, chrome in ran if chrome == "Testbed"], ["email-03-r1", "email-08-r1"])
         self.put_files.assert_called_once_with()
+
+    def test_a_signed_out_account_ends_the_live_runs_alone_and_says_so(self):
+        ran = []
+
+        def on(one, chrome):
+            ran.append(one._name)
+            if chrome.name == "Testbed":
+                raise SignedOut("the account is signed out")
+            return one._name
+
+        said = self.batch(on, [("email-03", 1), ("email-08", 1), ("app-qa-01", 1), ("app-qa-01", 2)])
+        self.assertCountEqual(ran, ["email-03-r1", "app-qa-01-r1", "app-qa-01-r2"])
+        self.assertRegex("\n".join(said),
+                         "NO MORE LIVE TASKS THIS TIME.* once the batch has ended.*: the account is signed out")
+
+    def test_a_run_that_meets_the_sign_out_is_left_to_be_done(self):
+        with self.assertRaises(SignedOut):
+            self.go(self.task(prepare=SignedOut("the account is signed out")))
+        self.abort.abort.assert_not_called()
+        self.assertEqual((self.set_aside(), self.told), ([], ["prepare"]))
+
+    def test_every_recording_is_read_before_the_first_run(self):
+        self.batch(lambda one, chrome: self.assertEqual(self.matching.read.call_count, 2) or one._name,
+                   [("app-qa-01", 1), ("calendar-02", 1), ("app-qa-01", 2)])
+        self.assertCountEqual(self.matching.read.call_args_list,
+                              [mock.call(Path("app-qa-01")), mock.call(Path("calendar-02"))])
 
     def test_a_void_run_is_done_once_more_after_the_others(self):
         ran = []
@@ -331,6 +367,7 @@ class Batch(Case):
         def on(one, chrome):
             ran.append(one._name)
             one.void = one._name == "app-qa-01-r1"
+            return one._name
 
         self.batch(on, [("app-qa-01", 1), ("app-qa-01", 2)], chromes=1)
         self.assertEqual(ran, ["app-qa-01-r1", "app-qa-01-r2", "app-qa-01-r1"])
@@ -345,8 +382,9 @@ class Batch(Case):
 
     def test_a_recording_runs_every_task_in_testbeds_chrome(self):
         ran = []
-        self.batch(lambda one, chrome: ran.append((one._name, chrome.name)), [("app-qa-01", 1)], recording=True)
+        self.batch(lambda one, chrome: ran.append((one._name, chrome.name)) or "", [("app-qa-01", 1)], recording=True)
         self.assertEqual(ran, [("app-qa-01-r1", "Testbed")])
+        self.matching.read.assert_not_called()
 
     def test_a_recording_is_prepared_for_and_made_under_its_runs_name(self):
         task = self.task("maps-places-01")

@@ -30,13 +30,14 @@ HELP = """usage: measure.py browserd VERSION MODEL [options]    VERSION: a commi
        measure.py FOLDER [options]                  carry on that batch
        measure.py status [FOLDER]                   what is done and what is left; runs nothing
 
-Runs 40 browser tasks 3 times each, grades them and prints the table, in 40 to 90 minutes. MODEL is sonnet-5.6,
+Runs 40 browser tasks 3 times each, grades them and prints the table, in 25 to 45 minutes. MODEL is sonnet-5.6,
 sonnet-5.5, opus-5.6 or haiku-5.5. Closing the terminal or the session it runs in stops it.
 
 A batch is one tool at one version on one model. The same three again carry on its newest folder and do only what
 is missing: nothing that has a result runs again without --redo or --new. A second call waits for the first.
 It checks everything it needs by itself, before and all the way through, the machine and the sign-ins included. If
-something is wrong it closes all it opened, says why and exits 1; a lost connection it waits out, and carries on.
+something is wrong it closes all it opened, says why and exits 1; a lost connection it waits out, and carries on, and
+a signed-out test account ends the live tasks alone.
 
   --only A,B     only these tasks, in this call
   --skip A,B     all but these tasks, in this call
@@ -52,7 +53,7 @@ something is wrong it closes all it opened, says why and exits 1; a lost connect
   measure.py 2026-12-30_02-14-00_24c095f --redo email-03
   report.py FOLDER FOLDER                         compares two batches
 """
-WIDTH = 3  # Chromes for recorded tasks, each with one run at a time: as many for every tool
+WIDTH = 4  # Chromes for recorded tasks, each with one run at a time: as many for every tool
 WAITS = "MEASURE_WAITS"
 
 
@@ -87,7 +88,7 @@ def named(given, runs=False):
 
 def slots(tool):
     kind = tool.kept.name if tool.kept else "BenchRun"
-    return [browsers.Chrome(kind + str(number), 9342 + number, paths.FILES / (kind + str(number)))
+    return [browsers.Chrome(kind + str(number), 9346 + number, paths.FILES / (kind + str(number)))
             for number in range(1, WIDTH + 1)]
 
 
@@ -234,6 +235,10 @@ def run_missing(batch, folder, carry_on):
                     live, left = False, [pair for pair in left if not tasks[pair[0]].signed_in]
                     ports.remove(testbed.CHROME.port)
                     signed_in.close()  # so that someone can sign in there meanwhile
+            with (folder / "judge.log").open("ab") as said:
+                # A process of its own: in this one it would keep the replays' answers waiting.
+                abort.start("judge", [sys.executable, str(paths.BENCH / "judge.py"), folder.name, "--follow"],
+                            stdin=subprocess.DEVNULL, stdout=said, stderr=said)
             run.batch(folder, tool, chromes, testbed.CHROME if live else None, left, batch.model)
         except (Exception, SystemExit) as exc:
             # Before the Chromes close: an agent still at work could have its tool open another, on the real network.

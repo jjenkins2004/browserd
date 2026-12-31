@@ -90,7 +90,8 @@ A Windows PC needs, once:
                                                 (folders from before 2026-12-30 have none, and other names under
                                                 `arm`: browserd's is `new`)
         config.json, scores.json                what is to run and on what (state.py), and report.py's scores
-        log.txt, server.log                     what measure.py printed; in browserd's batches, its server's output
+        log.txt, judge.log, server.log          what measure.py printed; what judge.py printed of the runs it graded as
+                                                they landed; in browserd's batches, its server's output
         <task>-r<n>.jsonl, .err                 a run's transcript (.part until all it left is saved)
         <task>-r<n>.grade.json                  judge.py's verdict on it
         <task>-r<n>.replay.json, .tabs.json, .account.json    what its replay answered, what each tab it left open
@@ -161,11 +162,11 @@ A Windows PC needs, once:
   | The CPU, 10% idle or less for 10 s, and slow starts | `checks.py`, all through | A CPU that busy for longer could slow a run a lot. On 2026-12-29 other agents' work made browser calls take 43% longer in two batches, and the times of about 100 runs were useless. |
   | The connection | `checks.py`, all through | Every run needs Anthropic's service. A lost connection aborts too, but the call then waits until it is steadily back and carries on by itself, as trying again at once only spends runs. A run whose `claude -p` had to ask the service again is void. |
   | The batch's Chromes answer | `checks.py`, all through | On 2026-12-24 Testbed's froze, and 18 runs never ran while the batch called itself done. |
-  | Google's sign-in, before each live run and after it | `suites/testbed.py` | Google signed the test account out 8 times in December on the Mac, about every two hours on the 26th. There its tile brings it back with no password; on the Windows PC Google wants the password too. On 2026-12-15 four signed-out runs were graded as the agent's failures, so a run that ends signed out is void. |
+  | Google's sign-in, before each live run and after it | `suites/testbed.py` | Google signed the test account out 8 times in December on the Mac, about every two hours on the 26th. There its tile brings it back with no password; on the Windows PC Google wants the password too. On 2026-12-15 four signed-out runs were graded as the agent's failures, so a run that ends signed out is void. A sign-out that the tile does not mend ends the batch's live runs and not its replayed ones: on 2026-12-31, when it still ended both, a batch stopped with 19 runs to go. |
   | The deployed Google script is this repo's | `suites/testbed.py` | On 2026-12-26 Google's daily Gmail limit ran out after 160 live runs, as each read all the mail; now only the email tasks do. A fix that is not deployed changes nothing, unseen. |
   | `claude -p` answers | `claude.py` | On 2026-12-26 its sign-in had run out, and the first agent died in 3 s. |
   | A run's prompt holds its system line, no instruction files and no path in `~/.claude` | `claude.py`, on a batch's first run | The machine owner's instruction files were in browserd's and Playwright's prompts until 2026-12-29: 2,170 tokens in every request. A prompt still holds the Claude account's email address. |
-  | The Claude extension, signed in and at one version in four Chromes | `harness/claude_in_chrome.py`, before every full batch, any tool's | On 2026-12-26 the first batch that needed it began two hours into the night, too late to ask for a sign-in. On the 29th three Chromes lagged a version, and the 21 live runs of `2026-12-26_09-23-49_claude-in-chrome-1.0.124` very likely ran on 1.0.125. The code updates them. |
+  | The Claude extension, signed in and at one version in its five Chromes | `harness/claude_in_chrome.py`, before every full batch, any tool's | On 2026-12-26 the first batch that needed it began two hours into the night, too late to ask for a sign-in. On the 29th three Chromes lagged a version, and the 21 live runs of `2026-12-26_09-23-49_claude-in-chrome-1.0.124` very likely ran on 1.0.125. The code updates them. |
   | npx keeps a copy of Playwright MCP | `harness/playwright.py`, before every full batch, any tool's | Started through npx, its server asks the registry at every start, which a run's time would count. |
   | browserd's worktree is one of git's, and the version to measure is committed | `harness/browserd.py` | In a copy with no `.git`, browserd takes itself for the installed one: it used the owner's own records, and stopping it quit their Chromes. A result is filed under a commit. |
   | A replay's Chrome is signed in to no site, and "Preload pages" is off | `chrome/browsers.py`, at every start | An app such as Slack sends what it kept unsent when it is next opened live, so the folder is emptied first (Claude in Chrome's, which holds the extension's sign-in, is not). What a page loads ahead never passes the replay. The setting was once switched for each run, and a killed batch left it wrong in four of five Chromes on 2026-12-29. |
@@ -173,18 +174,19 @@ A Windows PC needs, once:
   | One batch at a time, on ports and Chromes no one else has open | `abort.py`, `measure.py`, `harness/browserd.py` | Two would share the ports, the Chromes and the test account. A second call waits for the first to end. What no batch started is named and left alone. |
   | What an earlier batch left open | `abort.py`, at every start | A batch stopped by hand left its agents running about nine times; with its replay gone, one acts on real sites. |
   | The folder's pins, and Claude Code's version again after each run | `state.py`, `run.py` | A continued batch would hold two kinds of runs. Claude Code went from 2.1.285 to 2.1.352 between two batches in December, and may update itself in the middle of one if its owner uses it. |
-  | Two tasks in a row reached no browser | `run.py` | An outage looks the same as failing. One task alone may be its tool's own failure: Claude in Chrome is refused `shop-filter-07`'s site every time. |
+  | Two tasks in a row reached no browser | `run.py` | An outage looks the same as failing. Live and replayed runs are counted apart, as a good run of one kind says nothing of the other's. One task alone may be its tool's own failure: Claude in Chrome is refused `shop-filter-07`'s site every time. |
   | After each run: the replay met no error, its tabs and account could be read, the machine did not sleep, `claude -p` did not fail, and the agent used its own browser | `run.py` | Else the result is not its agent's alone, and the run is void. As every signed-in Claude extension answers each agent, and one browserd serves every profile, an agent can pick another run's Chrome or, picking none, work in the one picked last. |
   | Every run has a grade | `judge.py` | On 2026-12-26 a batch ended as done with 119 of 120 graded. |
-  | Compared folders are of one benchmark version and one model | `report.py` | Their pages or prompts differ, and the change would not be the tool's. Nor may they be of two kinds of machine. It also prices runs itself, as Claude Code counted Sonnet 5.5's cache reads at twice their price, and says NO CLEAR CHANGE where luck could do as much. |
+  | Compared folders are of one benchmark version and one model | `report.py` | Their pages, their prompts or how many runs go at once differ, and the change would not be the tool's. Nor may they be of two kinds of machine. It also prices runs itself, as Claude Code counted Sonnet 5.5's cache reads at twice their price, and says NO CLEAR CHANGE where luck could do as much. |
 
   Claude in Chrome never runs `listings-filter-07` (its `without`): the extension has a person allow every step on its
   site.
 - **The benchmark's version** is `VERSION` in `suites/everyday/__init__.py`, which goes up with each change to a task, a
-  recording, a fake, a line or the prompt in `suites/everyday/reading.py`. After a change to that prompt, first run
-  `readcheck.py`, which must end with 0 facts graded wrong; a fault the change puts right gets a case there. When
-  only lines or that prompt changed, the agents need not run again: delete a folder's `*.grade.json`, run `judge.py` on
-  it and set its `benchmark_version` to the new one, at the top of its `config.json` and in the pins, if it has any.
+  recording, a fake, a line, the prompt in `suites/everyday/reading.py` or how many runs go at once. After a change to
+  that prompt, first run `readcheck.py`, which must end with 0 facts graded wrong; a fault the change puts right gets a
+  case there. When only lines or that prompt changed, the agents need not run again: delete a folder's `*.grade.json`,
+  run `judge.py` on it and set its `benchmark_version` to the new one, at the top of its `config.json` and in the pins,
+  if it has any.
   What each version was (add a line for a new one):
   - V0.1: 30 tasks drawn at random, weighted by category. V0.2: the 40 of today, worded differently, drawn from a pool
     of 178 by the rules in `git show 575dd31:bench/tasks/selection.md`.
@@ -205,6 +207,8 @@ A Windows PC needs, once:
     minimized and on the real network, the pixel ratio followed the monitor, a browserd ran beside the other tools' live
     runs, and all agents started in one folder that nothing emptied. The prompt is V5's but for the names of folders and
     of browserd's profile. YouTube's captions are found whatever system asks for them.
+  - V7 (2026-12-31): V6's, but four replayed runs go at once and not three, the live ones go beside them and not after,
+    and one process beside the runs grades each as it lands.
 - **A task** is a `Recorded` (every site replayed) or a `Live` (in a test account's live apps; it may have a replayed
   site too). It holds what the prompt asks (`start`, `goal`, `gets`, `done_when`, and `never`, all it forbids but
   passwords and bot checks), its `account`, its fake and its lines. Its parent, `Task`, gets a run's page ready
@@ -218,11 +222,11 @@ A Windows PC needs, once:
 - **A tool** is one entry of `harness.TOOLS`, an object of `harness/tool.py`'s `Tool`, whose docstrings say when the
   driver asks it what; `config.json` names it under `arm`. browserd's adds `base`, the commit `--quick` compares with,
   and `session`, for `record.py`; its server is on 9250 and its page on 9251, beside the owner's own on 9230 and 9231.
-- **A run's Chrome.** `measure.py` opens three Chromes before a tool starts, on ports 9343 to 9345, and Testbed's on
-  9346 if a live task is to run, and keeps them open for the whole batch. A run has one to itself: replayed runs go
-  three side by side, then live ones one at a time in Testbed's. `Task.prepare` leaves it one blank tab, no file of an
-  earlier run, and no cookies or storage of the task's replayed sites, except those of sites Testbed's is signed in to
-  (`task.ACCOUNT_SITES`). The agent starts in the folder that holds the Chrome's files.
+- **A run's Chrome.** `measure.py` opens four Chromes before a tool starts, on ports 9347 to 9350, and Testbed's on 9346
+  if a live task is to run, and keeps them open for the whole batch. A run has one to itself: replayed runs go four side
+  by side, and beside them the live ones, one at a time in Testbed's. `Task.prepare` leaves it one blank tab, no file of
+  an earlier run, and no cookies or storage of the task's replayed sites, except those of sites Testbed's is signed in
+  to (`task.ACCOUNT_SITES`). The agent starts in the folder that holds the Chrome's files.
 - **What is the same for every tool:** the prompt but for one line of its system prompt; how a Chrome is opened
   (`browsers.FLAGS`: pixel ratio 1, dark pages, scrollbars that take no room), how large its pages are and where its
   windows lie; the network, which is the replay alone, and the real one for Testbed's Chrome; the clock, as the seconds
@@ -246,7 +250,7 @@ A Windows PC needs, once:
   - Which is cheaper turns on the first request's price. On V4 with Sonnet 5.6 browserd cost 14.87 cents and Playwright
     14.65 as if it were cached, 15.5 and 15.7 as billed: no difference either way.
 - **Claude in Chrome is set up once on each machine, by hand:** the extension installed and signed in, in the Testbed
-  profile's Chrome and in those of three folders beside its folder, Chrome-BenchClaude1 to 3. What is missing is named
+  profile's Chrome and in those of four folders beside its folder, Chrome-BenchClaude1 to 4. What is missing is named
   before a batch, with the command that opens that Chrome.
 - **A test** stays inside its layer: what lies below is a stand-in from `tests/pretend.py`, which has the real one's
   names, signatures and constants. It proves one thing that no other test proves, is named after that behavior in
@@ -275,7 +279,8 @@ A Windows PC needs, once:
   names.
 - **What a batch starts and would outlive it goes through `abort.start`, and its Chromes through `abort.opened`:**
   the abort closes what its ledger holds and nothing else. A Chrome is in it before it starts, as it may not answer yet
-  when an abort comes.
+  when an abort comes. Only the `claude -p` with which `judge.py --follow` grades one run is not in it: on a Mac it ends
+  by itself some seconds after the batch, and that run is graded again.
 - **Never delete browserd's records.** `harness/browserd.py` moves the last batch's out of its worktree's `.run`.
 - **The test Google account's reset and snapshot need their web app:** `suites/testbed_reset.gs`, deployed from
   script.google.com as a web app that runs as that account and only it can open, its `/exec` URL in the data folder's

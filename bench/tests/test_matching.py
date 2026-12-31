@@ -31,6 +31,7 @@ class OnARecording(unittest.TestCase):
     def run_of(self, fake=None):
         (self.folder / "entries.jsonl").write_text("".join(json.dumps(entry) + "\n" for entry in self.entries),
                                                    encoding="utf-8")
+        matching.read.cache_clear()
         return matching.ReplayedRun(self.folder, fake)
 
     def answer(self, run, url, method="GET"):
@@ -166,7 +167,15 @@ class Recorded(OnARecording):
         self.record("https://frame.com/b", type="Document")
         self.record("https://cdn.com/c.js", type="Script")
         self.run_of()
-        self.assertEqual(matching.visited(self.folder), {"https://www.shop.com", "https://frame.com"})
+        self.assertEqual(matching.read(self.folder).visited, {"https://www.shop.com", "https://frame.com"})
+
+    def test_two_runs_of_a_recording_read_it_once_and_take_turns_of_their_own(self):
+        self.record(SHOP + "stock", "3 left")
+        self.record(SHOP + "stock", "2 left")
+        runs = self.run_of(), matching.ReplayedRun(self.folder)
+        self.assertEqual(matching.read.cache_info().misses, 1)
+        for run in runs:
+            self.assertEqual([self.ask(run, SHOP + "stock") for _ in range(2)], ["3 left", "2 left"])
 
 
 class Cart:

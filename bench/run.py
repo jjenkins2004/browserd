@@ -5,7 +5,8 @@ transcript landing in the batch's folder as <task>-r<n>.jsonl.
 
 A run has one of the batch's Chromes to itself, which its task gets ready, reads and leaves with one blank tab
 (suites/everyday/task.py). A run that something other than its agent spoiled is void: it is set aside and done again
-after the others. What would spoil every run after it aborts the batch (abort.py), which closes all that still runs.
+after the others. What would spoil every run after it aborts the batch (abort.py), which closes all that still runs; a
+signed-out test account ends the live runs alone.
 """
 import concurrent.futures
 import contextlib
@@ -22,6 +23,7 @@ import abort
 import checks
 import claude
 import machine
+import matching
 import state
 import transcripts
 from suites import everyday
@@ -36,7 +38,8 @@ RECORD = "record"  # hashed into the tokens in each landed.txt: renamed, every r
 TRIES = 2
 SLEPT = 30
 DEAD_AFTER = 2
-dead = []  # (run, why) of the last runs, in a row, that reached no browser
+# (run, why) of the last runs, in a row, that reached no browser: of the live ones, and of the others.
+dead = {True: [], False: []}
 # Held as a run lands too: one that ended beside those that abort the batch would count, though it met the same outage.
 dead_lock = threading.RLock()
 
@@ -132,6 +135,8 @@ class Run:
     def on(self, chrome):
         try:
             return "%s: %s" % (self._name, self._outcome(chrome))
+        except SignedOut:
+            raise
         except Exception as exc:  # here, as batch would meet it only once the runs before this one have ended
             abort.abort("%s failed in the benchmark's own code (%s: %s)" % (self._name, type(exc).__name__, exc))
 
@@ -140,8 +145,8 @@ class Run:
         started, asleep = time.time(), machine.slept()
         try:
             task.prepare(chrome, recording=self._token is not None)
-        except SignedOut as exc:  # the same for every live run after it
-            abort.abort(str(exc))
+        except SignedOut:
+            raise
         except GoogleError as exc:  # perhaps this task's alone: Google's daily limit for mail ends only the mail tasks
             return self._voided("could not prepare its account (%s)" % exc)
         except FAULTS as exc:
@@ -202,7 +207,7 @@ class Run:
         with dead_lock:
             state.land(self._folder, self._name)
             if reached_browser(said, self._tool.idle):
-                dead.clear()
+                dead[self.on_testbed].clear()
             else:
                 self._no_browser("no browser call of it succeeded")
         return "timed out after %ds" % state.TIMEOUT if code is None else "done in %.0fs" % seconds
@@ -252,32 +257,28 @@ class Run:
     def _no_browser(self, why):
         # Not at the first: it may be its task's own failure, or one slow answer of its Chrome.
         with dead_lock:
-            dead.append((self, why))
-            if len({run._task.id for run, _ in dead}) < DEAD_AFTER:
+            row = dead[self.on_testbed]
+            row.append((self, why))
+            if len({run._task.id for run, _ in row}) < DEAD_AFTER:
                 return
-            for run, _ in dead:
+            for run, _ in row:
                 if not run.void:
                     state.set_aside(run._folder, run._name,
                                     "no browser call succeeded, nor in the run before or after it")
             abort.abort("runs in a row reached no browser: " + "; ".join(
-                "%s, %s" % (run._name, why) for run, why in dead))
+                "%s, %s" % (run._name, why) for run, why in row))
 
 
-def _side_by_side(runs, chromes):
-    free = queue.SimpleQueue()
-    for chrome in chromes:
-        free.put(chrome)
-
-    def one(run):
-        chrome = free.get()
-        try:
-            return run.on(chrome)
-        finally:
-            free.put(chrome)
-
-    with concurrent.futures.ThreadPoolExecutor(len(chromes)) as pool:
-        for done in concurrent.futures.as_completed([pool.submit(one, run) for run in runs]):
-            print(done.result(), flush=True)
+def _take(chrome, runs):
+    try:
+        while True:
+            # In one piece, as other threads print too.
+            print(runs.get_nowait().on(chrome) + "\n", end="", flush=True)
+    except queue.Empty:
+        pass
+    except SignedOut as exc:  # it would be the same for every live run after it
+        print("NO MORE LIVE TASKS THIS TIME. Do what this says once the batch has ended, as it aborts when that Chrome "
+              "is quit: %s\n" % exc, end="", flush=True)
 
 
 def batch(folder, tool, chromes, testbed, wanted, model, recording=False):
@@ -289,9 +290,15 @@ def batch(folder, tool, chromes, testbed, wanted, model, recording=False):
             return
         if attempt == 0:
             claude.check_prompt(*runs[0].asks(testbed if runs[0].on_testbed else chromes[0]))
-        if own := [run for run in runs if not run.on_testbed]:
-            _side_by_side(own, chromes)
-        # One at a time: they share the test accounts and Testbed's Chrome.
-        if shared := [run for run in runs if run.on_testbed]:
-            _side_by_side(shared, [testbed])
+            if not recording:
+                for task in {run._task for run in runs if run._task.on_recording}:
+                    # Now, as reading it beside other runs keeps their answers waiting. Making a fake still does.
+                    matching.read(task.recording)
+        # The live ones, or a recording's, one at a time: they share the test accounts and Testbed's Chrome.
+        own, shared = queue.SimpleQueue(), queue.SimpleQueue()
+        for run in runs:
+            (shared if run.on_testbed else own).put(run)
+        with concurrent.futures.ThreadPoolExecutor(len(chromes) + 1) as pool:
+            for lane in [pool.submit(_take, testbed, shared), *(pool.submit(_take, chrome, own) for chrome in chromes)]:
+                lane.result()
         wanted = [pair for pair, run in zip(wanted, runs) if run.void]

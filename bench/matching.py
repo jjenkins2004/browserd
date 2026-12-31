@@ -19,11 +19,13 @@ answers at a typical pace, not at one run's cold server cache or slow moment.
 """
 
 import collections
+import functools
 import hashlib
 import json
 import math
 import re
 import statistics
+import typing
 import urllib.parse
 
 from chrome import watching
@@ -119,13 +121,23 @@ AGAIN = 1
 WAITS = (0.1, 5)
 
 
-def _entries(folder):
-    return [json.loads(line) for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines()]
+class Read(typing.NamedTuple):
+    answers: dict[str, list[dict]]
+    times: dict[str, list[float]]
+    visited: set[str]
 
 
-def visited(folder):
-    return {"%s://%s" % urllib.parse.urlsplit(entry["url"])[:2] for entry in _entries(folder)
-            if entry["type"] == "Document"}
+@functools.cache  # every run of its task shares it, so nothing may change it
+def read(folder):
+    entries, headers = [], {}
+    for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines():
+        entry = json.loads(line)
+        # Each header kept once, as all recordings are held at a time: it halves what they take.
+        entry["headers"] = [headers.setdefault((h["name"], h["value"]), h) for h in entry["headers"]
+                            if h["name"].lower() not in REPORTING]
+        entries.append(entry)
+    return Read(*_answers(folder, entries), {"%s://%s" % urllib.parse.urlsplit(entry["url"])[:2] for entry in entries
+                                             if entry["type"] == "Document"})
 
 
 def _key(method, url, post):
@@ -183,7 +195,6 @@ def _answers(folder, entries):
     took = collections.defaultdict(list)  # exact key or path key -> its times to first and to last byte
     bare = collections.defaultdict(lambda: True)  # path key -> whether every answer recorded there was bare
     for entry in entries:
-        entry["headers"] = [h for h in entry["headers"] if h["name"].lower() not in REPORTING]
         exact, path = _key(entry["method"], entry["url"], entry["post"]), _path(entry["method"], entry["url"])
         for key in (exact, path):
             took[key].append((entry["first"], entry["ms"]))
@@ -240,7 +251,7 @@ class ReplayedRun:
         self.script = watching.script(folder)
         self.tally = {"served": 0, "live": 0, "requests": [], "gaps": [], "errors": []}
         self._folder, self._fake = folder, fake
-        self._answers, self._times = _answers(folder, _entries(folder))
+        self._answers, self._times, _ = read(folder)
         self._given = collections.Counter()  # key -> how many of its responses were given
         self._failing = {}
 
@@ -258,7 +269,7 @@ class ReplayedRun:
         """The key such a request matches and the entry next in turn under it, or None. Where only some of an _rsc
         request's entries are of build, the asking page's, those take turns of their own."""
         for key in _keys(method, url, post, type):
-            turns = self._answers[key]
+            turns = self._answers.get(key, [])
             if type == "Document":
                 turns = [entry for entry in turns if not _component(entry)]
             if build and "_rsc=" in url:

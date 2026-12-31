@@ -15,7 +15,6 @@ is a fake where the task names one, and runs on the recording where it names non
 """
 import contextlib
 import datetime
-import functools
 import json
 import re
 import shutil
@@ -195,12 +194,8 @@ class Task:
 class Recorded(Task):
     signed_in = False
 
-    @functools.cached_property
-    def _visited(self):
-        return matching.visited(self.recording)
-
     def _stale(self):
-        return self._visited
+        return matching.read(self.recording).visited
 
 
 class Live(Task):

@@ -6,8 +6,7 @@ other site runs on a recording of it (`../../chrome/replay.py`), so each tool me
 Each task is one object, TASK in the module named after its id (`shop_filter_04.py`): a `Recorded` or a `Live`
 (`task.py`).
 
-A run is graded after the batch by `../../judge.py`, which writes its verdict beside its transcript
-(`grade_file`); `score` reads it.
+A run is graded by `../../judge.py`, which writes its verdict beside its transcript (`grade_file`); `score` reads it.
 """
 import importlib
 import json
@@ -15,7 +14,7 @@ import json
 import manifest
 from suites.everyday.task import REPLAY_FILE
 
-VERSION = "V6"  # goes up with each change to the set (../../README.md): runs of two versions do not compare
+VERSION = "V7"  # ../../README.md says when it goes up: runs of two versions do not compare
 SYSTEM = "You are an agent for browser automation, doing a task for a person who asked for it."
 
 TASKS = ["account-chores-02", "account-chores-04", "app-qa-01", "calendar-02", "catalog-to-draft-05", "collect-rows-03",

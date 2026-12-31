@@ -49,3 +49,22 @@ class Grade(unittest.TestCase):
         self.assertIn("read-02-r1: not graded (ValueError: void, its replay failed: lost)", said)
         self.assertEqual(sorted(path.name for path in self.folder.glob("*.grade.json")),
                          ["read-01-r1.grade.json", "read-01-r2.grade.json"])
+
+    def test_beside_a_batch_each_run_is_graded_once_as_it_lands(self):
+        class Killed(Exception):
+            pass
+
+        landing, graded = iter(["read-02-r1", "read-01-r1", None]), []
+
+        def wait(seconds):
+            graded.append([path.name for path in self.folder.glob("*.grade.json")])
+            if len(graded) == 4:
+                raise Killed
+            if run := next(landing):
+                (self.folder / (run + ".jsonl")).touch()
+
+        with (mock.patch.object(judge, "time", mock.Mock(sleep=wait)), self.assertRaises(Killed),
+              contextlib.redirect_stdout(io.StringIO())):
+            judge.follow(self.folder)
+        self.assertEqual(graded, [[], [], ["read-01-r1.grade.json"], ["read-01-r1.grade.json"]])
+        self.bad.grade.assert_called_once()
