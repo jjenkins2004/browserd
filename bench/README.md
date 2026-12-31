@@ -51,6 +51,7 @@ site, follow `../.claude/skills/benchmark-task/SKILL.md`.
       record.py       records everyday's sites, start to finish: landing.py holds what is not checked yet, manifest.py
                       keeps the list of recordings, pagetexts.py saves the text of their pages
       procs.py        process trees, keeping the machine awake and Windows' .cmd shims, on each OS
+      imports.py      what the commit hook runs: only harness/, still to come, may add a file that imports browserd
       suites/
         everyday/       the tasks, one object in each <task_with_underscores>.py: what is asked, then how it is graded;
                         task.py what a task is, lines.py and evidence.py how a line is checked, reading.py the model
