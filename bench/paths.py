@@ -11,3 +11,9 @@ DATA = Path(os.environ.get("BROWSERD_BENCH_DATA", ROOT.parent / "browserd-bench"
 RESULTS = DATA / "results"  # a folder for each batch run, and nothing else
 INVALID = DATA / "_invalid"
 MEASURE = ROOT.parent / "browserd-measure"  # the worktree measure.py serves each commit from
+# Outside the people's homes: agents may read there, and Claude Code finds no instruction files above it.
+SCRATCH = Path(Path.home().anchor, "tmp")
+START = SCRATCH / "everyday-start"  # where a claude -p that is no run starts
+UPLOADS = SCRATCH / "everyday-files"  # the files a run's task uploads, as its prompt names them
+# <Chrome's name>/: where its run's agent starts, what its pages download and what its tool writes
+FILES = SCRATCH / "everyday-chromes"
