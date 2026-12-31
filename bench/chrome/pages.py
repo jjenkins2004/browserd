@@ -11,6 +11,9 @@ from chrome.devtools import Connection
 # another size would miss their recorded answers.
 PAGE = (1200, 836)
 SAVED = Path(__file__).with_name("saved.js")
+# What a site keeps that Chrome 159 clears by name. Its "all" also deletes the device-bound sessions of every site, and
+# signed Testbed's Chrome out of Google, five times of five on Windows; these did not.
+KEPT = "cookies,file_systems,indexeddb,local_storage,shader_cache,service_workers,cache_storage"
 
 
 def _open(chrome):
@@ -89,7 +92,7 @@ def clear(port, origins):
                 chrome.call("Storage.setCookies", cookies=[dict({key: cookie[key] for key in (
                     "name", "value", "domain", "path", "secure", "httpOnly", "sameSite", "partitionKey")
                     if key in cookie}, expires=1)])
-    clear_storage(port, origins, "all")
+    clear_storage(port, origins, KEPT)
 
 
 def clear_storage(port, origins, types):

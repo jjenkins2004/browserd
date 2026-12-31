@@ -123,6 +123,11 @@ class Pages(unittest.TestCase):
             pages.clear(self.port, [origin])
             self.assertEqual(evaluate(held), [0, 0])
 
+    def test_clearing_a_site_never_asks_chrome_for_all(self):
+        with mock.patch.object(pages, "clear_storage") as cleared:
+            pages.clear(self.port, ["https://www.bookshop.example"])
+        self.assertNotIn("all", cleared.call_args.args[2].split(","))
+
     def test_a_page_opened_to_ask_something_is_closed_after(self):
         with pages.page(self.port, "data:text/html,asked") as evaluate:
             self.assertEqual(pages.until(evaluate, "Promise.resolve(document.body?.innerText)", 5), "asked")
