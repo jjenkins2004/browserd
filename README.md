@@ -117,7 +117,7 @@ for agents (`outputs/`), and each profile's downloads.
     bench/                  the benchmark: 40 everyday tasks, most on recorded sites
     experiments/            what was tried and what came of it
     assets/                 the two charts above
-    .claude/skills/         how an agent adds a task to the benchmark
+    .claude/skills/         how an agent adds a task to the benchmark, and writes down its results
     .githooks/              the commit hooks, which run bench/imports.py; turn them on with
                             `git config core.hooksPath .githooks`
 
@@ -141,5 +141,7 @@ How a change to browserd is measured:
       suites/everyday/           the tasks, and the lines each is graded on
       judge.py                   grades the runs; report.py prints the table
 
-The recordings and results are in `../browserd-bench`, beside the repo and never in git, so the benchmark does not run
-from a fresh clone. The README.md in `browser/`, `bench/`, `tests/` and `experiments/` has the rest.
+The results since 2026-12-31 are in [bench/sheets](bench/sheets): for each set of runs a page, with the tools, the
+models and what came out, and a table of every run. The recordings and the agents' transcripts are in
+`../browserd-bench`, beside the repo and never in git, so the benchmark does not run from a fresh clone. The README.md in
+`browser/`, `bench/`, `tests/` and `experiments/` has the rest.

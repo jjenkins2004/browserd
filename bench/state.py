@@ -16,6 +16,7 @@ import transcripts
 FILE = re.compile(r"(.+-r\d+)\.(.+)")
 MEANT = ("arm", "browser_version", "model", "benchmark_version", "quick")
 DONE, RUNNING, CUT, TODO = "done", "running", "cut off", "to do"
+CLOCK = "%Y-%m-%d %H:%M:%S"  # how a folder tells a time; sheet.py compares two as text
 TIMEOUT = 900  # seconds a run may take before it is killed and counted as timed out
 # Held to move a run's files, to write a folder's view and to change abort.py's ledger. An abort takes it for good, so
 # nothing lands after it: an agent it killed would count as timed out.
@@ -44,7 +45,7 @@ def create(about, pins, plan):
     folder = paths.RESULTS / ("%s_%s" % (time.strftime("%Y-%m-%d_%H-%M-%S", now), about["browser_version"]))
     folder.mkdir(parents=True)
     save(folder / "config.json", {"benchmark": "everyday", **about, "machine": machine.NAME,
-                                  "started": time.strftime("%Y-%m-%d %H:%M:%S", now), "pins": pins, "plan": plan,
+                                  "started": time.strftime(CLOCK, now), "pins": pins, "plan": plan,
                                   "starts": []})
     write(folder)
     return folder
@@ -79,7 +80,7 @@ def start(folder, commit, chrome):
             if any(folder.glob(name + ".*")):
                 _move(folder, name, CUT + ": the batch was killed")
         config, pid = read(folder), os.getpid()
-        config["starts"].append({"time": time.strftime("%Y-%m-%d %H:%M:%S"), "commit": commit, "chrome": chrome,
+        config["starts"].append({"time": time.strftime(CLOCK), "commit": commit, "chrome": chrome,
                                  "pid": pid, "born": machine.births([pid])[pid]})
         save(folder / "config.json", config)
         write(folder)
@@ -190,7 +191,7 @@ def write(folder):
             "carry_on": carry_on(folder) if missing else None,
             "left": ["%s-r%d" % run for run in missing],
             "written": "%s by pid %d; with that gone, a run shown as running was cut off"
-                       % (time.strftime("%Y-%m-%d %H:%M:%S"), os.getpid()),
+                       % (time.strftime(CLOCK), os.getpid()),
             "runs": found})
 
 

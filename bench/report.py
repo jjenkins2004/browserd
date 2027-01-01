@@ -126,13 +126,16 @@ def shared(columns):
     return set.intersection(*({(run["task"], run["rep"]) for run in runs} for runs in columns))
 
 
+def aside(folder):
+    return sum(path.suffix in (".jsonl", ".part") for path in paths.INVALID.glob(folder.name + "-*/*"))
+
+
 def _standing(folder, config):
     if "plan" in config:  # no folder from before 2026-12-30 has one
         if state.left(folder):
             yield "UNFINISHED: " + state.summary(folder)
-    aside = sum(path.suffix in (".jsonl", ".part") for path in paths.INVALID.glob(folder.name + "-*/*"))
-    if aside:
-        yield "%d run%s set aside, in %s" % (aside, "s" * (aside > 1), paths.INVALID)
+    if runs := aside(folder):
+        yield "%d run%s set aside, in %s" % (runs, "s" * (runs > 1), paths.INVALID)
 
 
 def _summary(columns, wanted, width):
