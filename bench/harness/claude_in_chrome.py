@@ -10,7 +10,7 @@ from pathlib import Path
 import machine
 import paths
 from chrome import browsers, pages
-from harness.tool import Agent, Kept, Step, Tool
+from harness.tool import Agent, Kept, Tool
 
 EXTENSION = "fcoeoabgfenejglbffodgkkbkcdhcgfn"
 SIGN_IN = 40  # seconds the extension has to sign itself in after its Chrome starts (it took under 24)

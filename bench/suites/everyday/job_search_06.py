@@ -1,6 +1,5 @@
 """job-search-06: three named postings from Glassdoor's remote data analyst results, each with its pay, the years of
 experience and the degree it asks for."""
-import re
 
 from suites.everyday import evidence
 from suites.everyday.lines import fact, never_sent, sent, table
