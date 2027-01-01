@@ -8,8 +8,7 @@ the same pages at the same pace. A run is one `claude -p` with one browser tool 
 score is the share of its task's lines it meets. The model, the prompt, the scoring and the Chromes are the same for
 every tool measured: browserd, Playwright MCP and Claude in Chrome. browserd is one of them and no more: none of its
 code is imported here, so a change to it cannot change what judges it. Transcripts and scores live in a data folder
-outside the repo; `sheets/` has the numbers of each finished set of batches since 2026-12-31, and
-`../experiments/README.md` what experiments found. Nothing here ships (`.gitattributes`).
+outside the repo; `../experiments/README.md` has what experiments found. Nothing here ships (`.gitattributes`).
 
     python bench/measure.py --help             run it: one command, which checks all it needs by itself
     python bench/measure.py browserd a1e8839 opus-5.6               a batch on a browserd commit, branch or checkout
