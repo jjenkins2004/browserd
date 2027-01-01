@@ -105,6 +105,7 @@ def target(id, type="page", url="about:blank", **more):
 # Notes what it is asked, in told.
 class Tool(real_tool.Tool):
     idle = ("look_around",)
+    names = frozenset(("look", "open", "many"))
 
     def __init__(self, void=None):
         self.told, self._void = [], void

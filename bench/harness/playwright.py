@@ -27,6 +27,17 @@ def _installed():
 
 class Playwright(Tool):
     idle = ("browser_close",)
+    names = frozenset((
+        "browser_navigate browser_navigate_back browser_click browser_drag browser_drop browser_file_upload "
+        "browser_fill_form browser_handle_dialog browser_hover browser_press_key browser_select_option browser_type "
+        "browser_resize browser_emulate_media browser_snapshot browser_take_screenshot browser_find "
+        "browser_console_messages browser_network_request browser_network_requests browser_wait_for browser_evaluate "
+        "browser_run_code_unsafe browser_tabs browser_close").split())
+    whys = {"refused": "while parsing css selector|does not handle the modal state",
+            "gone": "not found in the current page snapshot", "several": "strict mode violation",
+            "no match": "does not match any elements", "no effect": "did not change its state",
+            "timeout": r"Timeout \d+ms exceeded",
+            "script": "(Reference|Type|Syntax|Range)Error|Cannot read properties"}
 
     def version(self, *given):
         return "playwright-mcp-" + VERSION

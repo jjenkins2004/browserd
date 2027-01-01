@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from harness import claude_in_chrome
+from harness.tool import Step
 from tests import pretend
 
 OPTIONS = "chrome-extension://%s/options.html" % claude_in_chrome.EXTENSION
@@ -174,3 +175,38 @@ class ClaudeInChromeTest(unittest.TestCase):
             self.assertIsNone(after(*calls))
         for calls in (own, acts, others), (others, own), (acts,), (acts, own):
             self.assertEqual(after(*calls), "it did not select its own browser first, or selected another's too")
+
+    def steps(self, text, *actions, error=False):
+        given = {"actions": [{"name": name, "input": asked} for name, asked in actions]}
+        return self.tool.steps("browser_batch", given, text, error)
+
+    def test_a_step_of_its_computer_tool_goes_by_its_action(self):
+        self.assertEqual(self.tool.steps("computer", {"action": "left_click"}, "Clicked", False), [Step("left_click")])
+
+    def test_a_step_back_opens_no_address(self):
+        self.assertEqual(self.tool.steps("navigate", {"url": "back"}, "Went back", False), [Step("navigate")])
+
+    def test_a_batchs_steps_are_told_up_to_the_one_that_ended_it(self):
+        for end, error, why in (
+                ('actions[1] (computer) failed: unknown tool "computer" (1 completed)', True, "refused"),
+                ("[browser_batch] actions[1] (computer:key) failed: something new", False, "failed"),
+                ("[browser_batch] Stopped before actions[1] (computer:key): its tab is on, or is loading, a different "
+                 "site. actions[1] was not run.", False, "refused")):
+            with self.subTest(end):
+                text = "[navigate] Navigated\nto the shop\n" + end
+                self.assertEqual(self.steps(text, ("navigate", {"url": "https://shop.com"}), (
+                    "computer", {"action": "key"}), ("mcp__claude-in-chrome__find", {}), error=error), [
+                    Step("browser_batch", ended=why), Step("navigate", "https://shop.com"), Step("key", ended=why),
+                    Step("find", ended="not run")])
+                self.assertTrue(error or self.tool.failed(text))
+
+    def test_a_blocked_step_failed_though_neither_it_nor_its_batch_is_an_error(self):
+        blocked, script = "[BLOCKED: Cookie/query string data]", ("javascript_tool", {})
+        text = "[javascript_tool:javascript_exec] 4\n[javascript_tool:javascript_exec] %s\n[find] Found" % blocked
+        self.assertEqual(self.steps(text, script, script, ("find", {})), [
+            Step("browser_batch"), Step("javascript_tool"), Step("javascript_tool", ended="blocked"), Step("find")])
+        self.assertEqual(self.tool.steps(*script, blocked, False), [Step("javascript_tool", ended="blocked")])
+
+    def test_a_batch_that_is_refused_ran_no_step(self):
+        self.assertEqual(self.steps("Couldn't determine which page this action targets.", ("find", {}), error=True),
+                         [Step("browser_batch", ended="refused")])

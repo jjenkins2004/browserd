@@ -3,17 +3,21 @@ the extension and sign in to it once in each of its Chromes and in Testbed's; RE
 import concurrent.futures
 import contextlib
 import json
+import re
 import sys
 from pathlib import Path
 
 import machine
 import paths
 from chrome import browsers, pages
-from harness.tool import Agent, Kept, Tool
+from harness.tool import Agent, Kept, Step, Tool
 
 EXTENSION = "fcoeoabgfenejglbffodgkkbkcdhcgfn"
 SIGN_IN = 40  # seconds the extension has to sign itself in after its Chrome starts (it took under 24)
 UPDATE = 60
+# In a batch's report, for the step that ended it. Only in the first form is the report marked as an error.
+HALTED = re.compile(
+    r"^(?:\[browser_batch\] (?:Stopped before )?)?actions\[(\d+)\] \(\S+\)(?: failed)?: ", re.M)
 
 
 def _held(name):
@@ -60,6 +64,15 @@ class ClaudeInChrome(Tool):
     without = ("listings-filter-07",)
     kept = Kept("BenchClaude", ("claude.ai", "*.claude.ai", "claude.com", "*.claude.com", "*.anthropic.com",
                                 "*.claudeusercontent.com"))
+    names = frozenset((
+        "navigate left_click right_click double_click triple_click left_click_drag type key scroll scroll_to hover "
+        "screenshot zoom wait form_input file_upload upload_image resize_window find get_page_text read_page "
+        "read_console_messages read_network_requests Read javascript_tool tabs_context_mcp tabs_create_mcp "
+        "tabs_close_mcp select_browser switch_browser list_connected_browsers gif_creator browser_batch").split())
+    whys = {"blocked": r"^\[BLOCKED", "timeout": r"timed out after \d+",
+            "refused": "unknown tool|InputValidationError|Invalid computer action|Couldn't determine which page|"
+                       "opens only http and https|its tab is on, or is loading, a different site",
+            "script": "(Reference|Type|Syntax|Range)Error|JavaScript execution error|Cannot read properties"}
 
     def version(self, *given):
         try:
@@ -135,3 +148,26 @@ class ClaudeInChrome(Tool):
         if others or acts and acts[0] != own:
             return "it did not select its own browser first, or selected another's too"
         return None
+
+    def failed(self, text):
+        return text.startswith("[BLOCKED") or HALTED.search(text) is not None
+
+    def steps(self, name, given, text, error):
+        name = given.get("action", name) if name == "computer" else name
+        [call] = super().steps(name, given, text, error)
+        if call.url in ("back", "forward"):
+            call = call._replace(url="")
+        halted = HALTED.search(text or "")
+        if name != "browser_batch" or call.ended and not halted:
+            return [call]
+        stop, steps, at = int(halted[1]) if halted else len(given["actions"]), [], 0
+        for number, each in enumerate(given["actions"]):
+            name, said = each["name"].rpartition("__")[2], ""
+            if halted and number == stop:
+                said = text[halted.start():]
+            elif number < stop and (answer := re.compile(r"^\[%s(:\w+)?\] ?" % name, re.M).search(text, at)):
+                at = answer.end()
+                said = text[at:].partition("\n")[0]
+            [step] = self.steps(name, each.get("input", {}), said, number == stop)
+            steps.append(step._replace(ended="not run") if number > stop else step)
+        return [call._replace(ended=steps[stop].ended if halted else ""), *steps]

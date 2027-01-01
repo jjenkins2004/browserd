@@ -2,6 +2,7 @@
 over MCP and its page. None of its code is imported here: each version measured runs as a program of its own."""
 import contextlib
 import functools
+import itertools
 import json
 import os
 import re
@@ -14,7 +15,7 @@ import urllib.error
 import urllib.request
 
 import paths
-from harness.tool import Agent, Tool
+from harness.tool import Agent, Step, Tool
 
 TREE = paths.ROOT.parent / "browserd-measure"  # moved to each commit it serves, so never edit in it
 RECORDS = TREE / ".run"
@@ -22,6 +23,8 @@ PORTS = {"mcp": 9250, "page": 9251}
 MCP, PAGE = "http://127.0.0.1:%(mcp)d/mcp" % PORTS, "http://127.0.0.1:%(page)d" % PORTS
 SESSION = re.compile(r"session (\w{6}), on the (\S+) profile")  # session_start's reply
 STOPPED = re.compile(r"^--- stopped ", re.M)  # in a stopped queue's report, after tab_open's tab line if any
+# In a queue's report, above what each step answered.
+STEP = re.compile(r"^--- \d+ (\w+) (ok|FAILED|stopped by queue_cancel) (\d+\.\d)s$", re.M)
 
 
 def _git(tree, *argv):
@@ -86,6 +89,17 @@ def _begin_records():
 
 class Browserd(Tool):
     idle = ("session_start", "tab_list")
+    names = frozenset((
+        "session_start tab_open tab_list tab_close tab_needs_input queue queue_wait queue_cancel profile_new "
+        "profile_delete navigate_page click click_at click_down click_up move_at drag hover fill fill_form type "
+        "type_text paste pick press_key upload_file handle_dialog resize_page emulate expect wait wait_for "
+        "evaluate_script take_snapshot take_screenshot list_console_messages get_console_message "
+        "list_network_requests get_network_request performance_start_trace performance_stop_trace "
+        "performance_analyze_insight").split())
+    whys = {"refused": "takes pick, so nothing", "gone": "no longer exists on the page|no element has uid=",
+            "several": r"^\d+ controls fit name", "no match": "^no control's name carries",
+            "not clickable": "did not become interactive",
+            "script": "(Reference|Type|Syntax|Range)Error|Cannot read properties"}
 
     def version(self, *given):
         [name] = given  # a commit, a branch, or a checkout's path, which stands for what is committed there
@@ -149,6 +163,25 @@ class Browserd(Tool):
 
     def failed(self, text):
         return STOPPED.search(text) is not None
+
+    def ended(self, text, error):
+        if error and not text.startswith("could not open "):  # no step ran: one that fails only stops its queue
+            return "refused"
+        return super().ended(text, error)
+
+    def steps(self, name, given, text, error):
+        [call] = super().steps(name, given, text, error)
+        if text is None or error:
+            return [call]
+        ran = [*itertools.batched(STEP.split(text)[1:], 4)]
+        # A queue_wait tells the steps of a queue before it, and asks for none.
+        asked, steps = given.get("steps", [{}] * len(ran)), []
+        for (name, end, seconds, said), step in zip(ran, asked):
+            ended = {"ok": "", "FAILED": "unmet" if name == "expect" else self.why(said[1:])}.get(end, "cancelled")
+            steps.append(Step(name, step.get("url", ""), float(seconds), ended))
+        steps += [Step(step["tool"], step.get("url", ""), ended="not run" if call.ended else "")
+                  for step in asked[len(ran):]]
+        return [call._replace(ended=next((step.ended for step in steps if step.ended), call.ended)), *steps]
 
     # For record.py, whose routes are browserd's steps.
     @contextlib.contextmanager

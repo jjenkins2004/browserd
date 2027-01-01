@@ -13,6 +13,7 @@ from unittest import mock
 
 import paths
 from harness import browserd
+from harness.tool import Step
 from tests import pretend
 
 SERVER = '''
@@ -284,3 +285,47 @@ class Runs(Case):
             call("queue", steps=[])
         self.assertTrue(self.tool.failed("tab 1a\n--- stopped at step 2"))
         self.assertFalse(self.tool.failed("the page says --- stopped at step 2"))
+
+    def steps(self, name, text, *asked, error=False):
+        call, *steps = browserd.Browserd().steps(name, {"steps": list(asked)} if asked else {}, text, error)
+        return call.ended, steps
+
+    def test_a_queues_steps_are_told_from_its_report_with_their_seconds_and_how_each_ended(self):
+        asked = {"tool": "navigate_page", "url": "https://shop.com/"}, {"tool": "click"}, {"tool": "take_snapshot"}
+        report = ("--- stopped at step 2 (click FAILED); not run: 3 take_snapshot\n--- 1 navigate_page ok 1.2s\n"
+                  "no element has uid=1 here\n--- 2 click FAILED 5.1s\nThe element did not become interactive")
+        self.assertEqual(self.steps("queue", report, *asked), ("not clickable", [
+            Step("navigate_page", "https://shop.com/", 1.2), Step("click", "", 5.1, "not clickable"),
+            Step("take_snapshot", "", None, "not run")]))
+
+    def test_a_queue_still_running_leaves_its_steps_to_be_told_by_the_wait_for_it(self):
+        click = {"tool": "click"}
+        self.assertEqual(self.steps("queue", "--- still running: run ab-1: step 1 (click) has run 50s", click),
+                         ("", [Step("click")]))
+        self.assertEqual(self.steps("queue_wait", "--- run ab-1 has ended\n--- 1 click ok 62.3s\nClicked"),
+                         ("", [Step("click", "", 62.3)]))
+
+    def test_a_cancelled_queue_tells_the_step_it_cut_off(self):
+        report = "--- stopped by queue_cancel\n--- 1 click ok 0.2s\n--- 2 evaluate_script stopped by queue_cancel 63.0s"
+        self.assertEqual(self.steps("queue_cancel", report)[1],
+                         [Step("click", "", 0.2), Step("evaluate_script", "", 63.0, "cancelled")])
+
+    def test_a_page_that_does_not_open_failed_and_was_not_refused(self):
+        self.assertEqual(self.steps("tab_open", "could not open https://shop.com/: net::ERR_TIMED_OUT", error=True),
+                         ("failed", []))
+
+    def test_a_queue_that_is_refused_ran_no_step(self):
+        self.assertEqual(self.steps("queue", "step 1: no such tool", {"tool": "clack"}, error=True), ("refused", []))
+
+    def test_a_failed_step_is_told_in_a_word_by_what_it_answered(self):
+        for tool, said, word in (
+                ("click", "Error: Element with uid 1_2 no longer exists on the page.", "gone"),
+                ("click", "2 controls fit name 'Add' equally well: uid=1_2, uid=1_3", "several"),
+                ("click", "no control's name carries the words of name 'Add', after 5.0s", "no match"),
+                ("type", "element 1_2 is a dropdown you type into, which takes pick, so nothing was typed", "refused"),
+                ("evaluate_script", "Error: Cannot read properties of null (reading 'click')", "script"),
+                ("expect", "'Saved' is not on the page after 30s", "unmet"),
+                ("fill", "Error: something new", "failed")):
+            with self.subTest(word):
+                text = "--- stopped at step 1\n--- 1 %s FAILED 0.1s\n%s" % (tool, said)
+                self.assertEqual(self.steps("queue", text, {"tool": tool}), (word, [Step(tool, "", 0.1, word)]))

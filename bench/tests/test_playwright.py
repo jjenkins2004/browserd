@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from harness import playwright
+from harness.tool import Step
 from tests import pretend
 
 
@@ -68,3 +69,15 @@ class PlaywrightTest(unittest.TestCase):
             with self.tool.beside(chrome):
                 self.assertEqual(on, {(chrome.port, chrome.files), (chrome.port,)})
         self.assertEqual(on, set())
+
+    def test_a_call_is_told_with_its_address_and_how_it_ended(self):
+        for text, error, ended in (
+                ("### Page", False, ""), (None, False, "no answer"),
+                ("Error: Ref e12 not found in the current page snapshot.", True, "gone"),
+                ("Error: strict mode violation: getByText('Add') resolved to 2 elements", True, "several"),
+                ('"#add" does not match any elements.', True, "no match"),
+                ("TimeoutError: locator.click: Timeout 5000ms exceeded.", True, "timeout"),
+                ("does not handle the modal state.", True, "refused"), ("Error: something new", True, "failed")):
+            with self.subTest(ended):
+                self.assertEqual(self.tool.steps("browser_navigate", {"url": "https://shop.com"}, text, error),
+                                 [Step("browser_navigate", "https://shop.com", None, ended)])

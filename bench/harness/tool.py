@@ -2,6 +2,7 @@
 tabs, the same for each tool; a tool's file holds the rest, and a tool that needs nothing at one of these moments leaves
 it as it is here."""
 import contextlib
+import re
 import typing
 
 
@@ -17,10 +18,19 @@ class Kept(typing.NamedTuple):
     hosts: tuple  # what they reach besides the replay
 
 
+class Step(typing.NamedTuple):
+    name: str
+    url: str = ""  # the address it opens
+    seconds: float | None = None  # None where the tool tells none
+    ended: str = ""  # how, where not well
+
+
 class Tool:
     idle: tuple = ()  # its calls that can succeed with no page reached
     without: tuple = ()  # the tasks it cannot do, for a reason in README.md
     kept: Kept | None = None  # the Chromes a person has signed in to for it; without any they start empty
+    names: frozenset  # its calls and the steps inside them: export.py writes any other as "unlisted"
+    whys: dict = {}  # a word for each way one fails -> the pattern of what it then answers
 
     def version(self, *given) -> str:
         """What its results are filed under; SystemExit for a version that cannot be measured."""
@@ -47,3 +57,16 @@ class Tool:
     def failed(self, text) -> bool:
         """Whether a call failed whose result, text, is not marked as an error."""
         return False
+
+    def why(self, text) -> str:
+        return next((why for why, pattern in self.whys.items() if re.search(pattern, text)), "failed")
+
+    def ended(self, text, error) -> str:
+        """How a call ended whose result is text, None without one: "" for well."""
+        if text is None:
+            return "no answer"
+        return self.why(text) if error or self.failed(text) else ""
+
+    def steps(self, name, given, text, error) -> list[Step]:
+        """What a call was, then each step inside it in order; name is without its server's, given its arguments."""
+        return [Step(name, str(given.get("url", "")), ended=self.ended(text, error))]
