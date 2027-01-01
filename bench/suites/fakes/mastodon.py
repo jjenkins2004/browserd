@@ -1,4 +1,4 @@
-"""Mastodon's lists of posts under #browsers for a replayed run: a fake for bench/replay.py's replaying() that answers
+"""Mastodon's lists of posts under #browsers for a replayed run: a fake for matching.ReplayedRun that answers
 an account's page of its posts under the hashtag (/@name/tagged/browsers), the hashtag's own page however its name is
 capitalized, and the end of its list, from the hashtag's recorded timeline.
 

@@ -1,13 +1,12 @@
 """Suite everyday: 40 real tasks of the kinds people give browser agents, on real sites, some inside the Testbed
 profile's test accounts; it measures what a change to browserd does to an agent's time, tokens and success on them.
 The test accounts' Google and Microsoft apps (`watching.LIVE`: Docs, Gmail, Calendar, Drive, Outlook) run live; every
-other site runs on a recording of it (`../../replay.py`), so each arm meets the same pages at the same pace.
+other site runs on a recording of it (`../../chrome/replay.py`), so each tool meets the same pages at the same pace.
 
 Each task is one object, TASK in the module named after its id (`shop_filter_04.py`): a `Recorded` or a `Live`
 (`task.py`).
 
-A run is graded after the batch by `../../tools/judge.py`, which writes its verdict beside its transcript
-(`grade_file`); `score` reads it.
+A run is graded by `../../judge.py`, which writes its verdict beside its transcript (`grade_file`); `score` reads it.
 """
 import importlib
 import json
@@ -15,7 +14,7 @@ import json
 import manifest
 from suites.everyday.task import REPLAY_FILE
 
-VERSION = "V5"  # goes up with each change to the set (../../README.md): runs of two versions do not compare
+VERSION = "V6"  # ../../README.md says when it goes up: runs of two versions do not compare
 SYSTEM = "You are an agent for browser automation, doing a task for a person who asked for it."
 
 TASKS = ["account-chores-02", "account-chores-04", "app-qa-01", "calendar-02", "catalog-to-draft-05", "collect-rows-03",
@@ -26,17 +25,18 @@ TASKS = ["account-chores-02", "account-chores-04", "app-qa-01", "calendar-02", "
          "research-lookup-07", "research-lookup-12", "shop-filter-04", "shop-filter-07", "social-read-draft-04",
          "social-read-draft-05", "summarize-media-04", "travel-search-04", "travel-search-07", "web-app-records-05",
          "web-app-records-06"]
+# measure.py's --quick: ../../README.md, "The quick set", says how they were picked.
+QUICK = ["account-chores-02", "app-qa-01", "job-apply-08", "job-search-12", "job-search-13", "lead-research-01",
+         "lead-research-09", "long-forms-01", "research-lookup-07", "research-lookup-12", "summarize-media-04",
+         "travel-search-07"]
 
 
 def load():
     return {name: importlib.import_module("suites.everyday." + name.replace("-", "_")).TASK for name in TASKS}
 
 
-def check():
-    """Refuse to start a counted batch while a recording is not the one in the repo's list (../../manifest.py). A task
-    held from recording (../needs/) that has none is let by: only its own runs fail, but on an arm with "folders"
-    (arms.ARMS) the first of them stops the batch."""
-    wrong = manifest.problems([name for name, task in load().items() if task.on_recording and (
+def check(names):
+    wrong = manifest.problems([name for name, task in load().items() if name in names and task.on_recording and (
         task.recording.exists() or not task.needs["held"])])
     if wrong:
         raise SystemExit("\n".join(wrong))
@@ -47,7 +47,7 @@ def grade_file(path):
 
 
 def score(path):
-    """tools/judge.py's verdict on the run. passed is None without one: the run is not graded yet, or void because its
+    """judge.py's verdict on the run. passed is None without one: the run is not graded yet, or void because its
     replay failed. share is None when the verdict is from before 2026-12-22, which holds none. gaps is each page the
     run asked for that neither its recording nor its fake answered, empty for an older replay, which kept none."""
     replayed = path.with_suffix(REPLAY_FILE)

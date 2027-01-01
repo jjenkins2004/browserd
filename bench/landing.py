@@ -14,6 +14,7 @@ import shutil
 import time
 import urllib.parse
 
+import machine
 import manifest
 import paths
 
@@ -88,12 +89,11 @@ def landed(task_id):
 
 
 def set_aside(name, why, *files):
-    """Move those of files (a folder is one too) that exist to a new folder of _invalid/, named after name,
-    with why in its why.txt. Returns that folder."""
-    aside = paths.INVALID / ("%s-%d" % (name, time.time()))
+    aside = paths.INVALID / ("%s-%d" % (name, time.time() * 1000))
     aside.mkdir(parents=True)
-    (aside / "why.txt").write_text(why + "\n", encoding="utf-8")
+    # A page's text cut mid-emoji holds half a character, which no file takes.
+    (aside / "why.txt").write_text(why + "\n", encoding="utf-8", errors="replace")
     for path in files:
         if path.exists():
-            os.replace(path, aside / path.name)
+            machine.replace(path, aside / path.name)
     return aside

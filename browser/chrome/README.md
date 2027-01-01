@@ -51,7 +51,7 @@ it first.
   still refused, since its tabs cannot be told apart.
 - **Every window and tab is opened in `opens.py`, and only the browserd page's Open Chrome and Show bring one forward.**
   The checks keep this too, as does the experiments' own code in a profile's Chrome. The bench opens background tabs
-  of its own, and normal windows on screen (`../../bench/README.md`).
+  of its own, and normal windows past the screen's corner (`../../bench/README.md`).
   `opens.window` asks Chrome for a minimized window, in the background where the OS needs it
   (`system.BACKGROUND_WINDOWS`). `launch` starts Chrome with no window (`system.CHROME_FLAGS`: `--silent-launch` on a
   Mac, `--no-startup-window` on Windows), so the tabs it had open when it last quit do not come back. On Windows it

@@ -1,6 +1,6 @@
-"""Best Buy's search results for a replayed run, and Newegg's beside them (newegg.py): a fake for bench/replay.py's
-replaying() that answers the recorded search at its addresses with no other part than id, st, qp and sp, and the call
-with which its page lists the products, for the filters and sorts the recording can tell.
+"""Best Buy's search results for a replayed run, and Newegg's beside them (newegg.py): a fake for matching.ReplayedRun
+that answers the recorded search at its addresses with no other part than id, st, qp and sp, and the call with which its
+page lists the products, for the filters and sorts the recording can tell.
 
 A recorded page is served whether or not its address has the id the page adds to it, and at a sort the site does not
 have, which it takes for Best Match, as a recorded page shows. The address of any other list that can be answered gets

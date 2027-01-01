@@ -1,4 +1,4 @@
-"""Reed's job search for a replayed run: a fake for bench/replay.py's replaying() that answers the task's search
+"""Reed's job search for a replayed run: a fake for matching.ReplayedRun that answers the task's search
 whatever filter, sort or page its address or the page's own call asks for, from the jobs the recording holds.
 
 An address is read as the page's script reads it: names in any case, any value of a yes-or-no filter turning it on, an
@@ -55,7 +55,7 @@ TOLD = {*FLAGS, "sid", "q", "salaryFrom", "salaryTo", "dateCreatedOffSet", "work
 class Search:
     def __init__(self, folder):
         recorded = fakes.entries(folder)
-        clock = json.loads((folder / "clock.json").read_text())["anchor"] / 1000
+        clock = json.loads((folder / "clock.json").read_text(encoding="utf-8"))["anchor"] / 1000
         self._today = datetime.datetime.fromtimestamp(clock, datetime.timezone.utc).date()
         self._jobs, self._cards = {}, {}  # {job id: the job as the API gives it} and {job id: its card's HTML}
         self._lists = {}  # {date filter: its jobs' ids in Reed's order}

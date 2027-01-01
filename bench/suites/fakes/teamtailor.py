@@ -1,4 +1,4 @@
-"""Teamtailor's career site for a replayed run: a fake for bench/replay.py's replaying() that remembers what the run
+"""Teamtailor's career site for a replayed run: a fake for matching.ReplayedRun that remembers what the run
 chose on the cookie banner, which would otherwise come back on every page load, and searches and filters the list of
 jobs, by its form or by its address.
 

@@ -1,4 +1,4 @@
-"""Glassdoor's postings for a replayed run: a fake for bench/replay.py's replaying() that answers for each posting a
+"""Glassdoor's postings for a replayed run: a fake for matching.ReplayedRun that answers for each posting a
 recorded results page lists, so that any card opens on a click, and any posting's own page at its address. A card's
 link, a /partner/ address, is redirected to that page; the redirect is inferred, since no recording follows one.
 

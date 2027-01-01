@@ -1,4 +1,4 @@
-"""Playwright's TodoMVC demo for a replayed run: a fake for bench/replay.py's replaying() that sends the app's address
+"""Playwright's TodoMVC demo for a replayed run: a fake for matching.ReplayedRun that sends the app's address
 without its last slash on to the recorded one."""
 
 APP = "https://demo.playwright.dev/todomvc"

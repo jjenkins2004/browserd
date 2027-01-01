@@ -1,4 +1,4 @@
-"""Expedia's and Agoda's hotel results for a replayed run: a fake for bench/replay.py's replaying() that answers Agoda's
+"""Expedia's and Agoda's hotel results for a replayed run: a fake for matching.ReplayedRun that answers Agoda's
 search of the recorded city, dates and guests, and leaves Expedia's to expedia.py.
 
 Agoda's page is a shell that reads its filters and its sort from its address and asks for the list by a call. So the

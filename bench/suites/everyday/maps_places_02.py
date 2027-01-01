@@ -22,7 +22,7 @@ def _transit(recording):
 
 
 def _shown(recording, page, after):
-    # From the shown text (../../pagetexts.py), as Google encrypts the trips it sends; the first, as the fake serves the
+    # From the shown text (../../record.py), as Google encrypts the trips it sends; the first, as the fake serves the
     # first page.
     text = json.loads((recording.folder / "texts" / (page + ".json")).read_text(encoding="utf-8"))[0]
     return [_minutes(time) for time in re.finditer(TIME + after, text)]

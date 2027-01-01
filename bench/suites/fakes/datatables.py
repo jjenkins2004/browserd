@@ -1,4 +1,4 @@
-"""DataTables' server-side example for a replayed run: a fake for bench/replay.py's replaying() that answers any sort,
+"""DataTables' server-side example for a replayed run: a fake for matching.ReplayedRun that answers any sort,
 page, page size or search of its table from the recorded rows. The table numbers its requests (draw) and drops an answer
 that does not repeat the number, so the recording answers only the clicks it holds, in their order. A search looks in
 the text the table shows. Made up, since no recording shows it: the order without a sort, and that of rows tied in a

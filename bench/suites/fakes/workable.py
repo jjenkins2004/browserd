@@ -1,4 +1,4 @@
-"""A Workable job board for a replayed run: a fake for bench/replay.py's replaying() that gives a recorded page at its
+"""A Workable job board for a replayed run: a fake for matching.ReplayedRun that gives a recorded page at its
 other addresses: without the final slash, with a query, and a role's form at .../apply/ where only the role's own page
 was recorded. Both addresses serve the same file, and its script draws the one in the address bar. The rest is left to
 the recording.

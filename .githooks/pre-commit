@@ -1,2 +1,6 @@
 #!/bin/sh
-# What git runs before each commit. It checks nothing yet.
+# What git runs before each commit.
+[ -e bench/imports.py ] || exit 0  # a branch without the benchmark
+# As the browserd script at the root: in Git Bash a python3 may be MSYS2's, or the Microsoft Store's empty stand-in.
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) PY="py -3" ;; *) PY=python3 ;; esac
+exec $PY bench/imports.py

@@ -8,8 +8,8 @@ store's fake calls (target_search.py), as has Walmart's store picker (walmart_st
 people search have one each (linkedin.py, linkedin_people.py). A site's page format may have a module of its own beside
 it (linkedin_flight.py). For a task that only lacks other addresses of its recorded pages, such as one with a slash at
 the end, give the task addresses.Addresses, which several tasks share, and add its site there if it is missing. A fake
-is made with one argument, the task's recording folder, a Path, and answers requests as ../../replay.py's replaying()
-says: read that docstring and the module's first, they are the contract.
+is made with one argument, the task's recording folder, a Path, and answers requests as ../../matching.py's ReplayedRun
+says: read that docstring and ../../chrome/replay.py's first, they are the contract.
 
 To write one, start from target.py (a store), slack.py (an app), github.py (a saved setting) or reed.py (a search), and
 keep to these:
@@ -32,14 +32,14 @@ keep to these:
 - An app may take one refused API call for being offline and send nothing more, as Slack does: the fake of such an app
   answers every call, those it knows nothing of too.
 - Give a long poll's answer a fourth item, the ms the site holds it. Without one, at a path that was never recorded, it
-  comes back in matching.UNTIMED ms, the page asks again at once and is never quiet, and browserd's waits, which the
+  comes back in matching.UNTIMED ms, the page asks again at once and is never quiet, and the tools' waits, which the
   benchmark measures, change. Give a page served at such a path one too, the ms it took at its recorded addresses
   (page_timer).
 - A sign-in the app looks for in its cookies or storage is seeded with a made-up value (seeded). Nothing from a real
   account goes in the module: no token, cookie, email, id, ZIP code or location. What the recording holds of the
   visitor (Target's cookies) is read from it as the fake is made.
 
-Try one with ../../tools/replaychrome.py, whose replayed() takes a fake, with days=30: every write, search, filter, sort
+Try one with ../../replaychrome.py, whose replayed() takes a fake, with days=30: every write, search, filter, sort
 and later page of the task, with words or products no run recorded, by every way the site offers (a button in the
 header, the page's own URL, a form on another page), the same steps in another order, two of something and taking it
 back, then what the fake should refuse.

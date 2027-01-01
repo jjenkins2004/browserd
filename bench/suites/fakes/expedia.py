@@ -1,4 +1,4 @@
-"""Expedia's hotel results for a replayed run: a fake for bench/replay.py's replaying() that answers a search of the
+"""Expedia's hotel results for a replayed run: a fake for matching.ReplayedRun that answers a search of the
 recorded city, dates and guests for any mix of the filters and sorts below, from the listings the recording holds. A
 request the recording holds exactly is left to it, and a search with a recorded page gets that page however its address
 is spelled. Any other page or call is made from that of the search nearest to it, with its own hotels, those with a

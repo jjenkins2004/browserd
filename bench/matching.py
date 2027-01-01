@@ -1,5 +1,5 @@
-"""What replay.py answers a replayed run's requests with: its fake's answer (replay.replaying says what a fake is), or
-the recorded one that fits best.
+"""What a replayed run's requests are answered with: its fake's answer, or the recorded one that fits best. ReplayedRun
+says what a fake is, and is what chrome/replay.py is handed.
 
 A request is answered by the recorded one with the same method, URL and body; failing that, with the same URL and body
 once what doesn't change the answer is out of them (SITES, VOLATILE and TIMER), its query's parameters in any order;
@@ -13,17 +13,22 @@ page on a Next.js site fetches another page, gets an answer of the page's own bu
 Next.js drops another build's and loads the address as a page instead, which the recording may not hold. Such an answer
 (text/x-component) is data and no page, so a tab's own request never gets it. Ad auctions and the ads after them, new on
 every load, mostly fail.
+
+An answer waits for the median of the times its URL took across the folder's recordings: a task recorded a few times
+answers at a typical pace, not at one run's cold server cache or slow moment.
 """
 
 import collections
+import functools
 import hashlib
 import json
 import math
 import re
 import statistics
+import typing
 import urllib.parse
 
-import watching
+from chrome import watching
 
 # The response headers that have the browser itself post a page's reports, out of Fetch's sight.
 REPORTING = {"reporting-endpoints", "report-to", "nel"}
@@ -75,6 +80,9 @@ SITES = [
     # A results page loads again by itself with themeRefresh, a link to a video carries the search that led to it (pp)
     # and where to start it (t), and captions carry proof that the browser is real (pot).
     (r"www\.youtube\.com/(results|watch|api/timedtext)", {"themeRefresh", "pp", "t", "pot"}, ""),
+    # What captions say of the computer and its Chrome's version, as the recordings know one Mac's alone. The videos'
+    # own calls say it too, but each carries a playback id new on every load, so none is ever answered, on any computer.
+    (r"www\.youtube\.com/api/timedtext", {"cbrand", "cbrver", "cos", "cosver", "cplatform"}, ""),
     # Client ids and times, and that proof, which is all an att/ call sends.
     (r"[\w.-]+/youtubei/", {"context", "serviceIntegrityDimensions"}, ""),
     (r"[\w.-]+/youtubei/v1/att/", set(), r"(?s)^\{.*"),
@@ -113,16 +121,23 @@ AGAIN = 1
 WAITS = (0.1, 5)
 
 
-def _entries(folder):
-    return [json.loads(line) for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines()]
+class Read(typing.NamedTuple):
+    answers: dict[str, list[dict]]
+    times: dict[str, list[float]]
+    visited: set[str]
 
 
-def _origins(entries):
-    return {"%s://%s" % urllib.parse.urlsplit(entry["url"])[:2] for entry in entries if entry["type"] == "Document"}
-
-
-def visited(folder):
-    return _origins(_entries(folder))
+@functools.cache  # every run of its task shares it, so nothing may change it
+def read(folder):
+    entries, headers = [], {}
+    for line in (folder / "entries.jsonl").read_text(encoding="utf-8").splitlines():
+        entry = json.loads(line)
+        # Each header kept once, as all recordings are held at a time: it halves what they take.
+        entry["headers"] = [headers.setdefault((h["name"], h["value"]), h) for h in entry["headers"]
+                            if h["name"].lower() not in REPORTING]
+        entries.append(entry)
+    return Read(*_answers(folder, entries), {"%s://%s" % urllib.parse.urlsplit(entry["url"])[:2] for entry in entries
+                                             if entry["type"] == "Document"})
 
 
 def _key(method, url, post):
@@ -153,11 +168,6 @@ def _loose(url, post, sites):
     return parts._replace(query=urllib.parse.urlencode(query)).geturl(), post and TIMER.sub(r"\g<1>0", post)
 
 
-def build_of(body):
-    found = BUILD.search(body)
-    return found[1].decode("ascii") if found else None
-
-
 def _component(entry):
     return any(h["name"].lower() == "content-type" and h["value"].startswith("text/x-component")
                for h in entry["headers"])
@@ -185,7 +195,6 @@ def _answers(folder, entries):
     took = collections.defaultdict(list)  # exact key or path key -> its times to first and to last byte
     bare = collections.defaultdict(lambda: True)  # path key -> whether every answer recorded there was bare
     for entry in entries:
-        entry["headers"] = [h for h in entry["headers"] if h["name"].lower() not in REPORTING]
         exact, path = _key(entry["method"], entry["url"], entry["post"]), _path(entry["method"], entry["url"])
         for key in (exact, path):
             took[key].append((entry["first"], entry["ms"]))
@@ -206,17 +215,50 @@ def _answers(folder, entries):
 
 
 class ReplayedRun:
-    def __init__(self, folder, fake, owns):
-        entries = _entries(folder)
-        self.sites = {watching.site(origin) for origin in _origins(entries)}
+    """The answers of the recording in folder, for one run. tally is {"served": n, "live": n, "requests": [...],
+    "gaps": [...], "errors": [...]}, as chrome/replay.py says. A request's answer in it is "live", "fake", "served"
+    (from folder) or "missed": it failed, later each time if the page kept asking (WAITS), or got NOT_FOUND where it
+    asked for a tab's page, whose URL is then in gaps.
+
+    fake stands in for a part of a site that a recording cannot hold, such as a store's cart, whose pages depend on what
+    the run did. Each request off LIVE, of every host, is offered to it first, as fake.answer(request, recorded):
+
+    - request is {"method", "url", "post", "type"}, as in the tally.
+    - recorded(method, url, post, type) gives the answer the recordings hold for such a request, as (status, headers,
+      body), or None: headers a list of {"name", "value"}, body the decoded bytes. Where they hold several, it gives the
+      next in turn, and the last again once all were given; the turn moves on when the fake or the recordings answer the
+      request. An _rsc request's answers are those of the asking page's build, where there are any.
+      recorded(**request) is this request's own. What it gives is the fake's to change.
+    - answer returns such a triple (its body bytes, never str), which is sent, or None, which leaves the request to the
+      recordings. A fourth item is the ms the answer waits, for a long poll, which the site holds back until it has
+      news, or for a page at a path that was never recorded.
+      A redirect is a status of 302 or 303, a Location header and an empty body. A body goes with a Content-Type
+      header, its charset included, and no Content-Length or Content-Encoding. Set-Cookie works on any answer but a
+      tab's page with a body, which the local server sends: such a page sets its cookies by script.
+    - A page's call to another host, such as www.target.com's to carts.target.com, can come after a preflight: an
+      OPTIONS request of the same URL with no post, which changes nothing. The call never comes unless its preflight is
+      answered too, by the fake or the recordings. Both answers need Access-Control-Allow-Origin (the page's origin)
+      and Access-Control-Allow-Credentials headers, and the preflight's Access-Control-Allow-Methods and
+      Access-Control-Allow-Headers: copy them from recorded ones.
+
+    The calls come one at a time, in the order of the requests, and every other request waits meanwhile, so a fake keeps
+    its state (what is in the cart) in plain attributes, needs no lock and must be quick. It holds one run's state: give
+    each run a new one. An answer that names no time waits as long as those recorded at its method and path took, or
+    UNTIMED where there are none, so a fake never sleeps. When one raises, its request fails at once and stays out of
+    the tally's requests; what it raised goes to errors."""
+
+    def __init__(self, folder, fake=None):
         self.script = watching.script(folder)
-        self.owns = owns or (lambda target: True)
-        self.tally = {"served": 0, "live": 0, "requests": [], "gaps": [], "errors": [], "strays": []}
-        self.taken = []  # the requestId of every request off LIVE
+        self.tally = {"served": 0, "live": 0, "requests": [], "gaps": [], "errors": []}
         self._folder, self._fake = folder, fake
-        self._answers, self._times = _answers(folder, entries)
+        self._answers, self._times, _ = read(folder)
         self._given = collections.Counter()  # key -> how many of its responses were given
         self._failing = {}
+
+    @staticmethod
+    def build_of(body):
+        found = BUILD.search(body)
+        return found[1].decode("ascii") if found else None
 
     def content(self, entry):
         """entry's body, empty where it has none: a fake's own bytes, or the recorded file's."""
@@ -227,11 +269,11 @@ class ReplayedRun:
         """The key such a request matches and the entry next in turn under it, or None. Where only some of an _rsc
         request's entries are of build, the asking page's, those take turns of their own."""
         for key in _keys(method, url, post, type):
-            turns = self._answers[key]
+            turns = self._answers.get(key, [])
             if type == "Document":
                 turns = [entry for entry in turns if not _component(entry)]
             if build and "_rsc=" in url:
-                own = [entry for entry in turns if build_of(self.content(entry)) == build]
+                own = [entry for entry in turns if self.build_of(self.content(entry)) == build]
                 if 0 < len(own) < len(turns):
                     key, turns = key + " " + build, own
             if turns:

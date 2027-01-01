@@ -1,4 +1,4 @@
-"""Booking.com's hotel results for a replayed run: a fake for bench/replay.py's replaying() that answers a search of the
+"""Booking.com's hotel results for a replayed run: a fake for matching.ReplayedRun that answers a search of the
 recorded city, dates and guests, by the site's own order or by price, with the 8+ review score filter, the free
 cancellation one, both or neither, in any order an address or a click gives them. It also answers a listing's own page,
 where that was recorded, for the recorded dates, guests and rooms, in dollars, whatever else its query says: its link

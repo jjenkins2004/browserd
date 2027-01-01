@@ -1,4 +1,4 @@
-"""LinkedIn's people search and a company's People tab for a replayed run: a fake for bench/replay.py's replaying().
+"""LinkedIn's people search and a company's People tab for a replayed run: a fake for matching.ReplayedRun.
 
 - A search made in the site's search box gets the last list recorded, every time. The recording holds two lists, and
   the search opened by its address has only the last.

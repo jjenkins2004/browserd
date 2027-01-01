@@ -1,6 +1,6 @@
 """Naukri's list for a replayed run, beside Reed's search (reed.py), which the same task uses: a fake for
-bench/replay.py's replaying() that gives each page of the task's list as it was last recorded, sorted by date or by
-relevance and of any age recorded, whichever way the run got to it (the Sort by control, an address or a page number).
+matching.ReplayedRun that gives each page of the task's list as it was last recorded, sorted by date or by relevance and
+of any age recorded, whichever way the run got to it (the Sort by control, an address or a page number).
 
 The list moved on between recordings, so pages of two of them would skip or repeat a posting. By date it is the same at
 every age, its total too: all its recorded postings are under a day old. Made up: pages 2 and 3 by relevance with no age

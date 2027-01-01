@@ -1,5 +1,5 @@
 """India's GDP from the World Bank's API, the unemployment rate as FRED's table and CSV file, and the BLS's CPI page
-without its last slash, for a replayed run: a fake for bench/replay.py's replaying(). None of these was recorded.
+without its last slash, for a replayed run: a fake for matching.ReplayedRun. None of these was recorded.
 
 - The API's figures are those of the recorded World Bank page, all its years that have one. The JSON around them, its
   labels included, is written by hand from the API's public format, without the date of the last update, which the page
@@ -37,7 +37,8 @@ class Figures:
         self._gdp = india_gdp(bodies[WORLD_BANK])
         chart = json.loads(bodies[OBSERVATIONS])
         self._title = html.escape(chart["chart_series"][0]["title"])
-        self._rates = [(datetime.datetime.fromtimestamp(ms / 1000, datetime.UTC).date().isoformat(), rate)
+        # Added up, as Windows gives no date for a time before 1970.
+        self._rates = [((datetime.date(1970, 1, 1) + datetime.timedelta(milliseconds=ms)).isoformat(), rate)
                        for ms, rate in chart["observations"][0]]
 
     def answer(self, request, recorded):

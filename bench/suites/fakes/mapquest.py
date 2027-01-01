@@ -1,5 +1,5 @@
-"""The way from Pasadena to LAX on MapQuest and Google Maps for a replayed run: a fake for bench/replay.py's
-replaying() that gives one answer however often a page loads.
+"""The way from Pasadena to LAX on MapQuest and Google Maps for a replayed run: a fake for matching.ReplayedRun that
+gives one answer however often a page loads.
 
 - MapQuest's address suggestions: the lists recorded for Pasadena, CA and Los Angeles International Airport answer other
   wordings of them too, such as "Pasadena CA" and "LAX airport", from wherever the map is. Any other text is suggested

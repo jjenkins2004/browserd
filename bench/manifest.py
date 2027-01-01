@@ -15,6 +15,7 @@ The list holds, for each task:
     last_recorded    the UTC day its last one was, by the date of entries.jsonl when the row was written
 """
 import argparse
+import concurrent.futures
 import datetime
 import hashlib
 import json
@@ -22,12 +23,16 @@ import sys
 
 import paths
 
-RECORDINGS = paths.DATA / "recordings" / "everyday-v2"  # <task>/: replay.py's recording of a task's sites
+RECORDINGS = paths.DATA / "recordings" / "everyday-v2"  # <task>/: chrome/replay.py's of a task's sites
 LIST = paths.BENCH / "suites" / "recordings.json"
 
 
 def _day(seconds):
     return datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc).date().isoformat()
+
+
+def _digest(path):
+    return hashlib.sha256(path.read_bytes()).digest()
 
 
 def _row(task):
@@ -38,14 +43,16 @@ def _row(task):
     entries = [json.loads(line) for line in responses.read_bytes().splitlines()]
     bodies = sorted({entry["body"] for entry in entries if "body" in entry})
     checksum = hashlib.sha256()
-    for path in [clock, responses, *(folder / "bodies" / name for name in bodies)]:
-        checksum.update(hashlib.sha256(path.read_bytes()).digest())
+    # Side by side, as Windows' virus scanner takes 17 ms for each of the 40,000 files the first time it is read.
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        for digest in pool.map(_digest, [clock, responses, *(folder / "bodies" / name for name in bodies)]):
+            checksum.update(digest)
     # The text of pages whose recorded answers no script can read; most recordings have none. No entry names these
     # files, so their names count too.
     for path in sorted((folder / "texts").glob("*.json")):
-        checksum.update(path.name.encode() + hashlib.sha256(path.read_bytes()).digest())
+        checksum.update(path.name.encode() + _digest(path))
     return {"checksum": checksum.hexdigest(), "entries": len(entries),
-            "first_recorded": _day(json.loads(clock.read_text())["anchor"] / 1000),
+            "first_recorded": _day(json.loads(clock.read_text(encoding="utf-8"))["anchor"] / 1000),
             "last_recorded": _day(responses.stat().st_mtime)}
 
 

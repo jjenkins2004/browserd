@@ -1,4 +1,4 @@
-"""Amazon for a replayed run: a fake for bench/replay.py's replaying() that keeps the run's cart and wish lists.
+"""Amazon for a replayed run: a fake for matching.ReplayedRun that keeps the run's cart and wish lists.
 
 Cart(folder) takes the task's recording folder. A run recorded there must have added one product to an empty cart from
 its page, opened the cart, made a list from a product's page and opened the list, and one of its product pages must show

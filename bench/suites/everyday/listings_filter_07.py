@@ -66,7 +66,8 @@ def _number(digits):
 
 
 def _soonest(recording):
-    start = json.loads((recording.folder / "clock.json").read_text())["anchor"] / 1000  # a replayed page's clock
+    clock = json.loads((recording.folder / "clock.json").read_text(encoding="utf-8"))
+    start = clock["anchor"] / 1000  # on a replayed page's clock
     # The task's fake serves the first recorded page on every load.
     auctions = sorted(set(_auctions(recording.pages(AUCTIONS)[0])), key=lambda each: each.ends)
     return [each for each in auctions if each.ends >= start + LEFT][:3]

@@ -1,214 +1,354 @@
 #!/usr/bin/env python3
-"""Measure a browserd change: run the everyday suite on its commit, grade the runs and print report.py's table.
-
-    python bench/measure.py <commit> [--k 1] [--tasks a,b] [--width 4]
-    python bench/measure.py <commit> --arm everyday-playwright [--k 1] [--tasks a,b] [--width 3]
-
-With --arm it measures another server, one of the arms in arms.py that names its `version`, on the same tasks: the
-commit's browserd then only sets up the Chrome of the live tasks, and no run's agent is given it.
-
-It runs one commit, into a new folder of the data folder's results/ (README.md, "Results"). The work is done by a
-process of its own, which goes on when this window closes: this one only follows its log, log.txt in that folder. On
-macOS and Linux `kill -- -<pid>`, with the pid printed at the start, stops it, all but a claude -p under way, which is
-in a group of its own. A measurement started while another runs is refused, or waits for it to end.
-
-The commit is checked out in TREE, a worktree of its own, and served there by nextserver.py. Every measurement uses that
-one tree: its .run/ holds the profiles they all run on, and the paths of the files browserd saves, which the agent
-reads, are the same in each.
-"""
+"""The benchmark's one command: a batch of everyday on one browser tool and one model, from its checks to its table.
+HELP says how to use it, and README.md why each check is there."""
 import argparse
 import contextlib
-import json
 import os
+import re
 import subprocess
 import sys
-import time
+import typing
+from pathlib import Path
 
-import arms
-import browserd_call
-import chain
+import abort
+import checks
+import claude
+import judge
+import machine
 import paths
-import procs
+import report
 import run
-from browser import system
-from browser.chrome import cdp
+import state
+from chrome import browsers
+from harness import TOOLS
 from suites import everyday, testbed
-from suites.everyday.task import REPLAY, TESTBED
 
-TREE = paths.MEASURE
-ARM = "new"  # arms.py's arm on the browserd served here
-PORTS = (9250, 9251)  # nextserver.py's, which that arm names
-MODEL = "claude-sonnet-5-5"
-PROFILES = (TESTBED, REPLAY)
-DRIVE = "drive.google.com"
+HELP = """usage: measure.py browserd VERSION MODEL [options]    VERSION: a commit, a branch, or a checkout's path, which
+                                                    stands for what is committed there
+       measure.py playwright MODEL [options]
+       measure.py claude-in-chrome MODEL [options]
+       measure.py FOLDER [options]                  carry on that batch
+       measure.py status [FOLDER]                   what is done and what is left; runs nothing
+
+Runs 40 browser tasks 3 times each, grades them and prints the table, in about half an hour. MODEL is sonnet-5.6,
+sonnet-5.5, opus-5.6 or haiku-5.5. Closing the terminal or the session it runs in stops it.
+
+A batch is one tool at one version on one model. The same three again carry on its newest folder and do only what
+is missing: nothing that has a result runs again without --redo or --new. A second call waits for the first.
+It checks everything it needs by itself, before and all the way through, the machine and the sign-ins included. If
+something is wrong it closes all it opened, says why and exits 1; a lost connection it waits out, and carries on, and
+a signed-out test account ends the live tasks alone.
+
+  --only A,B     only these tasks, in this call
+  --skip A,B     all but these tasks, in this call
+  --redo A,B     only these tasks, again: their old runs are set aside; one run of a task is email-03-r2
+  --runs N       how many runs each task is to have in all (3)
+  --quick        browserd only: 12 fast tasks twice each, on VERSION and on the commit of main it started from,
+                 then what changed (10 minutes)
+  --against V    for --quick, the version to compare with in place of that commit
+  --new          start over in a new folder, although there is one; without it, the same call carries that on
+
+  measure.py browserd ../browserd-fixes sonnet-5.6 --quick
+  measure.py playwright opus-5.6 --skip email-03,email-08
+  measure.py 2026-12-30_02-14-00_24c095f --redo email-03
+  report.py FOLDER FOLDER                         compares two batches
+"""
+WIDTH = 4  # Chromes for recorded tasks, each with one run at a time: as many for every tool
+WAITS = "MEASURE_WAITS"
 
 
-def do(argv, **options):
-    """Run a command; exit when it fails."""
-    if subprocess.run(procs.command(argv), **options).returncode:
-        raise SystemExit("this failed: %s" % " ".join(argv))
+class Batch(typing.NamedTuple):
+    arm: str
+    version: tuple[str, ...]  # as the command names it, if the tool has versions to name
+    model: str
+    plan: dict[str, int]
+    quick: bool = False
+
+    @property
+    def about(self):
+        return {"arm": self.arm, "browser_version": TOOLS[self.arm].version(*self.version), "model": self.model,
+                "benchmark_version": everyday.VERSION, "quick": self.quick}
+
+    def pins(self):
+        about = self.about
+        return {"claude_code": claude.version(),
+                **{pin: about[pin] for pin in ("browser_version", "model", "benchmark_version")}}
 
 
-def resolve(commit):
-    """The full hash of a commit, given any way git takes; exits when the repo has none such."""
-    found = subprocess.run(["git", "-C", str(paths.ROOT), "rev-parse", "--verify", "--quiet", commit + "^{commit}"],
-                           capture_output=True, text=True)
-    if found.returncode:
-        raise SystemExit("%s has no commit %s" % (paths.ROOT, commit))
-    return found.stdout.strip()
+def has_versions(arm):
+    return hasattr(TOOLS[arm], "base")
 
 
-def title(commit):
-    return subprocess.run(["git", "-C", str(paths.ROOT), "show", "--no-patch", "--format=%s", commit],
-                          capture_output=True, text=True, encoding="utf-8", check=True).stdout.strip()
+def named(given, runs=False):
+    names = given.split(",") if given else []
+    if unknown := [name for name in names if (re.sub(r"-r\d+$", "", name) if runs else name) not in everyday.TASKS]:
+        raise SystemExit("there is no task named %s. The tasks: %s" % (", ".join(unknown), ", ".join(everyday.TASKS)))
+    return names
 
 
-def refuse_if_taken(arm):
-    """Exit when a port of the server's or of the arm's own Chromes, or a Chrome of its profiles', is in use."""
-    for port in PORTS + arms.ARMS[arm].get("chromes", ()):
-        pid = cdp.listener(port)
-        if pid is not None:
-            raise SystemExit("port %d is in use by pid %d: %s" % (port, pid, cdp.command(pid)))
-    for profile in (*PROFILES, *arms.ARMS[arm].get("folders", {}).values()):
-        pid = cdp.owner(testbed.chrome_folder(profile))
-        if pid is not None:
-            raise SystemExit("the %s Chrome is open (pid %d), and a run needs it whole: quit it first" % (profile, pid))
+def slots(tool):
+    kind = tool.kept.name if tool.kept else "BenchRun"
+    return [browsers.Chrome(kind + str(number), 9346 + number, paths.FILES / (kind + str(number)))
+            for number in range(1, WIDTH + 1)]
+
+
+class Shown:
+    def __init__(self, screen, log):
+        self._screen, self._log = screen, log
+
+    def write(self, text):
+        self._log.write(text)
+        return self._screen.write(text)
+
+    def flush(self):
+        self._log.flush()
+        self._screen.flush()
 
 
 @contextlib.contextmanager
-def serving(commit, log):
-    """browserd at commit, served from TREE on PORTS until the block ends, when its Chromes quit with it."""
-    if TREE.exists():
-        do(["git", "-C", str(TREE), "switch", "--quiet", "--detach", "--discard-changes", commit])
-    else:
-        do(["git", "-C", str(paths.ROOT), "worktree", "add", "--quiet", "--detach", str(TREE), commit])
-    # The commit's own chrome-devtools-mcp: its package.json pins one, and its postinstall patches it.
-    do(["npm", "ci", "--no-audit", "--no-fund"], cwd=TREE, stdout=subprocess.DEVNULL)
-    nextserver = [sys.executable, str(paths.BENCH / "nextserver.py"), "--tree", str(TREE)]
-    for profile in PROFILES:
-        do(nextserver + ["--profile", profile])
-    with log.open("a", encoding="utf-8") as out:
-        server = subprocess.Popen(nextserver, stdout=out, stderr=subprocess.STDOUT)
+def logged(folder):
+    with (folder / "log.txt").open("a", encoding="utf-8") as log:
+        screen, sys.stdout = sys.stdout, Shown(sys.stdout, log)
+        try:
+            yield
+        finally:
+            sys.stdout = screen
+
+
+def fit(batch):
+    if problems := checks.before():
+        raise SystemExit("not started:\n  " + "\n  ".join(problems))
     try:
-        deadline = time.time() + 60
-        while cdp.listener(PORTS[0]) != server.pid:
-            if server.poll() is not None or time.time() > deadline:
-                raise SystemExit("browserd at %s did not start: %s says why" % (commit[:7], log))
-            time.sleep(0.5)
-        yield
-    finally:
-        if server.poll() is None:
-            system.request_stop(server.pid, str(TREE / ".run"), restart=False)
-        server.wait(timeout=60)
+        for chrome in (*slots(TOOLS[batch.arm]), testbed.CHROME):
+            browsers.refuse_taken(chrome.port, browsers.folder(chrome.name))
+        everyday.check(batch.plan)
+        claude.check(batch.model)
+    except RuntimeError as exc:
+        raise SystemExit("not started: %s" % exc)
+    for name in [batch.arm] if batch.quick else TOOLS:
+        try:
+            TOOLS[name].check([chrome.name for chrome in (*slots(TOOLS[name]), testbed.CHROME)], abort.opened)
+        except run.FAULTS as exc:
+            # A Chrome that did not answer is still in the ledger: the next start would close one a person has opened
+            # on its folder since.
+            abort.close()
+            if name == batch.arm:
+                raise SystemExit("not started: %s" % exc)
+            print("THE %s BATCHES WILL NOT START until you see to this: %s" % (name.replace("-", " ").upper(), exc),
+                  flush=True)
 
 
-def check_google(arm):
-    """Start the Testbed Chrome, and exit unless it is signed in to Google and the Google reset's web app answers."""
-    endpoint = arm["url"]
-    session = browserd_call.start(endpoint, TESTBED, "measure.py's sign-in check")
-    try:
-        testbed.start(endpoint, session, TESTBED)
-        with testbed.devtools(TESTBED) as call:
-            with testbed.page(call, "https://%s/drive/my-drive" % DRIVE) as evaluate:
-                host = testbed.until(evaluate, "document.readyState === 'complete' && location.host", 60)
-            if host != DRIVE:
-                raise SystemExit("the %s Chrome opened %s in place of Google Drive: if it is signed out of google.com, "
-                                 "open it, sign in, quit it and run this again" % (TESTBED, host))
-            try:
-                testbed.snapshot_google(call)
-            except (OSError, RuntimeError) as exc:
-                raise SystemExit("the Google reset's web app does not answer (bench/README.md): %s" % exc)
-    finally:
-        run.close_sessions([session], arm["page"])
+def words(batch):
+    return [batch.arm, *batch.version, batch.model]
 
 
-def moved(arm, filed):
-    if arm == ARM:
-        return None
-    try:
-        now = arms.version(arm)
-    except SystemExit as exc:
-        return "%s is filed under %s, but %s" % (arm, filed, exc)
-    return None if now == filed else "%s is filed under %s, but is at %s" % (arm, filed, now)
+def refuse_if_changed(folder, batch):
+    if folder and (changed := state.differs(folder, batch.pins())):
+        raise SystemExit("%s cannot be carried on, as its runs would be of two kinds: %s. To start over in a new "
+                         "folder, all its runs again: measure.py %s --new" % (
+                             folder.name, "; ".join(changed), " ".join(words(batch) + ["--quick"] * batch.quick)))
 
 
-def measure(folder, commit, k, tasks, width, model):
-    procs.keep_awake()
-    lock = (paths.DATA / "measure.lock").open("w")  # held until this process ends: two at once would share TREE
-    system.lock(lock)
-    chosen = run.chosen(tasks)
-    about = json.loads((folder / "config.json").read_text(encoding="utf-8"))
-    arm, filed = about["arm"], about["browser_version"]
-    if problem := moved(arm, filed):
-        raise SystemExit(problem)
-    with serving(commit, folder / "server.log"):
-        if any(task.account == "google" for task in chosen.values()):
-            check_google(arms.ARMS[arm])
-            # Chrome looks for an extension's update as it starts, as Testbed's just has.
-            if problem := moved(arm, filed):
-                raise SystemExit(problem)
-        finished = chain.suite(folder, "--k %d --model %s --width %d --tasks %s" % (
-            k, model, width, ",".join(chosen)))
-    do([sys.executable, str(paths.BENCH / "tools" / "judge.py"), str(folder)])
-    do([sys.executable, str(paths.BENCH / "report.py"), str(folder)])
-    names = ["%s-r%d" % (task, rep) for task in chosen for rep in range(1, k + 1)]
-    missing = [name for name in names if not run.finished(folder / (name + ".jsonl"))]
-    problems = []
-    if missing:
-        problems.append("%d runs have no result (not started, or timed out): %s" % (len(missing), ", ".join(missing)))
-    elif not finished:
-        problems.append("the batch stopped, and again when resumed: its lines above say why")
-    if problem := moved(arm, filed):
-        problems.append("some runs may have run on another version than the folder names: " + problem)
-    if problems:
-        raise SystemExit("\n".join(problems))
+def to_redo(folder):
+    if folder is None:
+        raise SystemExit("there is no batch like that yet, so nothing to do again")
+    return folder
 
 
-def follow(process, log):
-    """Print what is written to log until process ends."""
-    with log.open(encoding="utf-8", errors="replace") as lines:
-        while process.poll() is None:
-            print(lines.read(), end="", flush=True)
-            time.sleep(1)
-        print(lines.read(), end="", flush=True)  # what it wrote after the last look
+def measure(batch, carry_on, folder=None, redo=(), new=False):
+    folder = folder or (None if new else state.find(batch.about))
+    if redo:
+        folder = to_redo(folder)
+        held = state.plan(folder)
+        batch = batch._replace(plan={task: held.get(task, runs) for task, runs in batch.plan.items()})
+        if not batch.quick:  # by its folder, whose plan says how many runs each task has
+            carry_on = [sys.executable, os.path.abspath(__file__), folder.name, "--only", ",".join(batch.plan)]
+        else:
+            carry_on = [*carry_on, "--runs", str(max(batch.plan.values()))]
+    if work := folder is None or redo or state.left(folder, batch.plan):
+        refuse_if_changed(folder, batch)
+        fit(batch)
+        refuse_if_changed(folder, batch)  # the Claude extension may have updated itself meanwhile
+    elif judge.ungraded(folder) and (held := state.read(folder)["benchmark_version"]) != everyday.VERSION:
+        raise SystemExit("%s has runs without a grade, and its others were graded on the lines of %s, not %s. "
+                         "report.py shows it as it is" % (folder, held, everyday.VERSION))
+    if folder is None:
+        folder = state.create(batch.about, batch.pins(), batch.plan)
+    elif work:
+        state.redo(folder, redo)  # first, as it refuses a task that is not in the plan
+        state.add(folder, batch.plan)
+    with logged(folder):
+        abort.armed(folder, carry_on)
+        print("%s on %s, in %s: %s" % (batch.about["browser_version"], batch.model, folder, state.summary(folder)),
+              flush=True)
+        if work:
+            run_missing(batch, folder, carry_on)
+        ungraded = judge.grade(folder)
+        abort.close()  # the graders, which are in the ledger too
+        state.write(folder)
+        report.show([folder])
+        problems = []
+        if left := state.left(folder, batch.plan):
+            problems.append("%d runs have no result: %s" % (len(left), ", ".join("%s-r%d" % pair for pair in left)))
+        if ungraded:
+            problems.append("%d runs could not be graded: %s" % (len(ungraded), ", ".join(ungraded)))
+        if problems:
+            print("NOT FINISHED: %s. %s has the reasons. Carry on with: %s" % (
+                "; ".join(problems), folder / "log.txt", machine.typed(carry_on)), flush=True)
+    return folder, bool(problems)
+
+
+def own_commit():
+    describe = ["git", "-C", str(paths.ROOT), "describe", "--always", "--abbrev=7", "--dirty", "--exclude=*"]
+    done = subprocess.run(describe, capture_output=True, text=True, encoding="utf-8")
+    if done.returncode:
+        raise RuntimeError(done.stderr.strip())
+    return done.stdout.strip()
+
+
+def run_missing(batch, folder, carry_on):
+    def offline(why):
+        os.environ[WAITS] = "1"
+        abort.abort(why, again=carry_on)
+
+    tool, tasks, ports = TOOLS[batch.arm], everyday.load(), []
+    over = checks.watch(abort.abort, offline, lambda: list(ports))
+    with contextlib.ExitStack() as opened, contextlib.ExitStack() as signed_in:
+        try:
+            state.start(folder, own_commit(), machine.chrome_version())
+            left, chromes = state.left(folder, batch.plan), slots(tool)
+            live = any(tasks[task].signed_in for task, _ in left)
+            for chrome in chromes:
+                opened.enter_context(abort.opened(chrome.port, browsers.folder(chrome.name),
+                                                  tool.kept.hosts if tool.kept else (), kept=bool(tool.kept)))
+                ports.append(chrome.port)
+            if live:
+                signed_in.enter_context(abort.opened(testbed.CHROME.port, browsers.folder(testbed.CHROME.name)))
+                ports.append(testbed.CHROME.port)
+            tool.start(batch.about["browser_version"], [*chromes, testbed.CHROME] if live else chromes,
+                       folder / "server.log", abort.start)
+            if live:
+                try:
+                    testbed.check_google(testbed.CHROME.port)
+                except run.FAULTS as exc:  # the others need no account, and may as well be done meanwhile
+                    print("NO LIVE TASKS THIS TIME, as Google's account needs you: %s" % exc, flush=True)
+                    live, left = False, [pair for pair in left if not tasks[pair[0]].signed_in]
+                    ports.remove(testbed.CHROME.port)
+                    signed_in.close()  # so that someone can sign in there meanwhile
+            with (folder / "judge.log").open("ab") as said:
+                # A process of its own: in this one it would keep the replays' answers waiting.
+                abort.start("judge", [sys.executable, str(paths.BENCH / "judge.py"), folder.name, "--follow"],
+                            stdin=subprocess.DEVNULL, stdout=said, stderr=said)
+            run.batch(folder, tool, chromes, testbed.CHROME if live else None, left, batch.model)
+        except (Exception, SystemExit) as exc:
+            # Before the Chromes close: an agent still at work could have its tool open another, on the real network.
+            abort.abort("%s: %s" % (type(exc).__name__, exc))
+        over.set()
+    abort.close()  # not left until the grades are done: a tool still served could open a Chrome anew
+
+
+def compare_quick(batch, against, carry_on, redo, new):
+    tool, [version] = TOOLS[batch.arm], batch.version
+    older = tool.version(against) if against else getattr(tool, "base")(version)
+    if older == version:
+        raise SystemExit("this version is on main already, so there is nothing to compare it with: name an older one "
+                         "with --against")
+    if redo:  # here, not once the other side has run
+        held = to_redo(None if new else state.find(batch.about))
+        refuse_if_changed(held, batch)
+        if unknown := sorted(batch.plan.keys() - state.plan(held).keys()):
+            raise SystemExit("%s has no %s to do again" % (held.name, ", ".join(unknown)))
+    sides = ((batch._replace(version=(older,)), ()), (batch, redo))
+    if new:  # both at once, so that the same call without --new carries both on
+        fit(batch)  # else each try on an unfit machine would leave two empty folders
+        for side, _ in sides:
+            state.create(side.about, side.pins(), side.plan)
+    folders = []
+    for side, again in sides:
+        found = state.find(side.about)
+        # A side from before Claude Code changed is run again: the change would pass for browserd's.
+        changed = found is not None and bool(state.differs(found, side.pins()))
+        folder, unfinished = measure(side, carry_on, redo=again, new=changed)
+        if unfinished:
+            raise SystemExit(1)
+        folders.append(folder)
+    report.show(folders)
+
+
+def options():
+    parser = argparse.ArgumentParser(usage="see --help", add_help=False)
+    parser.add_argument("words", nargs="*")
+    for option in ("--only", "--skip", "--redo", "--against"):
+        parser.add_argument(option, default="")
+    for option in ("--quick", "--new", "--help", "-h"):
+        parser.add_argument(option, action="store_true")
+    parser.add_argument("--runs", type=int)
+    return parser.parse_args()
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("commit")
-    parser.add_argument("--k", type=int, default=1, help="runs of each task")
-    parser.add_argument("--tasks", default="", help="comma-separated substrings of task names; all when empty")
-    parser.add_argument("--width", type=int, default=1, help="replayed tasks run at once")
-    parser.add_argument("--model", default=MODEL, help="the model the agents run on")
-    others = [name for name, arm in arms.ARMS.items() if "version" in arm]
-    parser.add_argument("--arm", default=ARM, choices=[ARM, *others],
-                        help="another server to measure; the commit's browserd then only sets up live tasks' Chrome")
-    args = parser.parse_args()
-    if problem := arms.unfit(args.arm, args.width):
-        parser.error(problem)
-    commit = resolve(args.commit)
-    if folder := os.environ.get("MEASURE_FOLDER"):
-        measure(paths.RESULTS / folder, commit, args.k, args.tasks, args.width, args.model)
+    args = options()
+    if args.help or args.h or not args.words:
+        print(HELP, end="")
         return
-    if not run.chosen(args.tasks):
-        raise SystemExit("no everyday task's name holds any of: %s" % args.tasks)
-    everyday.check()
-    refuse_if_taken(args.arm)
-    if args.arm == ARM:
-        folder = paths.new_folder("everyday", everyday.VERSION, commit[:7], arm=ARM, commit_title=title(commit))
+    first, *rest = args.words
+    if first == "status":
+        print(state.status([paths.RESULTS / Path(word).name for word in rest]))
+        return
+    only, skip, redo = named(args.only), named(args.skip), named(args.redo, runs=True)
+    if sum(map(bool, (only, skip, redo))) > 1:
+        raise SystemExit("--only, --skip and --redo each choose this call's tasks: give one of them")
+    if redo and args.runs:
+        raise SystemExit("--redo leaves each task as many runs as it has: give --runs in a call without it")
+    folder = paths.RESULTS / Path(first).name
+    if not rest and folder.is_dir():
+        about, held = state.read(folder), state.plan(folder)
+        arm, model, quick = about["arm"], about["model"], about["quick"]
+        given = [about["browser_version"]] if has_versions(arm) else []
+        tasks, called = list(held), [folder.name]
+        if args.new or args.quick or args.against:
+            raise SystemExit("--new, --quick and --against go with a tool and a model, not with a folder")
+    elif first in TOOLS and len(rest) == 1 + has_versions(first):
+        folder, held = None, {}
+        arm, given, quick = first, rest[:-1], args.quick
+        model = rest[-1] if rest[-1].startswith("claude-") else "claude-" + rest[-1].replace(".", "-")
+        tasks = everyday.QUICK if quick else everyday.TASKS
+        called = None
     else:
-        folder = paths.new_folder("everyday", everyday.VERSION, arms.version(args.arm), arm=args.arm,
-                                  set_up_by=commit[:7])
-    log = folder / "log.txt"
-    with log.open("a", encoding="utf-8") as out:  # "a", as chain.suite adds run.py's lines to it meanwhile
-        process = subprocess.Popen(
-            [sys.executable, os.path.abspath(__file__), commit, "--k", str(args.k), "--tasks", args.tasks,
-             "--width", str(args.width), "--arm", args.arm, "--model", args.model],
-            stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
-            env=dict(os.environ, MEASURE_FOLDER=folder.name, PYTHONUTF8="1"), **procs.DETACHED)
-    print("measuring as pid %d, which goes on if this window closes, in %s" % (process.pid, folder), flush=True)
-    follow(process, log)
-    raise SystemExit(process.returncode)
+        raise SystemExit("this is none of the command's forms: %s\n\n%s" % (" ".join(args.words), HELP))
+    if model not in report.PRICES:
+        raise SystemExit("report.py has no prices for %s, so there would be no table" % model)
+    if args.against and not args.quick:
+        raise SystemExit("--against names what --quick compares with, and goes with it")
+    if args.quick and not has_versions(arm):
+        raise SystemExit("--quick is for a change to browserd: its tasks favour what browserd does fast")
+    redone = {re.sub(r"-r\d+$", "", name) for name in redo}
+    tool = TOOLS[arm]
+    out = {*skip, *tool.without}
+    plan = {task: args.runs or held.get(task) or (2 if quick else 3)
+            for task in only or redone or tasks if task not in out}
+    if not plan:
+        raise SystemExit("%s runs none of those tasks" % arm)
+    if left_out := sorted({*tasks} & {*tool.without}):
+        print("%s never runs %s: bench/README.md says why" % (arm, ", ".join(left_out)))
+    # --new stays out: the folder it begins is then the newest, which the same call without it carries on.
+    batch = Batch(arm, tuple(map(tool.version, given)), model, plan, quick)
+    carry_on = [sys.executable, os.path.abspath(__file__), *(called or words(batch)), *(
+        word for option, given in (("--only", args.only or ",".join(sorted(redone))), ("--skip", args.skip),
+                                   ("--against", args.against), ("--runs", args.runs and str(args.runs)))
+        if given for word in (option, given)), *(["--quick"] if args.quick else [])]
+
+    machine.hold(abort.LEDGER)
+    print("starting once no other batch is under way", flush=True)
+    abort.alone()
+    if os.environ.pop(WAITS, None) or checks.connection():
+        print("waiting until the internet is back", flush=True)
+        checks.wait_online()
+
+    if not args.quick:
+        _, unfinished = measure(batch, carry_on, folder, redo, args.new)
+        raise SystemExit(unfinished)
+    compare_quick(batch, args.against, carry_on, redo, args.new)
 
 
 if __name__ == "__main__":
