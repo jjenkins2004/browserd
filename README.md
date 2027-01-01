@@ -141,6 +141,7 @@ How a change to browserd is measured:
       suites/everyday/           the tasks, and the lines each is graded on
       judge.py                   grades the runs; report.py prints the table
 
-The recordings and the agents' transcripts are in
+The results since 2026-12-31 are in [bench/results](bench/results): a folder for each tool at one version, with a
+write-up and what every run did, step by step. The recordings and the agents' transcripts are in
 `../browserd-bench`, beside the repo and never in git, so the benchmark does not run from a fresh clone. The README.md in
 `browser/`, `bench/`, `tests/` and `experiments/` has the rest.

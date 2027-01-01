@@ -16,7 +16,7 @@ import transcripts
 FILE = re.compile(r"(.+-r\d+)\.(.+)")
 MEANT = ("arm", "browser_version", "model", "benchmark_version", "quick")
 DONE, RUNNING, CUT, TODO = "done", "running", "cut off", "to do"
-CLOCK = "%Y-%m-%d %H:%M:%S"  # how a folder tells a time; sheet.py compares two as text
+CLOCK = "%Y-%m-%d %H:%M:%S"  # how a folder tells a time; export.py compares two as text
 TIMEOUT = 900  # seconds a run may take before it is killed and counted as timed out
 # Held to move a run's files, to write a folder's view and to change abort.py's ledger. An abort takes it for good, so
 # nothing lands after it: an agent it killed would count as timed out.

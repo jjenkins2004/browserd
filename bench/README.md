@@ -8,15 +8,16 @@ the same pages at the same pace. A run is one `claude -p` with one browser tool 
 score is the share of its task's lines it meets. The model, the prompt, the scoring and the Chromes are the same for
 every tool measured: browserd, Playwright MCP and Claude in Chrome. browserd is one of them and no more: none of its
 code is imported here, so a change to it cannot change what judges it. Transcripts and scores live in a data folder
-outside the repo; `../experiments/README.md` has what experiments found. Nothing here ships (`.gitattributes`).
+outside the repo; `bench/results/` has what each run of the finished batches since 2026-12-31 did, without its texts,
+and `../experiments/README.md` what experiments found. Nothing here ships (`.gitattributes`).
 
     python bench/measure.py --help             run it: one command, which checks all it needs by itself
     python bench/measure.py browserd a1e8839 opus-5.6               a batch on a browserd commit, branch or checkout
     python bench/measure.py playwright opus-5.6                     the same on Playwright MCP
     python bench/measure.py claude-in-chrome opus-5.6               the same on Claude in Chrome
     python bench/measure.py browserd my-branch sonnet-5.6 --quick   is a change to browserd going the right way?
-    python bench/report.py <folder> [...]      show a result again, or several side by side, by their names in results/
-    python bench/sheet.py <folder> [...]       write down what finished batches gave, as a sheet in sheets/
+    python bench/report.py <folder> [...]      show batches of the data folder again, side by side if several
+    python bench/export.py <folder> [...]      write up one tool's finished batches in bench/results/
     python bench/judge.py <folder>             grade a folder's runs, as measure.py does
     python bench/readcheck.py                  try the prompt that reads a reply on made-up replies with known grades
     python bench/record.py [--tasks a,b]       record the tasks' sites, in a terminal
@@ -34,7 +35,7 @@ it, and Ctrl-C there stops it.
 
 A batch runs on macOS and on Windows 11, and the results of the two do not compare. `python` is Python 3 (`python3`
 where `python` is not on PATH). To add a task or a site, follow `../.claude/skills/benchmark-task/SKILL.md`; to write
-down what finished batches gave, `../.claude/skills/benchmark-sheet/SKILL.md`.
+up finished batches, `../.claude/skills/benchmark-results/SKILL.md`.
 
 A Windows PC needs, once:
 
@@ -62,7 +63,7 @@ A Windows PC needs, once:
         judge.py        grades a folder's runs; readcheck.py tries the prompt that reads a reply
         report.py       a folder's scores.json and its table; compare.py, whether the second of two folders got cheaper
                         or faster
-        sheet.py        writes sheets/: for each finished set of batches, a page for people and a table of every run
+        export.py       writes bench/results/: for each tool at one version, every run step by step and a write-up
         matching.py     which recorded answer, or fake, a request gets: where to look for why one was missed
         record.py       records everyday's sites, start to finish, and saves the text of their pages: landing.py holds
                         what is not checked yet, manifest.py keeps the list of recordings
@@ -129,7 +130,7 @@ A Windows PC needs, once:
     can, so another system takes one new file there, named in its `__init__.py`, and no change above it.
   - The driver never acts on a tool's name, only on what its `Tool` says. The exceptions are `record.py`, which
     uses browserd, as the recorded routes are browserd's steps, `report.py`, which reads the calls of folders from
-    before V6 by browserd's rule, and `sheet.py`, which writes `browserd` before a commit.
+    before V6 by browserd's rule, and `export.py`, which writes `browserd` before a commit.
   - `imports.py` refuses a commit, or a merge, whose staged files import what the table does not allow, or ask outside
     `machine/` which system they are on. `tests/` may import all of `bench/`.
 - **A batch** is one tool at one version on one model, in one folder. Its `config.json` holds the plan, `{task: runs}`,
@@ -223,8 +224,10 @@ A Windows PC needs, once:
   whether the reply reports one, going by the value it gives and not by how sure it is. A state's or a never's returns
   `(met, why)`. A check that raises leaves the run ungraded.
 - **A tool** is one entry of `harness.TOOLS`, an object of `harness/tool.py`'s `Tool`, whose docstrings say when the
-  driver asks it what; `config.json` names it under `arm`. browserd's adds `base`, the commit `--quick` compares with,
-  and `session`, for `record.py`; its server is on 9250 and its page on 9251, beside the owner's own on 9230 and 9231.
+  driver asks it what; `config.json` names it under `arm`. `export.py` writes a call that is not in the tool's `names` as
+  `unlisted`, and a failure that fits none of its `whys` as `failed`, so that nothing an agent or a page said gets into
+  the public repo. browserd's adds `base`, the commit `--quick` compares with, and `session`, for `record.py`; its
+  server is on 9250 and its page on 9251, beside the owner's own on 9230 and 9231.
 - **A run's Chrome.** `measure.py` opens four Chromes before a tool starts, on ports 9347 to 9350, and Testbed's on 9346
   if a live task is to run, and keeps them open for the whole batch. A run has one to itself: replayed runs go four side
   by side, and beside them the live ones, one at a time in Testbed's. `Task.prepare` leaves it one blank tab, no file of
