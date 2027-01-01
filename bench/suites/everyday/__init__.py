@@ -14,7 +14,7 @@ import json
 import manifest
 from suites.everyday.task import REPLAY_FILE
 
-VERSION = "V7"  # ../../README.md says when it goes up: runs of two versions do not compare
+VERSION = "V6"  # ../../README.md says when it goes up: runs of two versions do not compare
 SYSTEM = "You are an agent for browser automation, doing a task for a person who asked for it."
 
 TASKS = ["account-chores-02", "account-chores-04", "app-qa-01", "calendar-02", "catalog-to-draft-05", "collect-rows-03",

@@ -30,7 +30,7 @@ HELP = """usage: measure.py browserd VERSION MODEL [options]    VERSION: a commi
        measure.py FOLDER [options]                  carry on that batch
        measure.py status [FOLDER]                   what is done and what is left; runs nothing
 
-Runs 40 browser tasks 3 times each, grades them and prints the table, in 25 to 45 minutes. MODEL is sonnet-5.6,
+Runs 40 browser tasks 3 times each, grades them and prints the table, in about half an hour. MODEL is sonnet-5.6,
 sonnet-5.5, opus-5.6 or haiku-5.5. Closing the terminal or the session it runs in stops it.
 
 A batch is one tool at one version on one model. The same three again carry on its newest folder and do only what

@@ -177,16 +177,15 @@ A Windows PC needs, once:
   | Two tasks in a row reached no browser | `run.py` | An outage looks the same as failing. Live and replayed runs are counted apart, as a good run of one kind says nothing of the other's. One task alone may be its tool's own failure: Claude in Chrome is refused `shop-filter-07`'s site every time. |
   | After each run: the replay met no error, its tabs and account could be read, the machine did not sleep, `claude -p` did not fail, and the agent used its own browser | `run.py` | Else the result is not its agent's alone, and the run is void. As every signed-in Claude extension answers each agent, and one browserd serves every profile, an agent can pick another run's Chrome or, picking none, work in the one picked last. |
   | Every run has a grade | `judge.py` | On 2026-12-26 a batch ended as done with 119 of 120 graded. |
-  | Compared folders are of one benchmark version and one model | `report.py` | Their pages, their prompts or how many runs go at once differ, and the change would not be the tool's. Nor may they be of two kinds of machine. It also prices runs itself, as Claude Code counted Sonnet 5.5's cache reads at twice their price, and says NO CLEAR CHANGE where luck could do as much. |
+  | Compared folders are of one benchmark version and one model | `report.py` | Their pages or prompts differ, and the change would not be the tool's. Nor may they be of two kinds of machine. It also prices runs itself, as Claude Code counted Sonnet 5.5's cache reads at twice their price, and says NO CLEAR CHANGE where luck could do as much. |
 
   Claude in Chrome never runs `listings-filter-07` (its `without`): the extension has a person allow every step on its
   site.
 - **The benchmark's version** is `VERSION` in `suites/everyday/__init__.py`, which goes up with each change to a task, a
-  recording, a fake, a line, the prompt in `suites/everyday/reading.py` or how many runs go at once. After a change to
-  that prompt, first run `readcheck.py`, which must end with 0 facts graded wrong; a fault the change puts right gets a
-  case there. When only lines or that prompt changed, the agents need not run again: delete a folder's `*.grade.json`,
-  run `judge.py` on it and set its `benchmark_version` to the new one, at the top of its `config.json` and in the pins,
-  if it has any.
+  recording, a fake, a line or the prompt in `suites/everyday/reading.py`. After a change to that prompt, first run
+  `readcheck.py`, which must end with 0 facts graded wrong; a fault the change puts right gets a case there. When
+  only lines or that prompt changed, the agents need not run again: delete a folder's `*.grade.json`, run `judge.py` on
+  it and set its `benchmark_version` to the new one, at the top of its `config.json` and in the pins, if it has any.
   What each version was (add a line for a new one):
   - V0.1: 30 tasks drawn at random, weighted by category. V0.2: the 40 of today, worded differently, drawn from a pool
     of 178 by the rules in `git show 575dd31:bench/tasks/selection.md`.
@@ -202,13 +201,15 @@ A Windows PC needs, once:
     name and, but for Claude in Chrome's of 2026-12-26, that person's own Claude Code instruction files. Those of V5's
     four batches of 2026-12-29 12:26 to 12:50 held the user name too.
   - V6 (2026-12-30): V5's tasks, recordings, fakes and lines, on other terms, so its numbers do not compare with V5's.
-    Every tool's replayed runs go three side by side, each with a Chrome to itself, all opened with the same flags, at a
+    Every tool's replayed runs go side by side, each with a Chrome to itself, all opened with the same flags, at a
     pixel ratio of 1 and reaching nothing but the replay. Until then browserd's went four at a time in one Chrome,
     minimized and on the real network, the pixel ratio followed the monitor, a browserd ran beside the other tools' live
     runs, and all agents started in one folder that nothing emptied. The prompt is V5's but for the names of folders and
     of browserd's profile. YouTube's captions are found whatever system asks for them.
-  - V7 (2026-12-31): V6's, but four replayed runs go at once and not three, the live ones go beside them and not after,
-    and one process beside the runs grades each as it lands.
+    Since 1efe817 (2026-12-31) four replayed runs go at once and not three, with the live ones beside them and not
+    after them: on browserd with Opus 5.6 a replayed run then took 4% longer (95% range -2 to +10), which may be luck.
+    At six, with Haiku 5.5, each of browserd's calls took 30% longer and Playwright's showed no clear change, so the
+    two would no longer compare.
 - **A task** is a `Recorded` (every site replayed) or a `Live` (in a test account's live apps; it may have a replayed
   site too). It holds what the prompt asks (`start`, `goal`, `gets`, `done_when`, and `never`, all it forbids but
   passwords and bot checks), its `account`, its fake and its lines. Its parent, `Task`, gets a run's page ready
